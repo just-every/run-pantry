@@ -64,7 +64,7 @@
       "executable": false
     },
     ".github/workflows/run-demo.yml": {
-      "sha256": "41365ec7c002e9451166313b085f9e64ed2e3ea002c27f3d5ead845bc9c302b2",
+      "sha256": "3dbdeddba2ebc809069b9333e1383d457be2fe14e0f6499d42ca1fddc14380c2",
       "executable": false
     },
     ".github/workflows/run-site.yml": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "aad60142859f6e26b7a358fdc6bef26b0c5638514ebf679e7449389b92d60429",
+      "sha256": "b4e68a95aaca52154157683dcf11f816a500c52daa95c1216c698cc5cf841ee0",
       "executable": false
     },
     "CHANGELOG.md": {
