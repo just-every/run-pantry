@@ -121,6 +121,8 @@ jobs:
       # rer verify builds once, then checks the emitted runtime, hosted output and hydration.
       - name: Verify source, emitted runtime, site and hosted hydration
         run: pnpm run verify
+      - name: Agent door conformance
+        run: node node_modules/@runeditrun/rer/cli/agent-door.mjs "$PWD"
       - name: Archive the shared build
         run: tar -cf "$RUNNER_TEMP/verify-build.tar" dist
       - name: Share the verified build

@@ -16,6 +16,7 @@
         "kind": "local",
         "paths": [
           "src",
+          "agent-surface.json",
           "scripts",
           "tests",
           "migrations",

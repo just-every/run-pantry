@@ -51,3 +51,10 @@ Pantry stores uploaded document and receipt bytes in D1, including ordered parts
 - Every `rer` command, local data custody, ports and personas: [RUN-LOCALLY.md](RUN-LOCALLY.md). Deployment and operations: [OPERATIONS.md](OPERATIONS.md).
 - Tests: `pnpm run test:pantry` (one flow per clause on the real Worker and D1), `pnpm run test:app` (the built app in a browser at 1440 and 390 wide), and `rer verify` for the full wall.
 - Built with Hono, TanStack Start, Vite, React and Cloudflare Workers with D1. Source: [just-every/run-pantry](https://github.com/just-every/run-pantry).
+
+### Connect a company agent
+
+Pair Pantry through your Business using the installation owner. Connect the agent to
+`/mcp` at the installation origin with a Business-issued credential carrying
+`setup:read`. Call `pantry.setup.status` to see which setup steps are complete.
+Review the policy and audit trail at `/agents` in an owner session.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — 2026-11-30
+
+Pair Pantry to a Business and inspect native setup readiness with its owner-authorized MCP door. Add 0121_business_settings.sql, 0122_business_people.sql, 0123_agent_door.sql, 0124_agent_door_relay_upgrade.sql, 0125_business_retired.sql.
+
+Back up the installation, update to the tagged source and apply all new migrations with rer setup or rer deploy. Pair through the Business using the installation owner. Apply setup changes through the existing native screens.
+
 ## 0.3.0 (27 Nov 2026)
 
 Pantry 0.3.0 is the first release since 0.2.8. It is the first that deploys with the current rer: 0.2.8 pins rer 0.2.80, which refuses the `MAIL_ACCOUNT_ID` placeholder in its own deploy files, so it could not be deployed. Pantry now pins rer 0.2.134.
