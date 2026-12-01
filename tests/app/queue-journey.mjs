@@ -72,14 +72,18 @@ export async function queueBrowser(t){
    await heading.locator('..').screenshot({path:`${evidence}/queue-bulk-${count}-${width}.png`})
    let releaseRefresh;const refreshGate=new Promise(resolve=>{releaseRefresh=resolve})
    if(count===20)await page.route('**/api/pantry/state',async route=>{await refreshGate;await route.continue()})
-   await page.getByRole('button',{name:'Accept selected suggestions',exact:true}).click()
-   if(count===20){
-    try{
+   try{
+    const [accepted]=await Promise.all([
+     page.waitForResponse(response=>new URL(response.url()).pathname==='/api/pantry/command/bank-queue.accept'&&response.request().method()==='POST'),
+     page.getByRole('button',{name:'Accept selected suggestions',exact:true}).click(),
+    ])
+    assert.equal(accepted.status(),200,'Bulk acceptance finishes before the queue refresh')
+    if(count===20){
      await expect(page.getByText('Updating the review queue…',{exact:true})).toBeVisible()
      await expect(page.getByRole('checkbox',{name:new RegExp(`^Select ${vendor.name}`)}).first()).toBeDisabled()
      await page.screenshot({path:`${evidence}/queue-refresh-loading-${width}.png`})
-    }finally{releaseRefresh()}
-   }
+    }
+   }finally{releaseRefresh()}
    await expect(page.getByText('Updating the review queue…',{exact:true})).toHaveCount(0)
    await expect(heading).toHaveCount(0)
    if(count===20)await page.unroute('**/api/pantry/state')

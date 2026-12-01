@@ -86,7 +86,7 @@ export async function reportDeliverySuppression(t){
  const h=await harness({bindings:{MAIL_PROVIDER:'development'}});t.after(h.close);await books(h)
  await allow(h);await h.command('report-schedule.save',base);await lock(h,'2026-09');await h.cron()
  const rows=await history(h);assert.equal(rows.length,1);assert.equal(rows[0].status,'development');assert.equal(h.mail.length,0)
- await h.cron();assert.equal((await history(h)).length,1)
+ await h.cron();assert.equal((await history(h)).length,1);assert.equal(h.mail.length,0)
 }
 export async function reportDeliveryUncertain(t){
  const attempts=[]
@@ -95,14 +95,16 @@ export async function reportDeliveryUncertain(t){
  }});t.after(h.close);await books(h);await allow(h)
  const allowed=await h.command('report-schedule.save',base)
  await lock(h,'2026-09');await h.cron()
- let rows=await history(h);assert.equal(rows.length,1);assert.equal(rows[0].status,'uncertain');assert.equal(attempts.length,1)
+ const first=await history(h);assert.equal(first.length,1);assert.equal(first[0].status,'uncertain');assert.equal(attempts.length,1)
  assert.ok(attempts[0].attachments[0].content.length>0)
  await h.cron();assert.equal(attempts.length,1,'Uncertain provider outcomes never blindly resend')
+ assert.deepEqual(await history(h),first);assert.equal(h.mail.length,0)
  const outside=(await h.view('report-delivery')).allowlist[0]
  await h.command('report-recipient.allow',{email:lender,revision:outside.revision,note:'Owner withdrew lender access',active:false})
- await lock(h,'2026-10');await h.cron();rows=await history(h)
- assert.equal(rows.find(r=>r.occurrence!==rows.find(x=>x.status==='uncertain').occurrence).status,'blocked')
- assert.equal(attempts.length,1)
+ await lock(h,'2026-10');await h.cron()
+ const rows=await history(h)
+ assert.equal(rows.find(r=>r.occurrence!==first[0].occurrence)?.status,'blocked')
+ assert.equal(attempts.length,1);assert.equal(h.mail.length,0)
  await h.command('report-schedule.disable',allowed)
 }
 export async function reportDeliveryRevokedOwner(t){

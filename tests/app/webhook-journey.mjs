@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
-import { worker, TOKEN } from './worker.mjs'
+import { TOKEN } from './worker.mjs'
+import { providerWorker } from './provider-worker.mjs'
 
 export async function webhookJourney(t) {
-  const app = await worker(); t.after(() => app.close())
+  const app = await providerWorker({ bindings: {}, outbound(request) {
+    assert.equal(new URL(request.url).hostname, 'receiver.example.test')
+    return new Response(null, { status: 503 })
+  } }); t.after(() => app.close())
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] }); t.after(() => browser.close())
   const owner = await browser.newContext(); t.after(() => owner.close())
   assert.equal((await owner.request.post(app.origin + '/auth/bootstrap', { headers: { origin: app.origin }, data: { token: TOKEN, displayName: 'Olivia Owner' }, maxRedirects: 0 })).status(), 303)
@@ -95,8 +99,7 @@ export async function webhookJourney(t) {
       await command('invoice.approve', { id: invoice.id, revision: invoice.revision })
       invoice = await command('invoice.issue', { id: invoice.id })
       await command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-10-21', amount: '125.00', bankAccountId: bank.id, allocations: [{ targetId: invoice.id, amount: '125.00' }] })
-      assert.equal((await owner.request.get(app.origin + '/cdn-cgi/local/scheduled?cron=' + encodeURIComponent('*/30 * * * *'))).status(), 200)
-      // The receiver's .test DNS failure is real; signing and receiver success are exercised at the API network edge.
+      await app.cron()
       let attempts = []
       for (let check = 0; check < 80; check++) {
         attempts = (await view()).history.filter(attempt => attempt.record.id === invoice.id)
@@ -107,7 +110,7 @@ export async function webhookJourney(t) {
       assert.equal(attempts.some(attempt => attempt.eventType === 'paid'), true)
       for (const attempt of attempts) {
         assert.equal(attempt.host, 'receiver.example.test')
-        assert.equal(typeof attempt.errorClass === 'string' && attempt.errorClass.length > 0, true)
+        assert.equal(attempt.errorClass, 'http')
         assert.equal(Object.keys(attempt).some(key => /body|headers|destination|secret/i.test(key)), false)
       }
       await card.getByRole('button', { name: 'Refresh webhooks', exact: true }).click()

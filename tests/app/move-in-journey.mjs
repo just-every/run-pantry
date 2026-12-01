@@ -47,12 +47,15 @@ export async function moveInJourney(t) {
   const { default: assert } = await import('node:assert/strict')
   const { mkdir } = await import('node:fs/promises')
   const { chromium } = await import('@playwright/test')
-  const { worker, TOKEN } = await import('./worker.mjs')
+  const { TOKEN } = await import('./worker.mjs')
+  const { providerWorker } = await import('./provider-worker.mjs')
   const dir = process.env.PANTRY_SCREENSHOTS ?? '/tmp/sx-pantry-c30'
   await mkdir(dir, { recursive: true })
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] }); t.after(() => browser.close())
   for (const width of [1440, 390]) {
-    const app = await worker(); let appOpen = true
+    // Use the emitted Worker directly. The Wrangler dev proxy can disconnect
+    // during a long local undo request even when the Worker remains up.
+    const app = await providerWorker({ bindings: {} }); let appOpen = true
     const closeApp = async () => { if (appOpen) { appOpen = false; await app.close() } }; t.after(closeApp)
     const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 1000 } }); t.after(() => context.close())
     const page = await context.newPage(), errors = []; page.on('pageerror', e => errors.push(String(e)))
@@ -94,13 +97,14 @@ export async function moveInJourney(t) {
     await page.getByLabel('Leave the 3 refused rows out of this import', { exact: true }).check()
     await page.getByRole('button', { name: 'Import spreadsheet records as staged', exact: true }).click()
     await page.waitForFunction(() => [...document.querySelectorAll('h2')].some(h => h.textContent === 'Cutover from Spreadsheet') || document.querySelector('[role=alert]'), null, { timeout: 180000 })
-    assert.equal(await page.getByRole('alert').count(), 0, `${await page.getByRole('alert').allTextContents()}\n${app.logs().slice(-8000)}`)
+    assert.deepEqual(await page.getByRole('alert').allTextContents(), [])
     // A cutover is written last; wait for the completed job so undo is offered.
     await page.getByRole('button', { name: 'Undo import', exact: true }).waitFor({ timeout: 180000 })
     const firstCustomer = (await view('state')).contacts.find(c => c.name === 'Customer 0')
     assert.equal((await view('state')).contacts.length, 210)
     await page.getByRole('button', { name: 'Undo import', exact: true }).click()
-    await page.getByRole('heading', { name: 'Cutover from Spreadsheet', exact: true }).waitFor({ state: 'detached', timeout: 180000 })
+    await page.waitForFunction(() => ![...document.querySelectorAll('h2')].some(h => h.textContent === 'Cutover from Spreadsheet') || document.querySelector('[role=alert]'), null, { timeout: 180000 })
+    assert.deepEqual(await page.getByRole('alert').allTextContents(), [])
     assert.equal((await view('state')).contacts.length, 0)
     const changed = pkg.files.customers.content.replace('customer0@example.test', 'changed@example.test')
     await page.getByLabel('Customers spreadsheet', { exact: true }).setInputFiles({ name: 'customers.csv', mimeType: 'text/csv', buffer: Buffer.from(changed) })
