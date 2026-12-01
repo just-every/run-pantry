@@ -111,7 +111,11 @@ export async function effectsJourney(t) {
     assert.equal((await view('reports/profit-and-loss?from=2026-10-01&to=2026-10-31&basis=accrual')).netIncome, questionPreview.netIncome.after)
     const matchFiled = await owner.request.post(`${origin}/api/pantry/agent/proposals`, { headers: { origin, authorization: `Bearer ${agent.token}` }, data: { kind: 'match', summary: `Record statement income ${width}`, payload: { bankLineIds: [deposit.id], create: [{ type: 'income', accountId: acct['4000'], amount: '125.00', memo: deposit.description }] } } })
     assert.equal(matchFiled.status(), 200, await matchFiled.text()); const match = await matchFiled.json()
-    await page.goto(`${origin}/app/bank?statement=${imported.statement.id}`)
+    const [matchEffectResponse] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === '/api/pantry/command/proposal.preview' && r.request().postDataJSON()?.id === match.id),
+      page.goto(`${origin}/app/bank?statement=${imported.statement.id}`),
+    ])
+    assert.equal(matchEffectResponse.status(), 200, await matchEffectResponse.text())
     const panel = page.locator('section.match-panel').filter({ hasText: match.summary })
     effects = panel.getByRole('region', { name: 'Effects before approval' })
     await expect(effects).toBeVisible()
