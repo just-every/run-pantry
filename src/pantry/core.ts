@@ -26,7 +26,7 @@ export function optionalText(value: unknown, label: string, max = 2000): string 
 
 export function date(value: unknown, label = 'Date'): string {
   const x = text(value, label, 10)
-  requireThat(/^\d{4}-\d{2}-\d{2}$/.test(x) && new Date(x + 'T00:00:00Z').toISOString().slice(0, 10) === x, `${label} must be a real date (YYYY-MM-DD)`)
+  requireThat(/^\d{4}-\d{2}-\d{2}$/.test(x) && Number.isFinite(Date.parse(x + 'T00:00:00Z')) && new Date(x + 'T00:00:00Z').toISOString().slice(0, 10) === x, `${label} must be a real date (YYYY-MM-DD)`)
   return x
 }
 

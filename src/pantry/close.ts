@@ -1,4 +1,4 @@
-import { assigneeGuard, closeAssignees, saveCloseTask, taskFields } from './close-workflow'
+import { assignCloseCheck, assigneeGuard, checkAssignments, closeAssignees, saveCloseTask, taskFields } from './close-workflow'
 import { YEAR_END_TASKS, yearEndChecks } from './year-end-checks'
 import { recognitionCloseGuards, recognitionTies } from './recognition'
 import { feedCloseExceptions } from './feeds/health'
@@ -101,7 +101,9 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
   const ready = checks.every(x => x.ok) && tasks.length > 0 && tasks.every(t => t.status === 'done')
   // Every entry keeps its receipt: spending without one is listed here, to add one or say why none is needed.
   const receipts = { missing: await missingReceipts(db, start, end), waived: await all(db, 'SELECT w.*, e.memo, e.entry_date FROM pt_receipt_waivers w JOIN pt_journal_entries e ON e.id = w.entry_id WHERE e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date', start, end) }
-  return { id, start, end, status: p?.status ?? 'open', period: p, checks, tasks, requests, approvals, notes, ready, receipts, questions, assignees: await closeAssignees(db) }
+  const assignments = await checkAssignments(db, id, id)
+  const checklist = checks.map(check => ({ ...check, assignment: assignments.find(a => a.check_key === check.key) ?? null }))
+  return { id, start, end, status: p?.status ?? 'open', period: p, checks: checklist, tasks, requests, approvals, notes, ready, receipts, questions, assignees: await closeAssignees(db) }
 }
 
 const ensureTasks: Command = { need: 'record', async run(c, b) {
@@ -187,6 +189,9 @@ const decideReopen: Command = { need: 'reopen', async run(c, b) {
 } }
 
 export const closeCommands: Record<string, Command> = {
+  'close.check-assign': { need: 'owner', async run(c, b) {
+    return assignCloseCheck(c, b, await closeState(c.db, text(b.period, 'Period')))
+  } },
   'close.tasks': ensureTasks,
   'close.task-save': saveCloseTask,
   'close.task': completeTask,

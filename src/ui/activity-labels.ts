@@ -9,6 +9,7 @@ const ACTIONS: Record<string, string> = {
   'bill.draft': 'Drafted a bill', 'bill.edit': 'Changed a bill draft', 'bill.approve': 'Approved a bill', 'bill.record': 'Recorded a bill', 'bill.evidence-waived': "Waived a bill's receipt",
   'books-agent.run': 'Pantry checked the books', 'books-agent.settings': "Changed Pantry's questions and emails",
   'chart.start': 'Started the chart of accounts',
+  'close.check-assigned': 'Assigned a month-end check',
   'close.tasks': 'Added review tasks', 'close.task-done': 'Finished a review task', 'close.task-reopened': 'Reopened a review task',
   'contact.create': 'Added a customer or vendor', 'contact.update': 'Changed a customer or vendor',
   'contractor.save': "Changed a contractor's 1099 details", 'contractor.1099-csv': 'Downloaded the 1099 file',

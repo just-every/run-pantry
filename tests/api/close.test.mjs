@@ -546,3 +546,32 @@ test('CLOSE-003 assigned dated tasks and live monthly progress preserve revision
   assert.ok(activity.audit.some(e => e.action === 'close.task-done' && e.subject_id === first.id && JSON.parse(e.detail).after.status === 'done'))
   assert.ok(activity.audit.some(e => e.action === 'close.task-edited' && e.subject_id === first.id && JSON.parse(e.detail).after.assignee === 'owner@example.test'))
 })
+
+test('CLOSE-003 the owner assigns calculated checks to active people by month and revision', async t => {
+  const h = await harness(); t.after(() => h.close())
+  await books(h)
+  const accountant = await h.member('reviewer@example.test', 'accountant')
+  const assign = { period: '2026-09', checkKey: 'evidence', assignee: 'reviewer@example.test', dueDate: '2026-10-06' }
+  const save = (patch, cookie = h.owner, status = 200) => h.command('close.check-assign', { ...assign, ...patch }, cookie, status)
+  await save({}, '', 401)
+  await save({}, accountant, 403)
+  await save({ assignee: 'outsider@example.test' }, h.owner, 409)
+  await save({ dueDate: '2026-13-31' }, h.owner, 400)
+  await save({ checkKey: 'invented' }, h.owner, 404)
+  const first = await save({})
+  await save({}, h.owner, 409)
+  const edit = { assignee: 'owner@example.test', dueDate: '2026-10-09', revision: first.revision }
+  const updated = await save(edit)
+  await save(edit, h.owner, 409)
+  await save({ checkKey: 'bank' })
+  await save({ period: '2026-10' })
+  const close = await h.view('close/2026-09')
+  const evidence = close.checks.find(c => c.key === 'evidence').assignment
+  assert.deepEqual([evidence.assignee, evidence.due_date, evidence.revision], [edit.assignee, edit.dueDate, updated.revision])
+  assert.equal(close.checks.find(c => c.key === 'bank').assignment.assignee, assign.assignee)
+  const board = await h.view('close-board?year=2026')
+  const assignments = period => board.months.find(m => m.id === period).checkAssignments
+  assert.deepEqual(assignments('2026-09').map(a => a.check_key), ['bank', 'evidence'])
+  assert.equal(assignments('2026-10')[0].assignee, assign.assignee)
+  assert.deepEqual(assignments('2026-08'), [])
+})
