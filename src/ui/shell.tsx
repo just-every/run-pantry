@@ -1,6 +1,7 @@
-// The signed-in shell: Pantry's mark, Overview and the daily jobs as tabs with live counts,
+// The signed-in shell: the installation’s mark, Overview and the daily jobs as tabs with live counts,
 // and at the right search, Tools, Settings and who is signed in. Narrower windows use short
 // labels, then a top bar, a bottom bar of four jobs and a Menu that holds everything.
+import branding from '../branding.json'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
@@ -41,7 +42,7 @@ export function Shell() {
   const bar = offer.jobs.slice(0, 4), inMenu = !!current && current !== SEARCH && !bar.some(j => j.to === current)
   return <div className="app">
     <HydrationUnit><header className="app-header">
-      <Entry to="/app" className="brand"><img src="/brand/pantry.svg" alt="" width="28" height="28" /><span>Pantry</span></Entry>
+      <Entry to="/app" className="brand"><img src="/brand/pantry.svg" alt="" width="28" height="28" /><span>{branding.name}</span></Entry>
       <nav className="app-nav" aria-label="Work">{offer.jobs.map(j => <Entry key={j.to} to={j.to} current={current === j.to} className={`nav-link${current === j.to ? ' active' : ''}`} aria-description={waiting(j)}>
         <span className="full-label">{j.tab}</span><span className="short-label">{j.short}</span>{count(j) && <span className="tally" aria-hidden="true">{count(j)}</span>}
       </Entry>)}</nav>
