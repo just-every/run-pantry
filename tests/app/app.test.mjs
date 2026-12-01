@@ -225,7 +225,7 @@ test('REPORT-002 every report opens by clicking it, at 1440 and 390, and a payme
 
 test('BILL-002 owner reviews coding, original documents and vendor history, approves from phone and reapproves changed lines', async t => {
   const mail = []
-  const app = await providerWorker({ bindings: { MAIL_PROVIDER: 'resend', MAIL_API_KEY: 'synthetic-mail-key' }, outbound: async request => {
+  const app = await providerWorker({ bindings: { MAIL_PROVIDER: 'resend', MAIL_API_KEY: crypto.randomUUID() }, outbound: async request => {
     assert.equal(new URL(request.url).href, 'https://api.resend.com/emails')
     mail.push(await request.json())
     return Response.json({ id: `mail-${mail.length}` })

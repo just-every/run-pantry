@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { spreadsheet } from '../xlsx.mjs'
 
-async function downloadedBytes(page, link) {
-  const [file] = await Promise.all([page.waitForEvent('download'), link.click()])
+async function downloadedBytes(page, link, beforeDownload) {
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), link.click(), beforeDownload])
   assert.equal(await file.failure(), null)
   const stream = await file.createReadStream(), chunks = []
   for await (const chunk of stream) chunks.push(chunk)
@@ -86,7 +86,10 @@ export async function taxformJourney({ page, context, app, command, vendor, widt
   await confirm.close()
   await page.getByText('2025 IRIS Taxpayer Portal CSV', { exact: true }).click()
   await page.getByLabel('Payer US phone', { exact: true }).fill('207-555-0100')
-  const { bytes, filename } = await downloadedBytes(page, page.getByRole('button', { name: 'Download the 2025 IRIS CSV' }))
+  const csvResponse = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/1099-nec.iris.csv'), { timeout: 30_000 }).then(async response => {
+    assert.equal(response.status(), 200, response.ok() ? undefined : await response.text())
+  })
+  const { bytes, filename } = await downloadedBytes(page, page.getByRole('button', { name: 'Download the 2025 IRIS CSV' }), csvResponse)
   assert.equal(filename, 'pantry-1099-nec-iris-2025.csv')
   const row = bytes.toString('utf8').split('\r\n').find(line => line.includes(`Cedar Studio Services ${width}`)).split(',')
   assert.deepEqual([row.length, row[3], row[18], row[20], row[37], row[40]],
