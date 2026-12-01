@@ -6,7 +6,7 @@
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
-    "sha256": "4afb54aff4bb60a05f902e67bb9b20f8478c2d6cb76819ce8e17f142224c25b8"
+    "sha256": "384af065c335fc7376f68262c2a5ca13134e195fa7492e30b9aa16c80d19eba2"
   },
   "components": [
     {
