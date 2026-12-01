@@ -23,6 +23,8 @@ export const guard = (condition: string, ...params: unknown[]): Sql =>
 /** The statement just before this one changed exactly `n` rows. */
 export const changed = (n = 1) => q(`INSERT INTO pt_guard SELECT CASE WHEN changes() = ${n} THEN 1 ELSE 0 END`)
 
+export const PERIOD_LOCKED_MESSAGE = 'That date is in a locked period; ask for the period to be reopened first'
+
 export function faultFrom(error: unknown): Fault | null {
   const message = String((error as Error)?.message ?? error)
   if (message.includes('Voided invoice is retained')) return new Fault(409, 'This invoice is voided and its original record is retained')
@@ -31,7 +33,7 @@ export function faultFrom(error: unknown): Fault | null {
   if (message.includes('Asset depreciation plan is retained') || message.includes('Asset source reversed or disposed')) return new Fault(409, 'The retained asset plan or source changed; review the asset before posting')
   if (message.includes('PANTRY_ASSET_DISPOSAL')) return new Fault(409, 'The asset, its depreciation or the prepared disposal changed; review the asset and prepare the disposal again')
   if (message.includes('PANTRY_DIMENSION_REQUIRED_OR_UNKNOWN')) return new Fault(409, 'A required dimension is missing or a dimension value is inactive or unknown; review the line coding')
-  if (message.includes('PANTRY_PERIOD_LOCKED')) return new Fault(409, 'That date is in a locked period; ask for the period to be reopened first')
+  if (message.includes('PANTRY_PERIOD_LOCKED')) return new Fault(409, PERIOD_LOCKED_MESSAGE)
   if (message.includes('PANTRY_ADJUSTING_YEAR_END')) return new Fault(409, 'Adjusting entries must be dated at fiscal year end; review the business fiscal year setting')
   if (message.includes('PANTRY_UNBALANCED')) return new Fault(400, 'Entry does not balance: debits must equal credits')
   if (message.includes('PANTRY_POSTED_IMMUTABLE')) return new Fault(409, 'Posted entries cannot change; reverse the entry to correct it')

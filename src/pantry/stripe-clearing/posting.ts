@@ -8,7 +8,6 @@ import { entryStatements, type Line } from '../journal'
 import { syncCheckout } from '../stripe'
 import { categoryOf, intentOf, isPayout, sourceOf } from './provider'
 import { hold } from './store'
-import { DISPUTE_FEE_REVIEW, isDisputeFee } from './dispute-fees'
 
 const REFUNDS = new Set(['refund', 'refund_failure', 'payment_refund', 'payment_failure_refund', 'dispute', 'dispute_reversal', 'partial_capture_reversal'])
 const FEES = new Set(['fee', 'stripe_fee', 'stripe_fx_fee', 'fee_refund'])
@@ -26,15 +25,13 @@ export async function confirmInvoices(env: Bindings, db: D1Database) {
 export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger: string, bankLedger: string, invoiceErrors: string[]) {
   const item = await one(db, 'SELECT * FROM pt_stripe_clearing_items WHERE id = ? AND account_id = ?', bt.id, s.account_id)
   if (!item || item.entry_id) return false
-  const defer = async (reason: string) => { await hold(db, bt.id, reason); return false }
+  const defer = async (reason: string) => { await hold(db, s.account_id, bt.id, reason); return false }
   if (item.currency !== 'usd') return defer(`Stripe item is in ${item.currency.toUpperCase()}; Pantry keeps US-dollar books.`)
   if (!item.event_date) return defer('Stripe item has no event creation time.')
   if (item.amount_cents - item.fee_cents !== item.net_cents) return defer('Stripe amount less fees does not equal its net amount.')
   const owned=await adoptStripeEventMovement(db,s,item,balanceLedger)
   if(owned!==null)return owned
   if(item.reason)return false
-  if (item.event_date >= s.payouts_from && item.net_cents < 0 && (item.amount_cents === 0 || item.fee_cents === 0)
-    && isDisputeFee(item.type, item.source_id)) return defer(DISPUTE_FEE_REVIEW)
   const dimensions = await processorDimensions(db)
   const category = categoryOf(bt), source = sourceOf(bt), intent = intentOf(bt)
   const isCharge = category === 'charge' || bt.type === 'charge' || bt.type === 'payment'
@@ -47,7 +44,7 @@ export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger:
       if(terminal.amount_cents!==item.amount_cents || terminal.fee_cents!==item.fee_cents)return defer('Stripe activity differs from the Terminal receipt.')
       const entry=await one(db,"SELECT 1 FROM pt_journal_entries WHERE id=? AND status='posted' AND reversed_by_id IS NULL",terminal.journal_id)
       if(!entry)return defer('The Terminal receipt was reversed; review its Stripe activity.')
-      await run(db,[q("UPDATE pt_stripe_clearing_items SET status='adopted',reason='',entry_id=? WHERE id=? AND entry_id IS NULL",terminal.journal_id,item.id),changed(),audit(pantry('stripe'),'stripe.terminal-adopt','stripe-item',item.id,{terminalId:terminal.id})])
+      await run(db,[q("UPDATE pt_stripe_clearing_items SET status='adopted',reason='',entry_id=? WHERE id=? AND account_id=? AND entry_id IS NULL",terminal.journal_id,item.id,s.account_id),changed(),audit(pantry('stripe'),'stripe.terminal-adopt','stripe-item',item.id,{terminalId:terminal.id})])
       return true
     }
     if(!terminal && source.metadata?.pantry_terminal)return defer('Waiting for the Terminal record; this charge will not also be booked as sales.')
@@ -76,16 +73,16 @@ export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger:
   lines = lines.filter(l => l.debit || l.credit)
   if (lines.length < 2) return defer('Stripe item has no nonzero balanced movement to post.')
   const entryId = uid(), by = pantry('stripe')
-  const statements = [...dimensions.guards,guard('EXISTS (SELECT 1 FROM pt_stripe_clearing_items WHERE id = ? AND entry_id IS NULL)', bt.id),
+  const statements = [...dimensions.guards,guard('EXISTS (SELECT 1 FROM pt_stripe_clearing_items WHERE id = ? AND account_id = ? AND entry_id IS NULL)', bt.id, s.account_id),
     guard('NOT EXISTS(SELECT 1 FROM pt_stripe_event_movements WHERE account_id=? AND balance_transaction=?)',s.account_id,bt.id),
     guard("NOT EXISTS(SELECT 1 FROM pt_customer_refunds WHERE provider_account=? AND provider_id=? AND status='succeeded')",s.account_id,item.source_id),
     ...(isCharge && intent ? [guard('NOT EXISTS (SELECT 1 FROM pt_stripe_payments WHERE payment_intent = ?)', intent), guard('NOT EXISTS(SELECT 1 FROM pt_terminal_payments WHERE payment_intent=?)',intent)] : []),
     ...entryStatements({ id: entryId, date: item.event_date, memo, sourceKind: 'bank', sourceId: isPayout(bt) && bt.type === 'payout' ? item.payout_id ?? bt.id : bt.id, preparedBy: by.email, preparedKind: 'import', lines }, by.email),
-    q("UPDATE pt_stripe_clearing_items SET status = 'posted', reason = '', entry_id = ? WHERE id = ? AND entry_id IS NULL", entryId, bt.id), changed(),
+    q("UPDATE pt_stripe_clearing_items SET status = 'posted', reason = '', entry_id = ? WHERE id = ? AND account_id = ? AND entry_id IS NULL", entryId, bt.id, s.account_id), changed(),
     audit(by, 'stripe.clearing', 'stripe-item', bt.id, { type: category, net: item.net_cents, entryId })]
   try { await run(db, statements); return true } catch (error) {
     if (!(error instanceof Fault)) throw error
-    await hold(db, bt.id, error.message); return false
+    await hold(db, s.account_id, bt.id, error.message); return false
   }
 }
 
@@ -93,17 +90,17 @@ async function adoptInvoice(db: D1Database, s: Data, item: Data, payment: Data, 
   const dimensions = await processorDimensions(db)
   const by = pantry('stripe'), statements: Sql[] = [...dimensions.guards]
   let feeEntry = payment.fee_entry_id
-  if (feeEntry && Number(payment.fee_cents) !== item.fee_cents) { await hold(db, item.id, 'Stripe fee differs from the fee already booked for this invoice.'); return false }
+  if (feeEntry && Number(payment.fee_cents) !== item.fee_cents) { await hold(db, s.account_id, item.id, 'Stripe fee differs from the fee already booked for this invoice.'); return false }
   if (!feeEntry && item.fee_cents !== 0) {
     feeEntry = uid()
     statements.push(...entryStatements({ id: feeEntry, date: item.event_date, memo: `Stripe invoice fee ${item.id}`, sourceKind: 'bank', sourceId: payment.id,
       preparedBy: by.email, preparedKind: 'import', lines: [{...signedLine(s.fee_account_id, item.fee_cents, 'Stripe invoice fee'),...dimensions.coding('fees')}, {...signedLine(balanceLedger, -item.fee_cents, 'Stripe invoice fee'),...dimensions.coding('clearing')}] }, by.email),
     q('UPDATE pt_stripe_payments SET fee_entry_id = ?, fee_cents = ?, updated_at = ? WHERE id = ? AND fee_entry_id IS NULL', feeEntry, item.fee_cents, now(), payment.id), changed())
   }
-  statements.push(q("UPDATE pt_stripe_clearing_items SET status = 'adopted', reason = '', entry_id = ?, fee_entry_id = ? WHERE id = ? AND entry_id IS NULL", payment.journal_id, feeEntry, item.id), changed(),
+  statements.push(q("UPDATE pt_stripe_clearing_items SET status = 'adopted', reason = '', entry_id = ?, fee_entry_id = ? WHERE id = ? AND account_id = ? AND entry_id IS NULL", payment.journal_id, feeEntry, item.id, s.account_id), changed(),
     audit(by, 'stripe.clearing-adopt', 'stripe-item', item.id, { paymentId: payment.payment_id, entryId: payment.journal_id, feeEntryId: feeEntry }))
   try { await run(db, statements); return true } catch (error) {
     if (!(error instanceof Fault)) throw error
-    await hold(db, item.id, error.message); return false
+    await hold(db, s.account_id, item.id, error.message); return false
   }
 }

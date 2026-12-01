@@ -14,7 +14,7 @@ export async function adoptStripeEventMovement(db: D1Database, settings: Data, i
     if (refund) movement = { account_id: settings.account_id, balance_transaction: item.id, source_id: refund.provider_id, kind: 'refund', amount_cents: -refund.amount_cents, owned_entry: refund.journal_id, refund_status: refund.status, refund_id: refund.id }
   }
   if (!movement) return null
-  const defer = async (reason: string) => { await hold(db, item.id, reason); return false }
+  const defer = async (reason: string) => { await hold(db, settings.account_id, item.id, reason); return false }
   if (!movement.owned_entry) return defer('Waiting for the invoice refund to settle and post; this provider refund will not be booked twice.')
   const journal = await one(db, 'SELECT * FROM pt_journal_entries WHERE id=?', movement.owned_entry)
   if (!journal || journal.status !== 'posted' || journal.reversed_by_id) return defer('The linked invoice movement is missing, unposted or reversed; reconcile it before closing Stripe clearing.')
@@ -33,7 +33,7 @@ export async function adoptStripeEventMovement(db: D1Database, settings: Data, i
   }
   statements.push(guard('EXISTS(SELECT 1 FROM pt_journal_entries WHERE id=? AND status=\'posted\' AND reversed_by_id IS NULL)', movement.owned_entry),
     q(`INSERT INTO pt_stripe_event_movements(account_id,balance_transaction,source_id,kind,amount_cents,entry_id,refund_id) VALUES(?,?,?,?,?,?,?) ON CONFLICT(account_id,balance_transaction) DO NOTHING`, settings.account_id, item.id, movement.source_id, movement.kind, movement.amount_cents, movement.refund_id ? null : movement.owned_entry, movement.refund_id ?? null),
-    q("UPDATE pt_stripe_clearing_items SET status='adopted',reason='',entry_id=?,fee_entry_id=? WHERE id=? AND entry_id IS NULL", movement.owned_entry, feeEntry, item.id), changed(),
+    q("UPDATE pt_stripe_clearing_items SET status='adopted',reason='',entry_id=?,fee_entry_id=? WHERE id=? AND account_id=? AND entry_id IS NULL", movement.owned_entry, feeEntry, item.id, settings.account_id), changed(),
     audit(by, 'stripe.clearing-adopt', 'stripe-item', item.id, { kind: movement.kind, entryId: movement.owned_entry, feeEntryId: feeEntry }))
   try { await run(db, statements); return true } catch (error) {
     if (!(error instanceof Fault)) throw error

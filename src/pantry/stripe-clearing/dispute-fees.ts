@@ -1,12 +1,8 @@
-import { guard, one } from '../db'
+import { guard, one, PERIOD_LOCKED_MESSAGE } from '../db'
 
 export const STRIPE_DISPUTE_FEE_ACTION = 'stripe-dispute-fee'
 export const STRIPE_CLEARING_AGENT = 'pantry:stripe-clearing'
-export const DISPUTE_FEE_REVIEW = 'Stripe dispute fee is awaiting review.'
-
-export function isDisputeFee(type: string, sourceId: string | null) {
-  return type === 'dispute_fee' || (['stripe_fee', 'fee'].includes(type) && !!sourceId?.startsWith('dp_'))
-}
+const DISPUTE_FEE_REVIEW = 'Stripe dispute fee is awaiting review.'
 
 export const clearingLedgerTotal = (account: string) => `SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0)
   FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
@@ -31,10 +27,19 @@ const evidence = `SELECT i.id, i.source_id AS sourceId, i.event_date AS date, i.
   JOIN pt_accounts a ON a.id = s.fee_account_id AND a.active = 1 AND a.type = 'expense'
   WHERE s.id = 1 AND s.payout_bank_account_id IS NOT NULL AND s.payouts_error = ''
     AND s.payouts_claim_until IS NULL AND x.complete = 1 AND x.provider_cents IS NOT NULL
+    AND x.observed_at >= s.connected_at
     AND i.entry_id IS NULL AND i.fee_entry_id IS NULL AND i.status = 'held' AND i.currency = 'usd'
     AND i.event_date >= s.payouts_from AND i.net_cents < 0 AND i.amount_cents - i.fee_cents = i.net_cents
     AND (i.amount_cents = 0 OR i.fee_cents = 0)
-    AND (i.reason = ? OR (i.type = 'dispute_fee' AND i.reason = 'Unsupported Stripe item ' || i.id || ' (dispute_fee); review before posting.'))
+    AND (
+      (i.type = 'dispute_fee' AND i.reason IN (?, 'Unsupported Stripe item ' || i.id || ' (dispute_fee); review before posting.'))
+      OR (
+        (i.type = 'dispute_fee' OR (i.type IN ('stripe_fee', 'fee', 'dispute') AND substr(i.source_id, 1, 3) = 'dp_'
+          AND (i.type <> 'dispute' OR i.amount_cents = 0)))
+        AND i.reason = ? AND EXISTS (
+          SELECT 1 FROM pt_periods p WHERE p.status = 'locked' AND i.event_date BETWEEN p.start_date AND p.end_date)
+      )
+    )
     AND (${clearingLedgerTotal('b.account_id')}) = x.provider_cents - i.net_cents
     AND NOT EXISTS (SELECT 1 FROM pt_stripe_event_movements m WHERE m.account_id = s.account_id AND m.balance_transaction = i.id)
     AND NOT EXISTS (SELECT 1 FROM pt_customer_refunds r WHERE r.provider_account = s.account_id AND r.provider_id = i.source_id)
@@ -50,9 +55,9 @@ const evidence = `SELECT i.id, i.source_id AS sourceId, i.event_date AS date, i.
     )`
 
 export async function disputeFeeEvidence(db: D1Database) {
-  return one<Evidence>(db, evidence, DISPUTE_FEE_REVIEW)
+  return one<Evidence>(db, evidence, DISPUTE_FEE_REVIEW, PERIOD_LOCKED_MESSAGE)
 }
 
 export function disputeFeeGuard(id: string, revision: string) {
-  return guard(`EXISTS (SELECT 1 FROM (${evidence}) WHERE id = ? AND revision = ?)`, DISPUTE_FEE_REVIEW, id, revision)
+  return guard(`EXISTS (SELECT 1 FROM (${evidence}) WHERE id = ? AND revision = ?)`, DISPUTE_FEE_REVIEW, PERIOD_LOCKED_MESSAGE, id, revision)
 }

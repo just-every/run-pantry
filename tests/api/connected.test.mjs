@@ -312,7 +312,10 @@ test('PROC-003 / CLOSE-004 omitted refund remains a named dashboard and close ex
 
 test('AGENT-004 a retained Stripe dispute fee explains the exact clearing difference and posts once after approval', async t => {
   const provider = clearingProvider({ missingRefund: false, disputeFee: true })
-  const h = await harness({ outbound: provider.outbound }); t.after(() => h.close())
+  let providerAccount = 'acct_clearing'
+  const h = await harness({ outbound: request => new URL(request.url).pathname === '/v1/account'
+    ? Response.json({ id: providerAccount, country: 'US', default_currency: 'usd' })
+    : provider.outbound(request) }); t.after(() => h.close())
   const { acct } = await books(h)
   const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Chase', accountId: acct['1000'], numberLast4: '4821', openingDate: '2026-01-01', openingBalance: '0.00' })
   await h.command('stripe.connect', { secretKey: 'sk_test_' + 'syntheticclearingfixture0123456789' })
@@ -358,6 +361,16 @@ test('AGENT-004 a retained Stripe dispute fee explains the exact clearing differ
   assert.deepEqual((await h.view('journal')).entries, before)
   provider.repair()
   await h.command('stripe.payouts-sync', {})
+  // A different Stripe connection cannot see or prepare a fee from the previous one.
+  providerAccount = 'acct_other'
+  await h.command('stripe.connect', { secretKey: 'synthetic-pantry-35' })
+  assert.equal((await h.view('stripe/clearing')).disputeFee, null)
+  assert.equal((await agent.call('context')).stripeDisputeFee, null)
+  await h.command('proposal.stripe-dispute-fee', input, h.owner, 409)
+  providerAccount = 'acct_clearing'
+  await h.command('stripe.connect', { secretKey: 'synthetic-pantry-35' })
+  assert.equal((await h.view('stripe/clearing')).disputeFee, null)
+  await h.command('stripe.payouts-sync', {})
   const refreshed = await prepare()
   assert.notEqual(refreshed.id, p.id)
   await h.command('stripe.payouts-sync', {})
@@ -380,6 +393,56 @@ test('AGENT-004 a retained Stripe dispute fee explains the exact clearing differ
   assert.equal(tied.disputeFee, null)
   assert.equal(at(tied.items, item => item.id === fee.id).entryId, approved.result_id)
   await h.command('proposal.stripe-dispute-fee', input, h.owner, 409)
+})
+
+test('PAN-19 / AGENT-004 supported Stripe dispute fees still post automatically unless their event date is locked', async t => {
+  const provider = clearingProvider({ missingRefund: false })
+  const feeItem = at(provider.items, item => item.id === 'txn_dispute_fee')
+  const h = await harness({ outbound: provider.outbound }); t.after(() => h.close())
+  const { acct } = await books(h)
+  const { tasks } = await h.command('close.tasks', { period: '2026-08' })
+  for (const task of tasks) await h.command('close.task', { id: task.id, revision: task.revision, done: true, note: 'Reviewed empty month' })
+  await h.command('period.lock', { period: '2026-08' })
+
+  // The older fee arrives after close. The ordinary dispute fee is still booked on sight.
+  Object.assign(feeItem, { reporting_category: 'fee', source: { id: 'dp_current', object: 'dispute' } })
+  provider.items.push({ ...feeItem, id: 'txn_late_fee', amount: -200, net: -200,
+    created: Date.parse('2026-08-31T23:30:00Z') / 1000, source: { id: 'dp_late', object: 'dispute' } })
+  provider.payout.amount -= 200
+  const payoutItem = at(provider.items, item => item.id === 'txn_payout')
+  payoutItem.amount += 200
+  payoutItem.net += 200
+
+  const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Chase', accountId: acct['1000'], numberLast4: '4821', openingDate: '2026-01-01', openingBalance: '0.00' })
+  await h.command('stripe.connect', { secretKey: 'synthetic-pantry-35' })
+  await h.command('stripe.payouts', { bankAccountId: bank.id, salesAccountId: acct['4000'], from: '2026-08-01' })
+  const clearing = await h.view('stripe/clearing')
+  const before = (await h.view('journal')).entries
+  const current = at(before, entry => entry.source_id === feeItem.id)
+  assert.equal(current.entry_date, '2026-09-07')
+  assert.deepEqual(lines(current), [['Stripe balance', 0, 500], ['Stripe fees', 500, 0]])
+  assert.equal(clearing.differenceCents, 200)
+  assert.match(at(clearing.items, item => item.id === 'txn_late_fee').reason, /locked period/)
+  const fee = clearing.disputeFee
+  assert.deepEqual([fee.id, fee.sourceId, fee.date, fee.amountCents], ['txn_late_fee', 'dp_late', '2026-08-31', 200])
+
+  const p = await h.command('proposal.stripe-dispute-fee', { id: fee.id, revision: fee.revision })
+  const preview = async date => (await h.command('proposal.preview', { id: p.id, revision: p.revision, date })).effects
+  const decide = effects => ({ id: p.id, revision: p.revision, decision: 'approve', date: effects.date, previewToken: effects.token })
+  const locked = await preview(fee.date)
+  assert.deepEqual(locked.locks.map(lock => lock.id), ['2026-08'])
+  await h.command('proposal.decide', decide(locked), h.owner, 409)
+  const open = await preview('2026-09-01')
+  assert.deepEqual(open.locks, [])
+  assert.deepEqual((await h.view('journal')).entries, before)
+  const approved = await h.command('proposal.decide', decide(open))
+  await h.command('stripe.payouts-sync', {})
+  const after = (await h.view('journal')).entries
+  const posted = after.filter(entry => entry.source_id === fee.id)
+  assert.equal(posted.length, 1)
+  assert.deepEqual([posted[0].id, posted[0].proposal_id, posted[0].entry_date], [approved.result_id, p.id, '2026-09-01'])
+  assert.deepEqual(lines(posted[0]), [['Stripe balance', 0, 200], ['Stripe fees', 200, 0]])
+  assert.equal((await h.view('stripe/clearing')).ok, true)
 })
 
 test('PROC-003 a locked event and an incomplete Stripe inventory stay named and never claim a clearing tie',async t=>{

@@ -17,8 +17,8 @@ export async function observe(db: D1Database, account: string, bt: Data, scan: s
   intentOf(bt), objectId(bt.source), payoutId ?? (isPayout(bt) ? objectId(bt.source) : null), valid && eventDate ? 'observed' : 'held', valid && eventDate ? '' : 'Stripe item has invalid amounts or no event creation time.', scan, payoutId === null ? 1 : 0)])
 }
 
-export async function hold(db: D1Database, id: string, reason: string) {
-  await run(db, [q("UPDATE pt_stripe_clearing_items SET status = 'held', reason = ? WHERE id = ? AND entry_id IS NULL", reason, id)])
+export async function hold(db: D1Database, account: string, id: string, reason: string) {
+  await run(db, [q("UPDATE pt_stripe_clearing_items SET status = 'held', reason = ? WHERE id = ? AND account_id = ? AND entry_id IS NULL", reason, id, account)])
 }
 
 export async function snapshot(db: D1Database, settings: Data, scan: string, provider: number | null, complete: boolean, reason: string) {

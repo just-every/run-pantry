@@ -24,7 +24,7 @@ async function coverLegacy(db: D1Database, s: Data, key: string, scan: string, g
     }
     for (const bt of list.items) {
       await observe(db, s.account_id, bt, globalIds.has(bt.id) ? scan : `payout-only:${scan}`, payout.id)
-      await run(db, [q("UPDATE pt_stripe_clearing_items SET status = 'legacy-covered', entry_id = ?, reason = '' WHERE id = ? AND entry_id IS NULL", payout.entry_id, bt.id)])
+      await run(db, [q("UPDATE pt_stripe_clearing_items SET status = 'legacy-covered', entry_id = ?, reason = '' WHERE id = ? AND account_id = ? AND entry_id IS NULL", payout.entry_id, bt.id, s.account_id)])
     }
     // Some Stripe responses omit the payout debit from the filtered itemization.
     await run(db, [q("UPDATE pt_stripe_clearing_items SET status = 'legacy-covered', entry_id = ?, reason = '' WHERE payout_id = ? AND account_id = ? AND entry_id IS NULL", payout.entry_id, payout.id, s.account_id)])
@@ -46,7 +46,7 @@ export async function syncClearing(env: Bindings, db: D1Database, s: Data, key: 
     if (invoiceErrors.length) reasons.push(`Checkout sessions ${invoiceErrors.join(', ')} could not be confirmed; review their invoice receipts.`)
     const balance = (await one(db, 'SELECT account_id FROM pt_bank_accounts WHERE id = ?', s.bank_account_id))!
     const bank = (await one(db, 'SELECT account_id FROM pt_bank_accounts WHERE id = ?', s.payout_bank_account_id))!
-    if (legacyReasons.length) for (const bt of inventory.items) await hold(db, bt.id, `Waiting for legacy payout coverage: ${legacyReasons.join(' ')}`)
+    if (legacyReasons.length) for (const bt of inventory.items) await hold(db, s.account_id, bt.id, `Waiting for legacy payout coverage: ${legacyReasons.join(' ')}`)
     if (!legacyReasons.length) for (const bt of [...inventory.items].sort((a, b) => Number(a.created) - Number(b.created))) {
       await postItem(db, s, bt, balance.account_id, bank.account_id, invoiceErrors)
     }
@@ -61,11 +61,11 @@ export async function syncClearing(env: Bindings, db: D1Database, s: Data, key: 
       if (!items.complete) reasons.push(items.reason)
       for (const bt of items.items) {
         await observe(db, s.account_id, bt, ids.has(bt.id) ? scan : `payout-only:${scan}`, payout.id)
-        if (!ids.has(bt.id)) await hold(db, bt.id, `Stripe item ${bt.id} appears in payout ${payout.id} but is missing from the independent balance-transaction inventory.`)
+        if (!ids.has(bt.id)) await hold(db, s.account_id, bt.id, `Stripe item ${bt.id} appears in payout ${payout.id} but is missing from the independent balance-transaction inventory.`)
       }
       const split = splitPayout(payout, items.items, recorded)
       const payoutBt = inventory.items.find(bt => bt.id === objectId(payout.balance_transaction)) ?? inventory.items.find(bt => isPayout(bt) && objectId(bt.source) === payout.id && bt.type === 'payout')
-      const posted = payoutBt ? await one(db, 'SELECT * FROM pt_stripe_clearing_items WHERE id = ?', payoutBt.id) : null
+      const posted = payoutBt ? await one(db, 'SELECT * FROM pt_stripe_clearing_items WHERE id = ? AND account_id = ?', payoutBt.id, s.account_id) : null
       const reason = !items.complete ? items.reason : split.currency !== 'usd' ? `This payout is in ${split.currency.toUpperCase()}; Pantry keeps US-dollar books.` : !split.ok ? split.reason : !posted ? `Stripe payout balance transaction ${objectId(payout.balance_transaction) ?? payout.id} is missing from the provider inventory.` : !['posted', 'legacy-covered'].includes(posted.status) ? posted.reason || 'The payout transfer is not posted.' : ''
       await run(db, [payoutRow(payout, split, reason ? split.currency === 'usd' ? 'held' : 'other-currency' : 'booked', reason, posted?.entry_id ?? null)])
       if (reason) counts.held++; else counts.booked++
