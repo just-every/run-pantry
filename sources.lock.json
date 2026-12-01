@@ -7268,7 +7268,7 @@
       "executable": false
     },
     "tests/api/search-scale.mjs": {
-      "sha256": "4d1a8666c088a4a7303480b93904794f628d8f481d64e9d6669d8abadd3964a3",
+      "sha256": "a47b98029cf3faec868536f0459cc3239bd001103def628e1f9e27911c503ecc",
       "executable": false
     },
     "tests/api/search-scenario.mjs": {
