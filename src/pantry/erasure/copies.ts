@@ -50,6 +50,7 @@ const FIELDS: Record<string, string[]> = {
   pt_matches: ['note'],
   pt_reconciliations: ['snapshot'],
   pt_close_tasks: ['note'],
+  pt_payroll_evidence: ['file_name'],
   pt_reopen_requests: ['reason'],
   pt_review_notes: ['note'],
   pt_receipt_waivers: ['reason'],

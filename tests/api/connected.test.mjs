@@ -348,13 +348,35 @@ test('PAYROLL-002 three pay runs tie to quarterly provider evidence and a correc
   await upload(content(), undefined, bookkeeper, 403)
   await upload(content(), undefined, '', 401)
   await upload(content().replace('suta-wages', 'suta-taxes'), undefined, accountant, 400)
+  await upload(content().replace('amount\n', 'amount,employee_name\n'), undefined, accountant, 400)
+  await upload(content().replace(`${liabilities.code},900.00`, '2100,900.00'), undefined, accountant, 400)
   let evidence = await upload(content('128.00', ''))
   assert.match(evidence.check.detail, /Payment evidence is missing for/)
+  const firstSource = evidence.evidence.documentId
   evidence = await upload(content('123.00', '875.00'), evidence.evidence.revision)
   assert.deepEqual(evidence.totals.map(t => t.differenceCents), [0, 0, 0, 500, 2500])
-  const clean = await upload(content(), evidence.evidence.revision)
+  const original = '\uFEFF' + content().replaceAll('\n', '\r\n') + '\r\n'
+  const clean = await upload(original, evidence.evidence.revision)
   assert.equal(clean.check.ok, true)
   await upload(content(), evidence.evidence.revision, accountant, 409)
+  const savedSource = await fetch(`${h.origin}/api/pantry/documents/${clean.evidence.documentId}`, { headers: { cookie: accountant } })
+  assert.equal(savedSource.status, 200)
+  assert.deepEqual(Buffer.from(await savedSource.arrayBuffer()), Buffer.from(original))
+  await h.view(`documents/${clean.evidence.documentId}`, '', 401)
+  assert.equal(await h.view(`documents/${firstSource}`, accountant), content('128.00', ''))
+  assert.equal((await h.view('documents')).documents.filter(d => d.linked_kind === 'payroll-evidence').length, 3)
+  assert.equal((await readClose()).ready, true)
+
+  const mixed = await post('Mixed liability reclass and cash payment', [
+    { accountId: liabilityId, debit: '100.00' },
+    { accountId: acct['1000'], credit: '50.00' },
+    { accountId: acct['3000'], credit: '50.00' },
+  ])
+  close = await readClose()
+  assert.equal(close.ready, false)
+  assert.equal(close.payrollTieOut.totals.at(-1).ledgerCents, null)
+  assert.match(check(close).detail, /mixed cash journal/)
+  await h.command('journal.reverse', { id: mixed.id, date: end, reason: 'Separate the liability reclass from the payment' })
   assert.equal((await readClose()).ready, true)
 
   const adjustment = await post('Year-end wage adjustment', [{ accountId: wageId, debit: '25.00' }, { accountId: acct['3000'], credit: '25.00' }], true)
@@ -367,6 +389,8 @@ test('PAYROLL-002 three pay runs tie to quarterly provider evidence and a correc
   assert.match(blocked.error, /Quarterly payroll ties to provider evidence/)
   let yearEnd = await h.view('year-end/2026', accountant)
   assert.deepEqual(at(yearEnd.payrollQuarters, q => q.period === period), close.payrollTieOut)
+  const pkg = await h.view(`package/${period}`, accountant)
+  assert.deepEqual(pkg.close.payrollTieOut, close.payrollTieOut)
   assert.equal(check(yearEnd, 'year-end-payroll-tie-out').ok, false)
   assert.match(check(yearEnd, 'year-end-payroll-tie-out').detail, /Form 941 wages/)
 
@@ -376,7 +400,9 @@ test('PAYROLL-002 three pay runs tie to quarterly provider evidence and a correc
   assert.deepEqual(close.payrollTieOut.totals.map(t => t.differenceCents), [0, 0, 0, 0, 0])
   yearEnd = await h.view('year-end/2026', accountant)
   assert.equal(check(yearEnd, 'year-end-payroll-tie-out').ok, true)
-  assert.ok((await h.view('activity')).audit.some(a => a.action === 'payroll.evidence-upload' && a.subject_id === period))
+  const recorded = at((await h.view('activity')).audit, a => a.action === 'payroll.evidence-upload' && a.subject_revision === clean.evidence.revision)
+  assert.equal(recorded.subject_id, period)
+  assert.equal(JSON.parse(recorded.detail).sha256, clean.evidence.sha256)
   assert.equal((await h.command('period.lock', { period }, accountant)).status, 'locked')
   await upload(content(), clean.evidence.revision, accountant, 409)
 })

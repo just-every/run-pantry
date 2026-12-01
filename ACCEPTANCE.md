@@ -1126,7 +1126,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 2. See the quarter-end comparison flag the difference and clear after the correction.
 
 **Evidence.** `src/pantry/payroll-tie-out.ts`, `src/pantry/close.ts`, `src/pantry/year-end-checks.ts`, `src/ui/payroll-tie-out.tsx`, `migrations/core/0126_payroll_tie_out.sql`, `tests/api/connected.test.mjs`, `tests/app/year-end.test.mjs`
-**Gap.** Accountants upload aggregate payroll liability payment, Form 941 and state unemployment totals with ledger account mappings. Quarter close and fiscal year-end expose differences and identify the affected quarter's imported Gusto pay runs. Three synthetic pay runs prove that a posted adjustment blocks close until a correcting journal restores the tie. Provider-native report ingestion and payment-to-run attribution remain open.
+**Gap.** Owners and accountants upload aggregate payroll liability payment, Form 941 and state unemployment totals in Pantry’s CSV format. Pantry keeps each original CSV with its revision and compares the mapped accounts at quarter close and fiscal year-end. Differences show the quarter’s imported Gusto pay runs, and mixed cash entries require review. Three synthetic pay runs prove that a posted adjustment blocks close until a correcting journal restores the tie. Provider-native reports, Form 941 tax-basis mapping from the default Gusto postings and individual payment-to-run attribution remain open.
 
 ### US sales tax and 1099s
 

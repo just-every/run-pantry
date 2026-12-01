@@ -85,6 +85,6 @@ export function Close() {
         </Card>
       </div>
     </div>}
-    <YearEnd period={period} />
+    <YearEnd period={period} payrollRevision={s?.payrollTieOut?.evidence?.revision} />
   </>
 }

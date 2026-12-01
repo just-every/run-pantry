@@ -1,10 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Action, Card, Chip, Loading, Table, command, day, monthName, usd, useShared, useView, type D } from './kit'
 import { PayrollComparisons } from './payroll-tie-out'
 
-function YearEndPanel({ year }: { year: number }) {
+function YearEndPanel({ year, payrollRevision }: { year: number; payrollRevision?: string }) {
   const { data: s, error, reload } = useView<D>(`year-end/${year}`), shared = useShared()
+  const reviewedPayroll = useRef(payrollRevision)
+  useEffect(() => {
+    if (reviewedPayroll.current === payrollRevision) return
+    reviewedPayroll.current = payrollRevision
+    void reload()
+  }, [payrollRevision, reload])
   const [selectedBasis, setBasis] = useState<string | null>(null), basis = selectedBasis ?? (shared.state.settings?.entity?.tax_method === 'cash' ? 'cash' : 'accrual')
   if (!s) return <Loading error={error} what="year-end" />
   const earnings = (bs: D, id: string) => bs.equity.find((e: D) => e.id === id)?.amount ?? 0
@@ -41,7 +47,7 @@ function YearEndPanel({ year }: { year: number }) {
   </div>
 }
 
-export function YearEnd({ period }: { period: string }) {
+export function YearEnd({ period, payrollRevision }: { period: string; payrollRevision?: string }) {
   const shared = useShared(), [open, setOpen] = useState(false)
   const startMonth = Number(shared.state.settings?.entity?.fiscal_year_start ?? 1)
   const initialYear = Number(period.slice(0, 4)) + (startMonth > 1 && Number(period.slice(5)) >= startMonth ? 1 : 0)
@@ -49,7 +55,7 @@ export function YearEnd({ period }: { period: string }) {
   return <div id="fiscal-year-end"><Card title="Fiscal year-end">
     <details onToggle={e => setOpen(e.currentTarget.open)}><summary>Review and lock a fiscal year</summary>
       <div className="field inline"><label htmlFor="fiscal-end-year">Fiscal year ending in</label><input id="fiscal-end-year" type="number" min="2000" max="9998" value={year} onChange={e => { const value = Number(e.target.value); if (value >= 2000 && value <= 9998) setChosen(value) }} /></div>
-      {open && <YearEndPanel key={year} year={year} />}
+      {open && <YearEndPanel key={year} year={year} payrollRevision={payrollRevision} />}
     </details>
   </Card></div>
 }

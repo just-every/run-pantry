@@ -77,27 +77,37 @@ test('PAYROLL-002 upload a quarter CSV in Close and read its difference at fisca
   await cmd('entity.save', { legalName: 'Rivera Design Studio LLC', entityType: 'single-member-llc', state: 'NY',
     fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2025-01-01' })
   await cmd('chart.start', {})
+  await cmd('account.save', { code: '6600', name: 'Payroll wages', type: 'expense' })
+  await cmd('account.save', { code: '6610', name: 'Federal payroll taxes', type: 'expense' })
+  await cmd('account.save', { code: '6640', name: 'NY unemployment wages', type: 'expense' })
+  await cmd('account.save', { code: '6650', name: 'NY unemployment tax', type: 'expense' })
   await cmd('account.save', { code: '2300', name: 'Payroll liabilities', type: 'liability' })
   const page = await owner.newPage(), errors = []
   page.on('pageerror', error => errors.push(String(error)))
   await page.goto(`${app.origin}/app/close?period=2025-09`)
   const quarter = page.locator('#payroll-tie-out')
+  await page.getByText('Review and lock a fiscal year', { exact: true }).click()
+  const fiscal = page.locator('#fiscal-year-end')
+  await fiscal.getByRole('heading', { name: 'Year-end readiness' }).waitFor()
+  const bytes = Buffer.from('\uFEFF' + [
+    'kind,state,account_codes,amount',
+    '941-wages,,6600|6640,10.00',
+    '941-taxes,,6610,0.00',
+    'suta-wages,NY,6640,0.00',
+    'suta-taxes,NY,6650,0.00',
+    'liability-payments,,2300,0.00',
+  ].join('\r\n'))
   await quarter.getByLabel('Payroll evidence CSV').setInputFiles({ name: 'provider-2025-q3.csv', mimeType: 'text/csv',
-    buffer: Buffer.from([
-      'kind,state,account_codes,amount',
-      '941-wages,,6200,10.00',
-      '941-taxes,,6200,0.00',
-      'suta-wages,NY,6200,0.00',
-      'suta-taxes,NY,6200,0.00',
-      'liability-payments,,2300,0.00',
-    ].join('\n')) })
+    buffer: bytes })
   await quarter.getByRole('button', { name: 'Upload payroll evidence' }).click()
   const quarterRow = quarter.getByRole('row').filter({ hasText: 'Form 941 wages' })
   await quarterRow.waitFor()
   assert.deepEqual((await quarterRow.getByRole('cell').allTextContents()).slice(2), ['$10.00', '$0.00', '−$10.00'])
   assert.equal(await page.getByRole('button', { name: 'Lock September 2025' }).isDisabled(), true)
-  await page.getByText('Review and lock a fiscal year', { exact: true }).click()
-  const fiscal = page.locator('#fiscal-year-end')
+  const sourceUrl = await quarter.getByRole('link', { name: 'provider-2025-q3.csv' }).getAttribute('href')
+  const original = await owner.request.get(app.origin + sourceUrl)
+  assert.equal(original.status(), 200)
+  assert.deepEqual(await original.body(), bytes)
   await fiscal.getByText('Payroll quarter ending September 2025 · Review needed', { exact: true }).click()
   const fiscalRow = fiscal.getByRole('row').filter({ hasText: /^Form 941 wages/ })
   assert.equal(await fiscalRow.getByRole('cell').last().textContent(), '−$10.00')
