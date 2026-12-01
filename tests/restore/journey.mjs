@@ -279,21 +279,6 @@ export async function roundTripRestore(t) {
   assert.match(unverified, /erasure history unverified/i)
   await ok(second, ['setup', '--owner-email', 'you@dev.localhost', '--port', String(port2), '--non-interactive'])
   server = await dev(second, port2); context = await signIn(browser, server)
-  const people = await context.newPage()
-  await people.goto(server.origin + '/app/settings/people')
-  const salesRow = people.getByRole('row').filter({ hasText: salesEmail })
-  await salesRow.getByText('Sales', { exact: true }).waitFor()
-  await salesRow.getByText('Needs invitation', { exact: true }).waitFor()
-  await salesRow.getByRole('button', { name: 'Send sign-in invitation' }).click()
-  await salesRow.getByText('Active', { exact: true }).waitFor()
-  await people.goto(server.origin + '/signout')
-  await people.getByRole('link', { name: 'Switch person' }).click()
-  await people.getByRole('link', { name: 'Sign in as Restore Dispatch' }).click()
-  await people.waitForURL(server.origin + '/app/sales')
-  assert.equal((await context.request.get(server.origin + '/api/pantry/bank')).status(), 403)
-  await people.close()
-  await context.close()
-  context = await signIn(browser, server)
   assert.equal((await context.request.get(server.origin+new URL(w9Request.url).pathname)).status(),404,'the restored public W-9 request is closed')
   const restoredReminders=await (await context.request.get(`${server.origin}/api/pantry/tax-reminders`)).json()
   assert.equal(restoredReminders.enabled,false)
@@ -322,6 +307,21 @@ export async function roundTripRestore(t) {
   const freshSecret=(await enable.json()).secret
   assert.ok(typeof freshSecret==='string'&&freshSecret!==webhook.secret,'restoring requires a fresh signing secret')
   assert.ok(!JSON.stringify(await (await context.request.get(`${server.origin}/api/pantry/webhooks`)).json()).includes(freshSecret))
+
+  // Sending a fresh invitation writes a new audit event. Compare the restored
+  // books and original audit trail before exercising this write.
+  const people = await context.newPage()
+  await people.goto(server.origin + '/app/settings/people')
+  const salesRow = people.getByRole('row').filter({ hasText: salesEmail })
+  await salesRow.getByText('Sales', { exact: true }).waitFor()
+  await salesRow.getByText('Needs invitation', { exact: true }).waitFor()
+  await salesRow.getByRole('button', { name: 'Send sign-in invitation' }).click()
+  await salesRow.getByText('Active', { exact: true }).waitFor()
+  await people.goto(server.origin + '/signout')
+  await people.getByRole('link', { name: 'Switch person' }).click()
+  await people.getByRole('link', { name: 'Sign in as Restore Dispatch' }).click()
+  await people.waitForURL(server.origin + '/app/sales')
+  assert.equal((await context.request.get(server.origin + '/api/pantry/bank')).status(), 403)
 
   await context.close(); await server.stop()
 
