@@ -8,10 +8,10 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 113 | 21 | 156 |
+| Core | 22 | 114 | 20 | 156 |
 | Agent surface | 0 | 0 | 5 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 22 | 113 | 26 | 161 |
+| Full target | 22 | 114 | 25 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -1117,7 +1117,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 
 #### PAYROLL-002 — Payroll liabilities reconciled
 
-Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
+Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 
 **Requirement.** Each payroll liability account is tied to the provider's tax and benefit payments. At quarter end, the provider's Form 941 wage and tax totals and its state unemployment totals are compared with the ledger's wage and tax accounts. A difference is a close exception naming the pay run. Each new filing, readiness or payroll-reconciliation capability here feeds CLOSE-005’s fiscal year-end checklist and evidence before shipping.
 
@@ -1125,8 +1125,8 @@ Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 1. Close a quarter with three Gusto pay runs and a manual correcting journal that breaks the tie.
 2. See the quarter-end comparison flag the difference and clear after the correction.
 
-**Evidence.** None.
-**Gap.** No implementation.
+**Evidence.** `src/pantry/payroll-tie-out.ts`, `src/pantry/close.ts`, `src/pantry/year-end-checks.ts`, `src/ui/payroll-tie-out.tsx`, `migrations/core/0126_payroll_tie_out.sql`, `tests/api/connected.test.mjs`
+**Gap.** Accountants upload aggregate payroll liability payment, Form 941 and state unemployment totals with ledger account mappings. Quarter close and fiscal year-end expose differences and identify the affected quarter's imported Gusto pay runs. Three synthetic pay runs prove that a posted adjustment blocks close until a correcting journal restores the tie. Provider-native report ingestion and payment-to-run attribution remain open.
 
 ### US sales tax and 1099s
 

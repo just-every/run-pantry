@@ -47,7 +47,7 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 39 | Loose ends, chased down. | "… across your … payroll" ("Payroll off by $50.00") | `PAYROLL-001` partial; `AGENT-004` partial | partial |
 | 40 | Loose ends, chased down. | "Asked Maya by text" | `AGENT-002` partial; `NOTIFY-001` partial | partial |
 | 41 | Loose ends, chased down. | "Each fix shows what it changed in the report" | `PAN-18` partial; `AGENT-003` partial | partial |
-| 42 | Closed with your accountant. | "Everything reconciles before Jordan opens it" | `PAN-09` partial; `PAN-13` partial; `PAN-17` partial; `PROC-003` partial; `PAYROLL-002` missing | partial |
+| 42 | Closed with your accountant. | "Everything reconciles before Jordan opens it" | `PAN-09` partial; `PAN-13` partial; `PAN-17` partial; `PROC-003` partial; `PAYROLL-002` partial | partial |
 | 43 | Closed with your accountant. | "One judgment call, one answer, and October is locked." | `PAN-18` partial; `PAN-13` partial; `CLOSE-003` partial | partial |
 | 44 | Closed with your accountant. | The accountant answers the deposit question in the close | `AGENT-002` partial; `AGENT-005` partial | partial |
 | 45 | Click any number. | "P&L, balance sheet … on cash or accrual" | `REPORT-002` done | done |

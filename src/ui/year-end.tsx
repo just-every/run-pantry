@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Action, Card, Chip, Loading, Table, command, day, monthName, usd, useShared, useView, type D } from './kit'
+import { PayrollComparisons } from './payroll-tie-out'
 
 function YearEndPanel({ year }: { year: number }) {
   const { data: s, error, reload } = useView<D>(`year-end/${year}`), shared = useShared()
@@ -17,6 +18,11 @@ function YearEndPanel({ year }: { year: number }) {
       {s.checks.map((c: D) => <tr key={c.key}><td>{c.title}</td><td><Chip tone={c.ok ? 'good' : 'warn'}>{c.ok ? 'Ready for review' : 'Resolve'}</Chip></td><td>{c.detail}</td></tr>)}
     </Table>
     <p>Recorded payroll totals: gross {usd(s.payrollTotals.gross)} · employer taxes {usd(s.payrollTotals.employerTax)} · withheld {usd(s.payrollTotals.withheld)} · net pay {usd(s.payrollTotals.net)} · bank debits {usd(s.payrollTotals.debit)}.</p>
+    {s.payrollQuarters.filter((q: D) => q.active).map((q: D) => <details className="details" key={q.period}>
+      <summary>Payroll quarter ending {monthName(q.period)} · {q.check.ok ? 'Tied' : 'Review needed'}</summary>
+      <PayrollComparisons value={q} />
+      <p><a href={`/app/close?period=${q.period}#payroll-tie-out`}>Open quarter close</a></p>
+    </details>)}
     <p><Link to="/app/reports" search={{report:'adjusting-entries',from:s.start,to:s.end,basis}}>Filter and split adjusting entries by dimension</Link></p>
     <h3>Adjusting entries <Chip tone="info">{basis === 'cash' ? 'Cash basis' : 'Accrual basis'}</Chip></h3>
     <div className="field inline"><label htmlFor="adjusting-basis">Adjusting report basis</label><select id="adjusting-basis" value={basis} onChange={e => setBasis(e.target.value)}><option value="cash">Cash</option><option value="accrual">Accrual</option></select></div>
@@ -40,10 +46,10 @@ export function YearEnd({ period }: { period: string }) {
   const startMonth = Number(shared.state.settings?.entity?.fiscal_year_start ?? 1)
   const initialYear = Number(period.slice(0, 4)) + (startMonth > 1 && Number(period.slice(5)) >= startMonth ? 1 : 0)
   const [chosen, setChosen] = useState<number | null>(null), year = chosen ?? initialYear
-  return <Card title="Fiscal year-end">
+  return <div id="fiscal-year-end"><Card title="Fiscal year-end">
     <details onToggle={e => setOpen(e.currentTarget.open)}><summary>Review and lock a fiscal year</summary>
       <div className="field inline"><label htmlFor="fiscal-end-year">Fiscal year ending in</label><input id="fiscal-end-year" type="number" min="2000" max="9998" value={year} onChange={e => { const value = Number(e.target.value); if (value >= 2000 && value <= 9998) setChosen(value) }} /></div>
       {open && <YearEndPanel key={year} year={year} />}
     </details>
-  </Card>
+  </Card></div>
 }

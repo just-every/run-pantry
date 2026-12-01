@@ -770,6 +770,12 @@
       "name": "0125_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0126_payroll_tie_out.sql",
+      "sha256": "518d1f0f3ae8cf13cfb3f59b377317563a59e19295ce67b78d5019c02b186562",
+      "sql": "-- One company per Pantry installation. Keep the aggregate provider evidence\n-- with its books, independently of the payroll provider connection.\nCREATE TABLE pt_payroll_evidence (\n  period TEXT PRIMARY KEY,\n  totals TEXT NOT NULL CHECK (json_valid(totals)),\n  file_name TEXT NOT NULL,\n  file_sha256 TEXT NOT NULL,\n  uploaded_by TEXT NOT NULL,\n  uploaded_at TEXT NOT NULL,\n  revision TEXT NOT NULL\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
