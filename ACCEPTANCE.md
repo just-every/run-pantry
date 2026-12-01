@@ -1221,7 +1221,7 @@ Core · target · **partial** · Register R-6
 7. Mark Gusto as not filing and see A's $5,000 join Pantry's forms.
 
 **Evidence.** `src/pantry/contractors.ts`, `src/ui/contractors.tsx`, `tests/api/reports.test.mjs`
-**Gap.** Calendar-year 1099-NEC box 1 totals by payment method with card and payment-network payments left out, the per-year threshold table and, after year end, the forms and a filing CSV ship; 1099-MISC boxes, IRIS filing (CONNECT-003), Combined Federal/State Filing and state filings, recipient e-delivery and corrections do not.
+**Gap.** Calendar-year 1099-NEC box 1 totals by payment method with card and payment-network payments left out, the per-year threshold table and, after year end, the forms and a filing CSV ship. CONNECT-003 covers the separate IRIS Taxpayer Portal CSV download. 1099-MISC boxes, electronic submission, Combined Federal/State Filing and state filings, recipient e-delivery and corrections remain open.
 
 #### TAXFORM-003 — W-9 requests by secure link
 
@@ -1893,8 +1893,8 @@ Core · target · **partial** · Register R-6
 4. Produce the IRIS Taxpayer Portal CSV for the same forms and see it pass the portal's upload validation.
 5. See a state that needs its own filing listed with its file.
 
-**Evidence.** `src/pantry/contractors.ts`, `tests/api/reports.test.mjs`
-**Gap.** A 1099-NEC filing CSV with full TINs is produced after year end in Pantry's own columns; the IRS IRIS Taxpayer Portal template, the Pantry Connect IRIS transmitter adapter, acknowledgments, corrections and state filings do not exist. Actual transmitter/annual ATS certification and agency receipts belong to R-6; official-schema filing, acknowledgment and correction fixtures remain acceptance gates.
+**Evidence.** `src/pantry/contractor-export.ts`, `src/ui/contractors.tsx`, `tests/api/iris-nec.test.mjs`, `tests/app/taxform-journey.mjs`
+**Gap.** After year-end, the owner or unmasked accountant can download a federal 1099-NEC CSV for tax years 2022–2025 using the matching blank IRIS Taxpayer Portal template, complete US filing details and fresh full-TIN confirmation. Portal upload validation, later templates, other form types, Pantry Connect transmission, acknowledgments, corrections and state filings remain open under R-6.
 
 #### CONNECT-004 — Fees, steps and data shown before connecting
 

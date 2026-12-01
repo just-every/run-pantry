@@ -24,7 +24,7 @@ import { assetCommands,assetView } from './assets'
 import { cashPlanner } from './cash-planner'
 import { search } from './search'
 import { upgradeTins } from './contractor-tin'
-import { contractorFormExport } from './contractor-export'
+import { contractorFormExport, irisNecExport } from './contractor-export'
 import { reportDeliveryCommands, deliverySettings, deliveryAttachment } from './report-delivery'
 import { nativeReportExport } from './report-export-reader'
 import { accountantExport } from './accountant-export'
@@ -362,6 +362,9 @@ view('reports/:kind', async (ctx, c) => {
 // Masked filing downloads use posting authority; full identity requires step-up.
 for (const format of ['csv', 'pdf', 'xlsx']) api.get(`/api/pantry/reports/contractors/:year/1099-nec.${format}`, async c =>
   contractorFormExport(await reader(c), Number(c.req.param('year')), format, c.req.query('fullTin') === 'true'))
+
+api.post('/api/pantry/reports/contractors/:year/1099-nec.iris.csv', async c =>
+  irisNecExport(await reader(c), Number(c.req.param('year'))))
 
 api.get('/api/pantry/documents/:id', async c => {
   const ctx = await reader(c)

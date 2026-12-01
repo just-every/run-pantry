@@ -64,25 +64,53 @@ export async function contractors(db: D1Database, year: number, dimension?: Dime
     vendors: list.filter(v => !v.is1099).map(v => ({ id: v.id, name: v.name })) }
 }
 
-export const necCell = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
+export const necCell = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
 
-/** Filing rows remain masked unless the caller supplies fresh disclosure authority. */
-export async function necRows(db: D1Database, year: number, disclosure?: { env: Bindings; checks: Sql[] }) {
-  const report = await contractors(db, year), entity = await requireEntity(db)
+export async function necFilingReport(db: D1Database, year: number) {
+  const report = await contractors(db, year)
   requireThat(report.yearEnded, `The ${year} forms are ready after December 31, ${year}`, 409)
   const incomplete = report.forms.filter(f => !f.ready).map(f => f.name)
   requireThat(!incomplete.length, `Review filing details and backup withholding for ${incomplete.join(', ')} first`, 409)
-  const tax = new Map((await all(db, 'SELECT * FROM pt_contractor_tax')).map(t => [t.contact_id, t]))
-  const rows = [['Tax year', 'Form', 'Payer name', 'Payer state', 'Recipient account', 'Recipient name', 'Recipient TIN type', 'Recipient TIN', 'Address', 'City', 'State', 'ZIP', 'Box 1 nonemployee compensation', 'Box 4 federal income tax withheld', 'Basis']]
-  for (const f of report.forms) {
-    const t = tax.get(f.id)!
-    const tin = disclosure ? await openTin(disclosure.env, f.id, t.tin) : null
-    if (disclosure) disclosure.checks.push(guard('EXISTS (SELECT 1 FROM pt_contractor_tax t JOIN pt_contacts c ON c.id=t.contact_id WHERE t.contact_id=? AND t.revision=? AND t.tin=? AND c.erased_at IS NULL)', f.id, t.revision, t.tin))
+  return report
+}
+
+type FilingForm = Awaited<ReturnType<typeof necFilingReport>>['forms'][number]
+type Disclosure = { env: Bindings; checks: Sql[] }
+
+export async function necFilingRecipients(db: D1Database, forms: FilingForm[], disclosure?: Disclosure) {
+  const tax = new Map((await all(db, `SELECT t.*, c.revision AS contact_revision FROM pt_contractor_tax t
+    JOIN pt_contacts c ON c.id=t.contact_id AND c.erased_at IS NULL
+    WHERE t.contact_id IN (SELECT value FROM json_each(?)) AND t.erased_at IS NULL
+    AND c.is_1099=1 AND c.vendor_tax_box='NEC-1'`, JSON.stringify(forms.map(f => f.id)))).map(t => [t.contact_id, t]))
+  const recipients = []
+  for (const form of forms) {
+    const t = tax.get(form.id)
+    requireThat(t?.tin_last4 && !t.backup_withholding, 'Contractor filing details changed. Review the report and try again.', 409)
+    const tin = disclosure ? await openTin(disclosure.env, form.id, t.tin) : null
     const identity = tin ? (t.tin_kind === 'ein' ? `${tin.slice(0, 2)}-${tin.slice(2)}` : `${tin.slice(0, 3)}-${tin.slice(3, 5)}-${tin.slice(-4)}`) : masked(t.tin_last4, t.tin_kind)
+    recipients.push({ form, tax: t, identity })
+  }
+  if (disclosure) {
+    const versions = recipients.map(({ form, tax }) => [form.id, tax.revision, tax.tin, tax.contact_revision])
+    disclosure.checks.push(guard(`NOT EXISTS (
+      SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (
+        SELECT 1 FROM pt_contractor_tax t JOIN pt_contacts c ON c.id=t.contact_id
+        WHERE t.contact_id=json_extract(j.value,'$[0]') AND t.revision=json_extract(j.value,'$[1]')
+        AND t.tin=json_extract(j.value,'$[2]') AND c.revision=json_extract(j.value,'$[3]')
+        AND t.backup_withholding=0 AND t.erased_at IS NULL AND c.erased_at IS NULL
+      ))`, JSON.stringify(versions)))
+  }
+  return recipients
+}
+
+/** Filing rows remain masked unless the caller supplies fresh disclosure authority. */
+export async function necRows(db: D1Database, year: number, disclosure?: Disclosure) {
+  const report = await necFilingReport(db, year), entity = await requireEntity(db)
+  const rows = [['Tax year', 'Form', 'Payer name', 'Payer state', 'Recipient account', 'Recipient name', 'Recipient TIN type', 'Recipient TIN', 'Address', 'City', 'State', 'ZIP', 'Box 1 nonemployee compensation', 'Box 4 federal income tax withheld', 'Basis']]
+  for (const { form: f, tax: t, identity } of await necFilingRecipients(db, report.forms, disclosure)) {
     rows.push([String(year), '1099-NEC', entity.legal_name, entity.state, f.id, t.legal_name, t.tin_kind.toUpperCase(), identity, t.address, t.city, t.state, t.zip, (f.box1 / 100).toFixed(2), '0.00', 'Payment basis'])
   }
   return rows
-
 }
 
 /** Mark a vendor as a 1099 contractor (or not) and keep its filing details. A blank TIN keeps the one on file. */

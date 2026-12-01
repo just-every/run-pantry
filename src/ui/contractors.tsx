@@ -3,11 +3,12 @@ import { DimensionSplitPicker,DimensionSplits } from './dimension-splits'
 import { DimensionReportPicker } from './dimensions'
 // 1099 contractors: vendors marked for a 1099-NEC, their payments in a calendar
 // year counted by the IRS rules Pantry can apply, the threshold flag, and in
-// January the forms' figures and the filing CSV. Pantry files nothing itself.
+// January the forms' figures and the filing CSV.
 import { AskAccountant } from './ask-accountant'
 import { useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
-import { Action, Card, Chip, Field, Form, Loading, Metrics, Table, command, day, usd, useShared, useView, type D } from './kit'
+import { Action, Card, Chip, Field, FileInput, Form, Loading, Metrics, Table, command, day, usd, useShared, useView, type D } from './kit'
+import { IRIS_NEC_YEARS } from '../pantry/iris-nec-template'
 
 const METHODS = [{ value: 'check', label: 'Check' }, { value: 'ach', label: 'ACH' }, { value: 'wire', label: 'Wire' }, { value: 'cash', label: 'Cash' }, { value: 'card', label: 'Card (on a 1099-K)' }, { value: 'payment-network', label: 'Payment network, e.g. PayPal (on a 1099-K)' }]
 const METHOD: Record<string, string> = { unrecorded: 'Not recorded', check: 'Check', ach: 'ACH', wire: 'Wire', cash: 'Cash', card: 'Card', 'payment-network': 'Payment network' }
@@ -25,7 +26,76 @@ function TinReveal({ id }: { id: string }) {
   return <div className="row-actions"><Action run={async()=>{const r=await command('contractor.step-up',{});setNotice(r.message)}}>Confirm sign-in</Action><Action run={async()=>{const r=await command('contractor.reveal',{contactId:id});setTin(r.tin);setTimeout(()=>setTin(''),30000)}}>Reveal TIN</Action>{tin && <><output aria-label="Full TIN">{tin}</output><button className="btn btn-link" type="button" onClick={()=>setTin('')}>Hide TIN</button></>}{notice&&<p role="status">{notice}</p>}</div>
 }
 
-function FilingDownloads({ year, wholeYear }: { year: number; wholeYear: boolean }) {
+function FilingPersonName({ prefix = '', required = false }: { prefix?: string; required?: boolean }) {
+  return <>
+    <Field label="First name" name={`${prefix}firstName`} maxLength={20} required={required} />
+    <Field label="Middle name" name={`${prefix}middleName`} maxLength={20} />
+    <Field label="Last name" name={`${prefix}lastName`} maxLength={20} required={required} />
+    <Field label="Suffix" name={`${prefix}suffix`} maxLength={20} />
+  </>
+}
+
+function IrisDownload({ year, path, recipients }: { year: number; path: string; recipients: D[] }) {
+  const { state } = useShared()
+  const [nameType, setNameType] = useState('B'), [tinField, setTinField] = useState(0)
+  const submit = async ({ template, ...fields }: D) => {
+    const payer: D = {}, people: D = {}
+    for (const [name, value] of Object.entries(fields)) {
+      const [id, field] = name.split('.')
+      if (field) (people[id] ??= {})[field] = value
+      else payer[name] = value
+    }
+    const response = await fetch(`${path}.iris.csv`, {
+      method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ payer, recipients: people, template: await template.text() }),
+    })
+    if (!response.ok) {
+      const result: { error?: string } = await response.json<{ error?: string }>().catch(() => ({}))
+      throw new Error(result.error || 'Could not download the IRIS CSV')
+    }
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `pantry-1099-nec-iris-${year}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+  const personal = recipients.filter(c => c.tax?.tinKind === 'ssn')
+  const businesses = recipients.filter(c => c.tax?.tinKind === 'ein')
+  const recipientName = (c: D, required: boolean) => <fieldset key={c.id} className="field-wide grid-form">
+    <legend>{c.tax.legalName}</legend>
+    {required && <Field label="Recipient TIN type" name={`${c.id}.tinType`} required options={[{ value: 'SSN', label: 'SSN' }, { value: 'ITIN', label: 'ITIN' }]} />}
+    <FilingPersonName prefix={`${c.id}.`} required={required} />
+  </fieldset>
+  return <details>
+    <summary>{year} IRIS Taxpayer Portal CSV</summary>
+    <p>In the <a href="https://la.www4.irs.gov/irportal/" target="_blank" rel="noreferrer">IRS Taxpayer Portal</a>, download the blank {year} 1099-NEC template from Upload CSV with Form Data. After downloading the completed file here, return there to upload it.</p>
+    <p>The portal requires a Transmitter Control Code (TCC). Allow up to 45 calendar days for the <a href="https://www.irs.gov/tax-professionals/iris-application-for-tcc" target="_blank" rel="noreferrer">IRS to process your application</a>.</p>
+    <Form label={`Download the ${year} IRIS CSV`} submit={submit} onDone={() => setTinField(count => count + 1)} className="grid-form">
+      <label className="field field-wide">Blank IRS template<FileInput name="template" accept=".csv,text/csv" required /></label>
+      <Field label="Payer TIN type" name="tinType" defaultValue="EIN" required options={[{ value: 'EIN', label: 'EIN' }, { value: 'SSN', label: 'SSN' }]} />
+      <Field key={tinField} label="Payer TIN" name="tin" autoComplete="off" inputMode="numeric" maxLength={11} required />
+      <Field label="Payer name type" name="nameType" value={nameType} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setNameType(e.target.value)} required options={[{ value: 'B', label: 'Business' }, { value: 'I', label: 'Individual' }]} />
+      {nameType === 'I' ? <FilingPersonName required /> : <>
+        <Field label="Payer business name" name="legalName" defaultValue={state.settings.entity?.legal_name} maxLength={40} required />
+        <Field label="Payer business name line 2" name="legalName2" maxLength={40} />
+      </>}
+      <Field label="Payer street address" name="address" maxLength={35} required />
+      <Field label="Payer street address line 2" name="address2" maxLength={35} />
+      <Field label="Payer city" name="city" maxLength={40} required />
+      <Field label="Payer mailing state" name="state" required options={state.settings.choices.states.map((s: string) => ({ value: s, label: s }))} />
+      <Field label="Payer ZIP code" name="zip" maxLength={12} inputMode="numeric" required />
+      {personal.map(c => recipientName(c, true))}
+      {businesses.length > 0 && <details className="field-wide">
+        <summary>Individual recipients with an EIN</summary>
+        <p>Enter the individual name for any EIN reported under an individual name.</p>
+        {businesses.map(c => recipientName(c, false))}
+      </details>}
+    </Form>
+  </details>
+}
+
+function FilingDownloads({ year, wholeYear, recipients }: { year: number; wholeYear: boolean; recipients: D[] }) {
   const { state } = useShared(), [notice, setNotice] = useState('')
   const canFullTin = ['owner', 'accountant'].includes(state.actor.role) && !state.actor.policy?.maskTin
   const path = `/api/pantry/reports/contractors/${year}/1099-nec`
@@ -40,6 +110,9 @@ function FilingDownloads({ year, wholeYear }: { year: number; wholeYear: boolean
       <Action run={async () => { const r = await command('contractor.step-up', {}); setNotice(r.message) }}>Confirm sign-in</Action>
       {notice && <p role="status">{notice}</p>}
       <p className="row-actions">{['csv', 'pdf', 'xlsx'].map(format => <a key={format} className="btn btn-secondary" download href={`${path}.${format}?fullTin=true`}>Full TIN {format === 'xlsx' ? 'Excel' : format.toUpperCase()}</a>)}</p>
+      {IRIS_NEC_YEARS.some(supported => supported === year)
+        ? <IrisDownload key={year} year={year} path={path} recipients={recipients} />
+        : <p className="hint">Pantry has no IRIS template layout for {year} yet.</p>}
     </details>}
   </>
 }
@@ -75,12 +148,12 @@ export function Contractors({ year, onYear }: { year: number; onYear: (y: number
   const { state } = useShared(), { data: r, error, reload } = useView<D>(`reports/contractors?year=${year}&${scope}`)
   const [selected, setSelected] = useState<string | null>(null), [adding, setAdding] = useState('')
   const thisYear = new Date().getFullYear()
-  const years = Array.from({ length: 4 }, (_, i) => thisYear - 2 + i).filter(y => y <= thisYear)
+  const years = [...new Set([...IRIS_NEC_YEARS, thisYear - 2, thisYear - 1, thisYear, year])].sort((a, b) => a - b)
   const current = r?.contractors.find((c: D) => c.id === selected)
   // Each 1099 figure opens to the year's payments that make it.
   const open = (id: string, metric: string, amount: number) => <Link to="/app/reports" search={{ ...search, report: 'contractors', year: String(year), line: JSON.stringify([id, metric]), record: undefined }} className="figure-link" onClick={e => e.stopPropagation()}>{usd(amount)}</Link>
   return <>
-    <div className="callout"><div><strong>Pantry does not file with the IRS.</strong><span>It keeps your contractors' payments and W-9 details, flags who needs a 1099-NEC and, after the year ends, gives you each form's figures and a CSV to file through the IRS or a filing service. Box 1 counts check, ACH, wire and cash payments; card and payment-network payments are left out because the processor reports them on Form 1099-K. Whether a vendor needs a 1099 at all (services, not goods; most corporations are exempt) is your and your accountant's call.</span></div></div>
+    <div className="callout"><div><strong>Review your 1099-NEC payments and filing details.</strong><span>After year-end, download filing data or prepare a CSV to upload in the IRS IRIS Taxpayer Portal. Box 1 counts check, ACH, wire and cash payments. Card and payment-network payments are reported by the processor on Form 1099-K.</span></div></div>
     <div className="inline-fields year-pick"><DimensionReportPicker /><DimensionSplitPicker /><div className="field inline"><label htmlFor="tax-year">Tax year</label><select id="tax-year" value={year} onChange={e => onYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></div></div>
     <p className="row-actions">{['pdf','csv','xlsx'].map(format=><a key={format} className="btn btn-secondary" download href={`/api/pantry/reports/contractors/export?${new URLSearchParams({year:String(year),from:`${year}-01-01`,to:`${year}-12-31`,format,...(search.dimension?{dimension:search.dimension,dimensionValue:search.dimensionValue??''}:{})})}`}>Contractor review {format==='xlsx'?'Excel':format.toUpperCase()}</a>)}</p>
     {search.split&&<DimensionSplits slug="contractors" from={`${year}-01-01`} to={`${year}-12-31`} basis="cash" />}
@@ -114,7 +187,7 @@ export function Contractors({ year, onYear }: { year: number; onYear: (y: number
           <Table heads={['Recipient', 'TIN', 'Box 1 nonemployee compensation', 'Box 4 federal income tax withheld', 'Ready to file']} figures={[2, 3]} empty={`No contractor reached ${usd(r.threshold)} in ${year}.`}>
             {r.forms.map((f: D) => <tr key={f.id}><td>{f.name}</td><td className="nowrap">{f.tin ?? 'Missing'}</td><td className="fig">{open(f.id, 'box1', f.box1)}</td><td className="fig">{usd(f.box4)}</td><td>{f.ready ? <Chip tone="good">Ready</Chip> : <Chip tone="bad">Review details and withholding</Chip>}</td></tr>)}
           </Table>
-          {r.forms.length > 0 && <FilingDownloads year={year} wholeYear={!!r.dimension} />}
+          {r.forms.length > 0 && <FilingDownloads year={year} wholeYear={!!r.dimension} recipients={r.contractors.filter((c: D) => r.forms.some((f: D) => f.id === c.id))} />}
         </>}
       </Card>
     </>}

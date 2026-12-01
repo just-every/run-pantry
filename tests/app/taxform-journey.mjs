@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
 import { spreadsheet } from '../xlsx.mjs'
 
 async function downloadedBytes(page, link) {
@@ -52,6 +53,18 @@ export async function taxformJourney({ page, context, app, command, vendor, widt
     assert.equal(refused.status(), 403)
     assert.match(await refused.text(), /Confirm your sign-in before revealing tax identity/)
   }
+  await page.getByText('2025 IRIS Taxpayer Portal CSV', { exact: true }).click()
+  await page.getByLabel('Blank IRS template').setInputFiles(fileURLToPath(new URL('../../fixtures/iris/1099-nec-2025.csv', import.meta.url)))
+  assert.equal(await page.getByLabel('Payer business name', { exact: true }).inputValue(), 'Juniper Lane Design LLC')
+  await page.getByLabel('Payer TIN', { exact: true }).fill('000000456')
+  await page.getByLabel('Payer street address', { exact: true }).fill('22 Example Street')
+  await page.getByLabel('Payer city', { exact: true }).fill('Portland')
+  await page.getByLabel('Payer mailing state', { exact: true }).selectOption('ME')
+  await page.getByLabel('Payer ZIP code', { exact: true }).fill('04101')
+  await page.getByRole('button', { name: 'Download the 2025 IRIS CSV' }).click()
+  await page.getByRole('alert').getByText('Confirm your sign-in before revealing tax identity', { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.getByText('2025 IRIS Taxpayer Portal CSV', { exact: true }).click()
   await page.screenshot({ path: `/tmp/sx-pantry-c60-taxform-${width}.png`, fullPage: true })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   const [refusedDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Full TIN CSV', exact: true }).click()])
