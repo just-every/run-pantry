@@ -1,0 +1,23 @@
+diff --git a/dist/src/index.js b/dist/src/index.js
+index 432e2bae751f20e225804831d0830203f3ba055e..565421bb52d09594a84c197c49218e0d35406352 100644
+--- a/dist/src/index.js
++++ b/dist/src/index.js
+@@ -67492,13 +67492,11 @@ var SynchronousFetcher = class {
+       headers: init3.headers,
+       body: init3.body
+     });
+-    Atomics.wait(
+-      this.#notifyHandle,
+-      /* index */
+-      0,
+-      /* value */
+-      0
+-    );
++    // The previous response can store its flag before this request starts
++    // and notify afterward. Wait for this request's flag even after a wakeup.
++    while (Atomics.load(this.#notifyHandle, 0) === 0) {
++      Atomics.wait(this.#notifyHandle, 0, 0);
++    }
+     const message = (0, import_node_worker_threads.receiveMessageOnPort)(
+       this.#channel.port1
+     )?.message;
