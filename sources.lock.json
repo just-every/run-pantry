@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "70c28faa37fe2bf840d6fb9c284865a992c43a71686f2208114d712a8177b7c4",
+      "sha256": "6185700ec66e925d135ae11c107352ba93eb7e555c28b6e24b89090ae732dd3b",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "d5cb0900550d1ad93e1879e64c5211c89313ae160b19f22bbd38101a1dc41035",
+      "sha256": "c9084a2615a435ca2387ca97064ae436dab6652f35d92016ed3a14c136aae499",
       "executable": false
     },
     "DEMO.md": {
@@ -7172,7 +7172,7 @@
       "executable": false
     },
     "tests/api/invoice-refunds.test.mjs": {
-      "sha256": "5be6d7f06a01a5b240bd87c3a36e5161b149c78e218a78f32b66d000c8db4018",
+      "sha256": "365284c217c73bead98ed0409a60fd1c2bba124a641094d29d2bfe2995282b98",
       "executable": false
     },
     "tests/api/invoices-out.test.mjs": {
@@ -7700,7 +7700,7 @@
       "executable": false
     },
     "tests/restore/journey.mjs": {
-      "sha256": "0af05f83b26b6d5f11e722f86748ea1a7ff91631d0614cd73bafd54874547acf",
+      "sha256": "a81cf0944a03499aa0006b23bdc2137388120eb3ba19ec777fe6af5757f551bb",
       "executable": false
     },
     "tests/restore/restore.test.mjs": {

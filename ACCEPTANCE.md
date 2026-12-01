@@ -837,7 +837,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 7. refunds of an invoice line that had an INVOICE-012 early-payment discount are capped at nᵢ − dᵢ and its tax at tᵢ − rᵢ.
 8. refunds default to second-person approval; ACCESS-003 permits self-approval under the credit limit, with the posting grant and self-correction rule.
 
-**Evidence.** `tests/api/invoice-refunds.test.mjs`, `tests/app/invoice-refunds.test.mjs`, `tests/restore/restore.test.mjs`
+**Evidence.** `tests/api/invoice-refunds.test.mjs`, `tests/app/invoice-refunds.test.mjs`
 **Gap.** Paid invoices can issue numbered itemized cash refund receipts through second-person approval or atomic credit-limit self-approval. Recording reverses original net sales and tax, caps cumulative quantities and discounted amounts, and leaves the invoice paid and aging intact. The reversal appears in the refund period in the sales tax report on both bases. Remaining: sales-receipt and bank or Stripe refund paths, Stripe payout netting, emailed receipts, document settings and retained PDFs, and negative sales reporting by customer and item.
 
 #### SALES-003 — In-person card acceptance and instant payouts

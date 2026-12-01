@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
+import { createPortability } from '@runeditrun/rer/modules/portability'
+import { fileRecords, importArchive } from '@runeditrun/rer/modules/portability/files'
+import { migrationReplay } from '@runeditrun/rer/modules/portability/migration-history'
+import { appliedMigrations } from '@runeditrun/rer/portability-migrations'
+import { unstable_splitSqlQuery } from 'wrangler'
+import policy from '../../src/pantry/archive-policy.mjs'
 import { at, books, harness } from './harness.mjs'
+import { recordHostedMigrations, saveHostedArchive } from './hosted-restore-journey.mjs'
 
 async function setup(t) {
   const h = await harness()
@@ -165,4 +175,40 @@ test('SALES-002 keeps the original taxable base when a discount changes only the
   const approved = await h.command('invoice-refund.approve', { id: draft.id, revision: draft.revision })
   const receipt = await h.command('invoice-refund.post', { id: approved.id, revision: approved.revision })
   assert.deepEqual(receipt.lines.map(l => [l.netCents, l.taxCents, l.taxableCents]), [[9000, 1000, 10000]])
+})
+
+test('SALES-002 restores every saved receipt field and journal into a separate installation', async t => {
+  const { h, item, issue, pay, selection } = await setup(t)
+  const invoice = await issue([item('Archived lamp', '2', '100')])
+  await pay(invoice, '220')
+  const draft = await h.command('invoice-refund.prepare', selection(invoice, '0.5'))
+  const approved = await h.command('invoice-refund.approve', { id: draft.id, revision: draft.revision })
+  const receipt = await h.command('invoice-refund.post', { id: approved.id, revision: approved.revision })
+  const row = await h.db.prepare('SELECT * FROM pt_invoice_refunds WHERE id = ?').bind(receipt.id).first()
+  const directory = await mkdtemp(join(tmpdir(), 'pantry-refund-archive-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const archive = join(directory, 'books.rer')
+  await recordHostedMigrations(h.db)
+  await saveHostedArchive(h.db, archive, await h.bucket('PANTRY_DOCUMENTS'))
+  const archived = []
+  for await (const record of fileRecords(archive)) {
+    if (record.kind !== 'part') continue
+    archived.push(...record.items.filter(item => item.kind === 'row' && item.table === 'pt_invoice_refunds').map(item => item.row))
+  }
+  assert.deepEqual(archived, [row])
+
+  const destination = await harness()
+  t.after(() => destination.close())
+  assert.equal(await destination.db.prepare('SELECT id FROM pt_invoice_refunds').first(), null)
+  await destination.command('invoice-refund.post', { id: receipt.id, revision: receipt.revision }, destination.owner, 404)
+  await recordHostedMigrations(destination.db)
+  const plan = await appliedMigrations(process.cwd(), destination.db, 'DB', {}, unstable_splitSqlQuery)
+  const service = await createPortability({ db: destination.db, policy, migrations: async () => migrationReplay(plan, policy),
+    buckets: { PANTRY_DOCUMENTS: await destination.bucket('PANTRY_DOCUMENTS') } })
+  const imported = await importArchive(service, archive, [])
+  assert.ok(!imported.skippedTables?.includes('pt_invoice_refunds'), 'the import keeps the receipt table')
+  assert.deepEqual(await destination.db.prepare('SELECT * FROM pt_invoice_refunds WHERE id = ?').bind(receipt.id).first(), row)
+  assert.deepEqual((await destination.view('sales')).invoiceRefunds, [receipt])
+  const journal = async h => at((await h.view('journal')).entries, e => e.id === receipt.journal_id)
+  assert.deepEqual(await journal(destination), await journal(h))
 })

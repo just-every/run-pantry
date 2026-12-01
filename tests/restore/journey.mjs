@@ -104,7 +104,6 @@ async function snapshot(context, origin, docName) {
     view: {
       business: state.settings.entity.legal_name, accounts: state.accounts.map(a => [a.code, a.name, a.subtype]), contacts: state.contacts.map(c => c.name).sort(),
       invoices: sales.invoices.map(i => [i.number, i.total_cents, i.open_cents]), bills: sales.bills.map(b => [b.reference, b.open_cents, b.lifecycle, b.scheduled_date, b.scheduled_note]),
-      invoiceRefunds: sales.invoiceRefunds,
       invoiceTemplates: await get('invoice-documents'),
       invoiceDocuments: await Promise.all(sales.invoices.filter(i => i.status === 'issued').map(i => get(`invoice-documents/${i.id}/preview`))),
       recurringBills: sales.recurringBills,
@@ -192,12 +191,6 @@ async function archivedBooks(t) {
     const amount = (invoice.open_cents / 100).toFixed(2)
     await command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-09-30', amount, bankAccountId: invoiceState.bankAccounts[0].id, allocations: [{ targetId: invoice.id, amount }] })
   }
-  const cash = await command('account.save', { code: '1010', name: 'Cash on hand', type: 'asset' })
-  const refundDraft = await command('invoice-refund.prepare', { invoiceId: brandedDraft.id, date: '2026-09-30',
-    cashAccountId: cash.id, lines: [{ lineId: brandedDraft.lines[0].id, quantity: '0.25' }] })
-  const approvedRefund = await command('invoice-refund.approve', { id: refundDraft.id, revision: refundDraft.revision })
-  const refund = await command('invoice-refund.post', { id: approvedRefund.id, revision: approvedRefund.revision })
-  assert.deepEqual([refund.number, refund.amount_cents], ['RR-0001', 2500])
   const webhook=await command('webhook.create',{destination:'https://receiver.example.test/pantry',events:['created']})
   await command('contact.save',{kind:'customer',name:'Synthetic Pantry webhook enquiry',email:'synthetic-pantry-webhook@example.test'})
   const dimensionEvidence=await dimensionsForRestore(context,server.origin)
@@ -209,7 +202,6 @@ async function archivedBooks(t) {
   const mailStop = await command('autopay.policy', { customerId: customer.id, mailControl: { recipient: mailBefore.noticeRecipients[0].recipient, revision: null, timeZone: 'UTC', suppression: 'complained', reason: 'synthetic-pantry-909 observed complaint' } })
   const before = await snapshot(context, server.origin, 'acme-a-778.pdf')
   assert.deepEqual(before.bytes, pdf)
-  assert.deepEqual(before.view.invoiceRefunds, [refund])
   await context.close(); await server.stop()
   // The hosted backup uses Cloudflare's SQL snapshot, then the same archive
   // policy as local export. Exercise its public command, not a fabricated file.
@@ -233,7 +225,6 @@ async function archivedBooks(t) {
   const credentials=[modelKey,rotatedModelKey,archivedAgent.token,archivedIntegration.token,process.env.PANTRY_STRIPE_KEY].filter(Boolean)
   for(const credential of credentials)assert.ok(!exported.includes(credential),'export diagnostics exclude credentials')
   const archivedSubscriptions=[]
-  const archivedRefunds=[]
   let manifest
   for await(const record of fileRecords(join(first,'exports/pantry-books.rer')))if(record.kind==='part')for(const item of record.items)if(item.kind==='row') {
     assert.ok(!['pt_webhook_secrets','pt_webhook_events','pt_webhook_deliveries','pt_webhook_attempts','pt_reader','pt_stripe','pt_gusto','pt_gusto_states','pt_xero_connection','pt_receipt_inbox'].includes(item.table),'credential-only rows and pending deliveries are absent from the archive')
@@ -247,14 +238,7 @@ async function archivedBooks(t) {
     if(item.table==='pt_estimates')assert.equal(item.row.link_token,null,'restored estimates cannot reuse customer acceptance links')
     if(item.table==='pt_integrations')assert.equal(item.row.revoked_at,'restored')
     if(item.table==='pt_webhook_subscriptions')archivedSubscriptions.push(item.row)
-    if(item.table==='pt_invoice_refunds')archivedRefunds.push(item.row)
   }
-  assert.deepEqual(archivedRefunds, [{
-    id: refund.id, sequence: refund.sequence, invoice_id: refund.invoice_id, discount_credit_id: refund.discount_credit_id,
-    refund_date: refund.refund_date, cash_account_id: refund.cash_account_id, lines: JSON.stringify(refund.lines),
-    amount_cents: refund.amount_cents, status: refund.status, prepared_by: refund.prepared_by, approved_by: refund.approved_by,
-    journal_id: refund.journal_id, revision: refund.revision, created_at: refund.created_at,
-  }])
   for await(const record of fileRecords(join(first,'exports/pantry-books.rer')))if(record.kind==='manifest')manifest=record
   for(const name of ['pt_reader','pt_stripe','pt_gusto','pt_xero_connection','pt_receipt_inbox'])assert.ok(manifest.excludedTables.includes(name),'the actual CLI archive excludes provider credential tables')
   assert.equal(archivedSubscriptions.find(row=>row.id===webhook.id).enabled,0)
