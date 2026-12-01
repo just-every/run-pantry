@@ -161,6 +161,11 @@ grant discovery. Revocation applies to the next request. Masked original files
 and journals/documents spanning restricted bank accounts are not discoverable.
 The native mobile application and production scale proof remain unverified.
 
+Use `type=transfer` to find active paired transfers by amount or either bank
+reference. Each result links to its posted journal entry. Native readers need
+full bank visibility for journal access. Integrations need `transfers:read`,
+`bank-lines:read`, and either `journals:read` or `journals:write`.
+
 Search scale acceptance runs outside push Verify on a clean committed checkout:
 
 ```sh

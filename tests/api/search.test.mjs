@@ -4,7 +4,12 @@ import assert from 'node:assert/strict'
 import { searchHarness,searchScenario } from './search-scenario.mjs'
 import { books, harness } from './harness.mjs'
 
-test('SEARCH-001 amount, range, reference and words find current records without counting inaccessible books', async t=>{
+test('SEARCH-001 amounts, references and active transfers find accessible records', t => runJourneys(t, [
+  ['Amount, range, reference and words find current records without counting inaccessible books', searchTransactions],
+  ['Transfers use active pairs, both ledger accounts and the record scopes', searchTransfers],
+]))
+
+async function searchTransactions(t) {
  const h=await searchHarness();t.after(()=>h.close())
  const {acct,bank,vendor,inv,payment,bill,check}=await searchScenario(h)
  const flat=v=>v.groups.flatMap(g=>g.records), find=async q=>flat(await h.view('search?'+new URLSearchParams(q)))
@@ -33,7 +38,7 @@ test('SEARCH-001 amount, range, reference and words find current records without
  const integration=await h.command('integration.create',{name:'synthetic-pantry-12',scopes:['invoices:read']})
  const api=await h.send('/api/pantry/integration/v1/search?q=1234.56',undefined,{headers:{authorization:`Bearer ${integration.token}`}})
  assert.equal(api.status,200,JSON.stringify(api.value));assert.deepEqual(flat(api.value).map(r=>r.id),[inv.id])
-})
+}
 
 test("Invoice customization preserves recorded values and scoped search and export", t => runJourneys(t, [
   ['saved invoice fields carry through native search and spreadsheet-safe export with sales permissions', savedInvoiceFieldsCarryThroughNativeSearchAnd],
@@ -149,4 +154,45 @@ async function nativeInvoiceCustomFieldsKeepHistoricalValuesAnd(t) {
   const scoped = await h.send('/api/pantry/integration/v1/search?q=TRIAL-6789', undefined, { headers: { authorization: `Bearer ${integration.token}` } })
   assert.equal(scoped.status, 200)
   assert.deepEqual(scoped.value.groups, [])
+}
+
+async function searchTransfers(t) {
+ const h = await harness(); t.after(() => h.close())
+ const { acct } = await books(h)
+ const savings = await h.command('account.save', { code: '1010', name: 'Savings', type: 'asset', subtype: 'bank' })
+ const statement = async (name, accountId, numberLast4, description, amount, reference) => {
+  const bank = await h.command('bank-account.save', { name, accountId, numberLast4, institution: 'Test Bank', openingDate: '2026-01-01', openingBalance: '0' })
+  await h.command('statement.import', { bankAccountId: bank.id, confirmLast4: numberLast4, fileName: name + '.csv', opening: '0', closing: amount,
+   content: `Date,Description,Amount,Reference\n2026-04-08,${description},${amount},${reference}\n` })
+ }
+ const find = (query = {}) => h.view('search?' + new URLSearchParams({ type: 'transfer', ...query }))
+ const empty = { groups: [], nextCursor: null }
+ const outgoingRef = '123456780654321'
+ await statement('Checking', acct['1000'], '8321', 'TRANSFER TO SAVINGS 9832', '-1800.54', outgoingRef)
+ assert.deepEqual(await find({ q: outgoingRef }), empty, 'a transfer half does not have a posted entry')
+ await statement('Savings', savings.id, '9832', 'TRANSFER FROM CHECKING 8321', '1800.54', 'IN-932')
+ const result = await find({ q: '-1800.54' })
+ const [record] = result.groups[0].records
+ assert.equal(result.groups[0].records.length, 1)
+ assert.equal(record.amount, 180054)
+ assert.equal(record.status, 'posted')
+ assert.deepEqual(await find({ q: outgoingRef }), result)
+ assert.deepEqual(await find({ q: '-$1,800.54' }), result)
+ for (const account of [acct['1000'], savings.id]) {
+  assert.deepEqual(await find({ q: 'IN-932', account, min: '1800', max: '1801', status: 'posted' }), result)
+ }
+ assert.deepEqual(await find({ account: acct['4000'] }), empty)
+ for (const scopes of [
+  ['transfers:read', 'journals:read'],
+  ['transfers:read', 'bank-lines:read'],
+  ['bank-lines:read', 'journals:read'],
+  ['transfers:read', 'bank-lines:read', 'journals:read'],
+ ]) {
+  const credential = await h.command('integration.create', { name: 'Transfer search scope test', scopes })
+  const response = await h.send('/api/pantry/integration/v1/search?' + new URLSearchParams({ type: 'transfer', q: outgoingRef }), undefined, { headers: { authorization: `Bearer ${credential.token}` } })
+  assert.equal(response.status, 200)
+  assert.deepEqual(response.value, scopes.length === 3 ? result : empty)
+ }
+ await h.command('transfer.undo', { id: record.id, reason: 'Bank corrected the original transfer' })
+ assert.deepEqual(await find({ record: record.id }), empty)
 }

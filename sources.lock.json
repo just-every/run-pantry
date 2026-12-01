@@ -89,7 +89,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "59d63c09a83a718ea1e4521ec4c8b62bab8c2bfb8c8f3fe399656e20c7fac344",
+      "sha256": "8f054ba77a79c997715b8dd58069dfe4cb768a64a23dd794949dccc292ec1129",
       "executable": false
     },
     "ADAPTING.md": {
@@ -109,7 +109,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "65927610374f09f1fed35286bcdd4ab32565837c81bc22ddb0bc76c78d58c8bd",
+      "sha256": "9e13f4e5fe5547e5986720273360ed2a6558bf80bce3ced6f8e69d2c61bb3d50",
       "executable": false
     },
     "base-copies.json": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "4b98dc5839e78c3c0ff48106060c18432a8b00774218fc8159fc6996c785eb1c",
+      "sha256": "d59f76462c3cb577e5ef6b926aacb63b62fe336daa6eadfb879ad716eec6fa87",
       "executable": false
     },
     "DEMO.md": {
@@ -5969,7 +5969,7 @@
       "executable": false
     },
     "src/pantry/search/index.ts": {
-      "sha256": "2bb39e7e0b9e21da1c34cefa8f94d113c5fcd5f7a8878a96afd00f0b59345519",
+      "sha256": "e16d5c0bfd7e614579085b5068f04423e6efb80be7804acc85def5754c02744b",
       "executable": false
     },
     "src/pantry/settings.ts": {
@@ -7165,7 +7165,7 @@
       "executable": false
     },
     "src/ui/search.tsx": {
-      "sha256": "727c139585a058370afcf4b72ae241a1376fdc33c85e7709d98cbd91bb546f48",
+      "sha256": "34422291badfbee2725b149acb77f12672ef7f21e0a3ecc91160c5d0334196b2",
       "executable": false
     },
     "src/ui/settings-anchors.tsx": {
@@ -7529,7 +7529,7 @@
       "executable": false
     },
     "tests/api/search-scale.mjs": {
-      "sha256": "4d1a8666c088a4a7303480b93904794f628d8f481d64e9d6669d8abadd3964a3",
+      "sha256": "a47b98029cf3faec868536f0459cc3239bd001103def628e1f9e27911c503ecc",
       "executable": false
     },
     "tests/api/search-scenario.mjs": {
@@ -7537,7 +7537,7 @@
       "executable": false
     },
     "tests/api/search.test.mjs": {
-      "sha256": "f1e9a410342a01425bef925dc218f22f7eb73ec0d9641873d966e7d136cbc029",
+      "sha256": "41483bc0a0d2abc75492da7cc67afa683fc90f07a74441057a7a4a796616fab9",
       "executable": false
     },
     "tests/api/security.test.mjs": {
@@ -7849,7 +7849,7 @@
       "executable": false
     },
     "tests/app/search-journey.mjs": {
-      "sha256": "c94e7fc5542f38f4bb80af863a6636de8cf689a747ae4104906667448c2ef3fb",
+      "sha256": "6c9a2ffb9135d5c5d1b3c0940dcfbb127ccedf4744c82a003f4fc652f1640799",
       "executable": false
     },
     "tests/app/standing-journey.mjs": {
