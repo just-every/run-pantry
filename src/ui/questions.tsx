@@ -41,6 +41,7 @@ export function QuestionCard({ q, onDone, focused = false, compact = false }: { 
     <dl className="facts record">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     <p className="hint">{asked}{q.recordLink && <> · <a href={q.recordLink}>Open the record</a></>}</p>
     <p className="hint">For {questionRecipient(q) ? who(questionRecipient(q)) : 'the owner'}</p>
+    {q.status === 'open' && q.followed_up_at && <p className="hint">{branding.name} followed up {day(q.followed_up_at)}.{q.escalated_at && <> Escalated to the owner {day(q.escalated_at)}.</>}</p>}
     {q.receipt_card_replied_at && q.status === 'open' && <p className="hint">The cardholder replied. The charge still needs a receipt or waiver.</p>}
     {can && !q.receipt_card_revision && (q.status === 'open' || q.status === 'confirm') && <AssignAccountant q={q} onDone={onDone} />}
     <QuestionAnswer q={q} onDone={onDone} compact={compact} />
@@ -125,14 +126,18 @@ function AgentSettings({ agent, onSaved }: { agent: D; onSaved: () => Promise<vo
     <form className="form" onSubmit={async e => {
       e.preventDefault(); setError(''); setSaved(false)
       const f = Object.fromEntries(new FormData(e.currentTarget))
-      try { await command('books-agent.save', { ...f, emailOn: f.emailOn === 'on', revision: s.revision }); setSaved(true); await onSaved() } catch (err) { setError((err as Error).message) }
+      try { await command('books-agent.save', { ...f, emailOn: f.emailOn === 'on', followUpOn: f.followUpOn === 'on', revision: s.revision }); setSaved(true); await onSaved() } catch (err) { setError((err as Error).message) }
     }}><div className="grid-form">
-      <label className="remember field-wide"><input type="checkbox" name="emailOn" defaultChecked={s.emailOn} /> Email book questions and receipt requests</label>
-      <Field label="Emails a day, at most" name="perDay" type="number" min={1} max={20} defaultValue={s.perDay} required />
+      <label className="remember field-wide"><input type="checkbox" name="emailOn" defaultChecked={s.emailOn} /> Email book questions, receipt requests and bank reminders</label>
+      <Field label="New questions and receipt emails a day, at most" name="perDay" type="number" min={1} max={20} defaultValue={s.perDay} required />
       <Field label="Ask about a deposit after (days)" name="depositDays" type="number" min={0} max={90} defaultValue={s.depositDays} required />
       <Field label="Ask about an unfiled payment or missing receipt after (days)" name="fileDays" type="number" min={0} max={120} defaultValue={s.fileDays} required />
       <Field label="Receipt threshold (amount)" name="receiptAmount" defaultValue={s.receiptAmount} required hint="Posted card charges above this amount need a receipt at close." />
       <Field label="Days between receipt reminders" name="receiptReminderDays" type="number" min={1} max={90} defaultValue={s.receiptReminderDays} required />
+      <label className="remember field-wide"><input type="checkbox" name="followUpOn" defaultChecked={s.followUpOn} /> Follow up on unanswered bank questions</label>
+      <Field label="Remind the assignee after (days)" name="followUpDays" type="number" min={1} max={89} defaultValue={s.followUpDays} required />
+      <Field label="Escalate to me in Overview after (days)" name="escalateDays" type="number" min={2} max={90} defaultValue={s.escalateDays} required />
+      <p className="hint field-wide">{branding.name} counts from when the deposit or transfer question was asked or assigned. Saving with follow-ups and question emails on allows one reminder email per question to the owner or an assignee with full access.</p>
       <p className="hint field-wide">{agent.replyTo ? <>Replies come back to your Pantry address, {agent.replyTo}: reply with a number, in your own words, or with the receipt attached.</>
         : agent.hosting === 'local' ? 'On this computer no email reaches Pantry; answer here, or send a saved reply (.eml) to your Pantry address in Settings › Receipts to try it.'
         : agent.hosting === 'no-domain' ? 'RER Managed hosting has no domain of yours yet, so replies cannot reach Pantry; the emails link here to answer.'
@@ -186,7 +191,7 @@ export function Questions({ focus }: { focus?: string }) {
         {current && <QuestionCard key={current.id} q={current} onDone={refresh} focused={current === focused} />}
         {rest.length > 0 && <Card title={`Still to answer (${rest.length})`}>
           <ol className="answered">{rest.map((x: D) => <li key={x.id}>
-            <div><strong>{x.title}</strong><span className="hint">{x.why}</span><span className="hint">For {questionRecipient(x) ? who(questionRecipient(x)) : 'the owner'}</span></div>
+            <div><strong>{x.title}</strong><span className="hint">{x.why}</span><span className="hint">For {questionRecipient(x) ? who(questionRecipient(x)) : 'the owner'}{x.status === 'open' && x.followed_up_at && (x.escalated_at ? ' · Escalated to the owner' : ' · Followed up')}</span></div>
             <span className="answered-end"><StatusChip status={x.status} /><button type="button" className="btn btn-secondary btn-small" onClick={() => { setPicked(x.id); window.scrollTo({ top: 0 }) }}>Answer</button></span>
           </li>)}</ol>
         </Card>}

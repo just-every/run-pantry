@@ -13,6 +13,7 @@ import { attemptedToday, emailCardholder, emailQuestion, mailState, waitingForCa
 import { modelState, suggestCategory } from './model'
 import { AGENT, agentSettings, newRef, OPEN, parse, say, type Question } from './store'
 import { journalReceiptOutstanding } from '../receipts/attachments'
+import { followUpOnBankQuestions } from './follow-up'
 
 const HOURLY = 55 * 60 * 1000
 
@@ -123,6 +124,7 @@ export async function runAgent(env: Bindings, { scheduled = false } = {}): Promi
     }
     if (mail === 'off') mail = room ? 'nothing new' : 'daily limit reached'
   }
+  await followUpOnBankQuestions(env, settings, at)
   const model = await modelState(db, env)
   const open = Number((await one(db, "SELECT COUNT(*) AS n FROM pt_questions WHERE status IN ('open', 'confirm')"))?.n ?? 0)
   const result: RunResult = { at, found: issues.length, asked, reopened, resolved, emailed, open, model: 'config' in model ? 'on' : 'unavailable' in model ? 'unavailable' : 'missing', mail }

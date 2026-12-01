@@ -52,16 +52,20 @@ async function sender(db: D1Database, env: Bindings) {
 }
 
 /** Send one message about a question and say how it went. */
-async function deliver(env: Bindings, db: D1Database, to: string, subject: string, text: string, html: string, cardholder?: CardholderEnvelope): Promise<{ status: 'sent' | 'local' | 'no-mail' | 'failed' | 'held'; detail: string }> {
+async function deliver(env: Bindings, db: D1Database, to: string, subject: string, text: string, html: string,
+  cardholder?: CardholderEnvelope, attempt?: { id: string; authorized: () => Promise<boolean> }): Promise<{ status: 'sent' | 'local' | 'no-mail' | 'failed' | 'held'; detail: string; uncertain?: boolean } | null> {
   const mailer = operatorMail(runtimeBindings(env)) as unknown as Mailer | undefined
   if (!mailer) return { status: 'no-mail', detail: 'No mail provider is set up for this installation, so Pantry asks in the app only.' }
   const { from, replyTo } = cardholder ?? { from: (await sender(db, env)).from, replyTo: await pantryAddress(db, env) }
   if (!from) return { status: 'no-mail', detail: 'MAIL_FROM is not set for this installation, so Pantry asks in the app only.' }
+  if (attempt && !await attempt.authorized()) return null
   try {
-    const result = await mailer.send({ deliveryId: uid(), from, to: [to], subject, text, html, ...(replyTo ? { replyTo } : {}) })
+    const result = await mailer.send({ deliveryId: attempt?.id ?? uid(), from, to: [to], subject, text, html, ...(replyTo ? { replyTo } : {}) })
     if (result.status === 'development') return { status: 'local', detail: 'This computer sends no email; the question waits here in Pantry.' }
     if (result.status === 'uncertain' && cardholder) return { status: 'held', detail: 'The mail provider did not confirm acceptance.' }
-    return result.status === 'accepted' || result.status === 'uncertain' ? { status: 'sent', detail: result.providerMessageId ?? '' } : { status: 'failed', detail: `The mail provider answered ${result.status}${result.code ? ` (${result.code})` : ''}.` }
+    return result.status === 'accepted' || result.status === 'uncertain'
+      ? { status: 'sent', detail: result.providerMessageId ?? '', uncertain: result.status === 'uncertain' }
+      : { status: 'failed', detail: `The mail provider answered ${result.status}${result.code ? ` (${result.code})` : ''}.` }
   } catch (error) {
     const code = (error as Error)?.name === 'MailValidationError' ? (error as Data).code : null
     return { status: 'failed', detail: code ? `The message was refused before sending (${code}).` : 'The mail provider could not be reached.' }
@@ -102,6 +106,7 @@ export async function emailQuestion(env: Bindings, db: D1Database, qn: Question,
     if (claim.meta.changes !== 1) return null
   }
   const sent = to ? await deliver(env, db, to, questionSubject(qn), text, html) : { status: 'no-mail' as const, detail: 'The owner has no email address.' }
+  if (!sent) return 'failed'
   await run(db, [q('UPDATE pt_questions SET email_status = ?, emailed_at = ?, emailed_to = ?, email_detail = ? WHERE id = ?', sent.status, sent.status === 'sent' ? now() : null, to || null, sent.detail, qn.id),
     ...(sent.status === 'sent' ? [say(qn.id, AGENT.email, 'agent', `Emailed this question to ${to}.`)] : [])])
   return sent.status
@@ -149,6 +154,7 @@ export async function emailCardholder(env: Bindings, qn: CardholderRequest, { se
   const sent = await deliver(env, db, card.email, `${title} [Receipt ${replyKey}] ${subjectRef(qn.ref)}`,
     `${prompt}\n\n${how}\n${link}\n`,
     `<p>${escapeHtml(prompt)}</p><p>${how}</p><p><a href="${escapeHtml(link)}">Send your receipt</a></p>`, { from, replyTo })
+  if (!sent) return null
   await run(db, [
     q(`UPDATE pt_questions SET email_status = ?, emailed_at = ?, email_detail = ?
       WHERE id = ? AND receipt_card_revision = ? AND receipt_card_attempted_at = ?`,
@@ -156,6 +162,13 @@ export async function emailCardholder(env: Bindings, qn: CardholderRequest, { se
     ...(sent.status === 'sent' ? [say(qn.id, AGENT.email, 'agent', `Emailed ${reminder ? 'a receipt reminder' : 'a receipt request'} to ${card.email}.`)] : []),
   ])
   return sent.status
+}
+
+/** Reuse the original reference so a reply goes to the same question. */
+export async function emailQuestionReminder(env: Bindings, qn: Question, to: string, attempt: { id: string; authorized: () => Promise<boolean> }) {
+  const db = env.DB, s = await sender(db, env)
+  const { text, html } = questionBody(qn, questionLink(env, qn.id), !!await pantryAddress(db, env), s.business)
+  return deliver(env, db, to, `Reminder: ${questionSubject(qn)}`, text, html, undefined, attempt)
 }
 
 /** After a reply Pantry read from the recipient's words: what waits for confirmation in Pantry. */

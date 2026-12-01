@@ -1,6 +1,7 @@
 // The Overview's one read (U11): its figures, and the first rows of every job waiting for
 // a person, counted the same way as the shell's tabs.
 import { all } from './db'
+import type { Data } from './core'
 import { entity } from './settings'
 import { feedHealth } from './feeds/health'
 import { parse, withThreads } from './questions/store'
@@ -9,16 +10,21 @@ import { bankMovements, billsToApprove, booksCurrent, cashAcrossAccounts, missin
 
 const ROWS = 3
 
-export async function home(db: D1Database, asOf: string) {
+export async function home(db: D1Database, asOf: string, owner: boolean) {
   const business = await entity(db), from = asOf.slice(0, 8) + '01', counts = await queueCounts(db)
   const cash = await cashAcrossAccounts(db), movements = await bankMovements(db, from, asOf)
-  const open = await all(db, "SELECT * FROM pt_questions WHERE status IN ('open', 'confirm') ORDER BY record_date, asked_at, id")
-  // The same first question as Questions from Pantry: an answer waiting for a yes, else the oldest still open.
-  const first = open.find(q => q.status === 'confirm') ?? open[0]
+  const open = await all(db, `SELECT * FROM pt_questions WHERE status IN ('open', 'confirm')
+    ORDER BY CASE WHEN ? = 1 AND status = 'open' AND escalated_at IS NOT NULL THEN 0 ELSE 1 END, record_date, asked_at, id`, owner ? 1 : 0)
+  const needsOwner = (question: Data) => owner && question.status === 'open' && !!question.escalated_at
+  const first = (open[0] && needsOwner(open[0]) ? open[0] : open.find(q => q.status === 'confirm')) ?? open[0]
   return {
     asOf, from,
     figures: { cash: { total: cash.total, observed: cash.observed, expected: cash.expected }, moneyIn: movements?.moneyIn ?? 0, moneyOut: movements?.moneyOut ?? 0, ...await booksCurrent(db, asOf) },
-    questions: { total: open.length, first: first ? (await withThreads(db, [parse(first)]))[0] : null, next: open.filter(q => q !== first).slice(0, ROWS).map(q => ({ id: q.id, title: q.title })) },
+    questions: {
+      total: open.length,
+      first: first ? { ...(await withThreads(db, [parse(first)]))[0], needsOwner: needsOwner(first) } : null,
+      next: open.filter(q => q !== first).slice(0, ROWS).map(q => ({ id: q.id, title: q.title, needsOwner: needsOwner(q) })),
+    },
     feedAlerts: await feedHealth(db),
     unmatchedLines: counts.unmatchedLines,
     invoiceDrafts: { total: counts.invoiceDrafts, rows: await all(db, `SELECT i.id, i.number, i.kind, i.status, i.total_cents, c.name AS customer FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id

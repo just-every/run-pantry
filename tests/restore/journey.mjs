@@ -120,6 +120,7 @@ async function snapshot(context, origin, docName) {
       captureProvenance: (await get('receipts')).review.filter(r=>r.capture).map(r=>({id:r.id,documentId:r.document_id,capture:r.capture})).sort((a,b)=>a.id.localeCompare(b.id)),
       customReports: definitions(reports), managementPackages: definitions(packages),
       customReportValues: await Promise.all(reports.map(async r => (await get(`custom-reports/${r.id}/render`)).report)),
+      bankQuestionSchedule: (await get('questions')).agent.settings,
       audit: (await get('activity')).audit.map(({ approval, ...row }) => row).sort((a, b) => a.id.localeCompare(b.id)),
       approvals: (await get('activity')).approvals.sort((a, b) => a.id.localeCompare(b.id)),
     },
@@ -227,6 +228,8 @@ async function archivedBooks(t) {
   await command('tax-reminders.vendor-stop',{contactId:reminderVendor.id})
   const mailBefore = await (await context.request.get(`${server.origin}/api/pantry/autopay/${customer.id}`)).json()
   const mailStop = await command('autopay.policy', { customerId: customer.id, mailControl: { recipient: mailBefore.noticeRecipients[0].recipient, revision: null, timeZone: 'UTC', suppression: 'complained', reason: 'synthetic-pantry-909 observed complaint' } })
+  const { agent } = await (await context.request.get(`${server.origin}/api/pantry/questions`)).json()
+  await command('books-agent.save', { ...agent.settings, emailOn: true, followUpOn: true, followUpDays: 2, escalateDays: 6 })
   const before = await snapshot(context, server.origin, 'acme-a-778.pdf')
   assert.deepEqual(before.bytes, pdf)
   assert.deepEqual(before.view.payrollSource, Buffer.from(payrollCsv))
@@ -254,6 +257,7 @@ async function archivedBooks(t) {
   const credentials=[modelKey,rotatedModelKey,archivedAgent.token,archivedIntegration.token,process.env.PANTRY_STRIPE_KEY].filter(Boolean)
   for(const credential of credentials)assert.ok(!exported.includes(credential),'export diagnostics exclude credentials')
   const archivedSubscriptions=[], archivedCards=[]
+  let archivedBooksAgent
   let manifest
   for await(const record of fileRecords(join(first,'exports/pantry-books.rer')))if(record.kind==='part')for(const item of record.items)if(item.kind==='row') {
     assert.ok(!['pt_webhook_secrets','pt_webhook_events','pt_webhook_deliveries','pt_webhook_attempts','pt_reader','pt_stripe','pt_gusto','pt_gusto_states','pt_xero_connection','pt_receipt_inbox'].includes(item.table),'credential-only rows and pending deliveries are absent from the archive')
@@ -268,7 +272,10 @@ async function archivedBooks(t) {
     if(item.table==='pt_estimates')assert.equal(item.row.link_token,null,'restored estimates cannot reuse customer acceptance links')
     if(item.table==='pt_integrations')assert.equal(item.row.revoked_at,'restored')
     if(item.table==='pt_webhook_subscriptions')archivedSubscriptions.push(item.row)
+    if(item.table==='pt_books_agent')archivedBooksAgent=item.row
   }
+  assert.deepEqual([archivedBooksAgent.follow_up_on, archivedBooksAgent.follow_up_days, archivedBooksAgent.escalate_days], [1, 2, 6])
+  assert.equal(archivedBooksAgent.follow_up_mail_owner_id, null, 'backup preserves the question schedule and clears authority to email reminders')
   for await(const record of fileRecords(join(first,'exports/pantry-books.rer')))if(record.kind==='manifest')manifest=record
   for(const name of ['pt_reader','pt_stripe','pt_gusto','pt_xero_connection','pt_receipt_inbox'])assert.ok(manifest.excludedTables.includes(name),'the actual CLI archive excludes provider credential tables')
   assert.equal(archivedSubscriptions.find(row=>row.id===webhook.id).enabled,0)

@@ -17,7 +17,11 @@ import { cardholderAssignments, saveCardholder } from './cardholders'
 export async function agentView(c: Context) {
   const s = await agentSettings(c.db), model = await modelState(c.db, c.env)
   return {
-    settings: { emailOn: !!s.email_on, perDay: s.per_day, depositDays: s.deposit_days, fileDays: s.file_days, receiptAmount: (s.receipt_cents / 100).toFixed(2), receiptReminderDays: s.receipt_reminder_days, revision: s.revision, updatedBy: s.updated_by, updatedAt: s.updated_at },
+    settings: {
+      emailOn: !!s.email_on, perDay: s.per_day, depositDays: s.deposit_days, fileDays: s.file_days, receiptAmount: (s.receipt_cents / 100).toFixed(2),
+      receiptReminderDays: s.receipt_reminder_days, followUpOn: !!s.follow_up_on, followUpDays: s.follow_up_days, escalateDays: s.escalate_days,
+      revision: s.revision, updatedBy: s.updated_by, updatedAt: s.updated_at,
+    },
     ...(c.actor.kind === 'person' && c.actor.role === 'owner' ? { cards: await cardholderAssignments(c.db) } : {}),
     lastRun: s.last_run_at ? s.last_run : null,
     mail: mailState(c.env), owner: await ownerEmail(c.db, c.env),
@@ -68,10 +72,17 @@ const saveSettings: Command = { need: 'owner', async run(c, b) {
   const whole = (v: unknown, label: string, min: number, max: number) => { const n = Number(v); requireThat(Number.isInteger(n) && n >= min && n <= max, `${label} is a whole number from ${min} to ${max}`); return n }
   const fields = { emailOn: b.emailOn === true || b.emailOn === 'on', perDay: whole(b.perDay, 'Questions a day', 1, 20), depositDays: whole(b.depositDays, 'Days before asking about a deposit', 0, 90), fileDays: whole(b.fileDays, 'Days before asking about an unfiled transaction', 0, 120), receipt: cents(b.receiptAmount, 'Receipt threshold', { zero: true }) }
   const reminderDays = b.receiptReminderDays === undefined ? s.receipt_reminder_days : whole(b.receiptReminderDays, 'Days between receipt reminders', 1, 90)
+  const followUpOn = b.followUpOn === undefined ? !!s.follow_up_on : b.followUpOn === true || b.followUpOn === 'on'
+  const followUpDays = b.followUpDays === undefined ? s.follow_up_days : whole(b.followUpDays, 'Days before reminding the assignee', 1, 89)
+  const escalateDays = b.escalateDays === undefined ? s.escalate_days : whole(b.escalateDays, 'Days before escalating to the owner', 2, 90)
+  requireThat(escalateDays > followUpDays, 'Escalation must be scheduled after the reminder')
+  const mailOwner = followUpOn && fields.emailOn ? b.followUpOn === undefined ? s.follow_up_mail_owner_id : c.actor.id : null
   await run(c.db, [authority(c.actor, 'owner'),
-    q('UPDATE pt_books_agent SET email_on = ?, per_day = ?, deposit_days = ?, file_days = ?, receipt_cents = ?, receipt_reminder_days = ?, updated_by = ?, updated_at = ?, revision = ? WHERE id = 1 AND revision = ?',
-      fields.emailOn ? 1 : 0, fields.perDay, fields.depositDays, fields.fileDays, fields.receipt, reminderDays, c.actor.email, now(), uid(), s.revision), changed(),
-    audit(who(c.actor), 'books-agent.settings', 'books-agent', '1', { emailOn: fields.emailOn, perDay: fields.perDay, depositDays: fields.depositDays, fileDays: fields.fileDays, receipt: usd(fields.receipt), reminderDays })])
+    q(`UPDATE pt_books_agent SET email_on = ?, per_day = ?, deposit_days = ?, file_days = ?, receipt_cents = ?, receipt_reminder_days = ?,
+      follow_up_on = ?, follow_up_days = ?, escalate_days = ?, follow_up_mail_owner_id = ?, updated_by = ?, updated_at = ?, revision = ? WHERE id = 1 AND revision = ?`,
+      fields.emailOn ? 1 : 0, fields.perDay, fields.depositDays, fields.fileDays, fields.receipt, reminderDays,
+      followUpOn ? 1 : 0, followUpDays, escalateDays, mailOwner, c.actor.email, now(), uid(), s.revision), changed(),
+    audit(who(c.actor), 'books-agent.settings', 'books-agent', '1', { emailOn: fields.emailOn, perDay: fields.perDay, depositDays: fields.depositDays, fileDays: fields.fileDays, receipt: usd(fields.receipt), reminderDays, followUpOn, followUpDays, escalateDays, followUpEmail: !!mailOwner })])
   return agentView(c)
 } }
 

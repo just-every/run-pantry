@@ -191,6 +191,107 @@ test('CAPTURE-008 overlapping checks share the mail limit, failed reminders stay
   assert.equal(at(afterThresholdChange.checks, c => c.key === 'card-receipts').ok, true)
 })
 
+test('AGENT-002 scheduled bank question reminders and owner escalations happen once and stop after an answer', async t => {
+  const clock = '2026-11-10T12:00:00.000Z', hour = 3_600_000
+  const h = await harness({ clock }); t.after(() => h.close())
+  const tick = (days, hours = 0) => h.cron(Date.parse(clock) + (days * 24 + hours) * hour)
+  const { acct } = await books(h)
+  const email = 'jordan@example.test', retiredEmail = 'retired@example.test'
+  const accountant = await h.member(email, 'accountant')
+  await h.member(retiredEmail, 'accountant')
+  const box = (await h.command('receipt-address.create', { mailbox: 'books@example.test' })).address
+  const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Chase', accountId: acct['1000'], numberLast4: '4821', openingDate: '2025-12-31', openingBalance: '0' })
+  await h.command('statement.import', {
+    bankAccountId: bank.id, fileName: 'bank-questions.csv', opening: '0', closing: '2500', start: '2026-10-01', end: '2026-10-08', confirmLast4: '4821',
+    content: 'Posting Date,Description,Amount\n10/01/2026,OFFICE SUPPLY,-25.00\n10/02/2026,HENDERSON DEPOSIT,2150.00\n10/03/2026,ONLINE TRANSFER,-50.00\n10/06/2026,WORKSHOP DEPOSIT,325.00\n10/08/2026,REASSIGN DEPOSIT,100.00\n',
+  })
+  const settings = (await h.view('questions')).agent.settings
+  assert.deepEqual([settings.followUpOn, settings.followUpDays, settings.escalateDays], [false, 3, 7])
+  const schedule = { ...settings, followUpOn: true, followUpDays: 2, escalateDays: 4 }
+  await h.command('books-agent.save', schedule, accountant, 403)
+  await h.command('books-agent.save', { ...schedule, escalateDays: 2 }, h.owner, 400)
+  const saved = (await h.command('books-agent.save', schedule)).settings
+  assert.deepEqual([saved.followUpOn, saved.followUpDays, saved.escalateDays], [true, 2, 4])
+  const { followUpOn, followUpDays, escalateDays, ...legacy } = saved
+  const kept = (await h.command('books-agent.save', legacy)).settings
+  assert.deepEqual([kept.followUpOn, kept.followUpDays, kept.escalateDays], [followUpOn, followUpDays, escalateDays])
+
+  await h.command('books-agent.run', {})
+  const open = (await h.view('questions')).open
+  const byDescription = desc => at(open, q => q.facts['The bank says'] === desc)
+  const deposit = byDescription('HENDERSON DEPOSIT'), transfer = byDescription('ONLINE TRANSFER')
+  const early = byDescription('WORKSHOP DEPOSIT'), expense = byDescription('OFFICE SUPPLY')
+  const restricted = byDescription('REASSIGN DEPOSIT')
+  for (const q of [deposit, transfer]) await h.command('question.assign', { id: q.id, assignee: email })
+  await h.command('question.assign', { id: restricted.id, assignee: retiredEmail })
+  await h.command('member.save', { email: retiredEmail, name: 'Restricted', role: 'sales' })
+
+  const answerDeposit = async q => {
+    const answer = { id: q.id, accountId: acct['4000'] }
+    const { effects } = await h.command('question.preview', answer)
+    return (await h.command('question.answer', { ...answer, date: effects.date, previewToken: effects.token })).question
+  }
+  assert.equal((await answerDeposit(early)).status, 'filed')
+  const read = async (q, state = 'open') => at((await h.view(`questions?q=${q.id}`))[state], row => row.id === q.id)
+  const reminders = q => h.mail.filter(m => m.subject.startsWith('Reminder: ') && m.subject.includes(q.ref))
+  const ledger = async () => ({ journal: await h.view('journal'), lines: (await h.view('bank/lines')).lines.map(l => [l.id, l.match_id]) })
+  const before = await ledger()
+  await tick(1)
+  assert.equal((await read(deposit)).followed_up_at, null)
+  assert.equal(reminders(deposit).length, 0)
+
+  await tick(2)
+  await tick(2, 1)
+  for (const q of [deposit, transfer]) {
+    const current = await read(q)
+    assert.equal(current.followed_up_at, '2026-11-12T12:00:00.000Z')
+    assert.equal(current.escalated_at, null)
+    assert.equal(current.messages.filter(m => m.body.startsWith('Follow-up')).length, 1)
+    assert.equal(reminders(q).length, 1)
+    assert.deepEqual([reminders(q)[0].to].flat(), [email])
+    assert.equal(reminders(q)[0].reply_to, box)
+    assert.ok(reminders(q)[0].text.includes(`/app/questions?q=${q.id}`))
+    assert.match(reminders(q)[0].subject, /\[Books [A-Z2-9]{10}\]$/)
+  }
+  assert.ok((await read(restricted)).followed_up_at)
+  assert.equal(reminders(restricted).length, 0)
+  assert.equal((await h.view('home')).questions.first.needsOwner, false)
+  await Promise.all([tick(4), tick(4)])
+  await tick(4, 1)
+  const escalated = (await h.view('home')).questions
+  assert.equal(escalated.first.id, deposit.id)
+  assert.equal(escalated.first.needsOwner, true)
+  assert.equal(at(escalated.next, q => q.id === transfer.id).needsOwner, true)
+  assert.equal((await h.view('home', accountant)).questions.first.id, expense.id)
+  for (const q of [deposit, transfer]) {
+    const current = await read(q)
+    assert.equal(current.escalated_at, '2026-11-14T12:00:00.000Z')
+    assert.equal(current.messages.filter(m => m.body === 'Escalated to the owner in Overview.').length, 1)
+    assert.equal(reminders(q).length, 1)
+  }
+  assert.equal((await read(expense)).followed_up_at, null)
+  assert.equal((await read(expense)).escalated_at, null)
+  assert.equal((await read(early, 'settled')).followed_up_at, null)
+  assert.equal((await read(early, 'settled')).escalated_at, null)
+  assert.deepEqual(await ledger(), before)
+
+  await h.email(reply(email, box, reminders(deposit)[0].subject, '1'), { from: email, to: box })
+  assert.equal((await read(deposit)).status, 'confirm')
+  assert.equal((await h.view('home')).questions.first.id, transfer.id)
+  assert.deepEqual(await ledger(), before)
+  assert.equal((await answerDeposit(deposit)).status, 'filed')
+  const afterAnswer = await ledger(), answered = await read(deposit, 'settled')
+  assert.equal(afterAnswer.journal.entries.length, before.journal.entries.length + 1)
+  await tick(5)
+  assert.deepEqual(await read(deposit, 'settled'), answered)
+  assert.equal(reminders(deposit).length, 1)
+  const overview = (await h.view('home')).questions
+  assert.ok(![overview.first, ...overview.next].some(q => q?.id === deposit.id))
+  assert.deepEqual(await ledger(), afterAnswer)
+  const attempts = (await h.view('activity')).audit.filter(event => event.action === 'question.reminder-email')
+  assert.deepEqual(attempts.map(event => event.subject_id).sort(), [deposit.id, transfer.id].sort())
+})
+
 test('emailed financial answers wait for authenticated native confirmation', async t => {
   const h = await harness(); t.after(() => h.close())
   const s = await september(h), st = await importStatements(h, s)

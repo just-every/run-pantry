@@ -773,6 +773,12 @@
     },
     {
       "binding": "DB",
+      "name": "0126_bank_question_follow_ups.sql",
+      "sha256": "1fd341a00e87afb88bc01a857576c56398e410ef3352504c465cb522f68075d6",
+      "sql": "ALTER TABLE pt_books_agent ADD COLUMN follow_up_on INTEGER NOT NULL DEFAULT 0 CHECK (follow_up_on IN (0, 1));\nALTER TABLE pt_books_agent ADD COLUMN follow_up_days INTEGER NOT NULL DEFAULT 3 CHECK (follow_up_days BETWEEN 1 AND 89);\nALTER TABLE pt_books_agent ADD COLUMN escalate_days INTEGER NOT NULL DEFAULT 7 CHECK (escalate_days BETWEEN 2 AND 90);\n\nALTER TABLE pt_questions ADD COLUMN assigned_at TEXT;\nALTER TABLE pt_questions ADD COLUMN followed_up_at TEXT;\nALTER TABLE pt_questions ADD COLUMN escalated_at TEXT;\n"
+    },
+    {
+      "binding": "DB",
       "name": "0126_bank_rule_import.sql",
       "sha256": "921d44c6ad7c7e6bb19e1653e4b94ac2ddeabfb100b507de1c3321c6d6e09d04",
       "sql": "-- Source provenance travels with the native rule and its frozen filing snapshots.\nALTER TABLE pt_bank_rules ADD COLUMN import_source TEXT CHECK (import_source IS NULL OR json_valid(import_source));\n"
@@ -812,6 +818,12 @@
       "name": "0126_sales_receipts.sql",
       "sha256": "0496eb87dff29e6d300a679e00441735cfce299a0fd8ff8285d0aa2d5ae5f49c",
       "sql": "CREATE TABLE pt_sales_receipts (\n id TEXT PRIMARY KEY,\n number INTEGER NOT NULL UNIQUE,\n request_hash TEXT NOT NULL,\n sale_date TEXT NOT NULL,\n customer_id TEXT REFERENCES pt_contacts(id),\n method TEXT NOT NULL CHECK (method IN ('cash', 'check')),\n reference TEXT NOT NULL,\n business_name TEXT NOT NULL,\n clearing_account_id TEXT NOT NULL REFERENCES pt_accounts(id),\n subtotal_cents INTEGER NOT NULL CHECK (subtotal_cents > 0),\n tax_cents INTEGER NOT NULL CHECK (tax_cents >= 0),\n total_cents INTEGER NOT NULL CHECK (total_cents = subtotal_cents + tax_cents),\n journal_id TEXT NOT NULL UNIQUE REFERENCES pt_journal_entries(id)\n);\n\nCREATE TABLE pt_sales_receipt_lines (\n receipt_id TEXT NOT NULL REFERENCES pt_sales_receipts(id),\n line_no INTEGER NOT NULL,\n item_id TEXT NOT NULL REFERENCES pt_items(id),\n name TEXT NOT NULL,\n quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),\n rate_cents INTEGER NOT NULL CHECK (rate_cents >= 0),\n amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),\n tax_code TEXT REFERENCES pt_tax_codes(id),\n tax_name TEXT,\n tax_cents INTEGER NOT NULL CHECK (tax_cents >= 0),\n PRIMARY KEY (receipt_id, line_no)\n);\n\nCREATE TABLE pt_sales_deposits (\n id TEXT PRIMARY KEY,\n deposit_date TEXT NOT NULL,\n bank_account_id TEXT NOT NULL REFERENCES pt_bank_accounts(id),\n total_cents INTEGER NOT NULL CHECK (total_cents > 0),\n journal_id TEXT NOT NULL UNIQUE REFERENCES pt_journal_entries(id)\n);\n\nCREATE TABLE pt_sales_deposit_receipts (\n deposit_id TEXT NOT NULL REFERENCES pt_sales_deposits(id),\n receipt_id TEXT NOT NULL REFERENCES pt_sales_receipts(id),\n PRIMARY KEY (deposit_id, receipt_id)\n);\nCREATE INDEX pt_sales_deposit_receipt ON pt_sales_deposit_receipts(receipt_id);\n\nCREATE TRIGGER pt_sales_receipt_reverse_before_deposit\nBEFORE UPDATE OF reversed_by_id ON pt_journal_entries\nWHEN NEW.reversed_by_id IS NOT NULL AND EXISTS (\n SELECT 1 FROM pt_sales_receipts r\n JOIN pt_sales_deposit_receipts dr ON dr.receipt_id = r.id\n JOIN pt_sales_deposits d ON d.id = dr.deposit_id\n JOIN pt_journal_entries dj ON dj.id = d.journal_id\n WHERE r.journal_id = OLD.id AND dj.reversed_by_id IS NULL\n)\nBEGIN\n SELECT RAISE(ABORT, 'PANTRY_SALE_DEPOSIT_ACTIVE');\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0127_bank_question_follow_up_mail_authority.sql",
+      "sha256": "b3bc102b7f62f5eb8084b90ffb820fddf4dadb6d6e8bf0a646a025b20bfa8430",
+      "sql": "-- Installation-local authority for outbound reminders. Restore clears it.\nALTER TABLE pt_books_agent ADD COLUMN follow_up_mail_owner_id TEXT;\n"
     },
     {
       "binding": "DB",
