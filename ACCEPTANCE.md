@@ -8,10 +8,10 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 113 | 21 | 156 |
+| Core | 22 | 114 | 20 | 156 |
 | Agent surface | 0 | 0 | 5 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 22 | 113 | 26 | 161 |
+| Full target | 22 | 114 | 25 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -1016,7 +1016,7 @@ Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6 · Regi
 
 #### BILLPAY-002 — Payment fraud controls
 
-Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
+Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 
 **Requirement.** A first payment to a vendor over the owner's threshold, a vendor whose bank details changed at the provider in the last 30 days, and an emailed bill whose sender domain imitates a known vendor's domain are each held. Release needs a call-back to a number already on file, recorded as a task, and a second approver. The look-alike rule is exact. A vendor's known domains are the domains on its vendor record and the sender domains of mail already accepted from it. The detailed accounting and custody rules in [the capability record](docs/contract-mechanisms.md#billpay-002) govern the same workflow.
 
@@ -1029,8 +1029,8 @@ Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 6. Release the held payment with the call-back task and a second approver, and see the audit trail.
 7. Run 12 months of seeded bill mail from 30 vendors on their own domains, several with similar names, and see no look-alike flag.
 
-**Evidence.** None.
-**Gap.** No implementation.
+**Evidence.** `tests/api/check-holds.test.mjs`, `tests/app/checks.test.mjs`
+**Gap.** Checks holds first outgoing vendor payments above the owner’s threshold until a callback to the number on file and a separate authorized approval. Provider bank-detail-change holds and emailed-bill look-alike detection remain owed.
 
 #### CHECK-001 — Write and print checks
 

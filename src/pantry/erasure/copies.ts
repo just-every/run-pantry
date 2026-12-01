@@ -63,6 +63,7 @@ const FIELDS: Record<string, string[]> = {
   pt_nexus_alerts: ['recipients', 'email_detail'],
   pt_nexus_decisions: ['note'],
   pt_check_flags: ['title', 'detail', 'setting', 'lines', 'dismissed_reason'],
+  pt_first_check_holds: ['payload'],
   pt_contractor_tax: ['address', 'city', 'state', 'zip'],
 }
 const JSON_FIELDS = new Set(['customer_binding','items','outcomes','backtest','permission_snapshot','facts', 'choices', 'pending', 'read_vendor_details', 'read_draft_fields', 'read_match_fields', 'payload', 'refs', 'evidence', 'document_template', 'document_values', 'self_approval', 'lines', 'splits', 'feed_snapshot', 'details', 'candidates', 'snapshot', 'left_out', 'definition', 'settings', 'recipients', 'setting'])

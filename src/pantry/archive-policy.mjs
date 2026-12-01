@@ -18,6 +18,7 @@ const disabled = (table,row) => {
  if(table==='pt_w9_requests')return {...row,token_hash:null}
  if(table==='pt_estimates')return {...row,link_token:null}
  if(table==='pt_collection_cases')return {...row,status:row.status==='approved'?'draft':row.status,approved_by:null,approved_revision:null}
+ if(table==='pt_first_check_holds'&&row.status==='pending')return {...row,callback_by:null,callback_at:null}
  if(table==='pt_agent_permissions')return {...row,active:0,owner_id:'',owner_email:''}
  if(table==='pt_agents')return {...row,active:0}
  if(table==='pt_integrations')return {...row,revoked_at:'restored'}
