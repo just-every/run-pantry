@@ -1209,7 +1209,7 @@ Core · target · **partial** · Cites BASE-ROLE-001
 
 Core · target · **partial** · Register R-6
 
-**Requirement.** Payments to 1099 vendors are tracked by form and box: 1099-NEC box 1, and 1099-MISC rents, other income and attorney fees. Card and PayPal payments are excluded, because the processor reports them on 1099-K. Reporting thresholds are kept per tax year in a versioned table: $600 for payments made in 2025, and $2,000 for payments made in 2026 onward under the 2025 federal change, indexed from 2027. In January Pantry lists every vendor over the threshold with its amounts and W-9 status. The detailed accounting and custody rules in [the capability record](docs/contract-mechanisms.md#taxform-002) govern the same workflow.
+**Requirement.** Payments to 1099 vendors are tracked by form and box: 1099-NEC box 1, and 1099-MISC boxes 1 for rents, 3 for other income and 10 for attorney gross proceeds. Card and PayPal payments are excluded, because the processor reports them on 1099-K. Reporting thresholds are kept per tax year in a versioned table: $600 for payments made in 2025 and $2,000 for payments made in 2026 under the 2025 federal change, indexed from 2027. The separate threshold for attorney gross proceeds is $600. In January Pantry lists every vendor at or over its threshold with its amounts and W-9 status. The detailed accounting and custody rules in [the capability record](docs/contract-mechanisms.md#taxform-002) govern the same workflow.
 
 **Acceptance.**
 1. Pay five contractors across 2026, one partly by card.
@@ -1220,8 +1220,8 @@ Core · target · **partial** · Register R-6
 6. Record the accountant's choice for B.
 7. Mark Gusto as not filing and see A's $5,000 join Pantry's forms.
 
-**Evidence.** `src/pantry/contractors.ts`, `src/ui/contractors.tsx`, `tests/api/reports.test.mjs`
-**Gap.** Calendar-year 1099-NEC box 1 totals by payment method with card and payment-network payments left out, the per-year threshold table and, after year end, the forms and a filing CSV ship; 1099-MISC boxes, IRIS filing (CONNECT-003), Combined Federal/State Filing and state filings, recipient e-delivery and corrections do not.
+**Evidence.** `src/pantry/contractors.ts`, `src/pantry/contractor-export.ts`, `src/pantry/year-end-checks.ts`, `src/ui/contractors.tsx`, `tests/api/reports.test.mjs`, `tests/app/taxform-journey.mjs`
+**Gap.** Calendar-year 1099-NEC box 1 and 1099-MISC boxes 1, 3 and 10 use the vendor's assigned box and applicable threshold. Card, payment-network and reversed payments are excluded. After year end the forms and masked-by-default CSVs share the figures and readiness checks. Remaining gaps include other MISC boxes, IRIS filing (CONNECT-003), Combined Federal/State Filing and state filings, recipient e-delivery and corrections, and payroll-provider filing coordination.
 
 #### TAXFORM-003 — W-9 requests by secure link
 

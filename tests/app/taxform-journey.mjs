@@ -26,6 +26,10 @@ export async function taxformJourney({ page, context, app, command, vendor, widt
   for (const [date, amount, method] of [['2025-03-04', '400.00', 'check'], ['2025-06-10', '300.00', 'ach'], ['2025-08-01', '125.00', 'card']]) {
     await command('payment.record', { direction: 'paid', contactId: recipient.id, date, amount, bankAccountId: filingBank.id, method, reference: fixture, allocations: [] })
   }
+  const awardName = `Synthetic award recipient ${width}`
+  const award = await command('contact.save', { kind: 'vendor', name: awardName, vendorTaxBox: 'MISC-3' })
+  await command('contractor.save', { contactId: award.id, is1099: true, legalName: awardName, tinKind: 'ein', tin: '000000123', address: '22 Example Lane', city: 'Albany', state: 'NY', zip: '12207' })
+  await command('payment.record', { direction: 'paid', contactId: award.id, date: '2025-08-03', amount: '675.00', bankAccountId: filingBank.id, method: 'wire' })
   const reportUrl = `${app.origin}/app/reports?report=contractors&year=2025`
   await page.goto(reportUrl)
   await page.getByRole('row').filter({ hasText: fixture }).first().waitFor()
@@ -43,6 +47,15 @@ export async function taxformJourney({ page, context, app, command, vendor, widt
     if (format === 'csv') assert.match(contents, /700\.00/)
     if (format === 'xlsx') assert.equal(spreadsheet(bytes).find(row => row[5] === `Cedar Studio Services ${width}`)[12], 700)
   }
+  const misc = page.locator('section.card').filter({ has: page.getByRole('heading', { name: '1099-MISC forms for 2025', exact: true }) })
+  await misc.getByRole('columnheader', { name: 'Box 3 other income', exact: true }).waitFor()
+  const cells = misc.getByRole('row', { name: new RegExp(awardName) }).getByRole('cell')
+  assert.deepEqual(await cells.allTextContents(), [awardName, '••-•••0123', '—', '$675.00', '—', 'Ready'])
+  const miscFile = await downloadedBytes(page, misc.getByRole('link', { name: 'Download the 2025 1099-MISC CSV', exact: true }))
+  assert.equal(miscFile.filename, 'pantry-1099-misc-2025.csv')
+  const miscContents = miscFile.bytes.toString('utf8')
+  assert.doesNotMatch(miscContents, /000000123|00-0000123/)
+  assert.ok(miscContents.includes(`${awardName},EIN,••-•••0123,22 Example Lane,Albany,NY,12207,,675.00,,Payment basis`))
   await page.getByText('Downloads with full TINs', { exact: true }).click()
   for (const format of ['csv', 'pdf', 'xlsx']) {
     const link = page.getByRole('link', { name: `Full TIN ${format === 'xlsx' ? 'Excel' : format.toUpperCase()}`, exact: true })

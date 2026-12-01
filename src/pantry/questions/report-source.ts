@@ -23,7 +23,7 @@ export async function reportSource(db: D1Database, id: string) {
     requireThat(from === `${to.slice(0, 4)}-01-01` && to.endsWith('-12-31'), 'Choose a calendar tax year')
     const r = await contractors(db, Number(to.slice(0, 4))), c = r.contractors.find(c => c.id === line)
     requireThat(c, 'Choose a contractor on this report', 404)
-    return { ...scope, label: `1099 contractor ${c.name} · Box 1`, figure: c.box1 }
+    return { ...scope, label: `1099 contractor ${c.name} · ${c.miscBox?.label ?? (c.taxBox === 'NEC-1' ? 'Box 1' : c.taxBox)}`, figure: c.box1 }
   }
   if (report === 'sales-tax') {
     const r = await salesTax(db, from, to, basis)

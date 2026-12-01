@@ -51,14 +51,14 @@ Mark a vendor you pay for services as a **1099 contractor** and keep its W-9 det
 
 For each calendar year Pantry totals what you paid each contractor:
 
-- **Box 1** counts check, ACH, wire and cash payments;
+- The vendor's assigned box counts check, ACH, wire and cash payments;
 - card and payment-network payments (such as PayPal) are left out, because the processor reports them on Form 1099-K;
 - reversed payments are left out;
 - a payment whose method was never recorded is shown apart until you set it; record the method when you record a payment.
 
-A contractor at or over the year's threshold is flagged as the year goes on. The threshold is $600 for payments made in 2025 and earlier, and $2,000 for payments made in 2026 (raised by the One Big Beautiful Bill Act); the IRS adjusts it for inflation from 2027. Vendors not marked as contractors who were paid that much by check, ACH, wire or cash are listed so you can decide.
+A contractor at or over its threshold is flagged as the year goes on. The general threshold is $600 for payments made in 2025 and earlier, $2,000 in 2026 and $2,100 in 2027. The threshold for 1099-MISC box 10 attorney gross proceeds is $600. Vendors paid at least the general threshold by check, ACH, wire or cash appear for classification review if they are unmarked.
 
-After December 31, **1099-NEC forms** lists each form's recipient, box 1 and box 4 ($0.00: Pantry records no backup withholding). The owner or someone with the posting grant downloads CSV, PDF and Excel copies with masked TINs. Under **Downloads with full TINs**, only the owner or an unmasked accountant, after confirming sign-in by email in the same browser within five minutes, downloads full tax identities. Every download is in the activity log without its TINs. A backup-withholding flag holds the vendor's forms for review and appears in fiscal year-end readiness. **Pantry does not file with the IRS**: file a confirmed full-TIN CSV through the IRS or a filing service by January 31. Whether a vendor needs a 1099 at all is your and your accountant's call.
+After December 31, **1099-NEC forms** lists each form's recipient, box 1 and box 4 ($0.00). **1099-MISC forms** lists rents in box 1, other income in box 3 and attorney gross proceeds in box 10. Assign one box to each vendor in Contacts. The owner or someone with the posting grant can download masked CSVs for both forms and PDF and Excel copies for NEC. Full-TIN downloads require an owner or an unmasked accountant to confirm sign-in by email in the same browser within five minutes. Downloads are recorded in the activity log with the tax identities omitted. Missing filing details and backup-withholding flags hold the forms and appear in fiscal year-end readiness. Prepare your return with your accountant or filing service using Pantry's CSV columns.
 
 ## Statement of cash flows
 
