@@ -30,6 +30,13 @@ export async function erasureJourney(t) {
     }
     const errors=[];page.on('pageerror',e=>errors.push(String(e)))
     await page.goto(app.origin+'/app/settings/privacy')
+    const retentionCommand = async (operation, name) => {
+      const [response] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === `/api/pantry/command/${operation}`),
+        page.getByRole('button', { name, exact: true }).click(),
+      ])
+      assert.equal(response.status(), 200, await response.text())
+    }
     await page.getByRole('heading',{name:'Erase personal data',exact:true}).waitFor()
     const subject=page.getByLabel('Person or contact',{exact:true})
     await subject.selectOption({label:`Cedar Studio ${width} · customer`})
@@ -44,17 +51,19 @@ export async function erasureJourney(t) {
     await page.getByRole('button',{name:'Erase personal data',exact:true}).click()
     await page.getByRole('heading',{name:/Erasure receipt/}).waitFor()
     await page.getByRole('heading',{name:'Ready to erase',exact:true}).waitFor()
+    // The receipt renders before the retention view gets its new revision.
+    await page.getByRole('button',{name:'Confirm expired items',exact:true}).waitFor()
     await privacy.screenshot({path:`${dir}/erasure-receipt-${width}.png`})
     await page.getByLabel('Retention in whole years').fill('10')
-    await page.getByRole('button',{name:'Save retention period'}).click()
+    await retentionCommand('retention.save', 'Save retention period')
     await page.getByText('No expired items awaiting confirmation.',{exact:true}).waitFor()
     await page.getByLabel('Retention in whole years').fill('1')
-    await page.getByRole('button',{name:'Save retention period'}).click()
+    await retentionCommand('retention.save', 'Save retention period')
     await page.getByText(/IRS Publication 583/).waitFor()
     const retention=page.getByRole('heading',{name:'Retention and ready to erase',exact:true}).locator('../..')
     await retention.screenshot({path:`${dir}/retention-ready-${width}.png`})
     await page.getByLabel('Type ERASE for expired items').fill('ERASE')
-    await page.getByRole('button',{name:'Confirm expired items'}).click()
+    await retentionCommand('retention.erase', 'Confirm expired items')
     await page.getByText('No expired items awaiting confirmation.',{exact:true}).waitFor()
     await retention.screenshot({path:`${dir}/retention-erased-${width}.png`})
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)

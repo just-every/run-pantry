@@ -7713,7 +7713,7 @@
       "executable": false
     },
     "tests/app/erasure-journey.mjs": {
-      "sha256": "57d2fa13312a97e5557e1150b5a72a82ec8aeeedf89531af9d7ccbceb05d96ee",
+      "sha256": "c21119967a334112f08490d900b0206d2210e5c1596a04298e8441e833436b66",
       "executable": false
     },
     "tests/app/estimate-siblings.mjs": {
