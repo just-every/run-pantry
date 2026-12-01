@@ -185,10 +185,10 @@ async function migratePreviewsQuickbooksBankRulesImportsOnceDisabled(t) {
   assert.equal(source.row, 2)
   assert.equal(source.fileHash, createHash('sha256').update(Buffer.from(file.base64, 'base64')).digest('hex'))
 
-  const statement = (day, description) => h.command('statement.import', {
+  const statement = (day, description, amount = '10.00', closing = '90.00') => h.command('statement.import', {
     bankAccountId: bank.id, fileName: `rules-${day}.csv`, confirmLast4: '4821',
-    opening: '100.00', closing: '90.00', start: `2026-10-${day}`, end: `2026-10-${day}`,
-    content: `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\nDEBIT,10/${day}/2026,${description},-10.00,DEBIT_CARD,,\n`,
+    opening: '100.00', closing, start: `2026-10-${day}`, end: `2026-10-${day}`,
+    content: `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\nDEBIT,10/${day}/2026,${description},-${amount},DEBIT_CARD,,\n`,
   })
   const line = async day => at((await h.view('bank/lines')).lines, l => l.posted_date === `2026-10-${day}`)
   assert.equal((await statement('01', 'ADOBE BEFORE')).filedByRule, 0)
@@ -227,6 +227,17 @@ async function migratePreviewsQuickbooksBankRulesImportsOnceDisabled(t) {
   assert.deepEqual(await h.command(commitOp, commit), { imported: 0, alreadyImported: 3 })
   assert.deepEqual((await h.view('bank/rules')).rules.map(r => r.id), [suggest.id, fixed.id])
 
+  const smallSplit = workbook([['Four-way cents split', conditions('CENTS SPLIT'), output({
+    actionType: 'split', splits: ['6100', '6200', '6300', '6400'].map(code => ({ category: code, percent: '25' })),
+  }), 40, 'Yes']])
+  const smallPreview = await h.command(previewOp, { file: smallSplit })
+  await h.command(commitOp, { file: smallSplit, fingerprint: smallPreview.fingerprint })
+  const smallRule = at((await h.view('bank/rules')).rules, rule => rule.name === 'Four-way cents split')
+  await h.command('bank-rule.enable', { id: smallRule.id, revision: smallRule.revision })
+  assert.equal((await statement('05', 'CENTS SPLIT', '0.02', '99.98')).filedByRule, 1)
+  const smallEntry = at((await h.view('journal')).entries, e => e.memo.includes('by rule Four-way cents split'))
+  assert.deepEqual(smallEntry.lines.map(l => [l.account_code, l.debit_cents, l.credit_cents]).sort(), [['1000', 0, 2], ['6100', 1, 0], ['6200', 1, 0]])
+
   const other = await harness(); t.after(() => other.close())
   await books(other)
   await other.command('contact.save', { kind: 'vendor', name: 'Adobe', termsDays: 30 })
@@ -234,6 +245,20 @@ async function migratePreviewsQuickbooksBankRulesImportsOnceDisabled(t) {
   await other.command(commitOp, commit, other.owner, 409)
   await other.command('bank-rule.enable', { id: automatic.id, revision: automatic.revision }, other.owner, 404)
   assert.deepEqual((await other.view('bank/rules')).rules, [])
+
+  const sheetOrder = ruleRows.slice(0, 2).map(row => row.slice(0, 3))
+  const withoutPriority = rows => workbook(rows, headers.slice(0, 3), 'xlsx')
+  const orderedFile = withoutPriority(sheetOrder)
+  const orderedPreview = await other.command(previewOp, { file: orderedFile })
+  await other.command(commitOp, { file: orderedFile, fingerprint: orderedPreview.fingerprint })
+  const reordered = await other.command(previewOp, { file: withoutPriority(sheetOrder.toReversed()) })
+  assert.deepEqual(reordered.rows.map(row => [row.name, row.priority, row.status]), [
+    ['Adobe review first', 1, 'imported'], ['Adobe allocation', 2, 'imported'],
+  ])
+  for (const row of reordered.rows) assert.match(row.note, /priority changed/)
+  assert.deepEqual((await other.view('bank/rules')).rules.map(row => [row.name, row.priority]), [
+    ['Adobe allocation', 1], ['Adobe review first', 2],
+  ])
 }
 
 test('XERO-001 Xero exports are previewed, imported, carry their attachments over, undone, and sign off to Xero\'s trial balance to the cent', async t => {

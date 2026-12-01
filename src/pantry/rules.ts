@@ -152,8 +152,16 @@ export async function fileStatements(db: D1Database, rule: Rule, line: Data, fil
   const code = rule.tax_code_id ? await one(db, 'SELECT * FROM pt_tax_codes WHERE id = ?', rule.tax_code_id) : null
   const tax = code ? scale(abs, code.rate_milli_percent, 100000 + code.rate_milli_percent) : 0
   const net = abs - tax
-  const parts = rule.splits.map((s, i) => ({ accountId: s.accountId, amount: i < rule.splits.length - 1 ? rule.split_mode === 'amount' ? scale(net, s.amountCents!, abs) : scale(net, s.share!, 10000) : 0 }))
-  parts[parts.length - 1].amount = net - parts.slice(0, -1).reduce((n, p) => n + p.amount, 0)
+  let remaining = net
+  const parts = rule.splits.map((split, index) => {
+    const rounded = index === rule.splits.length - 1 ? remaining
+      : rule.split_mode === 'amount' ? scale(net, split.amountCents!, abs) : scale(net, split.share!, 10000)
+    // Several small shares can round up in the same split. Leave the last
+    // category a nonnegative remainder and never post more than the charge.
+    const amount = Math.min(remaining, rounded)
+    remaining -= amount
+    return { accountId: split.accountId, amount }
+  })
   if (code && tax) parts.push({ accountId: code.account_id, amount: tax })
   const memo = rule.memo || line.description
   const tags={...dimensionTags(line),...(typeof rule.dimension_actions==='string'?JSON.parse(rule.dimension_actions):rule.dimension_actions??{})}

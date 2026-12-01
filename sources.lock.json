@@ -4881,7 +4881,7 @@
       "executable": false
     },
     "src/pantry/cutover/qbo-rules.ts": {
-      "sha256": "595341d70567baaba282d1628c1bfb86f71decb036a05b1815815d88c88a589f",
+      "sha256": "9e7bd06fcddc853ff9241febcd17ca32604884ea8145ee9598d39bea195e6037",
       "executable": false
     },
     "src/pantry/cutover/qbo-snapshot.ts": {
@@ -5925,7 +5925,7 @@
       "executable": false
     },
     "src/pantry/rules.ts": {
-      "sha256": "7a168a40003dd7d8f5b3c24e1322a7b6b263f82d7c6a2caad3b4f0652cd08af3",
+      "sha256": "d18a88cfe2de8f89f202df85908bff64f74b94691aaabd8020453fb9fa4e0d43",
       "executable": false
     },
     "src/pantry/sales-receipts.ts": {
@@ -7425,7 +7425,7 @@
       "executable": false
     },
     "tests/api/move-in.test.mjs": {
-      "sha256": "59330a6d45dc626c4b96b7f616be71908b8e698254f188877ec1859b271af238",
+      "sha256": "4a589b34bd323417f7b6b7c245f2bfc61c6a990885a418b51917c8b71da5cdce",
       "executable": false
     },
     "tests/api/oauth-return.test.mjs": {

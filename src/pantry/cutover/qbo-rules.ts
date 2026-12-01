@@ -6,7 +6,7 @@ import { all, audit, guard, run } from '../db'
 import { importedRuleInsert, ruleCatalogue, ruleInput } from '../rules'
 import { qboRule, readRuleExport } from './qbo-rule-export'
 
-type Source = { provider: 'quickbooks-online'; row: number; fileHash: string; sourceRevision: string; mapping: string }
+type Source = { provider: 'quickbooks-online'; row: number; priority?: number; fileHash: string; sourceRevision: string; mapping: string }
 type RuleInput = Awaited<ReturnType<typeof ruleInput>>
 type Ready = { id: string; input: RuleInput; source: Source }
 type PreviewRow = {
@@ -52,8 +52,9 @@ async function prepare(c: Context, b: Data) {
       if (previous) {
         requireThat(previous.import_source, 'A Pantry record already uses this rule ID')
         const source: Source = JSON.parse(previous.import_source)
+        const changed = source.sourceRevision !== sourceRevision || (source.priority != null && source.priority !== priority)
         results.push({ ...base, priority, status: 'imported', mapping: source.mapping,
-          note: source.sourceRevision !== sourceRevision ? 'The source has changed since import. Review the existing rule in Bank → Rules.' : 'Already imported' })
+          note: changed ? 'The source or its priority changed since import. Review the existing rule in Bank → Rules.' : 'Already imported' })
         continue
       }
       requireThat(!saved.some(rule => same(rule.name, name)), 'A Pantry rule already has this name')
@@ -66,7 +67,7 @@ async function prepare(c: Context, b: Data) {
         splits: rule.splits.map(split => ({ ...split, accountId: resolve(catalogue.accounts, split.category, 'Category') })),
       }, catalogue)
       const mapping = await sha256(JSON.stringify(input))
-      ready.push({ id, input, source: { provider: 'quickbooks-online', row, fileHash, sourceRevision, mapping } })
+      ready.push({ id, input, source: { provider: 'quickbooks-online', row, priority, fileHash, sourceRevision, mapping } })
       results.push({ ...base, priority, status: 'ready', mapping, mode: input.mode, splits: rule.splits, splitMode: input.splitMode,
         payee: catalogue.contacts.find(contact => contact.id === input.contactId)?.name, memo: input.memo,
         condition: [rule.bank, input.direction === 'any' ? '' : `Money ${input.direction}`, input.descriptionContains && `Description ${input.descriptionMode} “${input.descriptionContains}”`,
