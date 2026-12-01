@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { chromium, expect } from '@playwright/test'
 import { worker, TOKEN } from './worker.mjs'
 
@@ -51,7 +52,7 @@ test('SALESTAX-002 schedule a state deadline and attach a return and remittance 
   await expect(ny).toContainText('$8.00')
   await ny.getByRole('button', { name: 'Record return' }).click()
   await calendar.getByLabel('Date filed').fill(dueDate)
-  const pdf = Buffer.from('%PDF-1.4\nSynthetic New York return\n%%EOF\n')
+  const pdf = await readFile(new URL('../../fixtures/xero-api/files/br-0826.pdf', import.meta.url))
   await calendar.getByLabel('Filed return PDF').setInputFiles({ name: 'ny-return.pdf', mimeType: 'application/pdf', buffer: pdf })
   await calendar.getByLabel('Posted remittance').selectOption(remit.id)
   const returnSaved = page.waitForResponse(r => r.url().endsWith('/command/sales-tax.record-return'))

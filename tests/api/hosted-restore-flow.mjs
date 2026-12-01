@@ -24,11 +24,36 @@ export async function hostedRestoreFlow(t) {
     name: 'synthetic-pantry-original.bin', mediaType: 'text/plain', base64: binary.toString('base64'),
     linkedKind: 'journal', linkedId: posted.id,
   })
+  const original = await restoredSnapshot(active, document.id)
+  assert.equal(original.bytes, binary.toString('hex'))
+  assert.equal(original.report.balanced, true)
+  assert.equal(original.ledger.accounts.flatMap(account => account.rows).length, 2)
+
+  const ny = await active.command('tax-code.save', { name: 'New York', state: 'NY', rate: '8', accountId: acct['2200'] })
+  const customer = await active.command('contact.save', { kind: 'customer', name: 'Synthetic filing customer' })
+  const invoice = await active.command('invoice.save-draft', {
+    customerId: customer.id, issueDate: '2026-10-01',
+    lines: [{ description: 'Design', quantity: '1', rate: '100', accountId: acct['4000'], taxCode: ny.id }],
+  })
+  await active.command('invoice.approve', { id: invoice.id, revision: invoice.revision })
+  await active.command('invoice.issue', { id: invoice.id })
+  const remittance = await active.command('journal.save-draft', {
+    date: '2026-11-10', memo: 'October sales tax remittance',
+    lines: [{ accountId: acct['2200'], debit: '8' }, { accountId: acct['1000'], credit: '8' }],
+  })
+  await active.command('journal.post', { id: remittance.id, revision: remittance.revision })
+  const calendarPath = 'sales-tax/calendar'
+  const period = await active.command('sales-tax.save-deadline', { state: 'NY', from: '2026-10-01', to: '2026-10-31', dueDate: '2026-11-20', basis: 'accrual' })
+  await active.command('sales-tax.save-deadline', { state: 'NY', from: '2026-11-01', to: '2026-11-30', dueDate: '2026-12-20', basis: 'cash' })
+  const pdf = Buffer.from('%PDF-1.4\nSynthetic filing from hosted books\n%%EOF\n')
+  const filed = await active.command('sales-tax.record-return', {
+    id: period.id, revision: period.revision, filedOn: '2026-11-12', expectedOwed: 800, remittanceId: remittance.id,
+    name: 'ny-return.pdf', base64: pdf.toString('base64'),
+  })
+  const filingPeriods = (await active.view(calendarPath)).periods
+  assert.equal(filingPeriods.find(row => row.id === filed.id).remittance_id, remittance.id)
   const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
   const expected = await restoredSnapshot(active, document.id)
-  assert.equal(expected.bytes, binary.toString('hex'))
-  assert.equal(expected.report.balanced, true)
-  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, 2)
   await saveHostedArchive(active.db, archive, await active.bucket('PANTRY_DOCUMENTS'))
   const preview = await active.command('erasure.preview', { kind: 'contact', id: lead.id })
   await active.command('erasure.execute', {
@@ -40,6 +65,9 @@ export async function hostedRestoreFlow(t) {
 
   active = await harness()
   await recordHostedMigrations(active.db)
+  const pdfPath = '/api/pantry/documents/' + filed.document_id
+  assert.deepEqual((await active.view(calendarPath)).periods, [])
+  assert.equal((await active.send(pdfPath, undefined, { cookie: active.owner })).status, 404)
   const edge = cloudflareEdge(active.db,await active.bucket('PANTRY_DOCUMENTS'))
   const options = { env: restoreEnvironment, fetch: edge.fetch }
   const args = ['--input', archive, '--environment', 'ops-i987', '--yes']
@@ -49,6 +77,10 @@ export async function hostedRestoreFlow(t) {
   const receipt = await hostedRestoreCommand(args, options)
   assert.equal(receipt.erasureHistory, 'later-journal-not-supplied')
   assert.deepEqual(await restoredSnapshot(active, document.id), expected)
+  assert.deepEqual((await active.view(calendarPath)).periods, filingPeriods)
+  const originalReturn = await fetch(active.origin + pdfPath, { headers: { cookie: active.owner } })
+  assert.equal(originalReturn.status, 200)
+  assert.deepEqual(Buffer.from(await originalReturn.arrayBuffer()), pdf)
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

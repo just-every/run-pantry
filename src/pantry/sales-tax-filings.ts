@@ -26,6 +26,7 @@ type Remittance = { id: string; number: number; entry_date: string; memo: string
 
 const todayFor = async (db: D1Database) => businessDay((await sendingSettings(db)).time_zone)
 const STATE_CODE = 'EXISTS (SELECT 1 FROM pt_tax_codes WHERE state = ?)'
+const BOOKS_REVISION = '(SELECT COALESCE(MAX(rowid), 0) FROM pt_audit)'
 const MAX_PDF_BYTES = 5_000_000
 
 function filingDate(value: unknown, label: string) {
@@ -134,10 +135,14 @@ const recordReturn: Command = { need: 'record', async run(c, b) {
   try { bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0)) } catch { requireThat(false, 'Return PDF is not valid base64') }
   requireThat(bytes.length <= MAX_PDF_BYTES, 'Return PDF must be 5 MB or less')
   requireThat(new TextDecoder().decode(bytes.subarray(0, 5)) === '%PDF-', 'Choose a PDF for the filed return')
+  // The report reads several sources. An audited change during those reads
+  // or before the write invalidates their use as a single filed amount.
+  const books = (await one(c.db, `SELECT ${BOOKS_REVISION} AS revision`))!.revision
   const owed = await liability(c.db, row)
+  requireThat(b.expectedOwed === owed, 'The liability changed. Reopen the return to review the current amount.', 409)
   const remittanceId = owed > 0 ? text(b.remittanceId, 'Posted remittance') : null
   requireThat(remittanceId || !b.remittanceId, 'This return has no positive liability to remit')
-  const statements: Sql[] = [authority(c.actor, 'record'), guard(STATE_CODE, row.state)]
+  const statements: Sql[] = [authority(c.actor, 'record'), guard(STATE_CODE, row.state), guard(`${BOOKS_REVISION} = ?`, books)]
   if (remittanceId) {
     const query = remittanceQuery(row, owed, today, remittanceId)
     requireThat(await one(c.db, query.sql, ...query.params), 'Choose an unused, posted remittance matching this state and period liability', 409)

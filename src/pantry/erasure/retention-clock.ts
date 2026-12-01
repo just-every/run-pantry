@@ -22,6 +22,7 @@ const SOURCES: Record<string, string[]> = {
   pt_statements: ['id', 'document_id'],
   pt_receipts: ['id', 'document_id', 'file_document_id', 'vendor_id', 'target_kind', 'target_id', 'linked_kind', 'linked_id'],
   pt_exemption_certificates: ['id', 'customer_id', 'document_id'],
+  pt_sales_tax_filings: ['document_id', 'remittance_id', 'filed_on'],
   pt_xero_attachments: ['id', 'item_id', 'item_kind', 'document_id'],
   pt_capture_sources: ['id', 'document_id', 'revision'],
   pt_capture_parts: ['source_id', 'part_index', 'receipt_id', 'document_id'],
@@ -100,6 +101,8 @@ export async function supportingBooks(db: D1Database) {
       if (evidence.id === c.id || evidence.documentId === c.document_id) copy(documents, c.document_id, record('invoice', i.id))
     }
   }
+  const filedDates = new Map(tables.pt_sales_tax_filings.filter(f => f.document_id).map(f => [f.document_id, f.filed_on]))
+  for (const f of tables.pt_sales_tax_filings) add(documents, f.document_id, f.remittance_id)
   // Duplicate evidence may be stored once and cited through either document.
   let changed = true
   while (changed) {
@@ -119,5 +122,9 @@ export async function supportingBooks(db: D1Database) {
     const dates = [...closure(seeds)].map(id => byId.get(id)).filter(e => e?.status === 'posted').map(e => e!.entry_date as string)
     return dates.length ? dates.sort().at(-1)! : null
   }
-  return { guards, documents, directContacts, contacts, closure, clock, record }
+  const documentClock = (id: string) => {
+    const posted = clock(documents.get(id) ?? []), filed = filedDates.get(id)
+    return filed && (!posted || filed > posted) ? filed : posted
+  }
+  return { guards, documents, directContacts, contacts, closure, clock, documentClock, record }
 }

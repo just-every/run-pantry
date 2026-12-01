@@ -37,7 +37,7 @@ function ReturnForm({ filing, today, onDone, onCancel }: { filing: D; today: str
   </>
   return <Form label="Record filed return" submit={async b => {
     if ((file.current?.files?.[0]?.size ?? 0) > 5_000_000) throw new Error('Return PDF must be 5 MB or less')
-    return command('sales-tax.record-return', { ...b, ...await readFileBase64(file.current), id: filing.id, revision: filing.revision })
+    return command('sales-tax.record-return', { ...b, ...await readFileBase64(file.current), id: filing.id, revision: filing.revision, expectedOwed: owed })
   }} onDone={onDone} className="grid-form" secondary={cancel}>
     <p className="field-wide">{filing.state} · {day(filing.period_start)} to {day(filing.period_end)} · {usd(owed)} liability</p>
     <Field label="Date filed" name="filedOn" type="date" min={filing.period_end} max={today} required />
@@ -60,6 +60,7 @@ function FilingCalendar({ r }: { r: D }) {
   const filing = editor && 'id' in editor ? periods.find((p: D) => p.id === editor.id) : undefined
   return <section className="gl-account" aria-label="Sales tax filing calendar">
     <h3>Sales tax filing calendar</h3>
+    {canManage && <p className="hint">Recording a return saves the filed amount. Manage posting locks separately in Close.</p>}
     <Table heads={['State', 'Filing period', 'Due date', 'Tax owed', 'Status', 'Return and payment']} figures={[3]} empty="No filing deadlines scheduled.">
       {periods.map((p: D) => {
         const [status, tone] = FILING_STATUS[p.status as keyof typeof FILING_STATUS]
