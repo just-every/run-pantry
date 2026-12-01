@@ -41,6 +41,7 @@ export async function readWith(db: D1Database, env: Bindings, input: ReceiptInpu
       const { evidence, ...fields } = local
       return { status: 'read', note: '', model: null, pdf: evidence, reading: { ...fields, receipt: true, tax: null, category: null, note: '' } }
     }
+    return { status: 'failed', note: 'Pantry could not suggest details from the PDF. Enter them from the original.', model: null, reading: null }
   }
   if ('unavailable' in state) return { status: 'unavailable', note: state.unavailable, model: null, reading: null }
   if ('missing' in state) return { status: 'no-key', note: state.missing, model: null, reading: null }
@@ -68,7 +69,7 @@ export type Arrival = {
 
 /** Store, read and file one receipt for review; returns its id. A reading made elsewhere (the demo's) is passed as `read`. */
 export async function receive(db: D1Database, env: Bindings, a: Arrival, read?: ReadOutcome) {
-  const outcome = read ?? await readWith(db, env, a.read, { localPdf: true })
+  const outcome = read ?? await readWith(db, env, a.read, { localPdf: (a.file ?? a.original).mediaType === 'application/pdf' })
   const original = await documentStatements(a.by.email, a.original)
   const file = a.file ? await documentStatements(a.by.email, a.file) : null
   const id = uid(), cols = await readingColumns(db, outcome)

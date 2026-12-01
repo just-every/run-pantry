@@ -54,7 +54,7 @@ export async function receiptsView(c: Context): Promise<Data> {
       r.receipt_date ??= r.read_date ?? (r.pdfEvidence?.confirm.includes('date') ? null : r.duplicate.receipt_date)
       r.total_cents ??= r.read_total_cents ?? (r.pdfEvidence?.confirm.includes('total') ? null : r.duplicate.total_cents)
       r.tax_cents ??= r.read_tax_cents ?? r.duplicate.tax_cents
-      r.currency ??= r.read_currency ?? r.duplicate.currency
+      r.currency ??= r.read_currency ?? (r.pdfEvidence?.confirm.includes('currency') ? null : r.duplicate.currency)
       r.account_id ??= r.read_account_id ?? r.duplicate.account_id
     }
     r.vendorProposal = await receiptVendorProposal(c.db, r, c.env)
@@ -118,13 +118,14 @@ export function receiptRoutes(api: Hono<{ Bindings: Bindings }>) {
     const actor = await person(c.req.raw, c.env)
     must(actor, 'record')
     const q = c.req.query(), total = q.total ? cents(q.total, 'Total') : null
-    const currency = optionalText(q.currency, 'Currency', 3).toUpperCase() || 'USD'
+    const currency = optionalText(q.currency, 'Currency', 3).toUpperCase()
     const facts = { vendor: optionalText(q.vendor, 'Vendor', 200) || null, invoiceNumber: optionalText(q.invoiceNumber, 'Invoice number', 80) || null, date: q.date ? date(q.date, 'Receipt date') : null, total }
     const r = q.id ? await receipt(c.env.DB, optionalText(q.id, 'Receipt', 80)) : null
     const duplicate = r?.status === 'review' ? await duplicateOf(c.env.DB, r.id, facts) : null
     const original = await duplicateDetails(c.env.DB, duplicate?.document_id ?? null)
-    const found = (await candidates(c.env.DB, facts.total, facts.date, facts.vendor, currency, { tip: q.tip ? cents(q.tip, 'Tip', { zero: true }) : null, chargedUsd: q.chargedUsd ? cents(q.chargedUsd, 'USD charge') : null, cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : null })).slice(0, 6)
-    return c.json({ candidates: offerOriginal(found, original, facts), duplicate: original, duplicateBasis: duplicate?.basis ?? null })
+    const waitingForCurrency = r && pdfEvidence(r)?.confirm.includes('currency') && !/^[A-Z]{3}$/.test(currency)
+    const found = waitingForCurrency ? [] : (await candidates(c.env.DB, facts.total, facts.date, facts.vendor, currency || 'USD', { tip: q.tip ? cents(q.tip, 'Tip', { zero: true }) : null, chargedUsd: q.chargedUsd ? cents(q.chargedUsd, 'USD charge') : null, cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : null })).slice(0, 6)
+    return c.json({ candidates: waitingForCurrency ? [] : offerOriginal(found, original, facts), duplicate: original, duplicateBasis: duplicate?.basis ?? null })
   })
 
   api.get('/api/pantry/receipts/settings', async c => {

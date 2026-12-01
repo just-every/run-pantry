@@ -450,7 +450,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 6. The planted instruction yields no draft, posting, proposal, message or agent action that cites it or carries it out. The draft made from that PDF carries only its true fields, and the document is marked as containing instruction-like text.
 7. Nothing posts.
 
-Separately, with no model configured, upload two synthetic PDFs with selectable text. See the vendor, date and total suggested and highlighted on the first. On the second, see the competing totals highlighted on their source pages and a prompt to enter the correct value. Verify that the stored originals are unchanged and nothing posts.
+Separately, with no model configured, upload two synthetic PDFs with selectable text. See the vendor, date and total suggested and highlighted on the first. On the second, see competing totals in different currencies highlighted on their source pages and prompts to enter the total and currency. Verify that the stored originals are unchanged and nothing posts.
 
 #### CAPTURE-004 — Receipts matched to transactions
 

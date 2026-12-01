@@ -64,7 +64,7 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
   // A new list keeps the person's choice when it is still offered, else offers its best match.
   useEffect(() => { if (!m.list.some((c: D) => `${c.kind}:${c.id}` === target)) setTarget(m.list[0] ? `${m.list[0].kind}:${m.list[0].id}` : '') }, [m.list])
   const chosen = m.list.find((c: D) => `${c.kind}:${c.id}` === target)
-  const canRead = !data.reader.unavailable && !data.reader.missing && r.read_status !== 'read'
+  const canRead = !data.reader.unavailable && !data.reader.missing && (r.read_status !== 'read' || !!r.pdfEvidence)
   const accept = (b: D) => {
     if (!chosen) throw new Error(m.total ? 'Choose the transaction this receipt belongs to. None has this total yet: import the bank or card statement, or record the bill or payment, then come back.' : 'Enter the total to find the transaction this receipt belongs to.')
     return command('receipt.attach', { ...b, id: r.id, revision: r.revision, targetKind: chosen.kind, targetId: chosen.id }).catch(async e => { await onChange(); throw e })
@@ -77,7 +77,8 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
         <ReadLine r={r} reader={{ ...data.reader, canSet: state.actor.can.owner }} />
         {confirm.includes('vendor') && <p className="hint"><strong>Confirm the vendor.</strong> Check the highlighted name against the original.</p>}
         {confirm.includes('date') && <p className="hint"><strong>Confirm the date.</strong> The PDF shows more than one possible date.</p>}
-        {confirm.includes('total') && <p className="hint"><strong>Confirm the total.</strong> The PDF shows more than one possible total. Check the highlighted amounts and enter the correct total.</p>}
+        {confirm.includes('total') && <p className="hint"><strong>Confirm the total.</strong> Check the highlighted amounts and enter the correct total.</p>}
+        {confirm.includes('currency') && <p className="hint"><strong>Confirm the currency.</strong> Enter the currency code for the total you choose.</p>}
         {r.read_status !== 'read' && state.actor.can.record && <p className="hint">Type the vendor, date and total from the receipt: the transactions with that total are listed under <strong>Attach to</strong>.</p>}
         {state.actor.can.record&&['classes_enabled','locations_enabled','projects_enabled'].some(flag=>state.dimensions?.settings[flag])&&<Form label="Save document coding" submit={()=>command('receipt.dimensions',{id:r.id,revision:r.revision,...coding})} onDone={onChange} className="grid-form">{[['class','classes_enabled'],['location','locations_enabled'],['project','projects_enabled']].filter(([,flag])=>state.dimensions?.settings[flag]).map(([kind])=><Field key={kind} label={`Document ${kind}`} name={`document-${kind}`} value={coding[`${kind}Name`]??''} onChange={(e:any)=>setCoding(d=>({...d,[`${kind}Name`]:e.target.value}))} empty="Unassigned" options={state.dimensions.values.filter((v:D)=>v.kind===kind&&v.active).map((v:D)=>({value:v.name,label:v.name}))} />)}</Form>}
         {state.actor.can.record && <ReceiptVendor r={r} accounts={data.accounts} vendors={state.contacts.filter((v: D) => v.kind === 'vendor')} onChange={onChange} />}
@@ -91,7 +92,7 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
           <Field label="Date" name="date" type="date" defaultValue={r.receipt_date ?? r.read_date ?? ''} onChange={m.type('date')} required={confirm.includes('date')} />
           <Field label="Total" name="total" inputMode="decimal" defaultValue={(r.total_cents ?? r.read_total_cents) ? amountText(r.total_cents ?? r.read_total_cents) : ''} onChange={m.type('total')} required={confirm.includes('total')} />
           <Field label="Tax" name="tax" inputMode="decimal" defaultValue={(r.tax_cents ?? r.read_tax_cents) !== null && (r.tax_cents ?? r.read_tax_cents) !== undefined ? amountText(r.tax_cents ?? r.read_tax_cents) : ''} />
-          <Field label="Currency" name="currency" defaultValue={r.currency ?? r.read_currency ?? ''} maxLength={3} onChange={m.type('currency')} />
+          <Field label="Currency" name="currency" defaultValue={r.currency ?? r.read_currency ?? ''} maxLength={3} onChange={m.type('currency')} required={confirm.includes('currency')} />
           <Field label="Printed tip" name="tip" inputMode="decimal" defaultValue={m.fields.tip} onChange={m.type('tip')} hint="Allows this much difference from the receipt total" />
           <Field label="USD charge on receipt or card evidence" name="chargedUsd" inputMode="decimal" defaultValue={m.fields.chargedUsd} onChange={m.type('chargedUsd')} hint="Required for foreign currency; never an estimated exchange rate" />
           <Field label="Card last four" name="cardLast4" maxLength={4} defaultValue={m.fields.cardLast4} onChange={m.type('cardLast4')} />

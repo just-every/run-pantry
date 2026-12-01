@@ -36,7 +36,7 @@ On your own computer, mail cannot reach Pantry: send a saved `.eml` to the addre
 
 ## Read receipts
 
-Without an AI key, Pantry can suggest the vendor, date and total from PDFs with selectable text. Under **To review**, choose **View highlighted PDF** to find each suggestion on its source page. When a PDF shows competing totals, Pantry highlights the amounts and leaves **Total** blank for you to fill in. Enter the details manually for photos, scans and PDFs Pantry cannot read. The local reader reviews up to 20 pages per PDF.
+Without an AI key, Pantry can suggest the vendor, date and total from PDFs with selectable text. Under **To review**, choose **View highlighted PDF** to find each suggestion on its source page. When a PDF shows competing totals, Pantry highlights the amounts and leaves **Total** blank. Enter the total from the receipt and confirm the currency when the amounts use different currencies. Enter the details manually for photos, scans and PDFs Pantry cannot read. The local reader reviews up to 20 pages per PDF.
 
 To read photos, scans and additional fields such as tax, the owner can connect an AI provider in **Settings › Receipts** under **AI reading**. Choose Anthropic or an OpenAI-compatible provider, paste the key, and choose **Test the key**. Pantry stores the key sealed.
 

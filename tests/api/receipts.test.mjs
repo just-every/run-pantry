@@ -3,6 +3,7 @@ import { captureSizeJourney } from './capture-size-journey.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
+import { selectablePdf } from '../app/capture-fixtures.mjs'
 import { at, books, harness } from './harness.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -218,6 +219,31 @@ function email({ to, from = 'billing@brightline.example', subject = 'Your Bright
 }
 // The envelope sender is the provider's bounce address, as with real mail; the message's From is the vendor.
 const deliver = (h, to, raw) => fetch(`${h.origin}/cdn-cgi/local/email?from=bounces%2B42%40em.brightline.example&to=${encodeURIComponent(to)}`, { method: 'POST', body: raw })
+
+test('CAPTURE-003 local PDF evidence refers to a stored PDF, including forwarded attachments', async t => {
+  const h = await harness(); t.after(() => h.close())
+  const { address } = await h.command('receipt-address.create', { mailbox: 'receipts@books.example.test' })
+  const attachment = selectablePdf([[[24, 350, 'Vendor: Brightline'], [24, 320, 'Date: 2026-09-08'],
+    [24, 260, 'Total CAD 640.00'], [24, 230, 'Balance due CAD 0.00']]])
+  const raw = email({ to: address, attachment })
+  const { id } = await capture(h, raw, { type: 'message/rfc822', name: 'forwarded.eml', source: 'upload' })
+  let uploaded = at((await h.view('receipts')).review, r => r.id === id)
+  assert.equal(uploaded.read_status, 'no-key')
+  assert.equal(uploaded.pdfEvidence, undefined)
+  await h.command('receipt.read', { id })
+  uploaded = at((await h.view('receipts')).review, r => r.id === id)
+  assert.equal(uploaded.pdfEvidence, undefined)
+
+  await deliver(h, address, raw)
+  const forwarded = at((await h.view('receipts')).review, r => r.source === 'email')
+  assert.deepEqual([forwarded.read_vendor, forwarded.read_date, forwarded.read_total_cents, forwarded.read_currency],
+    ['Brightline', '2026-09-08', null, 'CAD'])
+  assert.deepEqual(forwarded.pdfEvidence.confirm, ['total'])
+  assert.deepEqual(forwarded.pdfEvidence.regions.filter(r => r.field === 'total').map(r => r.text), ['CAD 640.00', 'CAD 0.00'])
+  const original = await fetch(`${h.origin}/api/pantry/documents/${forwarded.file_document_id}`, { headers: { cookie: h.owner } })
+  assert.equal(original.status, 200)
+  assert.deepEqual(Buffer.from(await original.arrayBuffer()), attachment)
+})
 
 test('Receipts: an email forwarded to the private Pantry address is kept whole, read from its PDF, and a rule the owner set attaches it', async t => {
   const { model, seen } = fakeModel(file => {

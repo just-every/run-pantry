@@ -4,10 +4,10 @@ import { amountCents } from './reader'
 
 export type PdfField = 'vendor' | 'date' | 'total'
 export type PdfRegion = { field: PdfField; page: number; text: string; left: number; top: number; width: number; height: number }
-export type PdfEvidence = { regions: PdfRegion[]; confirm: PdfField[] }
+export type PdfEvidence = { regions: PdfRegion[]; confirm: (PdfField | 'currency')[] }
 
 type Box = Omit<PdfRegion, 'field' | 'text'>
-type Line = { text: string; box: Box }
+type Line = { text: string; page: number; boxFor: (value: string) => Box | null }
 type Candidate<T> = { value: T; text: string; box: Box }
 type TextItem = Extract<Awaited<ReturnType<PDFPageProxy['getTextContent']>>['items'][number], { str: string }>
 
@@ -30,21 +30,44 @@ function readDate(raw: string) {
 function lineCandidates(lines: Line[]) {
   const vendors: Candidate<string>[] = [], dates: Candidate<string>[] = []
   const totals: (Candidate<number> & { currency: string | null })[] = []
-  for (const { text, box } of lines) {
+  for (const { text, boxFor } of lines) {
     const vendor = VENDOR.exec(text)?.[1]?.trim()
-    if (vendor && vendor.length <= 200 && /\p{L}/u.test(vendor)) vendors.push({ value: vendor, text: vendor, box })
+    if (vendor && vendor.length <= 200 && /\p{L}/u.test(vendor)) {
+      const box = boxFor(vendor)
+      if (box) vendors.push({ value: vendor, text: vendor, box })
+    }
     const printedDate = DATE.exec(text)?.[1]
     const day = printedDate && readDate(printedDate)
-    if (day) dates.push({ value: day, text: printedDate, box })
+    if (day) {
+      const box = boxFor(printedDate)
+      if (box) dates.push({ value: day, text: printedDate, box })
+    }
     const printedAmount = TOTAL.exec(text)?.[1]?.trim()
     const parts = printedAmount && AMOUNT.exec(printedAmount)
-    if (!parts) continue
+    if (!parts || !printedAmount) continue
     const [, leading, symbol, whole, fraction, trailing] = parts
-    const amount = amountCents(whole + (fraction ?? ''))
+    const amount = amountCents(whole + (fraction ?? ''), true)
     const currency = leading ?? trailing ?? (symbol === '€' ? 'EUR' : symbol === '£' ? 'GBP' : symbol === '$' ? 'USD' : null)
-    if (amount && (!leading || !trailing || leading === trailing)) totals.push({ value: amount, text: printedAmount, box, currency })
+    const box = boxFor(printedAmount)
+    if (box && amount !== null && (!leading || !trailing || leading === trailing)) totals.push({ value: amount, text: printedAmount, box, currency })
   }
   return { vendors, dates, totals }
+}
+
+function region(runs: TextItem[], page: number, viewport: PageViewport): Box | null {
+  let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity
+  for (const item of runs) {
+    const [, , , , x, y] = item.transform
+    left = Math.min(left, x)
+    right = Math.max(right, x + item.width)
+    bottom = Math.min(bottom, y - item.height * .25)
+    top = Math.max(top, y + item.height)
+  }
+  const [x1, y1] = viewport.convertToViewportPoint(left, bottom)
+  const [x2, y2] = viewport.convertToViewportPoint(right, top)
+  const x = bound(Math.min(x1, x2) / viewport.width), y = bound(Math.min(y1, y2) / viewport.height)
+  const width = bound(Math.max(x1, x2) / viewport.width) - x, height = bound(Math.max(y1, y2) / viewport.height) - y
+  return width > 0 && height > 0 ? { page, left: x, top: y, width, height } : null
 }
 
 /** Group horizontal PDF text runs by their baseline before interpreting labels. */
@@ -57,16 +80,20 @@ function pageLines(items: TextItem[], page: number, viewport: PageViewport): Lin
     if (row && Math.abs(row[0].transform[5] - run.transform[5]) <= Math.min(row[0].height, run.height) * .2) row.push(run)
     else rows.push([run])
   }
-  return rows.flatMap(row => {
+  return rows.map(row => {
     row.sort((a, b) => a.transform[4] - b.transform[4])
-    const left = Math.min(...row.map(i => i.transform[4])), right = Math.max(...row.map(i => i.transform[4] + i.width))
-    const bottom = Math.min(...row.map(i => i.transform[5] - i.height * .25)), top = Math.max(...row.map(i => i.transform[5] + i.height))
-    const [x1, y1] = viewport.convertToViewportPoint(left, bottom)
-    const [x2, y2] = viewport.convertToViewportPoint(right, top)
-    const x = bound(Math.min(x1, x2) / viewport.width), y = bound(Math.min(y1, y2) / viewport.height)
-    const width = bound(Math.max(x1, x2) / viewport.width) - x, height = bound(Math.max(y1, y2) / viewport.height) - y
-    if (!(width > 0 && height > 0)) return []
-    return [{ text: row.map(i => i.str.trim()).join(' ').replace(/\s+/g, ' '), box: { page, left: x, top: y, width, height } }]
+    let text = ''
+    const spans = row.map(item => {
+      if (text) text += ' '
+      const start = text.length
+      text += item.str.trim().replace(/\s+/g, ' ')
+      return { item, start, end: text.length }
+    })
+    return { text, page, boxFor(value) {
+      const start = text.lastIndexOf(value)
+      const end = start + value.length
+      return region(spans.filter(span => span.end > start && span.start < end).map(span => span.item), page, viewport)
+    } }
   })
 }
 
@@ -77,10 +104,11 @@ function unique<T>(candidates: Candidate<T>[]) {
 /** Read only printed text. Guesses and competing values stay in receipt review. */
 export async function readPdf(bytes: Uint8Array) {
   if (!new TextDecoder().decode(bytes.subarray(0, 1024)).includes('%PDF-')) return null
-  const { getDocument } = await import('unpdf/pdfjs')
-  // PDF.js may take ownership of its input buffer. The upload still owns the original.
-  const task = getDocument({ data: bytes.slice(), verbosity: 0, useWasm: false })
+  let task: ReturnType<typeof import('unpdf/pdfjs')['getDocument']> | undefined
   try {
+    const { getDocument } = await import('unpdf/pdfjs')
+    // PDF.js may take ownership of its input buffer. The upload still owns the original.
+    task = getDocument({ data: bytes.slice(), verbosity: 0, useWasm: false })
     const pdf = await task.promise
     if (pdf.numPages > MAX_PAGES) return null
     const lines: Line[] = []
@@ -97,26 +125,39 @@ export async function readPdf(bytes: Uint8Array) {
     if (!vendors.length && !dates.length && !totals.length) return null
     // The first printed heading may be a business name, so offer it for review.
     const heading = lines.slice(0, 4).find(line => !DOCUMENT_TITLE.test(line.text))
-    const inferredVendor = !vendors.length && heading?.box.page === 1 && HEADING.test(heading.text) &&
+    const inferredVendor = !vendors.length && heading?.page === 1 && HEADING.test(heading.text) &&
       !/^(?:receipt|invoice|order|transaction|statement|tax invoice|payment|date|total)\b/i.test(heading.text)
-    if (inferredVendor) vendors.push({ value: heading.text, text: heading.text, box: heading.box })
+    if (inferredVendor) {
+      const box = heading.boxFor(heading.text)
+      if (box) vendors.push({ value: heading.text, text: heading.text, box })
+    }
 
     const vendor = unique(vendors), date = unique(dates)
     const currencies = new Set(totals.map(t => t.currency).filter(Boolean))
-    const total = currencies.size > 1 ? null : unique(totals)
+    const amount = unique(totals)
+    const confirmCurrency = currencies.size > 1 || (amount === null && currencies.size === 1 && totals.some(t => !t.currency))
+    const currency = confirmCurrency ? null : totals.find(t => t.currency)?.currency ?? null
+    const total = confirmCurrency ? null : amount || null
     const evidence: PdfEvidence = { regions: [], confirm: [] }
     for (const [field, candidates, confirm] of [
       ['vendor', vendors, inferredVendor || !vendor], ['date', dates, !date], ['total', totals, !total],
     ] as const) {
       if (!candidates.length) continue
       if (confirm) evidence.confirm.push(field)
-      for (const { box, text } of candidates.slice(0, 8)) evidence.regions.push({ field, text, ...box })
+      const seen = new Set<string>()
+      for (const { box, text } of candidates) {
+        if (seen.has(text)) continue
+        evidence.regions.push({ field, text, ...box })
+        seen.add(text)
+        if (seen.size === 8) break
+      }
     }
-    return { vendor, date, total, currency: total ? totals.find(t => t.currency)?.currency ?? null : null, evidence }
+    if (confirmCurrency) evidence.confirm.push('currency')
+    return { vendor, date, total, currency, evidence }
   } catch {
     // Password-protected, damaged and unsupported PDFs still enter manual review.
     return null
   } finally {
-    await task.destroy()
+    await task?.destroy().catch(() => {})
   }
 }
