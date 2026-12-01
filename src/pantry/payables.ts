@@ -19,10 +19,16 @@ import { requiresOwner } from './receipts/draft-approval'
 import { billRulePayload, billRules, manualBillPostingApproval } from './bill-approval'
 import { takeEarlyDiscounts } from './early-payment'
 
+const billLineDetails = `SELECT l.*, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
+  e.project_id AS expense_project_id, e.description AS expense_description, e.markup_bps AS expense_markup_bps,
+  e.charge_cents AS expense_charge_cents, il.invoice_id AS expense_invoice_id
+  FROM pt_bill_lines l LEFT JOIN pt_billable_expenses e ON e.bill_line_id = l.id
+  LEFT JOIN pt_invoice_lines il ON il.billable_expense_id = e.id`
+
 export async function bill(db: D1Database, id: string) {
   const row = await one(db, 'SELECT b.*, c.name AS vendor_name FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE b.id = ?', id)
   requireThat(row, 'Bill not found', 404)
-  row.lines = await all(db, 'SELECT * FROM pt_bill_lines WHERE bill_id = ? ORDER BY line_no', id)
+  row.lines = await all(db, `${billLineDetails} WHERE l.bill_id = ? ORDER BY l.line_no`, id)
   row.documents = await all(db, "SELECT id, name, sha256 FROM pt_documents WHERE linked_kind = 'bill' AND linked_id = ?", id)
   row.open_cents = row.status === 'void' ? 0 : await openBalance(db, 'bill', id, row.total_cents)
   return row
@@ -192,7 +198,7 @@ export const payableCommands: Record<string, Command> = {
 
 export async function billsView(db: D1Database) {
   const rows = await all(db, 'SELECT b.*, c.name AS vendor_name FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id ORDER BY b.bill_date DESC, b.reference, b.id LIMIT 500')
-  const lines = await all(db, 'SELECT * FROM pt_bill_lines ORDER BY bill_id, line_no')
+  const lines = await all(db, `${billLineDetails} ORDER BY l.bill_id, l.line_no`)
   const docs = await all(db, "SELECT id, name, linked_id FROM pt_documents WHERE linked_kind = 'bill'")
   const captured = await all(db, 'SELECT * FROM pt_capture_drafts WHERE bill_id IS NOT NULL')
   const approvalRules = await all(db, 'SELECT * FROM pt_capture_approval_rules')
