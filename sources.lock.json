@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1719e2279cc6d790ebe352d702867e0235472610e51f773f8622804fcc86af97",
+      "sha256": "9bb13ebfb44342d8571a9d7daa7ea4b80001d9d9923be0de44dd67873fb307a3",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ce79688ff334f9bc7d57fe7ab6fa1cbde0e4223162b6aa8b1b7c11893456ba73",
+      "sha256": "6719f9e41b0e1c1a1a6b61f3c096632cda0b9851ad0c6fedf93bdad08e481539",
       "executable": false
     },
     "DEMO.md": {
@@ -7687,6 +7687,10 @@
       "sha256": "fe9494f20b43dcf0293e9104efdcf1942d283f48648a9f86dda3e68d3e378cf0",
       "executable": false
     },
+    "tests/restore/currency.test.mjs": {
+      "sha256": "e2af94cfd652eaa777eac42c035b15f0408557c552305ebcc6bd41a8a4b93a57",
+      "executable": false
+    },
     "tests/restore/dimensions.mjs": {
       "sha256": "495962aba0066421ccd1719edb1bea0d8eeffaa27220e8076b84a439d6438538",
       "executable": false
@@ -7700,11 +7704,11 @@
       "executable": false
     },
     "tests/restore/journey.mjs": {
-      "sha256": "5c1d85bd49c972b9cdd786c2979c1090c2a34be0a809ff46a501956d1066932e",
+      "sha256": "a81cf0944a03499aa0006b23bdc2137388120eb3ba19ec777fe6af5757f551bb",
       "executable": false
     },
     "tests/restore/restore.test.mjs": {
-      "sha256": "9461d7497fb6235cc7c55468d42cc2cf01f0b9283f7e584fdd3d5df40b3f5e5a",
+      "sha256": "1f88061234e11069006edc349533f05e5bc4b7a639619abf702a256ddbe6475e",
       "executable": false
     },
     "tests/runtime.mjs": {

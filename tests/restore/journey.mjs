@@ -108,8 +108,6 @@ async function snapshot(context, origin, docName) {
       invoiceDocuments: await Promise.all(sales.invoices.filter(i => i.status === 'issued').map(i => get(`invoice-documents/${i.id}/preview`))),
       recurringBills: sales.recurringBills,
       assets: await get('assets'),
-      currency: await get('currency'),
-      revaluedPayables: await get('reports/payables?to=2026-09-30'),
       trialBalance: (await get('reports/trial-balance?to=2026-09-30')).rows.map(r => [r.code, r.net]),
       pl: (await get('reports/profit-and-loss?from=2026-09-01&to=2026-09-30&basis=cash')).netIncome,
       lines: (await get('bank/lines')).lines.map(l => [l.posted_date, l.description, l.amount_cents]).sort(),
@@ -152,15 +150,6 @@ async function archivedBooks(t) {
   const invoiceState = await (await context.request.get(`${server.origin}/api/pantry/state`)).json()
   const income = invoiceState.accounts.find(a => a.code === '4000').id, rent = invoiceState.accounts.find(a => a.code === '6100').id
   const customer = invoiceState.contacts.find(c => c.kind === 'customer'), vendor = invoiceState.contacts.find(c => c.kind === 'vendor')
-  const foreignBill = await command('bill.save', { vendorId: vendor.id, reference: 'FX-RESTORE', billDate: '2026-09-05', post: true,
-    lines: [{ description: 'Foreign bill', accountId: rent, amount: '1100.00' }] })
-  const fxAccount = await command('account.save', { code: '6910', name: 'Unrealized exchange gain or loss', type: 'expense' })
-  const issueRate = await command('currency.rate', { currency: 'EUR', date: '2026-09-05', usdPerUnit: '1.10', source: 'Synthetic issue rate' })
-  const closeRate = await command('currency.rate', { currency: 'EUR', date: '2026-09-30', usdPerUnit: '1.12', source: 'Synthetic closing rate', overrideReason: 'Accountant checked rate' })
-  const linked = await command('currency.link', { kind: 'bill', targetId: foreignBill.id, revision: foreignBill.revision, rateId: issueRate.id, amount: '1000.00', confirm: true })
-  const reviewFields = { id: linked.documents[0].id, rateId: closeRate.id, accountId: fxAccount.id }
-  const fxReview = await command('currency.revaluation-review', reviewFields)
-  const fxPosting = await command('currency.revaluation-approve', { ...reviewFields, revision: fxReview.revision })
   const w9Request=await command('w9.request',{contactId:vendor.id,contactRevision:vendor.revision,consent:true})
   const branded = await command('invoice-template.save', { name: 'Archived services', layout: 'banner', accentColor: '#174838', textColor: '#202234', termsDays: 45, address: '18 Cedar Street', remitTo: 'Juniper Remittance', paymentInstructions: 'Use invoice reference', footer: 'Thank you', message: 'Archived engagement', fields: [{ key: 'po', label: 'PO number', defaultValue: 'PO-RESTORE' }] })
   const settings = (await (await context.request.get(`${server.origin}/api/pantry/invoice-documents`)).json()).settings
@@ -213,7 +202,6 @@ async function archivedBooks(t) {
   const mailStop = await command('autopay.policy', { customerId: customer.id, mailControl: { recipient: mailBefore.noticeRecipients[0].recipient, revision: null, timeZone: 'UTC', suppression: 'complained', reason: 'synthetic-pantry-909 observed complaint' } })
   const before = await snapshot(context, server.origin, 'acme-a-778.pdf')
   assert.deepEqual(before.bytes, pdf)
-  assert.equal(before.view.revaluedPayables.valuation, 2000)
   await context.close(); await server.stop()
   // The hosted backup uses Cloudflare's SQL snapshot, then the same archive
   // policy as local export. Exercise its public command, not a fabricated file.
@@ -236,7 +224,7 @@ async function archivedBooks(t) {
 
   const credentials=[modelKey,rotatedModelKey,archivedAgent.token,archivedIntegration.token,process.env.PANTRY_STRIPE_KEY].filter(Boolean)
   for(const credential of credentials)assert.ok(!exported.includes(credential),'export diagnostics exclude credentials')
-  const archivedSubscriptions=[], archivedRevaluations=[]
+  const archivedSubscriptions=[]
   let manifest
   for await(const record of fileRecords(join(first,'exports/pantry-books.rer')))if(record.kind==='part')for(const item of record.items)if(item.kind==='row') {
     assert.ok(!['pt_webhook_secrets','pt_webhook_events','pt_webhook_deliveries','pt_webhook_attempts','pt_reader','pt_stripe','pt_gusto','pt_gusto_states','pt_xero_connection','pt_receipt_inbox'].includes(item.table),'credential-only rows and pending deliveries are absent from the archive')
@@ -250,10 +238,7 @@ async function archivedBooks(t) {
     if(item.table==='pt_estimates')assert.equal(item.row.link_token,null,'restored estimates cannot reuse customer acceptance links')
     if(item.table==='pt_integrations')assert.equal(item.row.revoked_at,'restored')
     if(item.table==='pt_webhook_subscriptions')archivedSubscriptions.push(item.row)
-    if(item.table==='pt_currency_bill_revaluations')archivedRevaluations.push(item.row)
   }
-  assert.deepEqual(archivedRevaluations, [{ id: fxPosting.id, document_id: reviewFields.id, rate_id: closeRate.id,
-    as_of: '2026-09-30', revision: fxReview.revision, journal_id: fxPosting.journalId, reversal_id: fxPosting.reversalId }])
   for await(const record of fileRecords(join(first,'exports/pantry-books.rer')))if(record.kind==='manifest')manifest=record
   for(const name of ['pt_reader','pt_stripe','pt_gusto','pt_xero_connection','pt_receipt_inbox'])assert.ok(manifest.excludedTables.includes(name),'the actual CLI archive excludes provider credential tables')
   assert.equal(archivedSubscriptions.find(row=>row.id===webhook.id).enabled,0)

@@ -1438,7 +1438,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 2. Review an open euro bill using a saved month-end rate. See the revaluation and its first-day-of-next-month reversal wait for approval. A person with journal posting authority approves the reviewed pair once. Both periods must be open.
 3. Under RL-106 an owner-attested worksheet keeps its dated source and retained link; the current authorized accountant previews read-only, a partially settled foreign remainder is explicit rather than inferred, and unattested unrealized gains or automatic postings are absent.
 
-**Evidence.** `tests/api/currency.test.mjs`, `tests/app/currency.test.mjs`, `tests/restore/restore.test.mjs`
+**Evidence.** `tests/api/currency.test.mjs`, `tests/app/currency.test.mjs`, `tests/restore/currency.test.mjs`
 **Gap.** Owners attest dated rates and confirm original USD records. Authorized accountants can review and, with posting authority, approve linked month-end revaluation and first-day reversal entries for fully open foreign bills. Approval posts the pair once, rejects changes since review and checks both period locks. Payables ageing reconciles the temporary valuation to the control account, including history before a later bill reversal. Restores retain the rates, confirmation, approval and both linked journals. A settlement or bill reversal dated on or before an approved closing date is refused to preserve the reviewed valuation. Remaining gaps include correction of an approved revaluation, foreign billing documents, foreign bank and party currency settings, provider rate retrieval, realized settlement posting, partial foreign allocations, foreign report columns and scoped API coverage.
 
 ### Close and schedules
