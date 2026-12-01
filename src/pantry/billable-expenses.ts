@@ -1,7 +1,7 @@
 import { authority, who } from './access'
 import { bankAuthority } from './access-policy/banks'
 import { cents, requireThat, scale, text, uid, type Data } from './core'
-import { all, audit, changed, guard, one, q, run, type Sql } from './db'
+import { all, assertOpen, audit, changed, guard, one, periodOpen, q, run, type Sql } from './db'
 import type { Command, Context } from './context'
 
 function canUseExpenseSources(c: Pick<Context, 'actor'>) {
@@ -22,10 +22,13 @@ function mark(bank: boolean): Command {
     requireThat(canUseExpenseSources(c), 'Expense sources are outside your role', 403)
     const sourceId = text(b.id, bank ? 'Bank line' : 'Bill line')
     const key = bank ? 'bank_line_id' : 'bill_line_id'
-    const source = await one(c.db, bank ? 'SELECT * FROM pt_billable_bank_sources WHERE id = ?'
-      : 'SELECT * FROM pt_billable_bill_sources WHERE id = ?', sourceId)
+    const source = await one(c.db, bank
+      ? 'SELECT s.*, l.posted_date AS source_date FROM pt_billable_bank_sources s JOIN pt_bank_lines l ON l.id = s.id WHERE s.id = ?'
+      : `SELECT s.*, b.bill_date AS source_date FROM pt_billable_bill_sources s
+        JOIN pt_bill_lines l ON l.id = s.id JOIN pt_bills b ON b.id = l.bill_id WHERE s.id = ?`, sourceId)
     requireThat(source, bank ? 'File this bank outflow to an expense category first' : 'Record the bill before marking its line billable', 409)
     const bankScope = bank ? bankAuthority(c.actor, [source.bank_account_id]) : []
+    await assertOpen(c.db, source.source_date)
     const previous = await one(c.db, `SELECT e.*, l.invoice_id FROM pt_billable_expenses e
       LEFT JOIN pt_invoice_lines l ON l.billable_expense_id = e.id WHERE e.${key} = ?`, sourceId)
     requireThat(!previous?.invoice_id, 'This expense is already on an invoice', 409)
@@ -45,7 +48,7 @@ function mark(bank: boolean): Command {
     const id = previous?.id ?? uid(), revision = uid()
     const sourceFields = { bill_line_id: bank ? null : sourceId, bank_line_id: bank ? sourceId : null, bank_match_id: source.match_id ?? null, cost_cents: cost }
     const fields = [sourceFields.bank_match_id, customerId, project?.id ?? null, description, cost, markup, charge, revision]
-    await run(c.db, [authority(c.actor, 'record'), ...bankScope, sourceFence(sourceFields),
+    await run(c.db, [authority(c.actor, 'record'), ...bankScope, periodOpen(source.source_date), sourceFence(sourceFields),
       guard(`EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND ${activeCustomer})`, customerId),
       ...(project ? [guard('EXISTS (SELECT 1 FROM pt_time_projects WHERE id = ? AND revision = ? AND active = 1)', project.id, project.revision)] : []),
       previous ? q(`UPDATE pt_billable_expenses SET bank_match_id = ?, customer_id = ?, project_id = ?, description = ?,
@@ -115,10 +118,10 @@ export async function invoiceExpenses(c: Context, b: Data, previous: Data | null
     if (!e.invoice_id) {
       requireThat(canUseExpenseSources(c), 'Expense sources are outside your role', 403)
       requireThat(e.revision === l.expenseRevision, 'The billable expense changed; reload and add it again', 409)
-      requireThat(e.bank_account_id || e.eligible_bill_line_id, 'The expense posting changed; review the source and mark it again', 409)
       if (e.bank_account_id) guards.push(...bankAuthority(c.actor, [e.bank_account_id]))
-      guards.push(sourceFence(e), guard('EXISTS (SELECT 1 FROM pt_billable_expenses WHERE id = ? AND revision = ?)', e.id, e.revision))
     }
+    requireThat(e.bank_account_id || e.eligible_bill_line_id, 'The expense posting changed; remove it from the draft and review its source', 409)
+    guards.push(sourceFence(e), guard('EXISTS (SELECT 1 FROM pt_billable_expenses WHERE id = ? AND revision = ?)', e.id, e.revision))
     return { ...l, kind: 'item', itemId: null, description: e.description, quantity: '1', rate: (e.charge_cents / 100).toFixed(2),
       projectName: l.projectName ?? e.project_dimension }
   })

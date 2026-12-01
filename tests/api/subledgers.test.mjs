@@ -392,6 +392,13 @@ test('INVOICE-007 a marked bill line and categorized bank expense wait for their
   const match = await categorize()
 
   const markBill = { id: bill.lines[0].id, customerId: customer.id, markup: '10', description: 'Installation materials' }
+  assert.equal((await h.send('/api/pantry/billable-expenses?customerId=' + customer.id)).status, 401)
+  assert.equal((await h.send('/api/pantry/command/bill.mark-line-billable', markBill)).status, 401)
+  await h.db.prepare("INSERT INTO pt_periods (id,start_date,end_date,status,revision) VALUES ('2026-09','2026-09-01','2026-09-30','locked','expense-lock')").run()
+  for (const [op, input] of [['bill.mark-line-billable', markBill], ['bank-line.mark-billable', markBank]]) {
+    assert.match((await h.command(op, input, bookkeeper, 409)).error, /September 2026.*locked/)
+  }
+  await h.db.prepare("DELETE FROM pt_periods WHERE revision = 'expense-lock'").run()
   await h.command('bill.mark-line-billable', { ...markBill, customerId: other.id, projectId: project.id }, bookkeeper, 400)
   const billExpense = await h.command('bill.mark-line-billable', markBill, bookkeeper)
   let bankExpense = await h.command('bank-line.mark-billable', markBank, bookkeeper)
@@ -431,6 +438,7 @@ test('INVOICE-007 a marked bill line and categorized bank expense wait for their
   invoice = await h.command('invoice.approve', { id: invoice.id, revision: invoice.revision })
   await h.command('match.undo', { id: match.id, reason: 'Review the expense category' }, bookkeeper)
   await h.command('invoice.issue', { id: invoice.id }, h.owner, 409)
+  assert.match((await h.command('invoice.save-draft', { ...draft, id: invoice.id, revision: invoice.revision }, bookkeeper, 409)).error, /expense posting changed/i)
   invoice = await h.command('invoice.save-draft', { ...draft, id: invoice.id, revision: invoice.revision,
     lines: [{ ...charge(billExpense), taxCode: 'exempt' }], releaseExpenseIds: [bankExpense.id] }, bookkeeper)
   assert.deepEqual(await waiting(customer.id), [])
