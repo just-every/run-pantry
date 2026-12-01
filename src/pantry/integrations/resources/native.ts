@@ -13,7 +13,7 @@ const fields: Record<string, string> = {
   'vendor-credits': 'id,vendor_id,vendor_name,account_name,reference,credit_date,amount_cents,account_id,journal_id,created_by,created_at,write_off,unallocated_cents,class_name,location_name,project_name',
 }
 const lines: Record<string, string> = {
-  invoices: 'id,invoice_id,line_no,description,quantity_milli,unit_cents,amount_cents,account_id,tax_code,tax_cents,chosen_tax_code,item_id,line_kind,discount_cents,early_treatment,early_line_ref,class_name,location_name,project_name',
+  invoices: 'id,invoice_id,line_no,description,quantity_milli,unit_cents,amount_cents,account_id,tax_code,tax_cents,tax_jurisdictions,chosen_tax_code,item_id,line_kind,discount_cents,early_treatment,early_line_ref,class_name,location_name,project_name',
   bills: 'id,bill_id,line_no,description,account_id,amount_cents,class_name,location_name,project_name',
   journals: 'id,entry_id,line_no,account_id,debit_cents,credit_cents,memo,contact_id,account_code,account_name,class_name,location_name,project_name',
 }

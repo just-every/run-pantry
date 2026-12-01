@@ -36,7 +36,7 @@ const FIELDS: Record<string, string[]> = {
   pt_notes: ['body', 'evidence'],
   pt_proposals: ['summary', 'payload', 'refs', 'decision_note'],
   pt_history_lines: ['name', 'memo', 'split'],
-  pt_invoices: ['void_reason', 'memo', 'document_template', 'document_values', 'self_approval'],
+  pt_invoices: ['void_reason', 'memo', 'document_template', 'document_values', 'self_approval', 'tax_address'],
   pt_bills: ['memo', 'scheduled_note'],
   pt_payments: ['reference', 'memo'],
   pt_recurring: ['name', 'memo', 'lines'],
@@ -65,7 +65,7 @@ const FIELDS: Record<string, string[]> = {
   pt_check_flags: ['title', 'detail', 'setting', 'lines', 'dismissed_reason'],
   pt_contractor_tax: ['address', 'city', 'state', 'zip'],
 }
-const JSON_FIELDS = new Set(['customer_binding','items','outcomes','backtest','permission_snapshot','facts', 'choices', 'pending', 'read_vendor_details', 'read_draft_fields', 'read_match_fields', 'payload', 'refs', 'evidence', 'document_template', 'document_values', 'self_approval', 'lines', 'splits', 'feed_snapshot', 'details', 'candidates', 'snapshot', 'left_out', 'definition', 'settings', 'recipients', 'setting'])
+const JSON_FIELDS = new Set(['customer_binding','items','outcomes','backtest','permission_snapshot','facts', 'choices', 'pending', 'read_vendor_details', 'read_draft_fields', 'read_match_fields', 'payload', 'refs', 'evidence', 'document_template', 'document_values', 'self_approval', 'tax_address', 'lines', 'splits', 'feed_snapshot', 'details', 'candidates', 'snapshot', 'left_out', 'definition', 'settings', 'recipients', 'setting'])
 // Their scoped trigger exceptions and metadata are owned by the caller. Never
 // attempt a generic update through an immutable accounting/history door.
 const CALLER_OWNED = new Set(['pt_contacts', 'pt_members', 'pt_audit', 'pt_approvals', 'pt_journal_entries', 'pt_journal_lines', 'pt_invoice_documents', 'pt_documents', 'pt_document_parts', 'pt_document_objects', 'pt_voided_reconciliations', 'pt_reconciliation_undos', 'pt_line_suggestion_decisions', 'pt_time_entries', 'pt_time_projects','pt_estimates','pt_estimate_documents','pt_estimate_sibling_previews','pt_estimate_sibling_links','pt_estimate_sibling_attempts'])
@@ -113,7 +113,7 @@ export async function eraseCopies(db: D1Database, input: Input) {
     const identity = input.member ? columns.filter(c => !c.pk && /(_by$|^(author|reviewer|assignee|actor_email)$)/.test(c.name) && !foreign.some(f => f.from === c.name && !['pt_members', 'oa_operators'].includes(f.table))).map(c => c.name) : []
     const fields = [...new Set([...(FIELDS[table] ?? []).filter(c => names.has(c)), ...identity])]
     if (!fields.length || !keys.length) continue
-    const selected = [...new Set([...keys, ...fields, ...(names.has('revision') ? ['revision'] : []), ...(table==='pt_tax_reminder_batches' ? ['status'] : []), ...(table === 'pt_receipts' ? ['document_id', 'file_document_id', 'vendor_id'] : []), ...(table === 'pt_terminal_payments' ? ['customer_id'] : []), ...(names.has('erased_at') ? ['erased_at'] : [])])]
+    const selected = [...new Set([...keys, ...fields, ...(names.has('revision') ? ['revision'] : []), ...(table==='pt_tax_reminder_batches' ? ['status'] : []), ...(table === 'pt_receipts' ? ['document_id', 'file_document_id', 'vendor_id'] : []), ...(['pt_terminal_payments', 'pt_invoices'].includes(table) ? ['customer_id'] : []), ...(names.has('erased_at') ? ['erased_at'] : [])])]
     for (const row of await all(db, `SELECT ${selected.map(quote).join(',')} FROM ${quote(table)}`)) {
       if (row.erased_at) continue
       const set: Data = {}
@@ -132,6 +132,7 @@ export async function eraseCopies(db: D1Database, input: Input) {
       if (table === 'pt_terminal_payments' && !input.member && row.customer_id === input.id) {
         set.description = input.marker; set.tax_reason = input.marker
       }
+      if (table === 'pt_invoices' && !input.member && row.customer_id === input.id) set.tax_address = null
       if (table === 'pt_contractor_tax' && !input.member && row.contact_id === input.id) for (const field of ['address', 'city', 'state', 'zip']) set[field] = input.marker
       if (['pt_deliveries','pt_payment_notices','pt_autopay_notices'].includes(table) && set.recipient !== row.recipient) set.recipient = `${input.marker}:${row.id}`
       if(table==='pt_customer_deposits'&&set.reference!==row.reference)set.reference=`${set.reference}:${row.id}`

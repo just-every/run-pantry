@@ -11,6 +11,7 @@ import { CaptureButtons } from './receipt-capture'
 import { AskAccountant } from './ask-accountant'
 import { NexusWatch } from './nexus'
 import { EntryNotes, Review } from './review'
+import { AddressTaxCodes } from './address-tax-codes'
 
 const TYPE: Record<string, string> = { asset: 'Asset', liability: 'Liability', equity: 'Equity', income: 'Income', expense: 'Expense' }
 const ROLE: Record<string, string> = { bank: 'Bank or card', receivable: 'Receivables control', payable: 'Payables control', tax: 'Sales tax', retained: 'Retained earnings', other: '' }
@@ -46,7 +47,7 @@ function TaxCodes() {
   return <Card title="Sales tax codes">
     <p className="hint">Invoices need a tax code or “Exempt” on every line before approval. Rates are those your accountant confirms; each code belongs to the state it is collected for, which the sales tax report groups by.</p>
     <Table heads={['Code', 'State', 'Rate', 'Liability account']} figures={[2]} empty="No sales tax codes. Lines can still be marked exempt.">
-      {state.taxCodes.map((t: D) => <tr key={t.id}><td>{t.name}</td>
+      {state.taxCodes.filter((t: D) => !t.jurisdictions).map((t: D) => <tr key={t.id}><td>{t.name}</td>
         <td>{state.actor.can.post ? <select aria-label={`State for ${t.name}`} value={t.state} onChange={async e => { await command('tax-code.save', { id: t.id, revision: t.revision, name: t.name, state: e.target.value }); await reload() }}>{!t.state && <option value="">Choose…</option>}{states.map((s: D) => <option key={s.value} value={s.value}>{s.label}</option>)}</select> : t.state || '—'}</td>
         <td className="fig">{(t.rate_milli_percent / 1000).toFixed(3)}%</td><td>{state.accounts.find((a: D) => a.id === t.account_id)?.name}</td></tr>)}
     </Table>
@@ -115,7 +116,7 @@ export function Books() {
     <Tabs tabs={['Chart of accounts', 'Journal entries', 'Sales tax', 'Review']} current={tab} onChange={setTab} />
     {tab === 'Chart of accounts' && <div className="split"><Chart balances={balances} />{state.actor.can.record && <NewAccount />}</div>}
     {tab === 'Journal entries' && <Journal />}
-    {tab === 'Sales tax' && <><TaxCodes /><NexusWatch /></>}
+    {tab === 'Sales tax' && <><TaxCodes /><AddressTaxCodes /><NexusWatch /></>}
     {tab === 'Review' && <Review />}
   </>
 }

@@ -5,6 +5,7 @@ import { DimensionFields } from './dimensions'
 import { useState } from 'react'
 import { InvoiceDocumentPreview } from './invoice-templates'
 import { accountOptions, Card, command, contactOptions, Field, today, usd, useShared, useView, type D } from './kit'
+import { addressMatches, ADDRESS_TAX, taxAmount, type JurisdictionTax, type TaxAddress } from '../pantry/address-tax'
 
 export type Line = { description: string; quantity: string; rate: string; accountId: string; taxCode: string; itemId?: string;className?:string;locationName?:string;projectName?:string }
 export const blank = (accountId = ''): Line => ({ description: '', quantity: '1', rate: '', accountId, taxCode: '' })
@@ -36,10 +37,30 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
   // The due date follows the customer's terms from the issue date until the person types one.
   const [customer, setCustomer] = useState<string>(source?.customer_id ?? ''), [issue, setIssue] = useState<string>(invoice?.issue_date ?? today())
   const [destination, setDestination] = useState<string>(source?.destination_state ?? '')
+  const [addressSource, setAddressSource] = useState<TaxAddress['source'] | ''>(invoice?.tax_address?.source ?? '')
+  const [street, setStreet] = useState<string>(invoice?.tax_address?.street ?? '')
+  const [city, setCity] = useState<string>(invoice?.tax_address?.city ?? '')
+  const [postalCode, setPostalCode] = useState<string>(invoice?.tax_address?.postalCode ?? '')
+  const taxAddress = addressSource ? { source: addressSource, state: destination, street, city, postalCode } : null
+  const codes: D[] = [...state.taxCodes]
+  if (kind === 'credit') for (const l of source?.lines ?? []) {
+    if (!l.tax_jurisdictions || codes.some(t => t.id === l.tax_code)) continue
+    codes.push({ id: l.tax_code, name: 'Original address tax rate', jurisdictions: JSON.stringify(l.tax_jurisdictions),
+      rate_milli_percent: l.tax_jurisdictions.reduce((sum: number, part: JurisdictionTax) => sum + part.rateMilliPercent, 0) })
+  }
+  const matches = addressMatches(taxAddress, codes), addressRate = matches.length === 1 ? matches[0] : undefined
+  const taxChoices = lines.map(l => {
+    const item = state.items?.find((it: D) => it.id === l.itemId)
+    if (item?.tax_category === 'non-taxable') return 'exempt'
+    if (l.taxCode) return l.taxCode
+    if (taxAddress) return ADDRESS_TAX
+    return codes.some(t => t.id === item?.tax_code) ? item.tax_code : ''
+  })
   const { data: exemptions } = useView<D>('exemptions')
   const certificate = kind === 'invoice' && destination ? exemptions?.certificates.filter((e: D) => e.active && e.customer_id === customer && e.states.includes(destination.toUpperCase()) && e.valid_from <= issue && e.valid_from <= exemptions.today && e.expires_on >= issue && e.expires_on >= exemptions.today).sort((a: D, b: D) => b.expires_on.localeCompare(a.expires_on))[0] : null
-  const effectiveLines = certificate ? lines.map(l => ({ ...l, taxCode: 'exempt' })) : lines
-  const { tax, subtotal, missing } = lineTotals(effectiveLines, state.taxCodes)
+  const effectiveLines = lines.map((l, i) => ({ ...l, taxCode: certificate ? 'exempt'
+    : taxChoices[i] === ADDRESS_TAX ? addressRate?.id ?? '' : taxChoices[i] }))
+  const { tax, subtotal, missing } = lineTotals(effectiveLines, codes)
   const [due, setDue] = useState<string | null>(invoice?.due_date ?? null)
   const contact = state.contacts.find((c: D) => c.id === customer)
   const effectiveTemplateId = templateId || contact?.invoice_template_id || documents?.settings.default_template_id
@@ -49,7 +70,7 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
   return <form className="invoice-editor" onSubmit={async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget))
     setBusy(true); setError('')
-    try { await onDone(await command('invoice.save-draft', { ...f, kind, creditFor: creditFor?.id ?? invoice?.credit_for, id: invoice?.id, revision: invoice?.revision, templateId: effectiveTemplateId, customFields: Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, customFields[f.key] ?? f.defaultValue])), lines })) } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+    try { await onDone(await command('invoice.save-draft', { ...f, kind, taxAddress, creditFor: creditFor?.id ?? invoice?.credit_for, id: invoice?.id, revision: invoice?.revision, templateId: effectiveTemplateId, customFields: Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, customFields[f.key] ?? f.defaultValue])), lines })) } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }}>
     <div className="split split-wide-left">
       <div className="stack">
@@ -57,11 +78,28 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
           <div className="grid-form">
             <Field label="Customer" name="customerId" value={customer} onChange={(e: any) => { setCustomer(e.target.value); setTemplateId(''); setCustomFields({}) }} required options={contactOptions(state.contacts, 'customer')} />
             <Field label={kind === 'credit' ? 'Credit number' : 'Invoice number'} name="number" key={invoice?.id ?? (kind === 'invoice' ? documents?.nextNumber : 'credit')} defaultValue={invoice?.number ?? (kind === 'invoice' ? documents?.nextNumber ?? '' : nextNumber(invoices, kind))} required hint={invoice ? undefined : 'The next number in sequence; change it if you need to'} />
-            <Field label="Ship-to / destination state" name="destinationState" value={destination} onChange={(e: any) => setDestination(e.target.value.toUpperCase())} maxLength={2} hint="Two-letter US state code. Required to apply a customer exemption certificate." />
+            {!taxAddress && <Field label="Ship-to / destination state" name="destinationState" value={destination} onChange={(e: any) => setDestination(e.target.value.toUpperCase())} maxLength={2} hint="Two-letter US state code. Required to apply a customer exemption certificate." />}
             <Field label="Issue date" name="issueDate" type="date" value={issue} onChange={(e: any) => setIssue(e.target.value)} required />
             <Field label="Due date" name="dueDate" type="date" value={dueShown} onChange={(e: any) => setDue(e.target.value)} hint={due === null && customer && terms !== undefined ? `${terms} days after the issue date` : undefined} />
           </div>
         </Card>
+        {kind === 'invoice' && <Card title="Sales tax address">
+          <div className="grid-form">
+            <Field label="Calculate tax from" name="addressSource" value={addressSource} empty="Choose tax by line" options={[{ value: 'service', label: 'Service address' }, { value: 'ship-to', label: 'Ship-to address' }]} onChange={(e: any) => {
+              setAddressSource(e.target.value)
+              if (!e.target.value) setLines(ls => ls.map(l => l.taxCode === ADDRESS_TAX ? { ...l, taxCode: '' } : l))
+            }} />
+            {taxAddress && <>
+              <Field label="Tax address street" name="taxStreet" value={street} onChange={(e: any) => setStreet(e.target.value)} required maxLength={200} />
+              <Field label="Tax address city" name="taxCity" value={city} onChange={(e: any) => setCity(e.target.value)} required maxLength={100} />
+              <Field label="Tax address state" name="destinationState" value={destination} onChange={(e: any) => setDestination(e.target.value.toUpperCase())} required maxLength={2} />
+              <Field label="Tax address ZIP code" name="taxPostalCode" value={postalCode} onChange={(e: any) => setPostalCode(e.target.value)} required maxLength={10} inputMode="numeric" />
+            </>}
+          </div>
+          {taxAddress && <p className="hint" role="status">{addressRate ? `Matched ${addressRate.name} at ${(addressRate.rate_milli_percent / 1000).toFixed(3)}%.`
+            : matches.length > 1 ? 'More than one tax code matches this address. Choose a code or exemption on each unresolved line.'
+            : 'No tax code matches this address. Check the address or choose the tax treatment by line.'}</p>}
+        </Card>}
         <Card title="Invoice presentation">
           <Field label="Invoice template" name="templateId" value={effectiveTemplateId ?? ''} onChange={(e: any) => { setTemplateId(e.target.value); setCustomFields({}) }} required options={(documents?.templates ?? []).map((t: D) => ({ value: t.id, label: t.name }))} />
           {(template?.fields ?? []).map((f: D) => <Field key={f.key} label={f.label} name={`custom-${f.key}`} value={customFields[f.key] ?? f.defaultValue} onChange={(e: any) => setCustomFields(v => ({ ...v, [f.key]: e.target.value }))} />)}
@@ -70,7 +108,8 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
         {invoice?.id && <InvoiceDocumentPreview invoiceId={invoice.id} />}
         {certificate && <div className="callout" role="status"><strong>{state.actor.role === 'sales' ? 'Customer certificate' : `Certificate ${certificate.certificate_number}`} applies in {destination}</strong><span>Exempt through {certificate.expires_on}. {state.actor.role !== 'sales' && <><a href={`/api/pantry/documents/${certificate.document_id}`}>View certificate</a>. </>}Your line tax choices below are kept for when the certificate no longer applies.</span></div>}
         {invoice?.exemption && !certificate && <div className="callout callout-warn" role="status"><strong>Review tax treatment</strong><span>The earlier certificate no longer applies to these details. Saving uses your original line tax choices.</span></div>}
-        <ServiceLines lines={lines} setLines={setLines} validateTax={!!invoice} taxPrompt="Choose tax code" />
+        <ServiceLines lines={lines} setLines={setLines} validateTax={!!invoice} taxPrompt="Choose tax code"
+          taxChoices={taxChoices} taxCodes={codes} addressTax={!!taxAddress} addressRate={addressRate} exemptByCertificate={!!certificate} />
         <Card title="Memo"><Field label="Memo on the invoice" name="memo" type="textarea" defaultValue={invoice?.memo} wide /></Card>
       </div>
       <Card title={kind === 'credit' ? 'Credit summary' : 'Invoice summary'}>
@@ -84,34 +123,48 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
 
 /** Totals as the server computes them: quantity × rate, tax rounded per line. */
 export function lineTotals(lines: Line[], taxCodes: D[]) {
-  const rate = (code: string) => code && code !== 'exempt' ? taxCodes.find(t => t.id === code)?.rate_milli_percent ?? 0 : 0
   const amounts = lines.map(l => Math.round(qty(l.quantity) * cents(l.rate)))
-  const tax = lines.reduce((s, l, i) => s + Math.round(amounts[i] * rate(l.taxCode) / 100000), 0), subtotal = amounts.reduce((s, a) => s + a, 0)
-  return { amounts, tax, subtotal, missing: lines.filter(l => !l.taxCode).length }
+  const resolved = lines.map(l => taxCodes.find(t => t.id === l.taxCode))
+  const tax = resolved.reduce((sum, code, i) => sum + (code && Number.isSafeInteger(amounts[i])
+    ? taxAmount(amounts[i], code.rate_milli_percent, code.jurisdictions ? JSON.parse(code.jurisdictions) : null) : 0), 0)
+  return { amounts, tax, subtotal: amounts.reduce((s, a) => s + a, 0), missing: lines.filter((l, i) => l.taxCode !== 'exempt' && !resolved[i]).length }
 }
 
 /** The service lines table, shared by invoices and recurring invoices. */
-export function ServiceLines({ lines, setLines, validateTax = true, taxPrompt = 'Tax treatment needed' }: { lines: Line[]; setLines: (f: (ls: Line[]) => Line[]) => void; validateTax?: boolean; taxPrompt?: string }) {
+export function ServiceLines({ lines, setLines, validateTax = true, taxPrompt = 'Tax treatment needed', taxChoices, taxCodes, addressTax, addressRate, exemptByCertificate }: {
+  lines: Line[]; setLines: (f: (ls: Line[]) => Line[]) => void; validateTax?: boolean; taxPrompt?: string
+  taxChoices?: string[]; taxCodes?: D[]; addressTax?: boolean; addressRate?: D; exemptByCertificate?: boolean
+}) {
   const { state } = useShared()
   const income = accountOptions(state.accounts, a => a.type === 'income')
-  const { amounts } = lineTotals(lines, state.taxCodes)
+  const codes: D[] = taxCodes ?? state.taxCodes
+  const { amounts } = lineTotals(lines, codes)
   const set = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l))
   const items: D[] = state.items ?? []
   // Choosing a product or service fills the line from it (ITEM-001); its income account then stays the item's.
   const pick = (i: number, id: string) => {
     const it = items.find(x => x.id === id)
-    set(i, it ? { itemId: it.id, description: it.description || it.name, rate: (it.rate_cents / 100).toFixed(2), accountId: it.income_account_id, taxCode: it.tax_category === 'non-taxable' ? 'exempt' : it.tax_code ?? '' } : { itemId: undefined })
+    set(i, it ? { itemId: it.id, description: it.description || it.name, rate: (it.rate_cents / 100).toFixed(2), accountId: it.income_account_id, taxCode: it.tax_category === 'non-taxable' ? 'exempt' : taxChoices ? '' : it.tax_code ?? '' } : { itemId: undefined })
   }
   return <Card title="Service lines" actions={<button type="button" className="btn btn-secondary" onClick={() => setLines(ls => [...ls, blank(income[0]?.value)])}>Add line</button>}>
     <div className="table-wrap"><table className="ledger lines-editor service-lines"><thead><tr><th>#</th><th>Item and description</th><th className="fig">Quantity</th><th className="fig">Rate</th><th className="fig">Amount</th><th>Account and tax</th><th /></tr></thead>
-      <tbody>{lines.map((l, i) => <tr key={i}>
+      <tbody>{lines.map((l, i) => {
+        const choice = taxChoices?.[i] ?? l.taxCode
+        const hasDecision = choice === 'exempt' || (choice === ADDRESS_TAX ? !!addressRate : codes.some(t => t.id === choice))
+        const needsDecision = !exemptByCertificate && !hasDecision && Boolean(validateTax || l.description.trim() || l.rate.trim() || l.itemId)
+        return <tr key={i}>
         <td data-label="#">{i + 1}</td>
         <td data-label="Item and description"><div className="stack" style={{ gap: 6 }}><select aria-label={`Line ${i + 1} product or service`} value={l.itemId ?? ''} onChange={e => pick(i, e.target.value)}><option value="">No item</option>{items.filter(it => it.active || it.id === l.itemId).map(it => <option key={it.id} value={it.id}>{it.name}{it.sku ? ` · ${it.sku}` : ''}{it.active ? '' : ' (inactive)'}</option>)}</select><input aria-label={`Line ${i + 1} description`} value={l.description} onChange={e => set(i, { description: e.target.value })} required /><DimensionFields line={l} index={i} onChange={patch=>set(i,patch)} /></div></td>
         <td data-label="Quantity"><input aria-label={`Line ${i + 1} quantity`} className="fig narrow" inputMode="decimal" value={l.quantity} onChange={e => set(i, { quantity: e.target.value })} required /></td>
         <td data-label="Rate"><input aria-label={`Line ${i + 1} rate`} className="fig narrow" inputMode="decimal" value={l.rate} onChange={e => set(i, { rate: e.target.value })} required /></td>
         <td data-label="Amount" className="fig">{usd(amounts[i])}</td>
-        <td data-label="Account and tax" className="line-account-tax"><div className="stack" style={{ gap: 6 }}><label className="field"><span>Income account</span><select aria-label={`Line ${i + 1} income account`} disabled={!!l.itemId} value={l.accountId} onChange={e => set(i, { accountId: e.target.value })} required><option value="">Choose…</option>{income.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label><label className="field"><span>Sales tax code</span><select aria-label={`Line ${i + 1} sales tax code`} disabled={items.find(it => it.id === l.itemId)?.tax_category === 'non-taxable'} className={!l.taxCode && (validateTax || l.description.trim() || l.rate.trim() || l.itemId) ? 'needs-decision' : ''} aria-invalid={!l.taxCode && (validateTax || !!l.description.trim() || !!l.rate.trim() || !!l.itemId) || undefined} value={l.taxCode} onChange={e => set(i, { taxCode: e.target.value })}><option value="">{taxPrompt}</option><option value="exempt">Exempt / not taxable</option>{state.taxCodes.map((t: D) => <option key={t.id} value={t.id}>{t.name} ({(t.rate_milli_percent / 1000).toFixed(3)}%)</option>)}</select></label></div></td>
+        <td data-label="Account and tax" className="line-account-tax"><div className="stack" style={{ gap: 6 }}><label className="field"><span>Income account</span><select aria-label={`Line ${i + 1} income account`} disabled={!!l.itemId} value={l.accountId} onChange={e => set(i, { accountId: e.target.value })} required><option value="">Choose…</option>{income.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+          <label className="field"><span>Sales tax code</span><select aria-label={`Line ${i + 1} sales tax code`} disabled={items.find(it => it.id === l.itemId)?.tax_category === 'non-taxable'} className={needsDecision ? 'needs-decision' : ''} aria-invalid={needsDecision || undefined} value={choice} onChange={e => set(i, { taxCode: e.target.value })}>
+            {!addressTax && <option value="">{taxPrompt}</option>}
+            {(addressTax || choice === ADDRESS_TAX) && <option value={ADDRESS_TAX}>{addressRate ? `Use invoice address · ${addressRate.name}` : 'Use invoice address · tax decision needed'}</option>}
+            <option value="exempt">Exempt / not taxable</option>{codes.map(t => <option key={t.id} value={t.id}>{t.name} ({(t.rate_milli_percent / 1000).toFixed(3)}%)</option>)}
+          </select></label></div></td>
         <td>{lines.length > 1 && <button type="button" className="btn btn-link" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>Remove</button>}</td>
-      </tr>)}</tbody></table></div>
+      </tr>})}</tbody></table></div>
   </Card>
 }

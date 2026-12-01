@@ -1,9 +1,10 @@
 // Chart of accounts and sales tax codes.
 import { authority, who } from './access'
-import { optionalText, requireThat, text, uid, type Data } from './core'
+import { list, optionalText, requireThat, text, uid, type Data } from './core'
 import { all, audit, changed, one, q, run, type Sql } from './db'
 import type { Command } from './context'
 import { STATES } from './states'
+import { addressKey, JURISDICTIONS, postalKey, type Jurisdiction } from './address-tax'
 
 export const TYPES = ['asset', 'liability', 'equity', 'income', 'expense'] as const
 export const SUBTYPES = ['bank', 'receivable', 'payable', 'tax', 'retained', 'other'] as const
@@ -82,16 +83,58 @@ const startChart: Command = { need: 'record', async run(c) {
   return { accounts: await all(c.db, 'SELECT * FROM pt_accounts ORDER BY code') }
 } }
 
-/** A sales tax code is a rate in one state. Once saved its rate and account stay; its name and state can be corrected. */
+function rateMilli(value: unknown) {
+  const rate = text(String(value ?? ''), 'Rate')
+  requireThat(/^\d{1,2}(\.\d{1,3})?$/.test(rate), 'Rate is a percentage with up to three decimals, like 8.875')
+  const [whole, fraction = ''] = rate.split('.')
+  return Number(whole) * 1000 + Number(fraction.padEnd(3, '0'))
+}
+
+/** Address rule edits replace the rate code, preserving its original posting and reporting identity. */
+async function saveAddressCode(c: Parameters<Command['run']>[0], b: Data, current: Data | null, name: string, state: string) {
+  requireThat(!current || current.jurisdictions && current.active, 'Choose a current address tax code', 409)
+  // Free the active code's unique name, keeping its original label for historical reads.
+  const retire = current ? [q('UPDATE pt_tax_codes SET active = 0, retired_name = name, name = ?, revision = ? WHERE id = ? AND revision = ? AND active = 1',
+    `Retired address rate ${uid()}`, uid(), current.id, b.revision), changed()] : []
+  if (b.retire === true) {
+    requireThat(current, 'Choose an address tax code to retire')
+    await run(c.db, [authority(c.actor, 'post'), ...retire, audit(who(c.actor), 'tax-code.retire', 'tax-code', current.id, {})])
+    return (await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', current.id))!
+  }
+  requireThat(b.addressRule && typeof b.addressRule === 'object', 'Enter the address this rate matches')
+  const city = addressKey(text(b.addressRule.city, 'Match city', 100))
+  const postal = postalKey(text(b.addressRule.postalCode, 'Match ZIP code', 10))
+  requireThat(postal, 'Enter a five-digit ZIP code, optionally with a four-digit extension')
+  const street = addressKey(optionalText(b.addressRule.street, 'Match street', 200))
+  const parts = list<Data>(b.jurisdictions, 'Jurisdictions', JURISDICTIONS.length)
+  const jurisdictions: Jurisdiction[] = JURISDICTIONS.flatMap(kind => parts.filter(p => p?.kind === kind).map(p => ({
+    kind, name: kind === 'state' ? state : text(p.name, `${kind} jurisdiction name`, 100), rateMilliPercent: rateMilli(p.rate),
+  })))
+  requireThat(jurisdictions.length === parts.length && new Set(jurisdictions.map(p => p.kind)).size === parts.length
+    && jurisdictions.some(p => p.kind === 'state'), 'Enter a state rate and at most one county, city and district rate')
+  const rate = jurisdictions.reduce((sum, part) => sum + part.rateMilliPercent, 0)
+  requireThat(rate <= 30000, 'The combined jurisdiction rate must be 30% or less')
+  const liability = await account(c.db, current?.account_id ?? text(b.accountId, 'Sales tax account'))
+  requireThat(liability.subtype === 'tax' && liability.active, 'Choose an active sales tax liability account')
+  const id = uid()
+  await run(c.db, [authority(c.actor, 'post'), ...retire,
+    q('INSERT INTO pt_tax_codes (id, name, rate_milli_percent, account_id, state, active, revision, address_city, address_postal, address_street, jurisdictions) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)',
+      id, name, rate, liability.id, state, uid(), city, postal, street, JSON.stringify(jurisdictions)),
+    audit(who(c.actor), current ? 'tax-code.replace' : 'tax-code.create', 'tax-code', id, { name, state, jurisdictions, replaces: current?.id })])
+  return (await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', id))!
+}
+
+/** A saved rate and posting account stay with their code. Legacy names and states can be corrected. */
 const saveTaxCode: Command = { need: 'post', async run(c, b) {
-  const name = text(b.name, 'Tax code name', 100)
+  const current = b.id ? await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', text(b.id, 'Tax code')) : null
+  requireThat(!b.id || current, 'Tax code not found', 404)
+  requireThat(!current || current.revision === b.revision, 'Tax code changed; reload', 409)
+  const name = text(b.name ?? (b.retire === true ? current?.name : undefined), 'Tax code name', 100)
   // A code is in the business's own state unless another state is chosen.
-  const state = (optionalText(b.state, 'State', 2) || (await one(c.db, 'SELECT state FROM pt_entity WHERE id = 1'))?.state || '').toUpperCase()
+  const state = (optionalText(b.state, 'State', 2) || (b.retire === true ? current?.state : null) || (await one(c.db, 'SELECT state FROM pt_entity WHERE id = 1'))?.state || '').toUpperCase()
   requireThat(STATES.includes(state), 'Choose the state this tax is collected for (two-letter code)')
-  if (b.id) {
-    const current = await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', text(b.id, 'Tax code'))
-    requireThat(current, 'Tax code not found', 404)
-    requireThat(current.revision === b.revision, 'Tax code changed; reload', 409)
+  if (current?.jurisdictions || b.addressRule !== undefined || b.jurisdictions !== undefined || b.retire === true) return saveAddressCode(c, b, current, name, state)
+  if (current) {
     // A new state resets the early-payment treatment to undecided (INVOICE-012); issued offers keep their snapshots.
     const reset = state !== current.state && current.early_treatment !== 'undecided'
     await run(c.db, [authority(c.actor, 'post'), q("UPDATE pt_tax_codes SET name = ?, state = ?, revision = ?, early_treatment = CASE WHEN ? THEN 'undecided' ELSE early_treatment END, early_treatment_revision = CASE WHEN ? THEN NULL ELSE early_treatment_revision END WHERE id = ? AND revision = ?",
@@ -99,14 +142,12 @@ const saveTaxCode: Command = { need: 'post', async run(c, b) {
       audit(who(c.actor), 'tax-code.update', 'tax-code', current.id, { name, state, ...(reset ? { earlyTreatment: { before: current.early_treatment, after: 'undecided' } } : {}) })])
     return (await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', current.id))!
   }
-  const rate = text(String(b.rate ?? ''), 'Rate')
-  requireThat(/^\d{1,2}(\.\d{1,3})?$/.test(rate), 'Rate is a percentage with up to three decimals, like 8.875')
-  const [w, f = ''] = rate.split('.'), milli = Number(w) * 1000 + Number(f.padEnd(3, '0'))
+  const milli = rateMilli(b.rate)
   const liability = await account(c.db, text(b.accountId, 'Sales tax account'))
   requireThat(liability.subtype === 'tax', 'Choose a sales tax liability account')
   const id = uid()
   await run(c.db, [authority(c.actor, 'post'), q('INSERT INTO pt_tax_codes (id, name, rate_milli_percent, account_id, state, active, revision) VALUES (?, ?, ?, ?, ?, 1, ?)', id, name, milli, liability.id, state, uid()),
-    audit(who(c.actor), 'tax-code.create', 'tax-code', id, { name, rate, state })])
+    audit(who(c.actor), 'tax-code.create', 'tax-code', id, { name, rate: String(b.rate).trim(), state })])
   return (await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', id))!
 } }
 
