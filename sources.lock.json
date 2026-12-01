@@ -7532,7 +7532,7 @@
       "executable": false
     },
     "tests/app/notifications.test.mjs": {
-      "sha256": "52e8b0607d4760a477336d7ed2ceee678d1228ece30e07bda076c72d34205845",
+      "sha256": "67dc70e81a7cce16427ac2113c3a8903e9a9b55e59041720c47258e482928937",
       "executable": false
     },
     "tests/app/payment-status-journey.mjs": {

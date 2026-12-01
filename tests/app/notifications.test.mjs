@@ -27,8 +27,9 @@ test('NOTIFY-001 delivers each accounting alert once to its intended inbox', asy
 
   async function command(op, body, context = owner, status = 200) {
     const response = await send(context, '/api/pantry/command/' + op, body)
-    assert.equal(response.status(), status, op)
-    return response.json()
+    const result = await response.json()
+    assert.equal(response.status(), status, result.error ? `${op}: ${result.error}` : op)
+    return result
   }
   async function view(context, path = 'notifications') {
     const response = await context.request.get(origin + '/api/pantry/' + path)
@@ -101,9 +102,11 @@ test('NOTIFY-001 delivers each accounting alert once to its intended inbox', asy
   await command('notification.read', { id: ownerAlert.id }, accountant)
   assert.equal((await view(owner)).alerts[0].readAt, null)
   await accountantPage.getByRole('button', { name: 'Mark as read' }).click()
-  await expect(accountantPage.getByRole('cell', { name: 'Read', exact: true })).toBeVisible()
+  const read = accountantPage.getByRole('table', { name: 'Notification inbox' }).getByText('Read', { exact: true })
+  await expect(read).toBeVisible()
+  assert.ok((await view(accountant)).alerts[0].readAt)
   await accountantPage.reload()
-  await expect(accountantPage.getByRole('cell', { name: 'Read', exact: true })).toBeVisible()
+  await expect(read).toBeVisible()
   await accountantPage.getByRole('link', { name: 'Harbor Supplies · BILL-42' }).click()
   await expect(accountantPage.getByRole('heading', { name: 'Harbor Supplies BILL-42' })).toBeVisible()
   await expect(accountantPage.getByRole('button', { name: 'Approve bill revision' })).toBeVisible()
