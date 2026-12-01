@@ -203,6 +203,27 @@ test('INVOICE-003 customer links show payment history, expire after settlement, 
   for (const suffix of ['', '/invoice.pdf', '/pay']) assert.equal((await h.send('/i/' + 'z'.repeat(32) + suffix, suffix === '/pay' ? { method: 'card' } : undefined)).status, 404)
 })
 
+test('recurring drafts inherit the current invoice template terms and retain the saved schedule terms', async t => {
+  const h = await harness({ clock: '2026-10-20T12:00:00Z' }); t.after(() => h.close())
+  const { acct } = await books(h)
+  const customer = await h.command('contact.save', { kind: 'customer', name: 'Template terms customer' })
+  assert.equal(customer.invoice_terms_override, 0)
+  const settings = (await h.view('invoice-documents')).settings
+  const document = { name: 'Freight', layout: 'banner', accentColor: '#174838', textColor: '#202234', termsDays: 15 }
+  const template = await h.command('invoice-template.save', document)
+  await h.command('invoice-document-settings.save', { revision: settings.revision, nextInvoice: 231, defaultTemplateId: template.id })
+  const input = { customerId: customer.id, startDate: '2026-10-20', unit: 'month', mode: 'draft', lines: [line('Freight service', '95.00', acct['4000'])] }
+  const inherited = await h.command('recurring.save', input)
+  const explicit = await h.command('recurring.save', { ...input, termsDays: 0, lines: [line('Freight surcharge', '5.00', acct['4000'])] })
+  assert.equal(inherited.terms_days, 15)
+  assert.equal(explicit.terms_days, 0)
+  await h.command('invoice-template.save', { ...document, id: template.id, revision: template.revision, termsDays: 45 })
+  await h.cron()
+  const { invoices } = await h.view('sales')
+  assert.equal(invoices.find(invoice => invoice.lines[0].description === 'Freight service')?.due_date, '2026-11-04')
+  assert.equal(invoices.find(invoice => invoice.lines[0].description === 'Freight surcharge')?.due_date, '2026-10-20')
+})
+
 test('INVOICE-005 a recurring invoice creates drafts for approval, or once a second person approves it issues and sends each one on its own, once per occurrence', async t => {
   const h = await harness(); t.after(() => h.close())
   const { acct, c } = await setup(h), day = today()

@@ -38,7 +38,11 @@ test('saved invoice fields carry through native search and spreadsheet-safe expo
   const { acct, customer, inv: historical } = await searchScenario(h)
   const template = await h.command('invoice-template.save', {
     name: 'Field proof', layout: 'classic', accentColor: '#433b65', textColor: '#202234', termsDays: 15,
-    fields: [{ key: 'customer_ref', label: 'Customer reference', defaultValue: '' }],
+    fields: [
+      { key: 'customer_ref', label: 'Customer reference', defaultValue: '' },
+      { key: 'bank_number', label: 'Bank reference', defaultValue: 'MASKED-FIELD-ONLY' },
+      { key: 'constructor', label: 'Constructor reference', defaultValue: 'BUILDER-42' },
+    ],
   })
   const invoice = await h.command('invoice.save-draft', {
     customerId: customer.id, templateId: template.id, issueDate: '2026-03-05',
@@ -59,9 +63,12 @@ test('saved invoice fields carry through native search and spreadsheet-safe expo
   assert.equal(exportResult.status, 200)
   assert.match(exportResult.headers.get('content-type'), /^text\/csv/)
   const [header, result, old] = exportResult.value.trimEnd().split('\r\n')
-  assert.ok(header.endsWith('"custom:customer_ref"'))
-  assert.ok(result.includes(`"${invoice.number}"`) && result.endsWith(`"'=REF_012"`))
-  assert.ok(old.includes(`"${historical.number}"`) && old.endsWith(',""'))
+  assert.ok(header.endsWith('"custom:bank_number","custom:constructor","custom:customer_ref"'))
+  assert.ok(result.includes(`"${invoice.number}"`) && result.endsWith(`"••••","BUILDER-42","'=REF_012"`))
+  assert.ok(old.includes(`"${historical.number}"`) && old.endsWith(',"","",""'))
+  assert.ok((await h.send(path, undefined, { cookie: h.owner })).value.includes('MASKED-FIELD-ONLY'))
+  assert.deepEqual(matches(await h.view('search?q=MASKED-FIELD-ONLY', sales)), [])
+  assert.deepEqual(matches(await h.view('search?q=MASKED-FIELD-ONLY')), [invoice.id])
   assert.equal((await h.send(path, undefined, { cookie: payables })).status, 403)
   assert.equal((await h.send(path)).status, 401)
 

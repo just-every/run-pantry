@@ -24,7 +24,7 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const template = overrideTemplateId ? await selectedTemplate(db, customer, overrideTemplateId)
     : parsed?.documentTemplate ?? (inv.document_template ? JSON.parse(inv.document_template) : await selectedTemplate(db, customer, inv.document_template_id))
   const previousValues = parsed?.documentValues ?? JSON.parse(inv.document_values ?? '{}')
-  const matching = Object.fromEntries(template.fields.filter((f: Data) => previousValues[f.key] !== undefined).map((f: Data) => [f.key, previousValues[f.key]]))
+  const matching = Object.fromEntries(template.fields.filter((f: Data) => Object.hasOwn(previousValues, f.key)).map((f: Data) => [f.key, previousValues[f.key]]))
   const values = customValues(template, matching)
   const entity = await one(db, 'SELECT legal_name FROM pt_entity WHERE id = 1')
   const lines: Data[] = parsed?.lines ?? inv.lines

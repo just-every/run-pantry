@@ -23,7 +23,7 @@ export function customValues(template: Data, raw: unknown) {
   requireThat(raw === undefined || (raw !== null && typeof raw === 'object' && !Array.isArray(raw)), 'Custom fields must be an object')
   const values = (raw ?? {}) as Data
   requireThat(Object.keys(values).every(k => template.fields.some((f: Data) => f.key === k)), 'A custom field is not on this template; review its fields')
-  return Object.fromEntries(template.fields.map((f: Data) => [f.key, optionalText(values[f.key] ?? f.defaultValue, f.label, 300)]))
+  return Object.fromEntries(template.fields.map((f: Data) => [f.key, optionalText(Object.hasOwn(values, f.key) ? values[f.key] ?? f.defaultValue : f.defaultValue, f.label, 300)]))
 }
 const save: Command = { need: 'owner', async run(c, b) {
   const id = b.id ? text(b.id, 'Template') : uid(), old = b.id ? await one(c.db, 'SELECT * FROM pt_invoice_templates WHERE id = ?', id) : null

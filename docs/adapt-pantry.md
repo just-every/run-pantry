@@ -21,11 +21,16 @@ value as the query. This search is available to native invoice readers with
 unmasked access. **Download invoice CSV** exports the same list of up to 500
 recent invoices and credits and adds a `custom:<key>` column for each field
 represented in those records. A record without the field has an empty cell.
+For moving a Pantry installation, use [the backup and restore commands](backup.md).
+The invoice CSV is a report. It omits record details such as invoice lines,
+template settings and retained documents, which travel with an installation backup.
 
 Leave customer payment terms blank to use the selected template's terms. An
 explicit customer term takes precedence over the template, and an explicit due
 date takes precedence over both. Use **Customer invoice default** on the
-templates tab to select another template for a customer. Previously issued
+templates tab to select another template for a customer. A recurring schedule
+with blank terms uses the same default when saved and keeps the resulting terms
+for its runs. Previously issued
 invoices keep their original documents and due dates. A template edit does not
 change the field labels or values saved on issued records.
 
