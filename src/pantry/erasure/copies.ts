@@ -199,7 +199,7 @@ export async function eraseCopies(db: D1Database, input: Input) {
   for (const row of documents) {
     const changedText = metadata.some(k => replacement(row[k], k, input) !== row[k])
     const belongs = affectedHashes.has(row.sha256)
-    const supporting = keep.has(row.id) || Boolean(books.clock(books.documents.get(row.id) ?? []))
+    const supporting = keep.has(row.id) || Boolean(books.documentClock(row.id))
     // Supporting bytes and presentation remain exact until confirmed expiry.
     if ((!changedText && !belongs) || row.erased_at || supporting) {
       if (!row.erased_at && input.member && row.uploaded_by === input.id) update('pt_documents', row, { uploaded_by: input.marker })

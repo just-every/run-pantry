@@ -90,6 +90,30 @@ export async function hostedRestoreFlow(t) {
     address: '45 Example Street', city: 'Albany', state: 'NY', zip: '12207',
   })
   await active.command('payment.record', { direction: 'paid', contactId: landlord.id, bankAccountId: counterBank.id, date: '2025-06-04', method: 'ach', amount: '650.00' })
+
+  const ny = await active.command('tax-code.save', { name: 'New York', state: 'NY', rate: '8', accountId: acct['2200'] })
+  const filingCustomer = await active.command('contact.save', { kind: 'customer', name: 'Synthetic filing customer' })
+  const filingInvoice = await active.command('invoice.save-draft', {
+    customerId: filingCustomer.id, issueDate: '2026-10-01',
+    lines: [{ description: 'Design', quantity: '1', rate: '100', accountId: acct['4000'], taxCode: ny.id }],
+  })
+  await active.command('invoice.approve', { id: filingInvoice.id, revision: filingInvoice.revision })
+  await active.command('invoice.issue', { id: filingInvoice.id })
+  const remittance = await active.command('journal.save-draft', {
+    date: '2026-11-10', memo: 'October sales tax remittance',
+    lines: [{ accountId: acct['2200'], debit: '8' }, { accountId: acct['1000'], credit: '8' }],
+  })
+  await active.command('journal.post', { id: remittance.id, revision: remittance.revision })
+  const calendarPath = 'sales-tax/calendar'
+  const period = await active.command('sales-tax.save-deadline', { state: 'NY', from: '2026-10-01', to: '2026-10-31', dueDate: '2026-11-20', basis: 'accrual' })
+  await active.command('sales-tax.save-deadline', { state: 'NY', from: '2026-11-01', to: '2026-11-30', dueDate: '2026-12-20', basis: 'cash' })
+  const pdf = Buffer.from('%PDF-1.4\nSynthetic filing from hosted books\n%%EOF\n')
+  const filed = await active.command('sales-tax.record-return', {
+    id: period.id, revision: period.revision, filedOn: '2026-11-12', expectedOwed: 800, remittanceId: remittance.id,
+    name: 'ny-return.pdf', base64: pdf.toString('base64'),
+  })
+  const filingPeriods = (await active.view(calendarPath)).periods
+  assert.equal(filingPeriods.find(row => row.id === filed.id).remittance_id, remittance.id)
   const expected = await restoredSnapshot(active, document.id)
   const expectedExpenses = await expenseRows(active.db)
   assert.deepEqual(expectedExpenses.expenses.map(row => row.charge_cents).sort((a, b) => a - b), [2563, 44000])
@@ -113,6 +137,9 @@ export async function hostedRestoreFlow(t) {
   await recordHostedMigrations(active.db)
   assert.deepEqual((await active.view('billable-expenses?customerId=' + customer.id)).expenses, [])
   await active.command('bill.mark-line-billable', { id: bill.lines[0].id, customerId: customer.id }, active.owner, 409)
+  const pdfPath = '/api/pantry/documents/' + filed.document_id
+  assert.deepEqual((await active.view(calendarPath)).periods, [])
+  assert.equal((await active.send(pdfPath, undefined, { cookie: active.owner })).status, 404)
   const edge = cloudflareEdge(active.db,await active.bucket('PANTRY_DOCUMENTS'))
   const options = { env: restoreEnvironment, fetch: edge.fetch }
   const args = ['--input', archive, '--environment', 'ops-i987', '--yes']
@@ -141,6 +168,10 @@ export async function hostedRestoreFlow(t) {
   assert.match(fullTin.value.error, /Re-enter the TIN from the W-9/)
   assert.deepEqual((await active.view('questions')).agent.settings, bankQuestionSchedule)
   assert.equal(await reminderAuthority(active.db), null, 'the restored schedule needs fresh email authority')
+  assert.deepEqual((await active.view(calendarPath)).periods, filingPeriods)
+  const originalReturn = await fetch(active.origin + pdfPath, { headers: { cookie: active.owner } })
+  assert.equal(originalReturn.status, 200)
+  assert.deepEqual(Buffer.from(await originalReturn.arrayBuffer()), pdf)
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

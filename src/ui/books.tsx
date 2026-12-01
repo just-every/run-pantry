@@ -4,6 +4,7 @@ import { Help } from './help'
 // accountant's review: bulk reclassification, notes and changes since review.
 import { useAddressTab } from './address-tabs'
 import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { Action, Card, Chip, command, Details, Field, Form, PageHead, Table, Tabs, Loading, accountOptions, day, today, usd, useShared, useView, useWho, type D } from './kit'
 import { JournalEditor } from './journal-editor'
 import { Icon } from './icons'
@@ -43,7 +44,7 @@ function NewAccount() {
 
 function TaxCodes() {
   const { state, reload } = useShared(), states = state.settings.choices.states.map((s: string) => ({ value: s, label: s }))
-  return <Card title="Sales tax codes">
+  return <Card title="Sales tax codes" actions={<Link to="/app/reports" search={{ report: 'sales-tax' }}>Filing calendar</Link>}>
     <p className="hint">Invoices need a tax code or “Exempt” on every line before approval. Rates are those your accountant confirms; each code belongs to the state it is collected for, which the sales tax report groups by.</p>
     <Table heads={['Code', 'State', 'Rate', 'Liability account']} figures={[2]} empty="No sales tax codes. Lines can still be marked exempt.">
       {state.taxCodes.map((t: D) => <tr key={t.id}><td>{t.name}</td>

@@ -821,6 +821,12 @@
     },
     {
       "binding": "DB",
+      "name": "0126_sales_tax_filings.sql",
+      "sha256": "97119246e425d181ba04ae047ba56e97ea83cab1c11de2dc58d57fd7c3058f38",
+      "sql": "CREATE TABLE pt_sales_tax_filings (\n  id TEXT PRIMARY KEY,\n  state TEXT NOT NULL,\n  period_start TEXT NOT NULL,\n  period_end TEXT NOT NULL,\n  due_date TEXT NOT NULL,\n  basis TEXT NOT NULL CHECK (basis IN ('cash', 'accrual')),\n  revision TEXT NOT NULL,\n  filed_on TEXT,\n  document_id TEXT UNIQUE REFERENCES pt_documents(id),\n  remittance_id TEXT UNIQUE REFERENCES pt_journal_entries(id),\n  filed_liability_cents INTEGER,\n  CHECK (period_start <= period_end AND period_end <= due_date),\n  CHECK (\n    (filed_on IS NULL AND document_id IS NULL AND remittance_id IS NULL AND filed_liability_cents IS NULL)\n    OR (filed_on IS NOT NULL AND filed_on >= period_end AND document_id IS NOT NULL AND filed_liability_cents IS NOT NULL\n      AND ((filed_liability_cents > 0) = (remittance_id IS NOT NULL)))\n  ),\n  UNIQUE (state, period_start, period_end)\n);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0127_bank_question_follow_up_mail_authority.sql",
       "sha256": "b3bc102b7f62f5eb8084b90ffb820fddf4dadb6d6e8bf0a646a025b20bfa8430",
       "sql": "-- Installation-local authority for outbound reminders. Restore clears it.\nALTER TABLE pt_books_agent ADD COLUMN follow_up_mail_owner_id TEXT;\n"

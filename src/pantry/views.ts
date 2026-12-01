@@ -85,5 +85,6 @@ export async function documents(db: D1Database) {
       WHEN 'journal' THEN (SELECT 'Journal entry' || COALESCE(' ' || j.number, '') FROM pt_journal_entries j WHERE j.id = d.linked_id)
       WHEN 'payment' THEN (SELECT 'Payment · ' || c.name FROM pt_payments p JOIN pt_contacts c ON c.id = p.contact_id WHERE p.id = d.linked_id)
       WHEN 'statement' THEN (SELECT 'Statement · ' || a.name FROM pt_statements s JOIN pt_bank_accounts a ON a.id = s.bank_account_id WHERE s.id = d.linked_id)
+      WHEN 'sales-tax-filing' THEN (SELECT state || ' sales tax return · ' || period_end FROM pt_sales_tax_filings WHERE id = d.linked_id)
     END AS linked_label FROM pt_documents d ORDER BY d.uploaded_at DESC, d.id`)
 }

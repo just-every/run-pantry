@@ -42,7 +42,7 @@ export async function subjectRetention(db: D1Database, contactId: string, years?
     const events = books.documents.get(d.id) ?? new Set<string>()
     const belongs = books.directContacts.get(d.id)?.has(contactId) || [...events].some(id => subjectEvents.has(id))
     if (belongs) {
-      await add('pt_documents', d, books.clock(events))
+      await add('pt_documents', d, books.documentClock(d.id))
       valueGuards.push(guard('EXISTS(SELECT 1 FROM pt_documents WHERE id=? AND sha256=? AND name=? AND note=? AND erased_at IS ?)', d.id, d.sha256, d.name, d.note, d.erased_at))
     }
   }))

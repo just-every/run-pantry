@@ -26,12 +26,18 @@ const zero = (): Row => ({ taxable: 0, charged: 0, collected: 0, owed: 0 })
 const add = (a: Row, b: Partial<Row>) => { for (const k of ['taxable', 'charged', 'collected', 'owed'] as const) a[k] += b[k] ?? 0 }
 
 /** One source line's share of one figure: invoiced (accrual), paid (settled shares) or an early-payment column. */
-export type Contribution = { set: 'accrual' | 'paid' | 'accrualEarly' | 'cashEarly'; key: string; metric: string; amount: number; source: Data }
+export type Contribution = { set: 'accrual' | 'paid' | 'accrualEarly' | 'cashEarly'; key: string; metric: string; amount: number; day: string; source: Data }
 
 /** Every line the report adds up, so each figure and its drill-through read the same contributions. */
 export async function salesTaxContributions(db: D1Database, from: string, to: string, dimension?: DimensionScope): Promise<Contribution[]> {
   const out: Contribution[] = [],coding=await documentComponentCoding(db)
-  const put = (set: Contribution['set'], key: string, metric: string, amount: number, source: Data) => { if (amount && inDimension(source.kind==='settled'?source.line:source,dimension)) out.push({ set, key, metric, amount, source }) }
+  const put = (set: Contribution['set'], key: string, metric: string, amount: number, source: Data) => {
+    const settled = source.kind === 'settled'
+    if (amount && inDimension(settled ? source.line : source, dimension)) {
+      const day = settled ? source.line.date : source.entry_date ?? source.issue_date
+      out.push({ set, key, metric, amount, day, source })
+    }
+  }
   const early = (set: 'accrualEarly' | 'cashEarly', key: string, treatment: string, amount: number, tax: number, source: Data) => {
     if (treatment === 'reduce') { put(set, key, 'reduced', amount, source); put(set, key, 'taxReduced', tax, source) } else put(set, key, treatment === 'retain' ? 'kept' : 'exempt', amount, source)
   }
@@ -139,6 +145,40 @@ export async function salesTax(db: D1Database, from: string, to: string, basis: 
     earlyColumns: ['Early-payment discounts, tax kept', 'Early-payment discounts, tax reduced', 'Tax reduced'],
     againstSuggestion: codeRows.filter(r => r.againstSuggestion).map(r => ({ id: r.id, name: r.name, state: r.state, treatment: r.treatment })),
     earlyItems: await earlyItems(db, from, to, dimension), ledger: await ledgerTie(db, from, to, basis, codeRows, dimension) }
+}
+
+type FilingRange = { id: string; state: string; period_start: string; period_end: string; basis: Basis }
+
+/** Read the report's dated contributions once for the whole calendar. */
+export async function salesTaxFilingLiabilities(db: D1Database, periods: FilingRange[]) {
+  const totals = new Map<string, number>()
+  if (!periods.length) return totals
+  let from = periods[0].period_start, to = periods[0].period_end
+  for (const p of periods) {
+    if (p.period_start < from) from = p.period_start
+    if (p.period_end > to) to = p.period_end
+  }
+  const [codes, contributions] = await Promise.all([
+    all<{ id: string; state: string }>(db, 'SELECT id, state FROM pt_tax_codes'),
+    salesTaxContributions(db, from, to),
+  ])
+  const stateOf = new Map(codes.map(code => [code.id, code.state]))
+  const byState = new Map<string, Contribution[]>()
+  for (const part of contributions) {
+    const state = stateOf.get(part.key)
+    if (!state) continue
+    const parts = byState.get(state) ?? []
+    parts.push(part)
+    byState.set(state, parts)
+  }
+  for (const p of periods) {
+    const [set, metric] = figureParts('owed', p.basis)
+    const parts = byState.get(p.state) ?? []
+    const owed = parts.filter(c => c.set === set && c.metric === metric && c.day >= p.period_start && c.day <= p.period_end)
+      .reduce((sum, c) => sum + c.amount, 0)
+    totals.set(p.id, owed)
+  }
+  return totals
 }
 
 /** Each early-payment discount line taken in the range; a sale invoiced before the range is flagged as an earlier-period sale. */

@@ -86,7 +86,7 @@ const AUDIT_RECORDS: Record<string, [string, string?]> = {
   account: ['pt_accounts'], customer: ['pt_contacts'], vendor: ['pt_contacts'], proposal: ['pt_proposals'], member: ['pt_members', 'email'],
   agent: ['pt_agents'], entity: ['pt_entity'], document: ['pt_documents'], statement: ['pt_statements'], period: ['pt_periods'],
   match: ['pt_matches'], 'bank-account': ['pt_bank_accounts'], 'bank-rule': ['pt_bank_rules'], 'receipt-rule': ['pt_receipt_rules'],
-  recurring: ['pt_recurring'], receipt: ['pt_receipts'], 'vendor-credit': ['pt_vendor_credits'], 'tax-code': ['pt_tax_codes'],
+  recurring: ['pt_recurring'], receipt: ['pt_receipts'], 'vendor-credit': ['pt_vendor_credits'], 'tax-code': ['pt_tax_codes'], 'sales-tax-filing': ['pt_sales_tax_filings'],
   exemption: ['pt_exemption_certificates'], integration: ['pt_integrations'], feed: ['pt_feed_items'], stripe: ['pt_stripe'],
   cutover: ['pt_cutovers'], owner: ['oa_operators'], gusto: ['pt_gusto'], 'payroll-evidence': ['pt_payroll_evidence', 'period'], question: ['pt_questions'], sending: ['pt_sending'], 'books-agent': ['pt_books_agent'], 'capture-draft': ['pt_capture_drafts'], 'capture-approval-rule': ['pt_capture_approval_rules'], 'discount-settings': ['pt_discount_settings'], 'check-flag': ['pt_check_flags'], 'check-settings': ['pt_check_settings'],
 }
