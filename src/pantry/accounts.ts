@@ -4,6 +4,7 @@ import { optionalText, requireThat, text, uid, type Data } from './core'
 import { all, audit, changed, one, q, run, type Sql } from './db'
 import type { Command } from './context'
 import { STATES } from './states'
+import { bookTaxProfile, entity, taxProfileFence } from './entity'
 
 export const TYPES = ['asset', 'liability', 'equity', 'income', 'expense'] as const
 export const SUBTYPES = ['bank', 'receivable', 'payable', 'tax', 'retained', 'other'] as const
@@ -76,8 +77,10 @@ const saveAccount: Command = { need: 'record', async run(c, b) {
 const startChart: Command = { need: 'record', async run(c) {
   const existing = await one(c.db, 'SELECT COUNT(*) AS n FROM pt_accounts')
   requireThat(Number(existing?.n) === 0, 'The chart already has accounts', 409)
-  await run(c.db, [authority(c.actor, 'record'), q('INSERT INTO pt_guard SELECT CASE WHEN (SELECT COUNT(*) FROM pt_accounts) = 0 THEN 1 ELSE 0 END'),
-    ...SERVICE_CHART.map(([code, name, type, subtype]) => accountInsert(uid(), { code, name, type, subtype, description: '' })),
+  const profile = await bookTaxProfile(c.db), gst = profile === 'au-gst', taxAccount = uid()
+  await run(c.db, [authority(c.actor, 'record'), taxProfileFence(profile), q('INSERT INTO pt_guard SELECT CASE WHEN (SELECT COUNT(*) FROM pt_accounts) = 0 THEN 1 ELSE 0 END'),
+    ...SERVICE_CHART.map(([code, name, type, subtype]) => accountInsert(subtype === 'tax' ? taxAccount : uid(), { code, name: gst && subtype === 'tax' ? 'GST payable' : name, type, subtype, description: '' })),
+    ...(gst ? [q('INSERT INTO pt_tax_codes (id, name, rate_milli_percent, account_id, state, active, revision) VALUES (?, ?, 10000, ?, ?, 1, ?)', uid(), 'GST on sales', taxAccount, 'AU', uid())] : []),
     audit(who(c.actor), 'chart.start', 'chart', 'service-business', { accounts: SERVICE_CHART.length })])
   return { accounts: await all(c.db, 'SELECT * FROM pt_accounts ORDER BY code') }
 } }
@@ -85,9 +88,12 @@ const startChart: Command = { need: 'record', async run(c) {
 /** A sales tax code is a rate in one state. Once saved its rate and account stay; its name and state can be corrected. */
 const saveTaxCode: Command = { need: 'post', async run(c, b) {
   const name = text(b.name, 'Tax code name', 100)
-  // A code is in the business's own state unless another state is chosen.
-  const state = (optionalText(b.state, 'State', 2) || (await one(c.db, 'SELECT state FROM pt_entity WHERE id = 1'))?.state || '').toUpperCase()
-  requireThat(STATES.includes(state), 'Choose the state this tax is collected for (two-letter code)')
+  const business = await entity(c.db), profile = business?.tax_profile ?? 'us-sales-tax'
+  requireThat(profile !== 'none', 'The No sales tax profile does not use tax codes', 409)
+  const gst = profile === 'au-gst'
+  // GST is national. A US code can default to a US business address.
+  const state = gst ? 'AU' : (optionalText(b.state, 'State', 2) || (business?.address_country === 'US' ? business.state : '')).toUpperCase()
+  requireThat(gst || STATES.includes(state), 'Choose the US state this tax is collected for (two-letter code)')
   if (b.id) {
     const current = await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', text(b.id, 'Tax code'))
     requireThat(current, 'Tax code not found', 404)
@@ -102,10 +108,11 @@ const saveTaxCode: Command = { need: 'post', async run(c, b) {
   const rate = text(String(b.rate ?? ''), 'Rate')
   requireThat(/^\d{1,2}(\.\d{1,3})?$/.test(rate), 'Rate is a percentage with up to three decimals, like 8.875')
   const [w, f = ''] = rate.split('.'), milli = Number(w) * 1000 + Number(f.padEnd(3, '0'))
+  requireThat(!gst || milli === 10000, 'Use the standard 10% GST code or mark the invoice line as exempt')
   const liability = await account(c.db, text(b.accountId, 'Sales tax account'))
   requireThat(liability.subtype === 'tax', 'Choose a sales tax liability account')
   const id = uid()
-  await run(c.db, [authority(c.actor, 'post'), q('INSERT INTO pt_tax_codes (id, name, rate_milli_percent, account_id, state, active, revision) VALUES (?, ?, ?, ?, ?, 1, ?)', id, name, milli, liability.id, state, uid()),
+  await run(c.db, [authority(c.actor, 'post'), taxProfileFence(profile), q('INSERT INTO pt_tax_codes (id, name, rate_milli_percent, account_id, state, active, revision) VALUES (?, ?, ?, ?, ?, 1, ?)', id, name, milli, liability.id, state, uid()),
     audit(who(c.actor), 'tax-code.create', 'tax-code', id, { name, rate, state })])
   return (await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', id))!
 } }

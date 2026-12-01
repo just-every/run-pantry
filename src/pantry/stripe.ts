@@ -52,6 +52,7 @@ export async function stripeSettings(db: D1Database) {
 
 /** Why online payment is unavailable on this install, or null when customers can pay. */
 export async function paymentBlock(env: Bindings, db: D1Database) {
+  if ((await one(db, 'SELECT currency FROM pt_entity WHERE id = 1'))?.currency === 'AUD') return 'Online payment requires USD books. Contact the business to arrange payment.'
   if (managedInstall(env)) return 'Online card and ACH payment is not available yet on RER Managed installs: they cannot reach Stripe until RER adds a provider relay.'
   if (!await stripeSettings(db)) return 'This business has not connected Stripe, so the invoice cannot be paid online yet.'
   return null
@@ -79,7 +80,7 @@ const connect: Command = { need: 'owner', async run(c, b) {
     url: `${origin}/api/pantry/stripe/webhook`, description: 'Pantry invoice payments', api_version: STRIPE_VERSION,
     enabled_events: STRIPE_PAYMENT_EVENTS,
   }) : null
-  const statements: Sql[] = [authority(c.actor, 'owner')]
+  const statements: Sql[] = [authority(c.actor, 'owner'), guard("NOT EXISTS (SELECT 1 FROM pt_entity WHERE currency = 'AUD')")]
   let bankId = existing?.bank_account_id, feeId = existing?.fee_account_id
   if (!bankId) {
     const ledger = uid()

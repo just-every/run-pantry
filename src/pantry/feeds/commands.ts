@@ -4,7 +4,7 @@
 import { runtimeBindings } from '../../auth.server'
 import { authority, who } from '../access'
 import { Fault, now, requireThat, text, uid, type Data } from '../core'
-import { all, audit, changed, one, q, run } from '../db'
+import { all, audit, changed, guard, one, q, run } from '../db'
 import { bankCommands } from '../bank'
 import type { Command, Context } from '../context'
 import { availability, plaid, PlaidError } from './plaid'
@@ -54,7 +54,7 @@ const connect: Command = { need: 'owner', async run(c, b) {
   const id = uid(), sealed = await seal(c.env.SESSION_SECRET, exchanged.access_token)
   const name = String(institution.name ?? '').trim().slice(0, 120) || 'Bank'
   // Not due until the person chooses where its accounts go.
-  await run(c.db, [authority(c.actor, 'owner'),
+  await run(c.db, [authority(c.actor, 'owner'), guard("NOT EXISTS (SELECT 1 FROM pt_entity WHERE currency = 'AUD')"),
     q("INSERT INTO pt_feed_items (id, provider, item_id, institution_id, institution_name, access_token, status, sync_due_at, connected_by, connected_at, revision, consent_expires_at) VALUES (?, 'plaid', ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)",
       id, exchanged.item_id, String(institution.institution_id ?? found.item.institution_id ?? '').slice(0, 60), name, sealed, '9999-12-31T00:00:00Z', c.actor.email, now(), uid(), found.item.consent_expiration_time ?? null),
     ...found.accounts.map(a => q('INSERT INTO pt_feed_accounts (id, item_id, provider_account_id, name, mask, kind, balance_cents, balance_as_of, balance_observed_at, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',

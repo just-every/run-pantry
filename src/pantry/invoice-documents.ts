@@ -10,6 +10,7 @@ import { base64Bytes, bytesBase64 } from './invoice-logo'
 import { customValues, selectedTemplate } from './invoice-templates'
 import { depositLabel, type Deposit, type Discount } from './discounts'
 import { offerText, type Offer } from './early-payment'
+import { taxProfileFence } from './entity'
 export { invoiceTemplateCommands as invoiceDocumentCommands, invoiceDocumentsView } from './invoice-templates'
 
 export async function documentInvoice(db: D1Database, id: string) {
@@ -26,7 +27,7 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const previousValues = parsed?.documentValues ?? JSON.parse(inv.document_values ?? '{}')
   const matching = Object.fromEntries(template.fields.filter((f: Data) => previousValues[f.key] !== undefined).map((f: Data) => [f.key, previousValues[f.key]]))
   const values = customValues(template, matching)
-  const entity = await one(db, 'SELECT legal_name FROM pt_entity WHERE id = 1')
+  const entity = await one(db, 'SELECT legal_name, currency, tax_profile FROM pt_entity WHERE id = 1')
   const lines: Data[] = parsed?.lines ?? inv.lines
   const subtotal = parsed?.subtotal ?? inv.subtotal_cents ?? lines.reduce((s, l) => s + (l.amount_cents ?? l.amount), 0)
   const tax = parsed?.tax ?? inv.tax_cents ?? lines.reduce((s, l) => s + (l.tax_cents ?? l.tax ?? 0), 0)
@@ -46,12 +47,12 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   return {
     business: entity?.legal_name ?? 'Pantry', title: inv.early_for_number ? `Early-payment discount on ${inv.early_for_number} (${inv.number})` : `${inv.kind === 'credit' ? 'Credit' : 'Invoice'} ${inv.number}`,
     templateId: template.id, templateName: template.name, layout: template.layout, accentColor: template.accentColor, textColor: template.textColor, logo: template.logo,
-    facts: [['Billed to', inv.customer_name ?? customer.name], ...(customer.billing_address ? [['Billing address', customer.billing_address] as [string, string]] : []),
+    facts: [['Billed to', inv.customer_name ?? customer.name], ...(entity?.currency === 'AUD' ? [['Currency', 'AUD'] as [string, string]] : []), ...(customer.billing_address ? [['Billing address', customer.billing_address] as [string, string]] : []),
       ['Issued', longDay(inv.issue_date)], ['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`],
       ...(template.address ? [['Business address', template.address] as [string, string]] : []), ...(template.remitTo ? [['Remit to', template.remitTo] as [string, string]] : []),
       ...template.fields.map((f: Data) => [f.label, values[f.key]] as [string, string])],
     lines: lines.map(l => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: usd(l.amount ?? l.amount_cents) })),
-    totals: [['Subtotal', usd(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Sales tax', usd(tax)],
+    totals: [['Subtotal', usd(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), [entity?.tax_profile === 'au-gst' ? 'GST' : 'Sales tax', usd(tax)],
       ...discounts.filter(d => d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Total', usd(inv.total_cents)],
       ...(deposit ? [[depositLabel(deposit), minus(deposit.amount)] as [string, string]] : []),
       ...(advanceApplied ? [['Advance customer deposit applied',minus(advanceApplied)] as [string,string]] : []),
@@ -85,7 +86,7 @@ export async function issuedDocument(db: D1Database, invoiceId: string) {
 }
 export function documentSelectionStatements(id: string, parsed: Data): Sql[] {
   const t = parsed.documentTemplate
-  return [guard('EXISTS (SELECT 1 FROM pt_invoice_templates WHERE id = ? AND revision = ?)', t.id, t.revision),
+  return [...(parsed.taxProfile ? [taxProfileFence(parsed.taxProfile)] : []), guard('EXISTS (SELECT 1 FROM pt_invoice_templates WHERE id = ? AND revision = ?)', t.id, t.revision),
     q('UPDATE pt_invoices SET document_template_id = ?, document_template_revision = ?, document_template = ?, document_values = ? WHERE id = ?', t.id, t.revision, JSON.stringify(t), JSON.stringify(parsed.documentValues), id)]
 }
 export function registerInvoiceDocumentRoutes(api: Hono<{ Bindings: Bindings }>, reader: (c: any) => Promise<Context>) {

@@ -3,49 +3,12 @@ import { operatorAuth, runtimeBindings } from '../auth.server'
 import { authority, who } from './access'
 import { limitsView } from './issuing-limits'
 import { memberRoles, memberPolicy, privacyView } from './access-policy/settings'
-import { date, now, optionalText, requireThat, sha256, text, uid, Fault, type Data } from './core'
+import { ADDRESS_REGIONS, BOOK_CURRENCIES, ENTITY_TYPES, TAX_PROFILES } from './book-region'
+import { entity, saveEntity } from './entity'
+export { entity, requireEntity } from './entity'
+import { now, requireThat, sha256, text, uid, Fault, type Data } from './core'
 import { all, audit, changed, one, q, run } from './db'
 import type { Command, Context } from './context'
-
-const ENTITY_TYPES = ['sole-proprietorship', 'single-member-llc', 'multi-member-llc', 's-corporation', 'c-corporation', 'partnership']
-const STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ')
-
-export async function entity(db: D1Database) {
-  return await one(db, 'SELECT * FROM pt_entity WHERE id = 1')
-}
-
-export async function requireEntity(db: D1Database) {
-  const e = await entity(db)
-  if (!e) throw new Fault(409, 'Set up the business first')
-  return e
-}
-
-const saveEntity: Command = { need: 'owner', async run(c, b) {
-  const current = await entity(c.db)
-  const legal = text(b.legalName, 'Legal name', 200)
-  const entityType = text(b.entityType, 'Entity type')
-  requireThat(ENTITY_TYPES.includes(entityType), 'Choose an entity type')
-  const state = text(b.state, 'State')
-  requireThat(STATES.includes(state), 'Choose the state the business is organized in')
-  const fy = Number(b.fiscalYearStart)
-  requireThat(Number.isInteger(fy) && fy >= 1 && fy <= 12, 'Fiscal year start must be a month (1–12)')
-  const taxMethod = text(b.taxMethod, 'Tax accounting method')
-  requireThat(['cash', 'accrual', 'undeclared'].includes(taxMethod), 'Tax method is cash, accrual or undeclared (decided with your accountant)')
-  const booksStart = date(b.booksStart, 'Books start date')
-  const policies = optionalText(b.policies, 'Book and report policies', 5000)
-  const revision = uid(), at = now()
-  if (current) {
-    requireThat(b.revision === current.revision, 'Business settings changed; reload', 409)
-    requireThat(current.books_start === booksStart || !(await one(c.db, "SELECT 1 FROM pt_journal_entries WHERE status = 'posted' LIMIT 1")), 'Books start cannot move once entries are posted', 409)
-  }
-  await run(c.db, [authority(c.actor, 'owner'),
-    current
-      ? q('UPDATE pt_entity SET legal_name = ?, entity_type = ?, state = ?, fiscal_year_start = ?, tax_method = ?, policies = ?, books_start = ?, revision = ?, updated_by = ?, updated_at = ? WHERE id = 1 AND revision = ?', legal, entityType, state, fy, taxMethod, policies, booksStart, revision, c.actor.email, at, current.revision)
-      : q("INSERT INTO pt_entity (id, legal_name, entity_type, state, currency, fiscal_year_start, book_basis, tax_method, policies, books_start, revision, updated_by, updated_at) VALUES (1, ?, ?, ?, 'USD', ?, 'accrual', ?, ?, ?, ?, ?, ?)", legal, entityType, state, fy, taxMethod, policies, booksStart, revision, c.actor.email, at),
-    changed(),
-    audit(who(c.actor), current ? 'entity.update' : 'entity.create', 'entity', '1', { legalName: legal, entityType, state, fiscalYearStart: fy, taxMethod, before: current, after: { id: 1, legal_name: legal, entity_type: entityType, state, currency: 'USD', fiscal_year_start: fy, book_basis: 'accrual', tax_method: taxMethod, policies, books_start: booksStart, revision, updated_by: c.actor.email, updated_at: at } })])
-  return (await entity(c.db))!
-} }
 
 const saveMember: Command = { need: 'owner', async run(c, b) {
   const email = text(b.email, 'Email', 254).toLowerCase()
@@ -177,7 +140,7 @@ export async function settingsView(c: Context): Promise<Data> {
     members: owner ? await all(c.db, 'SELECT * FROM pt_members ORDER BY email') : [],
     agents: owner ? await all(c.db, 'SELECT id, name, created_by, created_at, active FROM pt_agents ORDER BY created_at') : [],
     monthCloseSchedules: owner ? await all(c.db, 'SELECT agent_id, period, enabled FROM pt_month_close_schedules ORDER BY period, agent_id') : [],
-    choices: { entityTypes: ENTITY_TYPES, states: STATES },
+    choices: { entityTypes: Object.keys(ENTITY_TYPES), states: ADDRESS_REGIONS.US, addressRegions: ADDRESS_REGIONS, currencies: BOOK_CURRENCIES, taxProfiles: TAX_PROFILES },
     // The owner address this install was set up with, which rer deploy gives a hosted Pantry unless .env.pantry names one.
     setupOwner: owner ? String(runtimeBindings(c.env).OWNER_EMAIL ?? '').toLowerCase() : null,
   }

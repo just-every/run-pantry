@@ -23,6 +23,7 @@ import { applicableExemption, assertInvoiceExemption, destinationState, exemptio
 import { afterTaxShares, applyDiscounts, discountSettings, parseDeposit, type Deposit } from './discounts'
 import { paymentStatements } from './payables'
 import { computeOffer, offerRefusal, parseTerms, treatmentFence, withdrawalStatements, type Offer } from './early-payment'
+import { bookTaxProfile } from './entity'
 
 const parsed = <T>(value: unknown, fallback: T): T => typeof value === 'string' ? JSON.parse(value) : (value as T) ?? fallback
 
@@ -55,7 +56,11 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
   const documentValues = customValues(documentTemplate, b.customFields)
   const dueDate = b.dueDate ? date(b.dueDate, 'Due date') : addDays(issueDate, customer.invoice_terms_override ? customer.terms_days : documentTemplate.termsDays)
   requireThat(dueDate >= issueDate, 'Due date is on or after the issue date')
-  const destination = destinationState(b.destinationState)
+  const taxProfile = await bookTaxProfile(db)
+  const usSalesTax = taxProfile === 'us-sales-tax'
+  requireThat(usSalesTax || !b.destinationState, 'Destination states and exemption certificates are available with the US sales tax profile')
+  requireThat(taxProfile !== 'au-gst' || !b.earlyPayment, 'Early-payment tax adjustments are unavailable with the Australian GST profile')
+  const destination = usSalesTax ? destinationState(b.destinationState) : ''
   const exemption = b.kind === 'credit' ? null : await applicableExemption(db, customer.id, destination, issueDate)
   const taxCodes = new Map((await all(db, 'SELECT * FROM pt_tax_codes WHERE active = 1')).map(t => [t.id, t]))
   const accounts = new Map((await all(db, "SELECT id, type, active FROM pt_accounts")).map(a => [a.id, a]))
@@ -81,6 +86,10 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
     requireThat(account && account.active && account.type === 'income', `${label}: choose an active income account`)
     let chosenCode = typeof l.taxCode === 'string' && l.taxCode ? l.taxCode : null
     requireThat(chosenCode === null || chosenCode === 'exempt' || taxCodes.has(chosenCode), `${label}: unknown sales tax code`)
+    if (taxProfile === 'none') {
+      requireThat(chosenCode === null || chosenCode === 'exempt', `${label}: the No sales tax profile does not charge tax`)
+      chosenCode = 'exempt'
+    }
     if (item?.tax_category === 'non-taxable') { requireThat(chosenCode === null || chosenCode === 'exempt', `${label}: ${item.name} is not taxable`); chosenCode = 'exempt' }
     else if (item && chosenCode === null && item.tax_code && taxCodes.has(item.tax_code)) chosenCode = item.tax_code
     const code = exemption ? 'exempt' : chosenCode
@@ -100,7 +109,7 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
   const terms = parseTerms(b.earlyPayment, issueDate, dueDate, credit ? 'credit' : 'invoice')
   const offer: Offer | null = terms && !options.estimate ? await computeOffer(db, terms, issueDate, lines, total, deposit?.amount ?? 0, settings?.early_account_id ?? settings?.discount_account_id ?? null) : null
   requireThat(!offer || offer.payBy > 0, 'The deposit already covers the early-payment amount; lower the deposit or leave out the term')
-  return { customer, documentTemplate, documentValues, issueDate, dueDate, destination, exemption, lines, subtotal, discount, afterTax, discounts, discountAccountId, deposit, terms, offer, tax, total, memo: optionalText(b.memo, 'Memo', 1000) }
+  return { customer, documentTemplate, documentValues, issueDate, dueDate, destination, exemption, lines, subtotal, discount, afterTax, discounts, discountAccountId, deposit, terms, offer, tax, total, taxProfile, memo: optionalText(b.memo, 'Memo', 1000) }
 }
 
 /** The INVOICE-010 columns a draft keeps: discounts as entered, their parts, the discounts account and the deposit. */

@@ -9,6 +9,16 @@
     "record": "JournalEntry \u2192 JournalLine \u2190 Match \u2192 BankLine \u2190 Statement \u2192 Reconciliation \u2192 Period lock"
   },
   "description": "Keep the books for one US business: bank statements, receipts, invoices, bills and a month-end close you can review with your accountant.",
+  "regionalSetup": {
+    "path": "/app/settings/business",
+    "countries": ["AU", "US"],
+    "currencies": ["AUD", "USD"],
+    "taxProfiles": {
+      "AU": ["GST", "No sales tax"],
+      "US": ["US sales tax", "No sales tax"]
+    },
+    "notes": "Choose address country and region, book currency, and tax profile separately. AUD supports manual bookkeeping, journals, sales invoices and on-screen core reports. Stripe, Plaid, Gusto, accounting move-in, USD exports, foreign amount worksheets, receipt automation, checks and customer statements require USD books. Australian GST supports manually selected 10% tax on GST-exclusive sales lines and posts it to the ledger. Purchase GST, BAS filing, compliant Australian tax invoices and automated tax determination are unavailable. US tax forms require a US business address and USD books. Each installation has one book currency."
+  },
   "capabilities": [
     {
       "id": "business-and-roles",

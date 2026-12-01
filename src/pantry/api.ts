@@ -141,6 +141,7 @@ import { estimateCommands, estimatesView, estimate, registerEstimateRoutes } fro
 import { customerDepositCommands, customerDepositsView } from './customer-deposits'
 import { statementCommands } from './statements/commands'
 import { statement } from './statements/store'
+import { assertRegionalSupport } from './regional-access'
 
 const commands: Record<string, Command> = {
   ...autopayCommands, ...textingCommands, ...statementCommands,
@@ -174,6 +175,7 @@ api.use('/api/pantry/*', async (c, next) => {
   if (!/^\/api\/pantry\/(?:command\/|agent\/|integration\/v1(?:\/|$)|feeds\/plaid\/webhook$|stripe\/webhook$)/.test(path)) {
     const actor = await person(c.req.raw, c.env)
     await assertDoor({ db: c.env.DB, env: c.env, request: c.req.raw, actor }, path)
+    await assertRegionalSupport(c.env.DB, path)
   }
   await next()
 })
@@ -427,6 +429,7 @@ api.post('/api/pantry/command/:op', async c => {
   requireThat(body && typeof body === 'object' && !Array.isArray(body), 'Send a JSON object')
   const ctx = { db: c.env.DB, env: c.env, request: c.req.raw, actor }
   await assertDoor(ctx, c.req.url, body as Data)
+  await assertRegionalSupport(c.env.DB, new URL(c.req.url).pathname, c.req.param('op'))
   return c.json(await projectAccess(ctx, await command.run(ctx, body as Data)))
 })
 

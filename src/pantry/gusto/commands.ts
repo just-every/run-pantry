@@ -6,7 +6,7 @@ import type { Hono } from 'hono'
 import type { Bindings } from '../../auth.server'
 import { authority, must, person, who } from '../access'
 import { date, Fault, now, requireThat, text, uid } from '../core'
-import { audit, changed, one, q, run, type Sql } from '../db'
+import { audit, changed, guard, one, q, run, type Sql } from '../db'
 import { accountInsert } from '../accounts'
 import { nextCode } from '../stripe'
 import { seal } from '../feeds/vault'
@@ -105,7 +105,7 @@ export function gustoRoutes(api: Hono<{ Bindings: Bindings }>) {
       const banks = await (db.prepare('SELECT b.id FROM pt_bank_accounts b LEFT JOIN pt_stripe s ON s.bank_account_id = b.id WHERE s.id IS NULL').all<{ id: string }>()).then(r => r.results)
       const bankId = previous?.bank_account_id ?? (banks.length === 1 ? banks[0].id : null)
       const name = company.trade_name || company.name || company.uuid, a = accounts.ids
-      await run(db, [authority(actor, 'owner'), ...accounts.statements,
+      await run(db, [authority(actor, 'owner'), guard("NOT EXISTS (SELECT 1 FROM pt_entity WHERE currency = 'AUD')"), ...accounts.statements,
         q(`INSERT INTO pt_gusto (id, company_uuid, company_name, access_sealed, refresh_sealed, access_expires_at, bank_account_id, wages_account_id, taxes_account_id, benefits_account_id, reimbursements_account_id, liabilities_account_id, payrolls_from, connected_by, connected_at, revision)
           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET company_uuid = excluded.company_uuid, company_name = excluded.company_name, access_sealed = excluded.access_sealed, refresh_sealed = excluded.refresh_sealed, access_expires_at = excluded.access_expires_at,
             wages_account_id = excluded.wages_account_id, taxes_account_id = excluded.taxes_account_id, benefits_account_id = excluded.benefits_account_id, reimbursements_account_id = excluded.reimbursements_account_id, liabilities_account_id = excluded.liabilities_account_id, sync_error = '', connected_by = excluded.connected_by, connected_at = excluded.connected_at, revision = excluded.revision`,
