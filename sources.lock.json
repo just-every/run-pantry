@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "8d131700476b4b51cb8b7d21ee2c9d51f8a8012b77a2bed02e22f8ced699b3ee",
+      "sha256": "2b9f39df64eb9ae815ef0686cf9dc17b73faee9aa9970a02368732efd2486fd2",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "23c99e77eec85ec35c1bcdbea31194358ecf46be353fbcaf08bd5047fdd96de1",
+      "sha256": "e27e32f9d97e9fd344bb135602521cba844ef4bec62f1442dbdb16a79740efca",
       "executable": false
     },
     "DEMO.md": {
@@ -929,6 +929,10 @@
     },
     "migrations/core/0125_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0126_payroll_tie_out.sql": {
+      "sha256": "518d1f0f3ae8cf13cfb3f59b377317563a59e19295ce67b78d5019c02b186562",
       "executable": false
     },
     "migrations/rewrites.json": {
@@ -5367,6 +5371,10 @@
       "sha256": "ffd3701afdb8fc290fc5dd7a37c2ce2844837c1c70fc44241a81a5d43d16a9cf",
       "executable": false
     },
+    "src/pantry/payroll-tie-out.ts": {
+      "sha256": "57f9e382b2bb9ca7922bfcd18d9b9743db3f4ae8c95f79638b46ebb3f2c783b7",
+      "executable": false
+    },
     "src/pantry/pdf-document.ts": {
       "sha256": "08894426f8527d5259b34d7dac06b1845d35154d98c7eff4c558cacb9a1fa542",
       "executable": false
@@ -6783,6 +6791,10 @@
       "sha256": "a5bcc57abec82926557e3f7d76407a214dbf1d1b51511e23fa766741f4a483dc",
       "executable": false
     },
+    "src/ui/payroll-tie-out.tsx": {
+      "sha256": "453f895d6516c20c0afc4011b9318d682f7f152e7b93f69d0945ace667e7a0f9",
+      "executable": false
+    },
     "src/ui/people.tsx": {
       "sha256": "11d0cda786a347ecd47288e156a1c0edd51929c7c97c75bb6c31f0b5d5ca6206",
       "executable": false
@@ -7588,7 +7600,7 @@
       "executable": false
     },
     "tests/app/year-end.test.mjs": {
-      "sha256": "8d32477366cbe1c57baaec85bff6ffc9ec75382f61dc749820116b7fc11bf0ca",
+      "sha256": "cf822890902efd833687431f78769aa7e088d85d956a1053248496980ef3704d",
       "executable": false
     },
     "tests/browser-home.mjs": {
