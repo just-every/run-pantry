@@ -46,7 +46,8 @@ export async function computeOffer(db: D1Database, terms: Terms, issueDate: stri
   const offerLines = lines.map((l, i) => {
     const c = l.taxCode && l.taxCode !== 'exempt' ? codes.get(l.taxCode) : null
     const code: CodeSnapshot | null = c ? { id: c.id, name: c.retired_name ?? c.name, state: c.state, rate: c.rate_milli_percent, treatment: c.early_treatment, revision: c.early_treatment_revision, source: c.early_treatment_source ? JSON.parse(c.early_treatment_source) : null } : null
-    const reduce = c?.early_treatment === 'reduce'
+    // A progress invoice can carry a rounding cent even on a line with no discount.
+    const reduce = c?.early_treatment === 'reduce' && shares[i] > 0
     const discounted = l.jurisdictions && jurisdictionAmounts(nets[i] - shares[i], l.jurisdictions)
     const jurisdictions = discounted?.map((part, j) => ({ ...part, taxCents: reduce ? Math.max(0, l.jurisdictions![j].taxCents - part.taxCents) : 0 }))
     const reduction = jurisdictions ? jurisdictions.reduce((sum, part) => sum + part.taxCents, 0)

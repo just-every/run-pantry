@@ -4928,7 +4928,7 @@
       "executable": false
     },
     "src/pantry/early-payment.ts": {
-      "sha256": "7e6d6a4abea103cdb03f63db3ca5562d0b2154d7acd2e32e1ab4e69932c9efd6",
+      "sha256": "59eb386b5aa4c83fb3276a2454abe75cf85b6acfcf970d3eb7bccef21a2cbe3a",
       "executable": false
     },
     "src/pantry/effects/issues.ts": {
@@ -5204,7 +5204,7 @@
       "executable": false
     },
     "src/pantry/integrations/resources/catalog.ts": {
-      "sha256": "699c42921246946a8a12df4edf48071b0c98ca3d35729161fb37e68e4489e022",
+      "sha256": "5ec3682ad59dde108a816e660f672b6502233e38a99b12ae3467814e01d41a4b",
       "executable": false
     },
     "src/pantry/integrations/resources/definitions.ts": {
@@ -7020,7 +7020,7 @@
       "executable": false
     },
     "tests/api/address-tax.test.mjs": {
-      "sha256": "17a98504a528e629d15701072f2d0d04dbd0215e326f445fdca6eb2aecf5dc2f",
+      "sha256": "97832bc1b726f0f70fdba64df8342eee5e0056243e891a32c4e54191dfc640ec",
       "executable": false
     },
     "tests/api/agent.test.mjs": {

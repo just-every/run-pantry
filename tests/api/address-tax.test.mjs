@@ -67,14 +67,18 @@ test('SALESTAX-001 invoices resolve business address rates, require a decision f
   assert.deepEqual([newer.tax_address.source, newer.lines[0].tax_code, newer.tax_cents], ['ship-to', replacement.id, 94])
   const reviewed = await issue(await save({ id: manual.id, revision: manual.revision, taxAddress: shipTo }))
   assert.deepEqual([reviewed.lines[0].tax_code, reviewed.tax_cents], [replacement.id, 94])
-  const api = await h.command('integration.create', { name: 'Address invoice import', scopes: ['invoices:write', 'post'] })
+  const api = await h.command('integration.create', { name: 'Address invoice import', scopes: ['invoices:write', 'tax-codes:read', 'post'] })
+  const authorization = `Bearer ${api.token}`
   const importInvoice = body => h.send('/api/pantry/integration/v1/invoices', { ...input, ...body, post: true },
-    { headers: { authorization: `Bearer ${api.token}`, 'idempotency-key': 'address-invoice' } })
+    { headers: { authorization, 'idempotency-key': 'address-invoice' } })
   assert.equal((await importInvoice({ taxAddress: { ...shipTo, postalCode: '12208' } })).status, 409)
   const imported = await importInvoice({ taxAddress: shipTo })
   assert.equal(imported.status, 200)
   assert.deepEqual([imported.value.status, imported.value.lines[0].tax_code, imported.value.tax_cents], ['issued', replacement.id, 94])
   assert.deepEqual(imported.value.lines[0].tax_jurisdictions, reviewed.lines[0].tax_jurisdictions)
+  const historicalCode = await h.send('/api/pantry/integration/v1/tax-codes/' + code.id, undefined, { headers: { authorization } })
+  assert.equal(historicalCode.status, 200)
+  assert.deepEqual([historicalCode.value.name, historicalCode.value.rate_milli_percent, historicalCode.value.active], [rule.name, 8125, 0])
   const original = at((await h.view('sales')).invoices, i => i.id === issued.id)
   assert.deepEqual(original.lines[0].tax_jurisdictions, breakdown)
   assert.deepEqual([original.tax_cents, original.total_cents, original.journal_id], [84, 2124, issued.journal_id])
@@ -119,4 +123,41 @@ test('SALESTAX-001 an approved early-payment offer credits each original jurisdi
   const retained = at((await h.view('sales')).invoices, i => i.id === issued.id)
   assert.equal(retained.tax_address, null)
   assert.deepEqual(retained.lines[0].tax_jurisdictions, issued.lines[0].tax_jurisdictions)
+})
+
+test('SALESTAX-001 progress invoices reduce tax only on lines receiving an early discount', async t => {
+  const h = await harness({ clock: '2026-10-21T12:00:00Z' }); t.after(h.close)
+  const { acct } = await books(h)
+  const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Example Bank', numberLast4: '1234',
+    accountId: acct['1000'], openingDate: '2026-01-01', openingBalance: '0.00' })
+  await h.command('discount-settings.save', { discountAccountId: acct['4900'] })
+  const customer = await h.command('contact.save', { kind: 'customer', name: 'Cedar Studio', email: 'cedar@example.test' })
+  const code = await h.command('tax-code.save', { name: 'Tacoma 98402', state: 'WA', accountId: acct['2200'],
+    addressRule: { city: 'Tacoma', postalCode: '98402' }, jurisdictions: [{ kind: 'state', rate: '5' }] })
+  await h.command('tax-code.early-treatment', { id: code.id, revision: code.revision, treatment: 'reduce' })
+  const issueDate = '2026-10-21'
+  const estimate = await h.command('estimate.save-draft', { customerId: customer.id, issueDate,
+    lines: [{ description: 'Taxable service', rate: '0.10', accountId: acct['4000'], taxCode: code.id },
+      { description: 'Exempt service', rate: '0.35', accountId: acct['4000'], taxCode: 'exempt' }],
+    earlyPayment: { percent: '5', days: 10 } })
+  const sent = await h.command('estimate.send', { id: estimate.id, revision: estimate.revision })
+  const accepted = await h.send(sent.public_path + '/accept', undefined, {
+    raw: new URLSearchParams({ name: 'Cedar Customer', revision: estimate.revision }).toString(),
+    headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '192.0.2.45' },
+  })
+  assert.equal(accepted.status, 200)
+  const { invoice: draft } = await h.command('estimate.convert', { id: estimate.id, revision: estimate.revision,
+    requestId: 'first-half', issueDate, mode: 'percent', percent: '50' })
+  // The progress allocation carries one tax cent from the estimate, even
+  // though the prorated taxable amount of five cents would round to zero tax.
+  assert.deepEqual(draft.early_offer.lines.map(l => [l.net, l.tax, l.discount, l.reduction]), [[5, 1, 0, 0], [17, 0, 1, 0]])
+  assert.equal(draft.early_offer.settle, 22)
+  await h.command('invoice.approve', { id: draft.id, revision: draft.revision })
+  await h.command('invoice.issue', { id: draft.id })
+  await h.command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-10-22', amount: '0.22',
+    bankAccountId: bank.id, allocations: [{ targetId: draft.id, amount: '0.22' }] })
+  const sales = (await h.view('sales')).invoices
+  assert.equal(at(sales, i => i.id === draft.id).open_cents, 0)
+  const credit = at(sales, i => i.credit_for === draft.id && i.early_discount)
+  assert.deepEqual([credit.total_cents, credit.tax_cents], [1, 0])
 })
