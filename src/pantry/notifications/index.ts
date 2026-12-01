@@ -20,7 +20,9 @@ export async function notificationsView(c: Context) {
   const rows = await all(c.db, `SELECT n.id, n.kind, n.record_id, n.created_at, n.read_at, d.receipt_id,
       CASE n.kind WHEN 'bill-approval' THEN b.reference ELSE r.reference END AS reference, ct.name AS contact,
       CASE n.kind WHEN 'bill-approval' THEN b.total_cents ELSE r.amount_cents END AS amount,
-      CASE WHEN n.kind = 'bill-approval' THEN COALESCE(d.revision, b.revision) IS NOT n.record_revision ELSE 0 END AS superseded,
+      CASE WHEN n.kind = 'bill-approval' THEN
+        COALESCE(d.revision, CASE WHEN b.status = 'posted' THEN b.submitted_revision ELSE b.revision END) IS NOT n.record_revision
+      ELSE 0 END AS superseded,
       CASE WHEN n.kind = 'bill-approval' AND b.status = 'draft' THEN
         CASE WHEN n.capture_id IS NULL THEN b.revision = n.record_revision AND b.submitted_revision = b.revision AND b.approved_revision IS NOT b.revision
           ELSE d.revision = n.record_revision AND d.submitted_revision = d.revision AND d.status = 'draft' AND receipt.status = 'review' END

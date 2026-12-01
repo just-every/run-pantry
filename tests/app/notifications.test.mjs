@@ -140,6 +140,13 @@ test('NOTIFY-001 delivers each accounting alert once to its intended inbox', asy
   assert.equal(revised.amount, 15000)
   await accountantPage.goto(origin + '/app/notifications')
   await expect(accountantPage.getByText('Bill approval request superseded')).toBeVisible()
+  await command('bill.record', { id: edit.id, revision: edit.revision })
+  const postedAlerts = (await view(accountant)).alerts
+  assert.equal(postedAlerts.find(a => a.id === previous.id).superseded, true)
+  const posted = postedAlerts.find(a => a.id === revised.id)
+  assert.equal(posted.pending, false)
+  assert.equal(posted.superseded, false)
+  assert.equal(posted.amount, 15000)
 
   await command('member.save', { ...member, bankAccounts: null })
   async function capture(name) {

@@ -74,7 +74,9 @@ export function postBill(actor: Actor, b: { id: string; journalId: string; payab
     .map(({ amount,...tags }) => ({ ...tags, accountId:b.payable, debit:0, credit:amount, memo:`${b.vendor.name} ${b.reference}`, contactId:b.vendor.id }))
   const lines: Line[] = [...b.lines.map(l => ({ ...dimensionTags(l), accountId: l.account_id, debit: l.amount_cents, credit: 0, memo: l.description })), ...controls]
   return [...nativeApprovalAuthority(actor, 'bill', b.total), ...entryStatements({ id: b.journalId, date: b.date, memo: `Bill ${b.reference} — ${b.vendor.name}`, sourceKind: 'bill', sourceId: b.id, preparedBy: actor.email, preparedKind: 'person', lines }, actor.email),
-    q("UPDATE pt_bills SET status = 'posted', journal_id = ?, revision = ? WHERE id = ? AND status = 'draft'", b.journalId, uid(), b.id), changed()]
+    q(`UPDATE pt_bills SET status = 'posted', journal_id = ?, revision = ?,
+      submitted_revision = CASE WHEN submitted_revision = revision THEN submitted_revision END
+      WHERE id = ? AND status = 'draft'`, b.journalId, uid(), b.id), changed()]
 }
 
 export async function billPostingPlan(c: Pick<Context, 'db' | 'actor'>, b: Data) {
