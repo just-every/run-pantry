@@ -205,8 +205,8 @@ test('REPORT-005 every P&L and balance sheet figure opens to its records, docume
   await h.view('reports/detail?report=profit-and-loss&line=nothing&' + OCT, h.owner, 404)
 })
 
-test('SALESTAX-002 sales tax by state and code for a period, from invoice lines, tied to the sales tax liability', async t => {
-  const h = await harness(); t.after(() => h.close())
+test('SALESTAX-002 state liability ties to the ledger and one filed return leaves the other state due', async t => {
+  const h = await harness({ clock: '2026-11-20T12:00:00Z' }); t.after(() => h.close())
   const s = await october(h)
   const nj = await h.command('tax-code.save', { name: 'New Jersey', rate: '6.625', accountId: s.acct['2200'], state: 'NJ' })
   const c = await s.issue('Willow Services', '2026-10-12', [{ description: 'Signage design', quantity: '1', rate: '200.00', accountId: s.acct['4000'], taxCode: nj.id }])
@@ -222,11 +222,52 @@ test('SALESTAX-002 sales tax by state and code for a period, from invoice lines,
   const cash = await h.view(`reports/sales-tax?${OCT}&basis=cash`)
   assert.deepEqual(cash.states.map(x => [x.state, x.taxable, x.collected, x.owed]), [['NJ', 0, 0, 0], ['NY', 28483, 2528, 2528]])
   assert.deepEqual([cash.exempt, cash.ledger.accounts[0].fromSales, cash.ledger.accounts[0].closing, cash.ledger.ties], [18989, 2528, 2528, true])
+  const accountant = await h.member('tax@example.test', 'accountant')
+  const viewer = await h.member('reader@example.test', 'viewer')
+  const calendarPath = 'sales-tax/calendar'
+  const period = { from: '2026-10-01', to: '2026-10-31' }
+  const nyDates = { ...period, state: 'NY', basis: 'cash', dueDate: '2026-11-18' }
+  const njDates = { ...period, state: 'NJ', basis: 'accrual', dueDate: '2026-11-20' }
+  await h.view(calendarPath, '', 401)
+  await h.command('sales-tax.save-deadline', nyDates, viewer, 403)
+  await h.command('sales-tax.save-deadline', { ...nyDates, dueDate: '2026-13-01' }, accountant, 400)
+  let nyFiling = await h.command('sales-tax.save-deadline', nyDates, accountant)
+  const njFiling = await h.command('sales-tax.save-deadline', njDates, accountant)
+  await h.command('sales-tax.save-deadline', { ...nyDates, from: '2026-10-15' }, accountant, 409)
+  nyFiling = await h.command('sales-tax.save-deadline', { id: nyFiling.id, revision: nyFiling.revision, basis: 'cash', dueDate: '2026-11-19' }, accountant)
+  const beforeFiling = await h.view(calendarPath, viewer)
+  assert.equal(beforeFiling.canManage, false)
+  assert.deepEqual(beforeFiling.periods.map(p => [p.state, p.basis, p.due_date, p.owed, p.status]), [
+    ['NY', 'cash', '2026-11-19', cash.states.find(s => s.state === 'NY').owed, 'overdue'],
+    ['NJ', 'accrual', '2026-11-20', accrual.states.find(s => s.state === 'NJ').owed, 'due'],
+  ])
+
   // A remittance to the state shows as other movement; the tie still holds.
   const remit = await h.command('journal.save-draft', { date: '2026-10-30', memo: 'NY sales tax paid', lines: [{ accountId: s.acct['2200'], debit: '25.28' }, { accountId: s.acct['1000'], credit: '25.28' }] })
+  const pdf = '%PDF-1.4\nSynthetic New York sales tax return\n%%EOF\n'
+  const returnInput = { id: nyFiling.id, revision: nyFiling.revision, filedOn: '2026-11-18', name: 'ny-october-return.pdf', base64: Buffer.from(pdf).toString('base64'), remittanceId: remit.id }
+  await h.command('sales-tax.record-return', returnInput, accountant, 409)
   await h.command('journal.post', { id: remit.id, revision: remit.revision })
   const after = await h.view(`reports/sales-tax?${OCT}&basis=accrual`)
   assert.deepEqual([after.ledger.accounts[0].fromSales, after.ledger.accounts[0].other, after.ledger.accounts[0].closing, after.ledger.ties], [6319, -2528, 3791, true])
+  const nyCandidates = await h.view(`${calendarPath}/${nyFiling.id}/remittances`, accountant)
+  assert.deepEqual(nyCandidates.remittances.map(e => e.id), [remit.id])
+  assert.deepEqual((await h.view(`${calendarPath}/${njFiling.id}/remittances`, accountant)).remittances, [])
+  await h.command('sales-tax.record-return', returnInput, viewer, 403)
+  await h.command('sales-tax.record-return', { ...returnInput, id: njFiling.id, revision: njFiling.revision }, accountant, 409)
+  await h.command('sales-tax.record-return', { ...returnInput, base64: Buffer.from('text in a PDF filename').toString('base64') }, accountant, 400)
+  const done = await h.command('sales-tax.record-return', returnInput, accountant)
+  await h.command('sales-tax.record-return', { ...returnInput, revision: done.revision }, accountant, 409)
+  await h.command('sales-tax.save-deadline', { id: done.id, revision: done.revision, dueDate: '2026-11-20', basis: 'cash' }, accountant, 409)
+  const filed = await h.view(calendarPath)
+  assert.deepEqual(filed.periods.map(p => [p.state, p.owed, p.status, p.document_id, p.remittance_id]), [
+    ['NJ', 994, 'due', null, null],
+    ['NY', 2528, 'filed', done.document_id, remit.id],
+  ])
+  const path = `/api/pantry/documents/${done.document_id}`
+  assert.equal((await h.send(path)).status, 401)
+  const download = await h.send(path, undefined, { cookie: accountant })
+  assert.deepEqual([download.status, download.headers.get('content-type'), download.value], [200, 'application/pdf', pdf])
   await h.command('tax-code.save', { name: 'Nowhere', rate: '5', accountId: s.acct['2200'], state: 'XX' }, h.owner, 400)
   await assert.doesNotReject(() => assertSalesTaxSources(h, s), 'REPORT-005 sales-tax source drill-through after SALESTAX-002 totals')
 })

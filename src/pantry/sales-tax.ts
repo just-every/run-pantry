@@ -85,7 +85,7 @@ export function figureParts(metric: string, basis: Basis): [Contribution['set'],
   return [basis === 'cash' ? 'paid' : 'accrual', 'taxable']
 }
 
-export async function salesTax(db: D1Database, from: string, to: string, basis: Basis, dimension?: DimensionScope) {
+async function salesTaxTotals(db: D1Database, from: string, to: string, basis: Basis, dimension?: DimensionScope) {
   const codes = await all(db, 'SELECT t.*, a.code AS account_code, a.name AS account_name FROM pt_tax_codes t JOIN pt_accounts a ON a.id = t.account_id ORDER BY t.state, t.name')
   const contributions = await salesTaxContributions(db, from, to, dimension), sums = new Map<string, number>()
   for (const c of contributions) sums.set(`${c.set}|${c.key}|${c.metric}`, (sums.get(`${c.set}|${c.key}|${c.metric}`) ?? 0) + c.amount)
@@ -105,7 +105,18 @@ export async function salesTax(db: D1Database, from: string, to: string, basis: 
   return { ...(dimension?{dimension}:{}), basis, from, to, states, exempt: byCode.get('exempt')!.taxable, totals, earlyExempt: earlyOf('exempt').exempt,
     earlyColumns: ['Early-payment discounts, tax kept', 'Early-payment discounts, tax reduced', 'Tax reduced'],
     againstSuggestion: codeRows.filter(r => r.againstSuggestion).map(r => ({ id: r.id, name: r.name, state: r.state, treatment: r.treatment })),
-    earlyItems: await earlyItems(db, from, to, dimension), ledger: await ledgerTie(db, from, to, basis, codeRows, dimension) }
+    codeRows }
+}
+
+export async function salesTax(db: D1Database, from: string, to: string, basis: Basis, dimension?: DimensionScope) {
+  const { codeRows, ...totals } = await salesTaxTotals(db, from, to, basis, dimension)
+  return { ...totals, earlyItems: await earlyItems(db, from, to, dimension), ledger: await ledgerTie(db, from, to, basis, codeRows, dimension) }
+}
+
+/** Filing uses the same state totals as the report, without its ledger and source detail. */
+export async function salesTaxOwedByState(db: D1Database, from: string, to: string, basis: Basis) {
+  const { states } = await salesTaxTotals(db, from, to, basis)
+  return new Map(states.map(s => [String(s.state), s.owed]))
 }
 
 /** Each early-payment discount line taken in the range; a sale invoiced before the range is flagged as an earlier-period sale. */
