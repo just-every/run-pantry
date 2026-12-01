@@ -4456,7 +4456,7 @@
       "executable": false
     },
     "src/pantry/archive-policy.mjs": {
-      "sha256": "b70586542b0117dd6bb695cd803581cfcab6fc45380d50f5d85480fb22a505f5",
+      "sha256": "7876c977c5dc457b243f5d75c406c698b3b41b2dddb7a90ed35966be7a32606e",
       "executable": false
     },
     "src/pantry/ask/index.ts": {
