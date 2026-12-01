@@ -104,7 +104,8 @@ async function snapshot(context, origin, docName) {
     view: {
       business: state.settings.entity.legal_name, accounts: state.accounts.map(a => [a.code, a.name, a.subtype]),
       contacts: state.contacts.map(c => [c.name, c.terms_days, c.invoice_terms_override, c.invoice_template_id]).sort(),
-      invoices: sales.invoices.map(i => [i.number, i.total_cents, i.open_cents, i.due_date, i.document_template_id, i.document_template_revision, JSON.parse(i.document_template), JSON.parse(i.document_values)]),
+      invoices: sales.invoices.map(i => [i.number, i.total_cents, i.open_cents, i.due_date]),
+      invoiceFields: sales.invoices.map(i => [i.number, i.document_template_id, i.document_template_revision, JSON.parse(i.document_template), JSON.parse(i.document_values)]),
       bills: sales.bills.map(b => [b.reference, b.open_cents, b.lifecycle, b.scheduled_date, b.scheduled_note]),
       invoiceTemplates: await get('invoice-documents'),
       invoiceDocuments: await Promise.all(sales.invoices.filter(i => i.status === 'issued').map(i => get(`invoice-documents/${i.id}/preview`))),

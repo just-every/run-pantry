@@ -73,19 +73,17 @@ PATH also covers the Node processes that `rer dev` starts during setup.
 If setup claims the first owner and then ends with `Your application is running
 locally failed (Error).`, check whether the container's PID 1 reaps orphaned
 processes. The temporary Worker's cleanup can time out when PID 1 leaves zombie
-processes behind. Run setup with a child subreaper, then start the same checkout
-with `rer dev`. Use the owner and port from the earlier launch. For a fresh
-checkout named `run-pantry`, the automatic local owner is `owner@run-pantry.test`.
+processes behind. Rerun the launch with a child subreaper. The runner uses the
+same checkout and saved setup settings.
 
 ```sh
-python3 scripts/linux-subreaper.py rer setup --owner-email owner@run-pantry.test --non-interactive
-rer dev
+python3 scripts/linux-subreaper.py rer dev
 ```
 
-Setup preserves the existing books and local owner. In the same kind of
-container, use the wrapper for commands that need to stop a temporary Worker,
-including `rer verify`. If `rer dev` still reports that a setup process holds
-the checkout, allow its cleanup to finish and retry the same `rer dev`.
+For an explicit `rer setup` or `rer verify` in the same kind of container,
+prefix the original command with the same Python wrapper. If the runner still
+reports that a setup process holds the checkout, allow its cleanup to finish
+and retry the wrapped launch.
 If `rer dev --stop` reports an error while closing a detached server, check
 `/health` on the last `RER_READY` address. A closed listener means the app is
 stopped even if the runner failed to confirm shutdown.

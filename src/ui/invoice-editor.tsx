@@ -3,6 +3,7 @@ import { DimensionFields } from './dimensions'
 // line without a tax code is shown as needing a decision; approval is refused
 // until every line has one.
 import { useState } from 'react'
+import { invoiceFieldValue } from '../pantry/invoice-fields'
 import { InvoiceDocumentPreview } from './invoice-templates'
 import { accountOptions, Card, command, contactOptions, Field, today, usd, useShared, useView, type D } from './kit'
 
@@ -49,7 +50,7 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
   return <form className="invoice-editor" onSubmit={async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget))
     setBusy(true); setError('')
-    try { await onDone(await command('invoice.save-draft', { ...f, kind, creditFor: creditFor?.id ?? invoice?.credit_for, id: invoice?.id, revision: invoice?.revision, templateId: effectiveTemplateId, customFields: Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, customFields[f.key] ?? f.defaultValue])), lines })) } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+    try { await onDone(await command('invoice.save-draft', { ...f, kind, creditFor: creditFor?.id ?? invoice?.credit_for, id: invoice?.id, revision: invoice?.revision, templateId: effectiveTemplateId, customFields: Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, invoiceFieldValue(customFields, f.key) ?? f.defaultValue])), lines })) } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }}>
     <div className="split split-wide-left">
       <div className="stack">
@@ -64,7 +65,7 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
         </Card>
         <Card title="Invoice presentation">
           <Field label="Invoice template" name="templateId" value={effectiveTemplateId ?? ''} onChange={(e: any) => { setTemplateId(e.target.value); setCustomFields({}) }} required options={(documents?.templates ?? []).map((t: D) => ({ value: t.id, label: t.name }))} />
-          {(template?.fields ?? []).map((f: D) => <Field key={f.key} label={f.label} name={`custom-${f.key}`} value={customFields[f.key] ?? f.defaultValue} onChange={(e: any) => setCustomFields(v => ({ ...v, [f.key]: e.target.value }))} />)}
+          {(template?.fields ?? []).map((f: D) => <Field key={f.key} label={f.label} name={`custom-${f.key}`} value={invoiceFieldValue(customFields, f.key) ?? f.defaultValue} onChange={(e: any) => setCustomFields(v => ({ ...v, [f.key]: e.target.value }))} />)}
           <p className="hint">The selected template is saved with this draft. Preview the saved draft before approval.</p>
         </Card>
         {invoice?.id && <InvoiceDocumentPreview invoiceId={invoice.id} />}
