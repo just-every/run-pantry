@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.3 — 2026-12-01
+
+Pantry keeps the books in the business's own currency. The owner or the business's agent chooses it at set-up in **Settings → Business details → Currency** (`entity.save` with `currency`; USD by default); it locks once entries are posted. Amounts on screens, invoices, customer pages, exports and reports show its symbol and code (A$ and AUD for an Australian business). Pantry never converts the books.
+
+The US legal profile stays US and is named as such: the US state of organization is optional (empty outside the US), entity type has Other, and Stripe card, ACH, Terminal and autopay remain US-dollar only, so connecting Stripe is refused for non-USD books. The seed description, README and AGENTS.md say Pantry supports US businesses fully today and what an agent changes for another country. `pantry.setup.status` reports `currency` and `usState`.
+
+Add `0126_workspace_currency.sql`, which rebuilds `pt_entity` only to accept other currencies; existing books stay USD. Back up first, then apply it with rer setup or rer deploy.
+
 ## 0.3.2 — 2026-12-01
 
 The signed-in header, page titles and staff email subjects use the application name saved during setup. The header makes room for longer names on desktop and mobile.

@@ -1,8 +1,10 @@
 {
-  "version": "0.3.2",
-  "publicReleaseNotes": "Use the installation name from src/branding.json in the signed-in header, page titles and staff email subjects. Pin rer 0.2.158 for builds in workspace sandboxes.",
-  "previousVersion": "0.3.1",
+  "version": "0.3.3",
+  "publicReleaseNotes": "Keep the books in the business's own currency: the currency is chosen at business set-up (USD by default, locked once entries are posted) and every amount, export and label uses it. The US legal profile (US entity type and state, state sales tax, 1099 and W-9, US check printing and routing numbers, Gusto, and Stripe in US dollars) is named as US-only, and the seed description, README and AGENTS.md say which regions Pantry supports before you choose it. Add 0126_workspace_currency.sql.",
+  "previousVersion": "0.3.2",
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation, preserve its src/branding.json when updating to the tagged source, and rebuild. No database migrations are required.",
-  "migrations": []
+  "agentUpdateInstructions": "Back up the installation, update to the tagged source and apply the new migration with rer setup or rer deploy. Existing books stay USD. For a business outside the US, set Currency in Settings → Business details (or entity.save with currency) before posting, choose entity type Other and no US state, and leave the US-only pieces unused; Stripe online payment remains US-dollar only.",
+  "migrations": [
+    "migrations/core/0126_workspace_currency.sql"
+  ]
 }
