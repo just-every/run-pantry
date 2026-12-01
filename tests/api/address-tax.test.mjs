@@ -67,3 +67,39 @@ test('SALESTAX-001 invoices resolve business address rates, require a decision f
   const credit = await save({ kind: 'credit', creditFor: issued.id, taxAddress: null, lines: [{ itemId: item.id, taxCode: code.id }] })
   assert.deepEqual((await issue(credit)).lines[0].tax_jurisdictions, breakdown)
 })
+
+test('SALESTAX-001 an approved early-payment offer credits each original jurisdiction after a rate is replaced', async t => {
+  const h = await harness({ clock: '2026-10-21T12:00:00Z' }); t.after(() => h.close())
+  const { acct } = await books(h)
+  const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Example Bank', numberLast4: '1234',
+    accountId: acct['1000'], openingDate: '2026-01-01', openingBalance: '0.00' })
+  await h.command('discount-settings.save', { discountAccountId: acct['4900'] })
+  const customer = await h.command('contact.save', { kind: 'customer', name: 'Cedar Studio' })
+  const rule = { name: 'Tacoma 98402', state: 'WA', accountId: acct['2200'], addressRule: { city: 'Tacoma', postalCode: '98402' },
+    jurisdictions: [{ kind: 'state', rate: '4' }, { kind: 'county', name: 'Pierce County', rate: '1.25' },
+      { kind: 'city', name: 'Tacoma', rate: '2.5' }, { kind: 'district', name: 'Transit district', rate: '0.375' }] }
+  const code = await h.command('tax-code.save', rule)
+  const treatment = await h.command('tax-code.early-treatment', { id: code.id, revision: code.revision, treatment: 'reduce' })
+  const draft = await h.command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-10-21',
+    taxAddress: { source: 'service', state: 'WA', city: 'Tacoma', postalCode: '98402', street: '10 Main Street' },
+    lines: [{ description: 'Design work', rate: '10.20', accountId: acct['4000'] }], earlyPayment: { percent: '10', days: 10 } })
+  await h.command('invoice.approve', { id: draft.id, revision: draft.revision })
+  const issued = await h.command('invoice.issue', { id: draft.id })
+  assert.deepEqual([issued.tax_cents, issued.early_offer.reduction, issued.early_offer.settle], [84, 10, 992])
+  await h.command('tax-code.save', { ...rule, id: code.id, revision: treatment.revision, jurisdictions: [{ kind: 'state', rate: '5' }, ...rule.jurisdictions.slice(1)] })
+  await h.command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-10-22', amount: '9.92',
+    bankAccountId: bank.id, allocations: [{ targetId: issued.id, amount: '9.92' }] })
+  const sales = (await h.view('sales')).invoices
+  const credit = at(sales, i => i.credit_for === issued.id && i.early_discount)
+  assert.equal(at(sales, i => i.id === issued.id).open_cents, 0)
+  assert.deepEqual([credit.lines[0].tax_code, credit.tax_cents], [code.id, 10])
+  assert.deepEqual(credit.lines[0].tax_jurisdictions.map(p => [p.kind, p.taxCents]), [['state', 4], ['county', 2], ['city', 3], ['district', 1]])
+
+  const preview = await h.command('erasure.preview', { kind: 'contact', id: customer.id })
+  assert.deepEqual(preview.blockers, [])
+  await h.command('erasure.execute', { kind: 'contact', id: customer.id, fingerprint: preview.fingerprint,
+    requester: 'Customer', channel: 'email', reason: 'Remove private contact facts', confirm: 'ERASE' })
+  const retained = at((await h.view('sales')).invoices, i => i.id === issued.id)
+  assert.equal(retained.tax_address, null)
+  assert.deepEqual(retained.lines[0].tax_jurisdictions, issued.lines[0].tax_jurisdictions)
+})

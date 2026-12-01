@@ -2,7 +2,7 @@
 import { authority, who } from './access'
 import { list, optionalText, requireThat, text, uid, type Data } from './core'
 import { all, audit, changed, one, q, run, type Sql } from './db'
-import type { Command } from './context'
+import type { Command, Context } from './context'
 import { STATES } from './states'
 import { addressKey, JURISDICTIONS, postalKey, type Jurisdiction } from './address-tax'
 
@@ -91,7 +91,7 @@ function rateMilli(value: unknown) {
 }
 
 /** Address rule edits replace the rate code, preserving its original posting and reporting identity. */
-async function saveAddressCode(c: Parameters<Command['run']>[0], b: Data, current: Data | null, name: string, state: string) {
+async function saveAddressCode(c: Context, b: Data, current: Data | null, name: string, state: string) {
   requireThat(!current || current.jurisdictions && current.active, 'Choose a current address tax code', 409)
   // Free the active code's unique name, keeping its original label for historical reads.
   const retire = current ? [q('UPDATE pt_tax_codes SET active = 0, retired_name = name, name = ?, revision = ? WHERE id = ? AND revision = ? AND active = 1',

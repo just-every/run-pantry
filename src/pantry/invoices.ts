@@ -76,8 +76,9 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
   const dueDate = b.dueDate ? date(b.dueDate, 'Due date') : addDays(issueDate, customer.invoice_terms_override ? customer.terms_days : documentTemplate.termsDays)
   requireThat(dueDate >= issueDate, 'Due date is on or after the issue date')
   const credit = b.kind === 'credit'
-  const destination = destinationState(b.destinationState ?? b.taxAddress?.state)
-  const taxAddress = credit || options.estimate ? null : readTaxAddress(b.taxAddress, destination)
+  const rawAddress = credit || options.estimate ? null : b.taxAddress
+  const destination = destinationState(rawAddress?.state ?? b.destinationState)
+  const taxAddress = readTaxAddress(rawAddress, destination)
   const exemption = credit ? null : await applicableExemption(db, customer.id, destination, issueDate)
   const taxCodes = new Map((await all(db, `SELECT * FROM pt_tax_codes WHERE active = 1 OR
     (jurisdictions IS NOT NULL AND id IN (SELECT tax_code FROM pt_invoice_lines WHERE invoice_id = ?))`,
@@ -114,7 +115,7 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
     const description = item && !given(l.description) ? item.description || item.name : text(l.description, `${label} description`, 500)
     return { ...dimensionTags(l), description, qty, unit, amount, kind, discount: 0, accountId: account.id, taxCode: code, chosenTaxCode: chosenCode, tax: 0, itemId: item ? item.id as string : null }
   })
-  // Before-tax discounts reduce each line's taxable amount; tax is per line on what remains, rounded half up.
+  // Before-tax discounts reduce the taxable line amount. Round each jurisdiction half up before adding them.
   const { discounts, afterTax } = applyDiscounts(b.discounts, priced, credit)
   const lines = priced.map(l => {
     const code = l.taxCode ? taxCodes.get(l.taxCode) : null

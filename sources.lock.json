@@ -4432,7 +4432,7 @@
       "executable": false
     },
     "src/pantry/accounts.ts": {
-      "sha256": "91b46189c2f95c4f1be3540ef85958b8d7f110372a62e3d7574a32785f7caedd",
+      "sha256": "7e28b1405ddaebccd4309cc22ffa3b360f068bb856e8f4655148448131fdd8ac",
       "executable": false
     },
     "src/pantry/activity.ts": {
@@ -4828,7 +4828,7 @@
       "executable": false
     },
     "src/pantry/db.ts": {
-      "sha256": "ec4bec3e0088871dd6c22a92df8558e45c90bd1d6a307cfca841e546e20edc79",
+      "sha256": "d4f17b68dcc9990a5661aacbc488ee6e0b7716443927ea1fd84595eef7f80a17",
       "executable": false
     },
     "src/pantry/dedicated-report-export.ts": {
@@ -5280,7 +5280,7 @@
       "executable": false
     },
     "src/pantry/invoices.ts": {
-      "sha256": "a2e49860cea26fc694e58b1c1c28f4fb2160fe4d2c1a55313754c57ad0344815",
+      "sha256": "3d24938ce436417eda78fb51b69efd976048fd6c846ebbe66caf4ed7ff99ee37",
       "executable": false
     },
     "src/pantry/issuing-limits.ts": {
@@ -7020,7 +7020,7 @@
       "executable": false
     },
     "tests/api/address-tax.test.mjs": {
-      "sha256": "68dcd76849ab3d8eca88264b3b4b5929c8b73a76f59ddd853ab9ba40daa1e4fc",
+      "sha256": "6b9962bb08eb188739e2f5c1360b4057710fc49513e0de2c2bca89380c5b846f",
       "executable": false
     },
     "tests/api/agent.test.mjs": {
@@ -7356,7 +7356,7 @@
       "executable": false
     },
     "tests/app/address-tax.test.mjs": {
-      "sha256": "0371a5a8b204951eec3197c364198662d480a309dfbd257158e78a8528ed51ff",
+      "sha256": "4af5f7ed5d6e29d5e35f9aedf3342450bb6f4c30fb27d425d5bd6556852fe55f",
       "executable": false
     },
     "tests/app/app.test.mjs": {

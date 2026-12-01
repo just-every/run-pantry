@@ -108,7 +108,8 @@ async function snapshotExpression(db: D1Database, kind: string, id: string): Pro
   const source = recordSource(kind, id)
   if (!source) return null
   const [table, key = 'id'] = source
-  const columns = (await columnsFor(db, table)).filter(c => !/(content|token|key|secret|sealed|password|credential|signature|tin|hash|routing|account_number|endpoint|url|accepted_ip|accepted_name|input|pricing)/i.test(c))
+  // An invoice keeps its address for tax review and contact erasure in one place.
+  const columns = (await columnsFor(db, table)).filter(c => c !== 'tax_address' && !/(content|token|key|secret|sealed|password|credential|signature|tin|hash|routing|account_number|endpoint|url|accepted_ip|accepted_name|input|pricing)/i.test(c))
   if (!columns.length) return null
   return q(`(SELECT ${wideJsonObject(columns.map(c => [c, `"${c}"`] as const))} FROM "${table}" WHERE "${key}" = ?)`, kind === 'settings' ? '1' : id)
 }

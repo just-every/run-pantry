@@ -58,11 +58,23 @@ test('SALESTAX-001 set an address tax code in Books and see the issued breakdown
   await page.getByLabel('Line 2 description', { exact: true }).fill('Exempt service')
   await page.getByLabel('Line 2 rate', { exact: true }).fill('10.20')
   await page.getByLabel('Line 2 sales tax code', { exact: true }).selectOption('exempt')
-  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+  const [saved] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/command/invoice.save-draft') && r.ok()),
+    page.getByRole('button', { name: 'Save draft', exact: true }).click(),
+  ])
+  const { id } = await saved.json()
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await page.getByRole('button', { name: 'Issue', exact: true }).click()
   await page.getByRole('button', { name: 'Send invoice', exact: true }).waitFor()
   await page.getByText('Ship-to address for tax · 20 State Street, Albany, NY 12207', { exact: true }).waitFor()
   await page.getByText('Downtown district · 0.375% · $0.04', { exact: true }).waitFor()
   await page.getByRole('row').filter({ hasText: 'Exempt service' }).getByText('Exempt', { exact: true }).waitFor()
+
+  await page.goto(app.origin + '/app/books?tab=sales-tax')
+  await page.getByRole('button', { name: 'Edit Albany 12207', exact: true }).click()
+  await page.getByLabel('State rate (%)', { exact: true }).fill('5')
+  await page.getByRole('button', { name: 'Save address tax code', exact: true }).click()
+  await page.getByText('9.125%', { exact: true }).waitFor()
+  await page.goto(app.origin + '/app/sales?invoice=' + encodeURIComponent(id))
+  await page.getByText('NY · 4.000% · $0.41', { exact: true }).waitFor()
 })
