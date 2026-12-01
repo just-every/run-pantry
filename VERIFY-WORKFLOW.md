@@ -50,6 +50,6 @@ Browser partitions app-3 and app-4 run in separate jobs: their combined successf
 
 Files within each API/browser file group run sequentially. This prevents concurrent test processes from racing their local Worker proxy port reservations; independent jobs remain parallel. Server startup errors fail the job, with no assertion retry.
 
-The shared API and provider-backed browser harnesses bind Miniflare to port 0 and keep that socket while setting AUTH_ORIGIN to its assigned origin. They no longer release a reserved port before Worker startup. Startup failure still fails the test without retrying assertions.
+The shared API and provider-backed browser harnesses hold a loopback listener for `AUTH_ORIGIN` and forward its TCP connections to Miniflare on a separate OS-assigned port. Miniflare starts once with the final authentication origin. Startup failure still fails the test without retrying assertions.
 
 Restore files are distributed across two independent jobs. The backup/fresh-restore/start-over and erasure-fence journeys each create their own full source books and archive. The erasure journey starts from restored source books and resets a populated destination. The required `verify` job waits for both partitions. `pnpm test:restore` runs both locally. Lifecycle timing lines report command names and elapsed time without sign-in links or command output.
