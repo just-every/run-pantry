@@ -10,11 +10,11 @@ About once an hour (and whenever someone chooses **Check the books now**), Pantr
 - **The same payment twice**: two payments to one vendor of the same amount within ten days, or two charges from one payee of the same amount within three days.
 - **A bank balance the books cannot reach**: the latest statement's closing balance against the books' opening balance for that account plus every transaction the bank sent since. Whatever is left over is money the bank has and the books cannot account for.
 
-Months that are locked are left alone. A question is asked once: once you answer it, or say it is not a problem, Pantry does not ask about it again. If the books answer it first (someone files the line, a rule files it, a receipt is attached), the question says so and closes by itself.
+Months that are locked are left alone. Pantry asks one question per issue and closes it when the books supply the answer. Assigned cardholders can receive reminders on the same receipt question.
 
 ## Answer by email
 
-Each new question goes to the owner's email, a few a day (3 by default). The email says what doesn't add up, shows the record, and lists the answers by number, each with what it changes, for example *Files it to 6200 Software and subscriptions; October net income $9,840.00 → $9,785.01.* The link opens that exact record in Pantry.
+Book questions go to the owner unless the question has an assigned recipient. The email says what doesn't add up, shows the record, and lists the answers by number, each with what it changes, for example *Files it to 6200 Software and subscriptions. October net income $9,840.00 → $9,785.01.* The link opens that exact record in Pantry.
 
 If you have set up your **Pantry address** (**Settings › Receipts**), the question comes from your books with that address to reply to:
 
@@ -22,7 +22,22 @@ If you have set up your **Pantry address** (**Settings › Receipts**), the ques
 - For a receipt question, reply with the **receipt attached**, and Pantry attaches it to the bill or entry.
 - Or reply **in your own words**, like *that was my lunch, I'll pay it back*. With an AI model key (below), Pantry reads your answer into one of the answers, emails you what it understood, and waits: reply **yes** to do it or **no** to leave it.
 
-Only the owner the question was sent to can answer by email. On this computer, and on RER Managed hosting, no email reaches Pantry; the emails link to the question instead.
+Email replies are scoped to the recipient. On this computer, upload the receipt from the question in Pantry. On RER Managed hosting, cardholders use the private upload link.
+
+## Request receipts from cardholders
+
+In **More › Questions from Pantry › Cardholders**, the owner chooses a linked
+card by its last four and saves the cardholder’s email after confirming their
+consent. Each email identifies the charge and includes a private upload link
+for a photo or PDF. With a routed Pantry address, the cardholder can also reply
+with the file attached. The upload link works without a Pantry sign-in and
+expires after 30 days. Removing or changing the assignment revokes the old link.
+
+In **How Pantry asks**, set the threshold, the number of days before the first
+request, and the reminder interval (seven days by default). New requests and
+reminders count toward the daily email limit. A text reply stops reminders for
+that charge. The charge remains an exception in **Close › Receipts** until the
+receipt arrives or someone with the post grant records a waiver and its reason.
 
 ## Answer in Pantry
 

@@ -142,25 +142,26 @@ function AgentSettings({ agent, onSaved }: { agent: D; onSaved: () => Promise<vo
 
 function Cardholders({ cards, onSaved }: { cards: D[]; onSaved: () => Promise<void> }) {
   return <Card title="Cardholders">
-    {cards.length ? <div className="stack">{cards.map(card => <CardholderForm key={`${card.id}:${card.revision}`} card={card} onSaved={onSaved} />)}</div>
+    {cards.length ? <div className="stack">{cards.map(card => <CardholderForm key={card.id} card={card} onSaved={onSaved} />)}</div>
       : <p>Link a credit card account in <a href="/app/bank">Bank</a> to assign its receipt requests.</p>}
   </Card>
 }
 
 function CardholderForm({ card, onSaved }: { card: D; onSaved: () => Promise<void> }) {
-  const [error, setError] = useState(''), [saving, setSaving] = useState(false)
+  const [error, setError] = useState(''), [saving, setSaving] = useState(false), [saved, setSaved] = useState(false)
   const [consent, setConsent] = useState(!!card.email)
   return <form className="form" onSubmit={async e => {
-    e.preventDefault(); setError(''); setSaving(true)
+    e.preventDefault(); setError(''); setSaved(false); setSaving(true)
     const form = new FormData(e.currentTarget)
     try {
       await command('receipt.cardholder-save', { cardId: card.id, revision: card.revision, email: form.get('email'), consent: form.get('consent') === 'on' })
       await onSaved()
+      setSaved(true)
     } catch (err) { setError((err as Error).message) } finally { setSaving(false) }
   }}>
-    <Field label={`${card.name} · ending ${card.number_last4}`} type="email" name="email" defaultValue={card.email ?? ''} onChange={() => setConsent(false)} maxLength={254} hint="Enter the cardholder’s email. Clear it to remove the assignment." />
-    <label className="remember"><input type="checkbox" name="consent" checked={consent} onChange={e => setConsent(e.target.checked)} /> The cardholder agreed to receive receipt requests by email</label>
-    <div className="form-end"><button type="submit" className="btn btn-secondary" disabled={saving}>Save cardholder</button>{error && <p role="alert" className="error">{error}</p>}</div>
+    <Field label={`${card.name} · ending ${card.number_last4}`} type="email" name="email" defaultValue={card.email ?? ''} onChange={() => { setConsent(false); setSaved(false) }} maxLength={254} hint="Enter the cardholder’s email. Clear it to remove the assignment." />
+    <label className="remember"><input type="checkbox" name="consent" checked={consent} onChange={e => { setConsent(e.target.checked); setSaved(false) }} /> The cardholder agreed to receive receipt requests by email</label>
+    <div className="form-end"><button type="submit" className="btn btn-secondary" disabled={saving}>Save cardholder</button>{saved && <span role="status" className="hint">Cardholder saved.</span>}{error && <p role="alert" className="error">{error}</p>}</div>
   </form>
 }
 

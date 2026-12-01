@@ -22,7 +22,7 @@ export async function cardholderAssignments(db: D1Database) {
 
 export const saveCardholder: Command = { need: 'owner', async run(c, b) {
   const id = text(b.cardId, 'Card')
-  const card = await one(c.db, `SELECT b.id, h.revision FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
+  const card = await one(c.db, `SELECT b.id, h.email, h.revision FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
     LEFT JOIN pt_receipt_cardholders h ON h.bank_account_id = b.id
     WHERE b.id = ? AND a.type = 'liability' AND a.subtype = 'bank'`, id)
   requireThat(card, 'Card account not found', 404)
@@ -33,6 +33,7 @@ export const saveCardholder: Command = { need: 'owner', async run(c, b) {
   }
   const revision = b.revision || null
   requireThat(card.revision === revision, 'The cardholder assignment changed; reload', 409)
+  if ((card.email ?? '') === email) return { cards: await cardholderAssignments(c.db) }
   await run(c.db, [
     authority(c.actor, 'owner'),
     guard('(SELECT revision FROM pt_receipt_cardholders WHERE bank_account_id = ?) IS ?', id, revision),

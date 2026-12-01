@@ -102,6 +102,15 @@ test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach 
   assert.equal(at((await h.view('documents')).documents, d => d.name === 'ride.pdf').linked_id, entries.RIDE)
   assert.deepEqual((await check('card-receipts')).items.map(x => x.id), [entries.SUPPLIES])
 
+  const samCard = at((await h.view('questions')).agent.cards, c => c.email === sam)
+  await h.command('receipt.cardholder-save', { cardId: samCard.id, email: '' }, h.owner, 409)
+  await h.command('receipt.cardholder-save', { cardId: samCard.id, revision: samCard.revision, email: '' })
+  assert.equal((await h.send(uploadPath(reminder))).status, 410, 'revoking the assignment closes outstanding links')
+  assert.notEqual((await h.email(receiptReply(sam, box, reminder.subject, original), { from: sam, to: box })).status, 200)
+  await h.cron(days(4))
+  assert.equal(requests().length, 4, 'revoking consent stops future messages')
+  assert.deepEqual((await check('card-receipts')).items.map(x => x.id), [entries.SUPPLIES])
+
   const waiver = { entryId: entries.SUPPLIES, reason: 'Merchant could not supply a duplicate' }
   await h.command('receipt.not-needed', waiver, noPost, 403)
   await h.command('receipt.not-needed', { ...waiver, reason: '' }, canPost, 400)
@@ -111,7 +120,7 @@ test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach 
   assert.equal((await check('card-receipts')).ok, true)
   assert.equal((await check('questions')).ok, true, 'direct close waiver takes effect before the next agent pass')
   assert.equal((await h.command('period.lock', { period })).status, 'locked')
-  await h.cron(days(4))
+  await h.cron(days(6))
   assert.equal(requests().length, 4)
 })
 

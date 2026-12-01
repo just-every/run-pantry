@@ -560,7 +560,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 1. Leave three card lines over $75 without receipts.
 2. See requests sent to their cardholders, a reply by email attaching the receipt to the right line, a second reminder for an unanswered request, and the remaining line as a close exception until waived with a reason.
 
-**Evidence.** Covering journey: “CAPTURE-008 cardholders receive requests and unanswered reminders, attach receipts by reply or upload, and a post-grant waiver clears close” (`tests/api/questions.test.mjs`). Evidence: `src/pantry/questions/cardholders.ts`, `src/pantry/questions/cardholder-upload.ts`, `src/pantry/questions/mail.ts`, `src/pantry/receipts/attachments.ts`, `src/pantry/close.ts`, `src/ui/questions.tsx`, `src/ui/close.tsx`.
+**Evidence.** “CAPTURE-008 cardholders receive requests and unanswered reminders, attach receipts by reply or upload, and a post-grant waiver clears close” (`tests/api/questions.test.mjs`). “CAPTURE-008 the owner assigns a cardholder and sets the reminder interval, then waives a charge from Close” (`tests/app/app.test.mjs`).
 **Gap.** The owner assigns a card account by its last four and records email consent. Pantry emails the assigned cardholder and repeats on the owner’s schedule while unanswered. A reply with an attachment or a private photo/PDF upload files evidence against the charge. Close lists posted card charges above the threshold until the receipt or a post-grant waiver with a reason is recorded. Grouped entries with several funding legs or statement charges still need manual receipt handling. Coaster cardholder mapping, push and SMS are unimplemented.
 
 ### Invoicing that gets paid
