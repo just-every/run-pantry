@@ -2111,7 +2111,7 @@ Core · target · **partial** · Cites BASE-DATA-004, BASE-SECRET-001
 1. Connect Plaid, Stripe and a model provider, and see each listed with its data, its path and its fees, with the Plaid row naming Pantry Connect and Plaid's per-connection fee.
 2. See the Pantry Connect mail row name what passes through the broker (each message, held until the carrier accepts it) and the carrier's per-message price, and the inbound row name the capture address and how long the broker holds a message.
 3. Rotate the Stripe key, export the archive and find no credential in it.
-4. Disconnect the model provider and see capture fall back to manual entry with nothing else affected.
+4. Disconnect the model provider and see a PDF that cannot be read locally fall back to manual entry. A selectable-text PDF still offers local suggestions. The books and other connections are unaffected.
 
 **Evidence.** `tests/api/security.test.mjs`, `tests/restore/restore.test.mjs`, `tests/app/app.test.mjs`
 **Gap.** The current own-account services and owner-issued access are inventoried with sourced prices or the owner’s negotiated provider agreement; credential tables and token hashes do not travel in archives. Pantry Connect does not exist. The acceptance points requiring a connected broker Plaid row, a broker mail carrier’s actual per-message price, and the broker inbound holding period remain unproved: CONNECT-002 needs approved provider/broker accounts and a carrier agreement, neither held by this run. CONNECT-001/002/004/005/006 inherit declaration before their new paths ship; no unavailable path is represented as connected.

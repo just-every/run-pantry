@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { Log, LogLevel } from 'miniflare'
 import { books, harness } from './harness.mjs'
+import { selectablePdf } from '../app/capture-fixtures.mjs'
 
 export async function data001Journey(t) {
   const secrets=['synthetic-pantry-1001','synthetic-pantry-1002','synthetic-pantry-2001','synthetic-pantry-2002','synthetic-pantry-3001','synthetic-pantry-3002','synthetic-pantry-4001','synthetic-pantry-4002','synthetic-pantry-7001','synthetic-pantry-7002']
@@ -77,12 +78,23 @@ export async function data001Journey(t) {
   const before=await h.view('reports/trial-balance?to=2026-12-31&basis=accrual')
   await h.command('reader.remove',{})
   const readCount=calls.filter(c=>c.host==='api.anthropic.com').length
-  const form=new FormData();form.set('file',new Blob([Buffer.from('%PDF-1.4 Rivera receipt for manual entry')],{type:'application/pdf'}),'rivera.pdf');form.set('source','upload')
-  const captured=await fetch(h.origin+'/api/pantry/receipts/capture',{method:'POST',headers:{origin:h.origin,cookie:h.owner},body:form})
-  assert.equal(captured.status,200)
-  const capturedId=(await captured.json()).id
-  const receipt=(await h.view('receipts')).review.find(r=>r.id===capturedId)
-  assert.equal(receipt.read_status,'no-key');assert.equal(calls.filter(c=>c.host==='api.anthropic.com').length,readCount)
+  const upload = async (bytes, name) => {
+    const form = new FormData()
+    form.set('file', new Blob([bytes], { type: 'application/pdf' }), name)
+    form.set('source', 'upload')
+    const captured = await fetch(h.origin+'/api/pantry/receipts/capture', { method: 'POST', headers: { origin: h.origin, cookie: h.owner }, body: form })
+    assert.equal(captured.status, 200)
+    return (await captured.json()).id
+  }
+  const capturedId = await upload(Buffer.from('%PDF-1.4 Rivera receipt for manual entry'), 'rivera.pdf')
+  const localId = await upload(selectablePdf([[[30, 350, 'Vendor: Example Hardware'], [30, 320, 'Date: 2026-03-03'], [30, 280, 'Total $19.49']]]), 'hardware.pdf')
+  const { review } = await h.view('receipts')
+  const receipt = review.find(r => r.id === capturedId), local = review.find(r => r.id === localId)
+  assert.equal(receipt.read_status, 'no-key')
+  assert.match(receipt.read_note, /Enter them from the original/)
+  assert.deepEqual([local.read_vendor, local.read_date, local.read_total_cents], ['Example Hardware', '2026-03-03', 1949])
+  assert.equal(local.read_model, null)
+  assert.equal(calls.filter(c=>c.host==='api.anthropic.com').length,readCount)
   assert.deepEqual(await h.view('reports/trial-balance?to=2026-12-31&basis=accrual'),before)
   assert.equal((await h.view('data-flows')).services.find(s=>s.id==='stripe').connected,true)
   stripeFailure=false

@@ -11,7 +11,7 @@ import { DEFAULTS, readReceipt, ReaderError, type Provider, type ReaderConfig } 
 
 export const PURPOSE = 'ai-reader-key'
 
-export const MANAGED_LINE = 'Not available yet on RER Managed hosting: it has no outbound connection for AI providers. Reading works on a self-hosted install.'
+export const MANAGED_LINE = 'Not available yet on RER Managed hosting: it has no outbound connection for AI providers. AI reading works on a self-hosted install.'
 export const managed = (env: Bindings) => String(env.MAIL_PROVIDER) === 'rer'
 
 export type ReaderState = { config: ReaderConfig } | { unavailable: string } | { missing: string }
