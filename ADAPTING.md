@@ -17,11 +17,13 @@ sign-in identity separately. A source-level branding change uses
 
 Choose the template under **Business default invoice template** and **Save
 invoice defaults**. Leave the proposed next sequence number in place unless
-moving an invoice sequence from another system. A customer can have a different
-template. A customer with explicit payment terms overrides the selected
-template's default days. Leave **Payment terms (days)** blank on the customer
-to use the template. An explicit invoice due date takes precedence over both.
-Changing a default leaves previously saved due dates and issued documents intact.
+moving an invoice sequence from another system. Under **Customer invoice
+default** on the same screen, you can assign a different template to a customer.
+Set negotiated terms in **Contacts → Edit customer → Payment terms (days)**.
+Leave that field blank to inherit the selected template's terms, or enter zero
+for due on receipt. An explicit invoice due date takes precedence over both.
+The due date is saved on the draft. A recurring schedule saves the effective
+terms when you save the schedule.
 
 ## Add a custom invoice field
 

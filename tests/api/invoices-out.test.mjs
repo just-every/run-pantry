@@ -203,6 +203,34 @@ test('INVOICE-003 customer links show payment history, expire after settlement, 
   for (const suffix of ['', '/invoice.pdf', '/pay']) assert.equal((await h.send('/i/' + 'z'.repeat(32) + suffix, suffix === '/pay' ? { method: 'card' } : undefined)).status, 404)
 })
 
+test('INVOICE-005 recurring schedules save customer or current template terms', async t => {
+  const h = await harness()
+  t.after(() => h.close())
+  const { acct } = await setup(h)
+  const customer = await h.command('contact.save', { name: 'Freight customer', kind: 'customer' })
+  const invoiceTemplate = await h.command('invoice-template.save', {
+    name: 'Freight', layout: 'classic', accentColor: '#11645e', textColor: '#202234', termsDays: 15,
+  })
+  await h.command('customer.invoice-template', { customerId: customer.id, revision: customer.revision, templateId: invoiceTemplate.id })
+  const schedule = {
+    customerId: customer.id, startDate: today(), every: 1, unit: 'month', mode: 'draft',
+    lines: [line('Freight service', '1250.00', acct['4000'])],
+  }
+  const recurring = await h.command('recurring.save', schedule)
+  assert.equal(recurring.terms_days, 15)
+  await h.command('invoice-template.save', { ...invoiceTemplate, termsDays: 20 })
+  await h.cron()
+  const invoice = (await h.view('sales')).invoices.find(i => i.recurring_id === recurring.id)
+  const due = new Date(Date.parse(schedule.startDate) + 15 * 86400000).toISOString().slice(0, 10)
+  assert.equal(invoice?.due_date, due)
+
+  const current = (await h.view('state')).contacts.find(c => c.id === customer.id)
+  const explicit = await h.command('contact.save', { id: current.id, revision: current.revision, kind: 'customer', termsDays: 0 })
+  assert.equal((await h.command('recurring.save', schedule)).terms_days, 0)
+  await h.command('contact.save', { id: explicit.id, revision: explicit.revision, kind: 'customer', termsDays: '' })
+  assert.equal((await h.command('recurring.save', schedule)).terms_days, 20)
+})
+
 test('INVOICE-005 a recurring invoice creates drafts for approval, or once a second person approves it issues and sends each one on its own, once per occurrence', async t => {
   const h = await harness(); t.after(() => h.close())
   const { acct, c } = await setup(h), day = today()

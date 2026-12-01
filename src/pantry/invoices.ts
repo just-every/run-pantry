@@ -53,7 +53,8 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
   const issueDate = date(b.issueDate, 'Issue date')
   const documentTemplate = await selectedTemplate(db, customer, b.templateId)
   const documentValues = customValues(documentTemplate, b.customFields)
-  const dueDate = b.dueDate ? date(b.dueDate, 'Due date') : addDays(issueDate, customer.invoice_terms_override ? customer.terms_days : documentTemplate.termsDays)
+  const defaultTermsDays = customer.invoice_terms_override ? customer.terms_days : documentTemplate.termsDays
+  const dueDate = b.dueDate ? date(b.dueDate, 'Due date') : addDays(issueDate, defaultTermsDays)
   requireThat(dueDate >= issueDate, 'Due date is on or after the issue date')
   const destination = destinationState(b.destinationState)
   const exemption = b.kind === 'credit' ? null : await applicableExemption(db, customer.id, destination, issueDate)
@@ -100,7 +101,7 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
   const terms = parseTerms(b.earlyPayment, issueDate, dueDate, credit ? 'credit' : 'invoice')
   const offer: Offer | null = terms && !options.estimate ? await computeOffer(db, terms, issueDate, lines, total, deposit?.amount ?? 0, settings?.early_account_id ?? settings?.discount_account_id ?? null) : null
   requireThat(!offer || offer.payBy > 0, 'The deposit already covers the early-payment amount; lower the deposit or leave out the term')
-  return { customer, documentTemplate, documentValues, issueDate, dueDate, destination, exemption, lines, subtotal, discount, afterTax, discounts, discountAccountId, deposit, terms, offer, tax, total, memo: optionalText(b.memo, 'Memo', 1000) }
+  return { customer, documentTemplate, documentValues, issueDate, dueDate, defaultTermsDays, destination, exemption, lines, subtotal, discount, afterTax, discounts, discountAccountId, deposit, terms, offer, tax, total, memo: optionalText(b.memo, 'Memo', 1000) }
 }
 
 /** The INVOICE-010 columns a draft keeps: discounts as entered, their parts, the discounts account and the deposit. */
