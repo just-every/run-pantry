@@ -4,20 +4,28 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const sequence = ['contract:check', 'build', 'typecheck', 'test:pantry', 'test:runtime', 'test:app']
 const pnpm = name => ['pnpm', ['run', name]]
+const budget = [process.execPath, ['scripts/test-budget.mjs']]
+const sequence = ['contract:check', 'build', 'typecheck', 'test:pantry', 'test:runtime', 'test:app']
 // Only CI browser consumers opt into the source job's build. Local verification
 // and the source job keep their original build-first sequence.
 const prebuilt = process.env.CI === 'true' && process.env.VERIFY_PREBUILT === 'true'
 const browserPlan = test => prebuilt ? [test] : [pnpm('build'), test]
-export const shards = ['source', 'api-1', 'api-2', 'api-3', 'api-4', 'api-5', 'app-1', 'app-2', 'app-3', 'app-4', 'app-5', 'app-6', 'app-7', 'app-8']
+export const shards = ['source', 'api-1', 'api-2', 'api-3', 'api-4', 'api-5', 'app-1', 'app-2', 'app-3', 'app-4', 'app-5', 'app-6', 'app-7', 'app-8', 'restore-1', 'restore-2']
+const testFiles = group => readdirSync(resolve(root, 'tests', group)).filter(name => name.endsWith('.test.mjs')).sort()
 
 export function verificationPlan(shard = process.env.VERIFY_SHARD ?? 'all') {
   // Keep the complete local command and its order. CI partitions only test files;
   // every new matching file automatically belongs to exactly one shard.
-  if (shard === 'all') return sequence.map(pnpm)
+  if (shard === 'all') return [budget, ...sequence.map(pnpm)]
   // Called through rer verify so its hosted-output and hydration checks still run.
-  if (shard === 'source') return sequence.filter(name => !['test:pantry', 'test:app'].includes(name)).map(pnpm)
+  if (shard === 'source') return [budget, ...sequence.filter(name => !['test:pantry', 'test:app'].includes(name)).map(pnpm)]
+  if (shard === 'restore-1' || shard === 'restore-2') {
+    const partition = Number(shard.at(-1)) - 1
+    const files = testFiles('restore').filter((_, position) => position % 2 === partition)
+    if (!files.length) throw new Error(`Verification shard ${shard} has no test files`)
+    return [[process.execPath, ['--test', '--test-concurrency=1', ...files.map(name => `tests/restore/${name}`)]]]
+  }
   const match = /^(api|app)-([1-8])$/.exec(shard)
   if (!match) throw new Error(`Unknown VERIFY_SHARD ${JSON.stringify(shard)}; choose ${shards.join(', ')}, or all`)
   const [, group, index] = match
@@ -41,7 +49,7 @@ export function verificationPlan(shard = process.env.VERIFY_SHARD ?? 'all') {
     const pattern = `^(?:${selected.map(escape).join('|')})(?:$| )`
     return browserPlan([process.execPath, ['--test', `--test-name-pattern=${pattern}`, 'tests/app/app.test.mjs']])
   }
-  const files = readdirSync(resolve(root, 'tests', group)).filter(name => name.endsWith('.test.mjs')).sort()
+  const files = testFiles(group)
     .filter(name => group === 'app' ? name !== 'app.test.mjs' : !dedicatedApi.includes(name))
     .filter((_, position) => position % 3 === (group === 'app' ? part - 6 : part - 3)).map(name => `tests/${group}/${name}`)
   if (!files.length) throw new Error(`Verification shard ${shard} has no test files`)

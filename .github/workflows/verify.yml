@@ -73,8 +73,6 @@ jobs:
           package-manager-cache: false
       - name: Check generated contract documents
         run: node src/base/contract-docs.mjs check
-      - name: Check the test budget
-        run: node scripts/test-budget.mjs
       - name: Check edition source lock freshness
         # Technical foundation exports use composition.lock.json or reference-export.json.
         # Edition-owned seeds must commit both edition.json and sources.lock.json.
@@ -265,7 +263,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partition: [restore, erasure]
+        include:
+          - partition: restore
+            shard: restore-2
+          - partition: erasure
+            shard: restore-1
     needs: plan
     if: needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-24.04
@@ -274,6 +276,7 @@ jobs:
       CI: 'true'
       WRANGLER_SEND_METRICS: 'false'
       PLAYWRIGHT_SKIP_BROWSER_GC: '1'
+      VERIFY_SHARD: ${{ matrix.shard }}
     steps:
       - name: Set runner-owned browser cache
         run: printf 'PLAYWRIGHT_BROWSERS_PATH=%s/ms-playwright\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
@@ -309,7 +312,7 @@ jobs:
           }
       # Each partition owns its fresh installations; together they retain every
       # backup, restore, start-over, occupied-target and erasure assertion.
-      - run: node --test tests/restore/${{ matrix.partition }}.test.mjs
+      - run: pnpm run verify:app
 
   # Preserve the required check name and require all work unless the plan reuses a green push.
   verify:

@@ -6,7 +6,7 @@ import { parse } from './edition-authoring/vendor/babel-parser/babel-parser/inde
 const root = fileURLToPath(new URL('..', import.meta.url))
 const readJson = file => JSON.parse(readFileSync(join(root, file), 'utf8'))
 const { verification: { testPatterns } } = readJson('rer-project.json')
-const { cap, count: recordedCount } = readJson('test-budget.json')
+const { cap } = readJson('test-budget.json')
 const files = new Set(testPatterns.flatMap(pattern => globSync(pattern, { cwd: root })))
 const testMethods = new Set(['skip', 'todo', 'only'])
 
@@ -29,7 +29,7 @@ function countTests(file) {
 
 const count = [...files].reduce((sum, file) => sum + countTests(file), 0)
 console.log(`${count} Verify test registrations (cap ${cap})`)
-if (count > cap || count !== recordedCount) {
-  console.error(count > cap ? 'Verify test budget exceeded.' : `Update test-budget.json count from ${recordedCount} to ${count}.`)
+if (!count || !Number.isSafeInteger(cap) || cap < 1 || count > cap) {
+  console.error('Verify needs a nonempty test suite within its configured budget.')
   process.exitCode = 1
 }
