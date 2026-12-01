@@ -6,7 +6,7 @@
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
-    "sha256": "384af065c335fc7376f68262c2a5ca13134e195fa7492e30b9aa16c80d19eba2"
+    "sha256": "4afb54aff4bb60a05f902e67bb9b20f8478c2d6cb76819ce8e17f142224c25b8"
   },
   "components": [
     {
@@ -6524,7 +6524,7 @@
       "executable": false
     },
     "src/ui/business-settings.tsx": {
-      "sha256": "02c1bd6bd5c96298dbf58796dcd1dad7dd77ed84ff29eb60343fefa3ad18b819",
+      "sha256": "8ae16f8123aa59dd85de4fb7026447da0e67b21befb6f8ead0052b6ce36ef32d",
       "executable": false
     },
     "src/ui/capture-approval-rules.tsx": {
@@ -7400,7 +7400,7 @@
       "executable": false
     },
     "tests/app/business-carry-journey.mjs": {
-      "sha256": "d826aa7f365a3361b9fcc537d976a225520e2edb6cb64544e8140ce91381c3af",
+      "sha256": "11c1e000914b07b64036073d49c4dd136f0c916d7899a5156c334cccdda8eae8",
       "executable": false
     },
     "tests/app/capture-fixtures.mjs": {

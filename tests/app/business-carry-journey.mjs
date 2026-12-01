@@ -127,21 +127,6 @@ export async function businessCarryJourney() {
         }
         let saved
         for (const { page, errors, width } of pages) {
-          const legalName = business ? business.legal_name ?? business.name : regional ? 'Ashgrove Example Pty Ltd' : 'Example Accounting LLC'
-          await page.getByLabel('Legal name', { exact: true }).fill(legalName)
-          await page.getByLabel('Entity type', { exact: true }).selectOption(regional ? 'company' : 'single-member-llc')
-          if (regional) {
-            await page.getByLabel('Book currency', { exact: true }).selectOption('AUD')
-            await page.getByLabel('Tax profile', { exact: true }).selectOption('au-gst')
-            await page.getByLabel('Business address country', { exact: true }).selectOption('AU')
-            assert.equal(await page.getByLabel('Book currency', { exact: true }).inputValue(), 'AUD')
-            assert.equal(await page.getByLabel('Tax profile', { exact: true }).inputValue(), 'au-gst')
-          }
-          await page.getByLabel('Business address region', { exact: true }).selectOption(regional ? 'QLD' : 'NY')
-          await page.getByLabel('Fiscal year starts', { exact: true }).selectOption(regional ? '7' : '4')
-          await page.getByLabel('Books start', { exact: true }).fill('2026-01-01')
-          await page.getByLabel('Tax accounting method (declared with your accountant)', { exact: true }).selectOption('cash')
-          await page.getByLabel('Book and report policies', { exact: true }).fill('Revenue recognized when invoiced; accountant reviews exceptions.')
           const recordScreen = async stage => {
             for (const proofWidth of widths) {
               await page.setViewportSize({ width: proofWidth, height: proofWidth === 390 ? 844 : 1000 })
@@ -150,6 +135,24 @@ export async function businessCarryJourney() {
             }
             await page.setViewportSize({ width, height: 1000 })
           }
+          for (const label of ['Business address country', 'Business address region', 'Book currency', 'Tax profile']) {
+            assert.equal(await page.getByLabel(label, { exact: true }).inputValue(), '', `${label} must be chosen`)
+          }
+          if (regional) await recordScreen('first-run')
+          const legalName = business ? business.legal_name ?? business.name : regional ? 'Ashgrove Example Pty Ltd' : 'Example Accounting LLC'
+          await page.getByLabel('Legal name', { exact: true }).fill(legalName)
+          await page.getByLabel('Entity type', { exact: true }).selectOption(regional ? 'company' : 'single-member-llc')
+          const currency = regional ? 'AUD' : 'USD', profile = regional ? 'au-gst' : 'us-sales-tax'
+          await page.getByLabel('Book currency', { exact: true }).selectOption(currency)
+          await page.getByLabel('Tax profile', { exact: true }).selectOption(profile)
+          await page.getByLabel('Business address country', { exact: true }).selectOption(regional ? 'AU' : 'US')
+          assert.equal(await page.getByLabel('Book currency', { exact: true }).inputValue(), currency)
+          assert.equal(await page.getByLabel('Tax profile', { exact: true }).inputValue(), profile)
+          await page.getByLabel('Business address region', { exact: true }).selectOption(regional ? 'QLD' : 'NY')
+          await page.getByLabel('Fiscal year starts', { exact: true }).selectOption(regional ? '7' : '4')
+          await page.getByLabel('Books start', { exact: true }).fill('2026-01-01')
+          await page.getByLabel('Tax accounting method (declared with your accountant)', { exact: true }).selectOption('cash')
+          await page.getByLabel('Book and report policies', { exact: true }).fill('Revenue recognized when invoiced; accountant reviews exceptions.')
           if (regional) await recordScreen('ready')
           const saving = page.waitForResponse(response => response.url().endsWith('/api/pantry/command/entity.save') && response.request().method() === 'POST')
           await page.getByRole('button', { name: saved ? 'Save business' : 'Set up the business', exact: true }).click()

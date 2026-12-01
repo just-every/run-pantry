@@ -12,10 +12,10 @@ const options = (labels: Record<string, string>) => Object.entries(labels).map((
 export function Business() {
   const { state, reload } = useShared(), e = state.settings.entity, owner = state.actor.can.owner, choices = state.settings.choices
   const [start, setStart] = useState<string | undefined>(e?.books_start)
-  const [country, setCountry] = useState<'US' | 'AU'>(e?.address_country ?? 'US')
+  const [country, setCountry] = useState<'US' | 'AU' | ''>(e?.address_country ?? '')
   const [region, setRegion] = useState<string>(e?.state ?? '')
-  const [currency, setCurrency] = useState<string>(e?.currency ?? 'USD')
-  const [taxProfile, setTaxProfile] = useState<string>(e?.tax_profile ?? 'us-sales-tax')
+  const [currency, setCurrency] = useState<string>(e?.currency ?? '')
+  const [taxProfile, setTaxProfile] = useState<string>(e?.tax_profile ?? '')
   return <Card title={<><Icon name="building" /> Accounting details</>}>
     {!owner && !e && <p>The owner sets up the business.</p>}
     {owner ? <Form label={e ? 'Save business' : 'Set up the business'} submit={b => command('entity.save', { ...b, revision: e?.revision })} onDone={reload} className="grid-form">
