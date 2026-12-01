@@ -76,7 +76,7 @@ export const missingCardCharges = `SELECT e.id, e.entry_date, e.number, e.memo, 
 /** An entry with several funding legs or statement charges has no safe recipient. */
 export const cardholderCharge = `SELECT charge.*, h.email, h.revision AS assignment_revision
   FROM (${missingCardCharges}) charge JOIN pt_receipt_cardholders h ON h.bank_account_id = charge.card_id
-  WHERE NOT EXISTS (SELECT 1 FROM pt_periods p WHERE p.status = 'locked' AND charge.entry_date BETWEEN p.start_date AND p.end_date)
+  WHERE h.active = 1 AND NOT EXISTS (SELECT 1 FROM pt_periods p WHERE p.status = 'locked' AND charge.entry_date BETWEEN p.start_date AND p.end_date)
     AND (SELECT COUNT(*) FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id
       WHERE l.entry_id = charge.id AND a.subtype = 'bank' AND l.credit_cents > 0) = 1
     AND (SELECT COUNT(DISTINCT mb.bank_line_id) FROM pt_journal_lines l

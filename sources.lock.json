@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c09a4dc79e4401acfa96e2198a3ed0d5d73037fe31fb1e9c60c93a75ba993b2e",
+      "sha256": "0dd6554fbc996177c9db4b69236969d97b7e98f55f3460ced9732a8c4c8b27ad",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b70d4888fc9bac88d61a3834d230d6fe5c7834afef793ff4e8650a91ac7c5e36",
+      "sha256": "5c6f9a587c5447882675ec90e8ae20c48bb973cee574624d09c36e899d187094",
       "executable": false
     },
     "DEMO.md": {
@@ -212,7 +212,7 @@
       "executable": false
     },
     "docs/questions.md": {
-      "sha256": "2020b1bac7c97d1b0b78c424c2410990ce49db62b540c5a12f0c390063610da1",
+      "sha256": "96c690e43f4fcb8f7476588aea04b80d0d5599376a1ccf054a2f0b2bc71d874f",
       "executable": false
     },
     "docs/receipts.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "595323abd7fb545f340ad5a19eccdd895629f8ab3c0ac885d58f6da885c40192",
+      "sha256": "4dc54d41c9f39ed5ee3668abe070e9c43a213b42466e624947596740ddc9b576",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -933,6 +933,10 @@
     },
     "migrations/core/0126_cardholder_receipts.sql": {
       "sha256": "b358b46b8d54d7fd6cfc0fc33f08ad0d2f9b5d776ec4efb1426e37aa0457066d",
+      "executable": false
+    },
+    "migrations/core/0127_cardholder_consent.sql": {
+      "sha256": "b267e5c4705c78744b92a41e6461f8e89694a96443eaddf02a3f5db65f6fba48",
       "executable": false
     },
     "migrations/rewrites.json": {
@@ -4456,7 +4460,7 @@
       "executable": false
     },
     "src/pantry/archive-policy.mjs": {
-      "sha256": "29d5ea049cccc2c464b6f7e1a7db2239280c7d06bcc5e0da8f491f210473ad90",
+      "sha256": "a514fe8a54c73ff79bb087ebccee8a0e36126c34c84eeae006f5469e67148136",
       "executable": false
     },
     "src/pantry/ask/index.ts": {
@@ -5436,7 +5440,7 @@
       "executable": false
     },
     "src/pantry/questions/cardholders.ts": {
-      "sha256": "6dae046903836a2bab9bb84d85ea4b9a6afa9c3b270da6a94a9320ddcf62a773",
+      "sha256": "0958e28edc430b0004789d64230047c2b6e739981841535b4177bd99c65bf4d3",
       "executable": false
     },
     "src/pantry/questions/checks.ts": {
@@ -5452,7 +5456,7 @@
       "executable": false
     },
     "src/pantry/questions/mail.ts": {
-      "sha256": "58371bdc08bc93a8cad61b0b0c8ec58655fde216b05ebe2726910698c29a46b0",
+      "sha256": "b54e95096e4ba3f525a3afb16935e9e55a20c8009cd0a4a39e4edd9e1b51bc65",
       "executable": false
     },
     "src/pantry/questions/model.ts": {
@@ -5480,7 +5484,7 @@
       "executable": false
     },
     "src/pantry/receipts/attachments.ts": {
-      "sha256": "e481957a946b16ce411a8c1e2c47c5b042970b56acc467171f96be1301fb3b9b",
+      "sha256": "f295f6aa7f9bfd2154e900edd0197558c69f4fb9276393202878f604d508add5",
       "executable": false
     },
     "src/pantry/receipts/captures.ts": {
@@ -6824,7 +6828,7 @@
       "executable": false
     },
     "src/ui/questions.tsx": {
-      "sha256": "493722c59ffefebd97a3eeb7739624ae25c05b19d864053c5f904011bba7a0df",
+      "sha256": "1b1733803d8e88c64f2aae79606fb03a13851b85ab607f2dba9ddaf02db4b9af",
       "executable": false
     },
     "src/ui/receipt-capture.tsx": {
@@ -7232,7 +7236,7 @@
       "executable": false
     },
     "tests/api/questions.test.mjs": {
-      "sha256": "d8c66131cbb3977cad4490a399c4ebd17b1b2973fce906b1dc71f581d3ce56bf",
+      "sha256": "6470bf7691bb25c1089a4a1fc71f122ef70ed4eeb33864e857ebf0b3514bd575",
       "executable": false
     },
     "tests/api/queue-journey.mjs": {
@@ -7688,7 +7692,7 @@
       "executable": false
     },
     "tests/restore/journey.mjs": {
-      "sha256": "a81cf0944a03499aa0006b23bdc2137388120eb3ba19ec777fe6af5757f551bb",
+      "sha256": "56f9cc5f81942808d88b16437c62e6dcd15b20b78dfa6ac3cfa494f8d9cbc396",
       "executable": false
     },
     "tests/restore/restore.test.mjs": {

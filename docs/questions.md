@@ -32,6 +32,8 @@ consent. Each email identifies the charge and includes a private upload link
 for a photo or PDF. With a routed Pantry address, the cardholder can also reply
 with the file attached. The upload link works without a Pantry sign-in and
 expires after 30 days. Removing or changing the assignment revokes the old link.
+Backups keep the assignment and consent record. After restoring, the owner
+must confirm consent again to resume cardholder emails.
 
 In **How Pantry asks**, set the threshold, the number of days before the first
 request, and the reminder interval (seven days by default). New requests and

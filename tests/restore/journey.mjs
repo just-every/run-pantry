@@ -148,6 +148,10 @@ async function archivedBooks(t) {
   await command('management-package.save', { name: 'Restored management package', cover: 'Restored cover', commentary: ['Preserve the accountant review.'], reportIds: [saved.id], sharedRoles: ['accountant'] })
   // Retained documents, customer defaults and recurring drafts must travel with the books.
   const invoiceState = await (await context.request.get(`${server.origin}/api/pantry/state`)).json()
+  const card = await command('bank-account.save', { name: 'Restored card', institution: 'Test bank', numberLast4: '0427',
+    accountId: invoiceState.accounts.find(a => a.code === '2100').id, openingDate: '2026-08-31', openingBalance: '0' })
+  const { cards } = await command('receipt.cardholder-save', { cardId: card.id, email: 'cardholder@example.test', consent: true })
+  const originalCard = cards.find(row => row.id === card.id)
   const income = invoiceState.accounts.find(a => a.code === '4000').id, rent = invoiceState.accounts.find(a => a.code === '6100').id
   const customer = invoiceState.contacts.find(c => c.kind === 'customer'), vendor = invoiceState.contacts.find(c => c.kind === 'vendor')
   const w9Request=await command('w9.request',{contactId:vendor.id,contactRevision:vendor.revision,consent:true})
@@ -224,7 +228,7 @@ async function archivedBooks(t) {
 
   const credentials=[modelKey,rotatedModelKey,archivedAgent.token,archivedIntegration.token,process.env.PANTRY_STRIPE_KEY].filter(Boolean)
   for(const credential of credentials)assert.ok(!exported.includes(credential),'export diagnostics exclude credentials')
-  const archivedSubscriptions=[]
+  const archivedSubscriptions=[], archivedCards=[]
   let manifest
   for await(const record of fileRecords(join(first,'exports/pantry-books.rer')))if(record.kind==='part')for(const item of record.items)if(item.kind==='row') {
     assert.ok(!['pt_webhook_secrets','pt_webhook_events','pt_webhook_deliveries','pt_webhook_attempts','pt_reader','pt_stripe','pt_gusto','pt_gusto_states','pt_xero_connection','pt_receipt_inbox'].includes(item.table),'credential-only rows and pending deliveries are absent from the archive')
@@ -233,6 +237,7 @@ async function archivedBooks(t) {
     if(item.table==='pt_feed_items')assert.deepEqual([item.row.access_token,item.row.status],['','disconnected'])
     if(item.table==='pt_agents')assert.equal(item.row.active,0)
     if(item.table==='pt_tax_reminder_preferences')assert.equal(item.row.enabled,0,'restored reminders require new owner consent')
+    if(item.table==='pt_receipt_cardholders')archivedCards.push(item.row)
     if(item.table==='pt_tax_reminder_batches')assert.notEqual(item.row.status,'draft','restored batches cannot retain pending approval')
     if(item.table==='pt_w9_requests')assert.equal(item.row.token_hash,null,'restored W-9 requests cannot reuse private links')
     if(item.table==='pt_estimates')assert.equal(item.row.link_token,null,'restored estimates cannot reuse customer acceptance links')
@@ -242,9 +247,11 @@ async function archivedBooks(t) {
   for await(const record of fileRecords(join(first,'exports/pantry-books.rer')))if(record.kind==='manifest')manifest=record
   for(const name of ['pt_reader','pt_stripe','pt_gusto','pt_xero_connection','pt_receipt_inbox'])assert.ok(manifest.excludedTables.includes(name),'the actual CLI archive excludes provider credential tables')
   assert.equal(archivedSubscriptions.find(row=>row.id===webhook.id).enabled,0)
+  assert.deepEqual(archivedCards, [{ bank_account_id: card.id, email: originalCard.email, consented_by: originalCard.consented_by,
+    consented_at: originalCard.consented_at, revision: originalCard.revision, active: 0 }])
 
 
-  return { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead }
+  return { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead, originalCard }
 }
 
 async function startOver(fixture) {
@@ -266,7 +273,7 @@ async function startOver(fixture) {
 export async function roundTripRestore(t) {
   await (await import('../api/hosted-restore-flow.mjs')).hostedRestoreFlow(t)
   const fixture = await archivedBooks(t)
-  const { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead } = fixture
+  const { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead, originalCard } = fixture
   let server, context
   // Restore into a fresh install, as the docs say: import first, then set up the owner.
   const second = await fresh(), port2 = await freePort()
@@ -277,6 +284,9 @@ export async function roundTripRestore(t) {
   assert.match(unverified, /erasure history unverified/i)
   await ok(second, ['setup', '--owner-email', 'you@dev.localhost', '--port', String(port2), '--non-interactive'])
   server = await dev(second, port2); context = await signIn(browser, server)
+  const restoredCards = (await (await context.request.get(`${server.origin}/api/pantry/questions`)).json()).agent.cards
+  assert.deepEqual(restoredCards.find(row => row.id === originalCard.id), { ...originalCard, active: 0 },
+    'restoring keeps the cardholder and consent record without resuming mail')
   assert.equal((await context.request.get(server.origin+new URL(w9Request.url).pathname)).status(),404,'the restored public W-9 request is closed')
   const restoredReminders=await (await context.request.get(`${server.origin}/api/pantry/tax-reminders`)).json()
   assert.equal(restoredReminders.enabled,false)

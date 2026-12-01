@@ -111,6 +111,14 @@ test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach 
   assert.equal(requests().length, 4, 'revoking consent stops future messages')
   assert.deepEqual((await check('card-receipts')).items.map(x => x.id), [entries.SUPPLIES])
 
+  await h.command('receipt.cardholder-save', { cardId: samCard.id, email: sam, consent: true })
+  await h.cron(days(5))
+  assert.equal(requests().length, 5, 'fresh consent sends a new request')
+  assert.equal((await h.send(uploadPath(reminder))).status, 410)
+  assert.notEqual((await h.email(receiptReply(sam, box, reminder.subject, original), { from: sam, to: box })).status, 200,
+    'the previous assignment’s reply stays invalid even after reconfirming the same address')
+  assert.deepEqual((await check('card-receipts')).items.map(x => x.id), [entries.SUPPLIES])
+
   const waiver = { entryId: entries.SUPPLIES, reason: 'Merchant could not supply a duplicate' }
   await h.command('receipt.not-needed', waiver, noPost, 403)
   await h.command('receipt.not-needed', { ...waiver, reason: '' }, canPost, 400)
@@ -121,7 +129,7 @@ test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach 
   assert.equal((await check('questions')).ok, true, 'direct close waiver takes effect before the next agent pass')
   assert.equal((await h.command('period.lock', { period })).status, 'locked')
   await h.cron(days(6))
-  assert.equal(requests().length, 4)
+  assert.equal(requests().length, 5)
 })
 
 test('emailed financial answers wait for authenticated native confirmation', async t => {

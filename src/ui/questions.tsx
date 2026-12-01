@@ -149,7 +149,7 @@ function Cardholders({ cards, onSaved }: { cards: D[]; onSaved: () => Promise<vo
 
 function CardholderForm({ card, onSaved }: { card: D; onSaved: () => Promise<void> }) {
   const [error, setError] = useState(''), [saving, setSaving] = useState(false), [saved, setSaved] = useState(false)
-  const [consent, setConsent] = useState(!!card.email)
+  const [consent, setConsent] = useState(!!card.active)
   return <form className="form" onSubmit={async e => {
     e.preventDefault(); setError(''); setSaved(false); setSaving(true)
     const form = new FormData(e.currentTarget)
@@ -160,6 +160,7 @@ function CardholderForm({ card, onSaved }: { card: D; onSaved: () => Promise<voi
     } catch (err) { setError((err as Error).message) } finally { setSaving(false) }
   }}>
     <Field label={`${card.name} · ending ${card.number_last4}`} type="email" name="email" defaultValue={card.email ?? ''} onChange={() => { setConsent(false); setSaved(false) }} maxLength={254} hint="Enter the cardholder’s email. Clear it to remove the assignment." />
+    {card.email && !card.active && <p className="hint">Confirm consent to resume this cardholder’s receipt requests.</p>}
     <label className="remember"><input type="checkbox" name="consent" checked={consent} onChange={e => { setConsent(e.target.checked); setSaved(false) }} /> The cardholder agreed to receive receipt requests by email</label>
     <div className="form-end"><button type="submit" className="btn btn-secondary" disabled={saving}>Save cardholder</button>{saved && <span role="status" className="hint">Cardholder saved.</span>}{error && <p role="alert" className="error">{error}</p>}</div>
   </form>

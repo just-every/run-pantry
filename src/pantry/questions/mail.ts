@@ -16,7 +16,7 @@ import { pantryAddress } from '../receipts/mail'
 import { answer, confirm, hear, ownerByEmail, memberByEmail, effectMessage, financialQuestionAllowed } from './answer'
 import { AGENT, OPEN, parse, say, type AgentSettings, type Question } from './store'
 import { cardholderCharge } from '../receipts/attachments'
-import { attachCardholderReceipt, cardholderStillAssigned, cardholderUploadLink, currentCardholder, receiptFileLimit, receiptFileType, type CardholderCharge } from './cardholders'
+import { attachCardholderReceipt, cardholderReplyKey, cardholderStillAssigned, cardholderUploadLink, currentCardholder, receiptFileLimit, receiptFileType, type CardholderCharge } from './cardholders'
 
 type MailResult = { status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }
 type Mailer = { send(message: Data): Promise<MailResult> }
@@ -123,7 +123,8 @@ export async function emailCardholder(env: Bindings, qn: CardholderRequest, sett
   const title = `${reminder ? 'Reminder: receipt' : 'Receipt'} for your card ending ${card.number_last4}`
   const prompt = `${qn.question} Card ending ${card.number_last4}.`
   const how = reply ? 'Reply to this email with the receipt attached, or use the private upload link.' : 'Use the private upload link to send a photo or PDF.'
-  const sent = await deliver(env, db, card.email, `${title} ${subjectRef(qn.ref)}`,
+  const replyKey = await cardholderReplyKey(env, qn, card.assignment_revision)
+  const sent = await deliver(env, db, card.email, `${title} [Receipt ${replyKey}] ${subjectRef(qn.ref)}`,
     `${prompt}\n\n${how}\n${link}\n`,
     `<p>${escapeHtml(prompt)}</p><p>${how}</p><p><a href="${escapeHtml(link)}">Send your receipt</a></p>`)
   await run(db, [
@@ -168,6 +169,10 @@ async function receiveCardholderReply(env: Bindings, qn: Question, m: Parsed, en
   if (!card || !from || from !== card.email || (envelopeFrom && envelopeFrom.toLowerCase() !== from) ||
       qn.receipt_card_revision !== card.assignment_revision || qn.emailed_to !== from) {
     return { result: 'refused', reason: 'Only the current cardholder can reply to this receipt request' }
+  }
+  const replyKey = /\[Receipt ([0-9a-f]{32})\]/.exec(m.subject ?? '')?.[1]
+  if (!replyKey || replyKey !== await cardholderReplyKey(env, qn, card.assignment_revision)) {
+    return { result: 'refused', reason: 'Reply to the current receipt request or use its upload link' }
   }
   if (!OPEN.includes(qn.status)) return { result: 'answered', question: qn.id }
   const file = m.attachments.find(a => receiptFileType.test(a.contentType) && a.content.length > 0 && a.content.length <= receiptFileLimit)

@@ -776,6 +776,12 @@
       "name": "0126_cardholder_receipts.sql",
       "sha256": "b358b46b8d54d7fd6cfc0fc33f08ad0d2f9b5d776ec4efb1426e37aa0457066d",
       "sql": "CREATE TABLE pt_receipt_cardholders (\n bank_account_id TEXT PRIMARY KEY REFERENCES pt_bank_accounts(id),\n email TEXT NOT NULL,\n consented_by TEXT NOT NULL,\n consented_at TEXT NOT NULL,\n revision TEXT NOT NULL\n);\n\nALTER TABLE pt_books_agent ADD COLUMN receipt_reminder_days INTEGER NOT NULL DEFAULT 7\n CHECK (receipt_reminder_days BETWEEN 1 AND 90);\nALTER TABLE pt_questions ADD COLUMN receipt_card_revision TEXT;\nALTER TABLE pt_questions ADD COLUMN receipt_card_attempted_at TEXT;\nALTER TABLE pt_questions ADD COLUMN receipt_card_replied_at TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0127_cardholder_consent.sql",
+      "sha256": "b267e5c4705c78744b92a41e6461f8e89694a96443eaddf02a3f5db65f6fba48",
+      "sql": "ALTER TABLE pt_receipt_cardholders ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1));\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
