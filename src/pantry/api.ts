@@ -92,7 +92,7 @@ import { availability } from './feeds/plaid'
 import { drainDocumentObjects } from './document-objects.mjs'
 import { documentFile } from './documents'
 import { receiptCommands, receiptRoutes } from './receipts/routes'
-import { deliveryCommands, deliveriesView, reminderPlans, sendingView } from './delivery'
+import { deliveryCommands, deliveriesView, invoiceEmailSchedules, reminderPlans, sendingView } from './delivery'
 import { recurringCommands, recurringView } from './recurring'
 import { stripeCommands, stripeView } from './stripe'
 import { clearingState } from './stripe-clearing'
@@ -252,7 +252,7 @@ view('recurring-journals', async ctx => recurringJournalsView(ctx.db))
 view('journal', async ctx => ({ entries: await journalView(ctx.db) }))
 view('review', async ctx => reviewView(ctx.db, ctx.actor.email))
 view('write-offs/candidates', async (ctx, c) => ({ items: await smallBalances(ctx.db, c.req.query('kind') === 'bill' ? 'bill' : 'invoice', cents(c.req.query('ceiling'), 'Write off balances up to')) }))
-view('sales', async ctx => ({ refunds: await refundsView(ctx.db), paymentNotices: await paymentNoticesView(ctx.db), capturedBills: await capturedBillInbox(ctx.db), recurringBills: await recurringBillsView(ctx.db), approvalRules: await all(ctx.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY minimum_cents'), vendorCredits: await vendorCreditsView(ctx.db), invoices: await invoicesView(ctx.db), bills: await billsView(ctx.db), payments: await paymentsView(ctx.db), deliveries: await deliveriesView(ctx.db), reminders: await reminderPlans(ctx.db), recurring: await recurringView(ctx.db), onlinePayments: await all(ctx.db, 'SELECT id, invoice_id, method, amount_cents, status, fee_cents, created_at, updated_at, refunded_cents, disputed_cents, evidence_due_by, return_entry_id, return_code, return_reason FROM pt_stripe_payments ORDER BY created_at DESC LIMIT 500') }))
+view('sales', async ctx => ({ refunds: await refundsView(ctx.db), paymentNotices: await paymentNoticesView(ctx.db), capturedBills: await capturedBillInbox(ctx.db), recurringBills: await recurringBillsView(ctx.db), approvalRules: await all(ctx.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY minimum_cents'), vendorCredits: await vendorCreditsView(ctx.db), invoices: await invoicesView(ctx.db), bills: await billsView(ctx.db), payments: await paymentsView(ctx.db), deliveries: await deliveriesView(ctx.db), emailSchedules: await invoiceEmailSchedules(ctx.db), reminders: await reminderPlans(ctx.db), recurring: await recurringView(ctx.db), onlinePayments: await all(ctx.db, 'SELECT id, invoice_id, method, amount_cents, status, fee_cents, created_at, updated_at, refunded_cents, disputed_cents, evidence_due_by, return_entry_id, return_code, return_reason FROM pt_stripe_payments ORDER BY created_at DESC LIMIT 500') }))
 view('invoicing', async ctx => ({ sending: await sendingView(ctx.env, ctx.db), stripe: await stripeView(ctx.env, ctx.db), discounts: { settings: await discountSettings(ctx.db), accounts: await discountAccounts(ctx.db) }, earlyPayment: await treatmentsView(ctx.db) }))
 view('stripe/events', async ctx => { must(ctx.actor,'owner'); return stripeEventsView(ctx.db) })
 view('stripe/clearing', async ctx => clearingState(ctx.db))

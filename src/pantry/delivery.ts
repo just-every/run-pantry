@@ -8,7 +8,7 @@ import { noticeMailFence, noticeMailState } from './autopay/mail-controls'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { operatorMail, mailOff } from '../mail.server.mjs'
 import { authority, ownerEmail, pantry, who } from './access'
-import { addDays, daysBetween, longDay, now, optionalText, requireThat, sha256, text, uid, usd, type Data } from './core'
+import { addDays, daysBetween, Fault, longDay, now, optionalText, requireThat, sha256, text, uid, usd, type Data } from './core'
 import { all, audit, changed, guard, one, q, run, type AuditActor, type Sql } from './db'
 import { invoice } from './invoices'
 import { customerRecipients } from './customer-profile'
@@ -53,7 +53,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<
  * Returns the delivery row. A reminder whose step (or day) is already claimed
  * returns null without sending.
  */
-export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, invoiceId: string, recipient: string, kind: 'invoice' | 'reminder', step: number | null = null, approved?:{subject:string;body:string;claim:Sql[];onClaim:(id:string)=>Sql[]}, batch?: ReminderBatch): Promise<Data | null> {
+export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, invoiceId: string, recipient: string, kind: 'invoice' | 'reminder', step: number | null = null, approved?:{subject:string;body:string;claim:Sql[];onClaim:(id:string)=>Sql[]}, batch?: ReminderBatch, scheduleId?: string): Promise<Data | null> {
   recipient = recipient.trim().toLowerCase()
   const mailer = operatorMail(runtimeBindings(env)) as unknown as InvoiceMailer | undefined
   requireThat(mailer, 'No mail provider is set up for this installation, so Pantry cannot send email. Set MAIL_PROVIDER and MAIL_API_KEY when you deploy.', 409)
@@ -71,6 +71,9 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
   try {
     const claim=q("INSERT INTO pt_deliveries (id, invoice_id, kind, step, recipient, subject, status, attachment_sha256, sent_by, at,reminder_day,reminder_cycle) VALUES (?, ?, ?, ?, ?, ?, 'sending', ?, ?, ?,?,(SELECT reminder_cycle FROM pt_invoices WHERE id=?))",id,inv.id,kind,step,recipient,subject,retained.sha256,actor.email,now(),kind==='reminder'?reminderBatch.day:null,inv.id)
     const fence = kind === 'reminder' ? [guard(reminderEligible, inv.id), ...(batch ? [guard('EXISTS(SELECT 1 FROM pt_reminder_batches WHERE invoice_id=? AND day=? AND id=?) AND EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND reminders_paused=0)', inv.id, batch.day, batch.id, inv.id)] : [reminderBatchClaim(inv.id, reminderBatch), changed()])] : []
+    if (scheduleId) fence.push(guard(scheduledInvoiceEligible, inv.id), guard(`EXISTS (
+      SELECT 1 FROM pt_invoice_email_schedules s, json_each(s.recipients) r
+      WHERE s.id=? AND s.status='sending' AND r.value=?)`, scheduleId, recipient))
     await run(db, [...(approved?.claim ?? []), ...fence, claim, ...(approved?.onClaim(id) ?? [])])
   } catch (error) {
     if (kind === 'reminder' && (/UNIQUE/i.test(String((error as Error).message)) || String((error as Error).message).startsWith('That record already exists: '))) return null
@@ -136,6 +139,101 @@ const sendInvoice: Command = { need: 'record', async run(c, b) {
   return { deliveries, invoice: await invoice(c.db, inv.id) }
 } }
 
+const scheduledInvoiceEligible = `EXISTS (
+  SELECT 1 FROM pt_invoices i JOIN pt_contacts c ON c.id=i.customer_id
+  WHERE i.id=? AND i.kind='invoice' AND i.status='issued' AND i.void_date IS NULL AND c.erased_at IS NULL
+    AND i.total_cents > COALESCE((
+      SELECT SUM(a.amount_cents) FROM pt_allocations a
+      LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id
+      WHERE a.target_kind='invoice' AND a.target_id=i.id AND a.voided_on IS NULL
+        AND (a.source_kind='credit' OR p.reversal_id IS NULL)
+    ), 0)
+)`
+
+/** Resolve the wall time using the offsets on either side of a clock change. */
+function scheduledInstant(localTime: string, timeZone: string) {
+  const wallTime = Date.parse(localTime + ':00Z')
+  requireThat(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localTime) && Number.isFinite(wallTime)
+    && new Date(wallTime).toISOString().slice(0, 16) === localTime, 'Choose a valid send date and time')
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  })
+  const wallAt = (instant: number) => {
+    const p = Object.fromEntries(formatter.formatToParts(instant).map(({ type, value }) => [type, value]))
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
+  }
+  const candidates = [-86400000, 86400000].map(delta => {
+    const probe = wallTime + delta
+    return wallTime - (Date.parse(wallAt(probe) + ':00Z') - probe)
+  })
+  const matches = [...new Set(candidates)].filter(instant => wallAt(instant) === localTime)
+  requireThat(matches.length === 1, 'Choose an unambiguous time outside the daylight saving clock change')
+  requireThat(matches[0] > Date.now(), 'Choose a send time in the future')
+  return new Date(matches[0]).toISOString()
+}
+
+const scheduleInvoice: Command = { need: 'record', async run(c, b) {
+  const invoiceId = text(b.id, 'Invoice'), settings = await sendingSettings(c.db)
+  requireThat(b.timeZone === undefined || b.timeZone === settings.time_zone, 'The business time zone changed; reload and choose a time again', 409)
+  const localTime = text(b.localTime, 'Send date and time', 16), sendAt = scheduledInstant(localTime, settings.time_zone)
+  requireThat(await one(c.db, `SELECT 1 WHERE ${scheduledInvoiceEligible}`, invoiceId), 'Only an issued, unpaid invoice with a current customer can be scheduled', 409)
+  const customer = (await one(c.db, 'SELECT c.* FROM pt_contacts c JOIN pt_invoices i ON i.customer_id=c.id WHERE i.id=?', invoiceId))!
+  const to = recipients(b.to, customerRecipients(customer)), id = uid()
+  await run(c.db, [
+    authority(c.actor, 'record'), guard(scheduledInvoiceEligible, invoiceId),
+    guard('EXISTS (SELECT 1 FROM pt_sending WHERE id=1 AND time_zone=?)', settings.time_zone),
+    guard('EXISTS (SELECT 1 FROM pt_contacts WHERE id=? AND revision=?)', customer.id, customer.revision),
+    q(`INSERT INTO pt_invoice_email_schedules (id,invoice_id,recipients,local_time,time_zone,send_at,status,scheduled_by,created_at)
+       VALUES (?,?,?,?,?,?,'scheduled',?,?)`, id, invoiceId, JSON.stringify(to), localTime, settings.time_zone, sendAt, c.actor.email, now()),
+    audit(who(c.actor), 'invoice.schedule-email', 'invoice', invoiceId, { scheduleId: id, localTime, timeZone: settings.time_zone }),
+  ])
+  return { id, status: 'scheduled', sendAt }
+} }
+
+const cancelInvoiceEmail: Command = { need: 'record', async run(c, b) {
+  const invoiceId = text(b.id, 'Invoice'), id = text(b.scheduleId, 'Email schedule')
+  await run(c.db, [
+    authority(c.actor, 'record'),
+    q("UPDATE pt_invoice_email_schedules SET status='cancelled',finished_at=? WHERE id=? AND invoice_id=? AND status='scheduled'", now(), id, invoiceId), changed(),
+    audit(who(c.actor), 'invoice.cancel-email', 'invoice', invoiceId, { scheduleId: id }),
+  ])
+  return { id, status: 'cancelled' }
+} }
+
+export async function invoiceEmailSchedules(db: D1Database) {
+  const rows = await all(db, 'SELECT * FROM pt_invoice_email_schedules ORDER BY created_at DESC, rowid DESC')
+  return rows.map(s => ({ ...s, recipients: JSON.parse(s.recipients) as string[] }))
+}
+
+export async function sendScheduledInvoices(env: Bindings, at: Date) {
+  const db = env.DB, dueAt = at.toISOString()
+  // A worker interrupted after claiming an email may already have sent it.
+  await db.prepare(`UPDATE pt_invoice_email_schedules SET status='uncertain',finished_at=?,detail='Sending was interrupted; check the delivery history before scheduling again'
+    WHERE status='sending' AND claimed_at<=?`).bind(dueAt, new Date(at.getTime() - 15 * 60000).toISOString()).run()
+  const due = await all(db, "SELECT id FROM pt_invoice_email_schedules WHERE status='scheduled' AND send_at<=? ORDER BY send_at,id LIMIT 50", dueAt)
+  for (const { id } of due) {
+    const s = await one(db, `UPDATE pt_invoice_email_schedules SET status='sending',claimed_at=?
+      WHERE id=? AND status='scheduled' AND send_at<=? RETURNING *`, now(), id, dueAt)
+    if (!s) continue
+    const outcomes: string[] = []
+    let detail = ''
+    for (const recipient of JSON.parse(s.recipients) as string[]) {
+      try {
+        requireThat(await one(db, `SELECT 1 WHERE ${scheduledInvoiceEligible}`, s.invoice_id), 'The invoice is no longer open for sending', 409)
+        const result = await deliver(env, db, pantry('scheduled-invoices'), s.invoice_id, recipient, 'invoice', null, undefined, undefined, id)
+        outcomes.push(result?.status ?? 'failed')
+      } catch (error) {
+        outcomes.push(error instanceof Fault ? 'failed' : 'uncertain')
+        detail = error instanceof Fault ? error.message : 'Sending was interrupted; check the delivery history before scheduling again'
+        if (!(error instanceof Fault)) console.error('Scheduled invoice email interrupted', id)
+        break
+      }
+    }
+    const status = outcomes.includes('uncertain') ? 'uncertain' : new Set(outcomes).size > 1 ? 'partial' : outcomes[0] ?? 'failed'
+    await run(db, [q("UPDATE pt_invoice_email_schedules SET status=?,detail=?,finished_at=? WHERE id=? AND status='sending'", status, detail, now(), id)])
+  }
+}
+
 const pauseReminders: Command = { need: 'record', async run(c, b) {
   const inv = await invoice(c.db, text(b.id, 'Invoice'))
   const paused = b.paused === true || b.paused === 'true'
@@ -166,6 +264,8 @@ const saveSending: Command = { need: 'owner', async run(c, b) {
 export const deliveryCommands: Record<string, Command> = {
   ...invoiceLinkCommands,
   'invoice.send': sendInvoice,
+  'invoice.schedule-email': scheduleInvoice,
+  'invoice.cancel-email': cancelInvoiceEmail,
   'invoice.reminders': pauseReminders,
   'sending.save': saveSending,
 }
@@ -191,7 +291,7 @@ export function dueStep(dueDate: string, today: string, steps: number[], sent: n
 /** For the invoice screen: when each sent, open invoice's next reminder goes (today if one is due now). */
 export async function reminderPlans(db: D1Database) {
   const settings = await sendingSettings(db), today = businessDay(settings.time_zone), plans: Record<string, string | null> = {}
-  if (!settings.reminders_on) return { today, on: false, days: settings.reminder_days, plans }
+  if (!settings.reminders_on) return { today, timeZone: settings.time_zone, on: false, days: settings.reminder_days, plans }
   const sent = await all<{ invoice_id: string; step: number; recipient: string }>(db, "SELECT d.invoice_id, d.step, d.recipient FROM pt_deliveries d JOIN pt_invoices i ON i.id=d.invoice_id WHERE d.kind = 'reminder' AND d.step IS NOT NULL AND d.reminder_cycle=i.reminder_cycle")
   for (const inv of await all(db, "SELECT id, customer_id, due_date FROM pt_invoices WHERE kind = 'invoice' AND status = 'issued' AND void_date IS NULL AND sent_at IS NOT NULL AND reminders_paused = 0")) {
     const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
@@ -205,7 +305,7 @@ export async function reminderPlans(db: D1Database) {
     })
     plans[inv.id] = dates.sort()[0] ?? null
   }
-  return { today, on: true, days: settings.reminder_days, plans }
+  return { today, timeZone: settings.time_zone, on: true, days: settings.reminder_days, plans }
 }
 
 /** Send every reminder due today. Paid, paused and never-sent invoices get none; an ACH payment in flight pauses them. */
