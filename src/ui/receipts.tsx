@@ -29,7 +29,7 @@ function Preview({ r }: { r: D }) {
 function ReadLine({ r, reader }: { r: D; reader: D }) {
   if (r.pdfEvidence) return <p className="read-line"><Chip tone="info">Read from PDF text</Chip></p>
   if (r.read_status === 'read') return <p className="read-line"><Chip tone="info">Read with AI</Chip>{r.read_note && <span className="hint"> {r.read_note}</span>}</p>
-  if (r.read_status === 'no-key') return <p className="read-line"><Chip tone="warn">Not read</Chip> <span>Add a key to read receipts. {reader.canSet && <Link to="/app/settings/receipts">Add a key</Link>}</span></p>
+  if (r.read_status === 'no-key') return <p className="read-line"><Chip tone="warn">Not read</Chip> <span>{r.read_note || 'Add a key to read receipts.'} {reader.canSet && <Link to="/app/settings/receipts">Add a key</Link>}</span></p>
   return <p className="read-line"><Chip tone="warn">Not read</Chip> <span>{r.read_note}</span></p>
 }
 

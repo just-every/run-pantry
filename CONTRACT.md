@@ -1739,7 +1739,7 @@ Separately, with no model configured, upload two synthetic PDFs with selectable 
 1. Connect Plaid, Stripe and a model provider, and see each listed with its data, its path and its fees, with the Plaid row naming Pantry Connect and Plaid's per-connection fee.
 2. See the Pantry Connect mail row name what passes through the broker (each message, held until the carrier accepts it) and the carrier's per-message price, and the inbound row name the capture address and how long the broker holds a message.
 3. Rotate the Stripe key, export the archive and find no credential in it.
-4. Disconnect the model provider and see capture fall back to manual entry with nothing else affected.
+4. Disconnect the model provider and see a PDF that cannot be read locally fall back to manual entry. A selectable-text PDF still offers local suggestions. The books and other connections are unaffected.
 
 #### OPS-001 — Hosted operation, backups and scale
 

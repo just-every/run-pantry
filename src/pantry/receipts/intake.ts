@@ -41,7 +41,8 @@ export async function readWith(db: D1Database, env: Bindings, input: ReceiptInpu
       const { evidence, ...fields } = local
       return { status: 'read', note: '', model: null, pdf: evidence, reading: { ...fields, receipt: true, tax: null, category: null, note: '' } }
     }
-    return { status: 'failed', note: 'Pantry could not suggest details from the PDF. Enter them from the original.', model: null, reading: null }
+    return { status: 'unavailable' in state ? 'unavailable' : 'no-key',
+      note: 'Pantry could not suggest details from the PDF. Enter them from the original.', model: null, reading: null }
   }
   if ('unavailable' in state) return { status: 'unavailable', note: state.unavailable, model: null, reading: null }
   if ('missing' in state) return { status: 'no-key', note: state.missing, model: null, reading: null }

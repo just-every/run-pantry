@@ -89,7 +89,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "7e562e060b73e93fce4e68a6a8ea1a788d220e4c3d9230bdcf178edf760c61ad",
+      "sha256": "8d0b124790e3f751ff61313917c4d9f06f07fe3f3416daad2674e92d7c5690fa",
       "executable": false
     },
     "ADAPTING.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "429372761e33785ad1ebad85f13ca5d2f6a49d4c5deff22ee6cf3dea4ebf012f",
+      "sha256": "38f5e5e5f6dd2ca7400553b84efe756f07432bd7c8dded802368c6debb7074be",
       "executable": false
     },
     "DEMO.md": {
@@ -5673,7 +5673,7 @@
       "executable": false
     },
     "src/pantry/receipts/intake.ts": {
-      "sha256": "9887b84489756b7fd212db8f1e0776a5b57a1104e17dc711ae43bd65d1708ead",
+      "sha256": "bd6cda2b6b2db02fe7f44c7d18f05df6278d1012391cc362e6a5a74681774c11",
       "executable": false
     },
     "src/pantry/receipts/mail.ts": {
@@ -5701,7 +5701,7 @@
       "executable": false
     },
     "src/pantry/receipts/settings.ts": {
-      "sha256": "dc15f8a9ae63bafa164ed404ed109461dd8569be52ec004b7c3a1cd94805a8d2",
+      "sha256": "a5be1c262be0853636e9bcafbed2c17ec509e933ebc5da083a256943bbeeb786",
       "executable": false
     },
     "src/pantry/receipts/upload.ts": {
@@ -6617,7 +6617,7 @@
       "executable": false
     },
     "src/ui/activity-labels.ts": {
-      "sha256": "89fe8c9af90954b6d4f4aace2d728b78676e7af0a816e5022fa37f08371a3f17",
+      "sha256": "46d0b9624aad65c15a8543e9d5e76aa9868e098e58bea8693bebf63652ae074f",
       "executable": false
     },
     "src/ui/activity.tsx": {
@@ -7057,7 +7057,7 @@
       "executable": false
     },
     "src/ui/receipts.tsx": {
-      "sha256": "f9e546f9dc2d02b90c5e8c1a6cad8389198ad7043ee2616d6ea823e0862d6703",
+      "sha256": "9c438fed3c1687882f34b5b665986e7e54053f5394ae889f62d8961fcb68e27d",
       "executable": false
     },
     "src/ui/recognition-schedules.tsx": {
@@ -7325,7 +7325,7 @@
       "executable": false
     },
     "tests/api/data001-journey.mjs": {
-      "sha256": "46ea0e6f6532c6d813e874eb8a3d9b5fd04129e05bffdb6691bb37871f59ae29",
+      "sha256": "85bd132f52ca09d0244733ded7caf94e3a86e7e10762d7efbcac94d2e5d4d243",
       "executable": false
     },
     "tests/api/demo-worker.ts": {

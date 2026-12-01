@@ -33,7 +33,7 @@ const ACTIONS: Record<string, string> = {
   'proposal.file': 'Filed a proposal', 'proposal.approve': "Approved an agent's proposal", 'proposal.reject': "Rejected an agent's proposal", 'proposal.stale': 'A proposal went out of date',
   'question.ask': 'Asked a person', 'question.assign': 'Changed a question recipient',
   'question.read': 'Pantry read your answer', 'question.answer': 'Answered a question', 'question.dismiss': 'Set a question aside',
-  'reader.save': 'Set up receipt reading', 'reader.remove': 'Turned off receipt reading',
+  'reader.save': 'Set up AI receipt reading', 'reader.remove': 'Turned off AI receipt reading',
   'receipt.receive': 'Received a receipt', 'receipt.read': 'Read a receipt', 'receipt.attach': 'Attached a receipt', 'receipt.attach-by-rule': 'Receipt attached by rule', 'receipt.dismiss': 'Set a receipt aside', 'receipt.not-needed': 'Marked a receipt not needed',
   'receipt-address.create': 'Set up the receipt email address', 'receipt-address.remove': 'Removed the receipt email address',
   'receipt-rule.save': 'Saved a receipt rule', 'receipt-rule.remove': 'Removed a receipt rule',
