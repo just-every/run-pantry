@@ -45,14 +45,17 @@ test('SEARCH-001 transfer search uses active pairs, both ledger accounts and the
  }
  const find = (query = {}) => h.view('search?' + new URLSearchParams({ type: 'transfer', ...query }))
  const empty = { groups: [], nextCursor: null }
- await statement('Checking', acct['1000'], '8321', 'TRANSFER TO SAVINGS 9832', '-1800.54', 'OUT-351')
- assert.deepEqual(await find({ q: 'OUT-351' }), empty, 'a transfer half does not have a posted entry')
+ const outgoingRef = '123456780654321'
+ await statement('Checking', acct['1000'], '8321', 'TRANSFER TO SAVINGS 9832', '-1800.54', outgoingRef)
+ assert.deepEqual(await find({ q: outgoingRef }), empty, 'a transfer half does not have a posted entry')
  await statement('Savings', savings.id, '9832', 'TRANSFER FROM CHECKING 8321', '1800.54', 'IN-932')
  const result = await find({ q: '-1800.54' })
  const [record] = result.groups[0].records
  assert.equal(result.groups[0].records.length, 1)
  assert.equal(record.amount, 180054)
  assert.equal(record.status, 'posted')
+ assert.deepEqual(await find({ q: outgoingRef }), result)
+ assert.deepEqual(await find({ q: '-$1,800.54' }), result)
  for (const account of [acct['1000'], savings.id]) {
   assert.deepEqual(await find({ q: 'IN-932', account, min: '1800', max: '1801', status: 'posted' }), result)
  }
@@ -64,7 +67,7 @@ test('SEARCH-001 transfer search uses active pairs, both ledger accounts and the
   ['transfers:read', 'bank-lines:read', 'journals:read'],
  ]) {
   const credential = await h.command('integration.create', { name: 'Transfer search scope test', scopes })
-  const response = await h.send('/api/pantry/integration/v1/search?type=transfer&q=OUT-351', undefined, { headers: { authorization: `Bearer ${credential.token}` } })
+  const response = await h.send('/api/pantry/integration/v1/search?' + new URLSearchParams({ type: 'transfer', q: outgoingRef }), undefined, { headers: { authorization: `Bearer ${credential.token}` } })
   assert.equal(response.status, 200)
   assert.deepEqual(response.value, scopes.length === 3 ? result : empty)
  }

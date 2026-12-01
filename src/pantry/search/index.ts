@@ -2,7 +2,7 @@
 // Authorization is part of each SQL source, before filtering, limits or counts.
 import type { Actor, Person } from '../access'
 import { authority } from '../access'
-import { cents, date, requireThat, type Data } from '../core'
+import { cents, date, Fault, requireThat, type Data } from '../core'
 import { run } from '../db'
 import { limitedBanks } from '../access-policy/doors'
 
@@ -50,6 +50,16 @@ function visible(source: Source, actor: Actor, scopes: string[]) {
   return true
 }
 const pattern = (s: string) => '%' + s.replace(/[\\%_]/g, '\\$&') + '%'
+function searchAmount(query: string) {
+  if (!/^-?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(query)) return null
+  try {
+    return Math.abs(cents(query.replace(/^-\$/, '-'), 'Amount', { signed: true, zero: true }))
+  } catch (error) {
+    // A bank reference can look like a number larger than any valid amount.
+    if (error instanceof Fault && error.status === 400) return null
+    throw error
+  }
+}
 export async function search(db: D1Database, actor: Actor, query: URLSearchParams, scopes: string[] = []) {
   const q = (query.get('q') ?? '').trim(), type = query.get('type') ?? '', id = query.get('record') ?? ''
   requireThat(q.length <= 200, 'Search is at most 200 characters')
@@ -61,7 +71,7 @@ export async function search(db: D1Database, actor: Actor, query: URLSearchParam
   const min = query.get('min') ? Math.abs(cents(query.get('min'), 'Minimum', { signed: true, zero: true })) : null
   const max = query.get('max') ? Math.abs(cents(query.get('max'), 'Maximum', { signed: true, zero: true })) : null
   requireThat(min === null || max === null || min <= max, 'Minimum must not exceed maximum')
-  const amount = /^-?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(q) ? Math.abs(cents(q, 'Amount', { signed: true, zero: true })) : null
+  const amount = searchAmount(q)
   const queries: {sql:string;params:unknown[]}[] = []
   for (const source of sources.filter(s => visible(s,actor,scopes))) {
     if (type && ![source.kind, ...(source.kind === 'invoice' ? ['credit'] : [])].includes(type)) continue

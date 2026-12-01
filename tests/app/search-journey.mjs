@@ -26,7 +26,7 @@ export async function searchJourney(t) {
  await cmd('check.issue',{bankAccountId:bank.id,revision:settings.revision,date:'2026-03-20',items:[{kind:'expense',contactId:vendor.id,amount:'25.00',accountId:acct['6200'],description:'Office supplies',memo:'Printer paper'}]})
  const reserveLedger = await cmd('account.save', { code: '1010', name: 'Reserve savings', type: 'asset', subtype: 'bank' })
  const reserve = await cmd('bank-account.save', { name: 'Reserve savings', institution: 'Synthetic bank', accountId: reserveLedger.id, numberLast4: '3421', openingDate: '2026-01-01', openingBalance: '0' })
- const outgoingRef = 'TO-RESERVE-615', incomingRef = 'FROM-OPERATING-491'
+ const outgoingRef = '123456780654321', incomingRef = 'FROM-OPERATING-491'
  for (const [account, fileName, description, amount, reference] of [
   [bank, 'checking.csv', 'TRANSFER TO RESERVE SAVINGS 3421', '-2100.34', outgoingRef],
   [reserve, 'reserve.csv', 'TRANSFER FROM OPERATING CHECKING 4821', '2100.34', incomingRef],

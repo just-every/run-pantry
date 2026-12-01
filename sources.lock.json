@@ -5768,7 +5768,7 @@
       "executable": false
     },
     "src/pantry/search/index.ts": {
-      "sha256": "3b548199d54e1783a8551ae22173171018e81a074b735b2d728de65416b6b317",
+      "sha256": "b9df1e4e382c79cd2b6f4093fd88a84398b1506ce94cc61bee2a6504d0c8674a",
       "executable": false
     },
     "src/pantry/settings.ts": {
@@ -7276,7 +7276,7 @@
       "executable": false
     },
     "tests/api/search.test.mjs": {
-      "sha256": "159405f9fa2981bfcbb13acfbb73fe546d1756b3c211f60ee13ae78f3d613127",
+      "sha256": "d0622734d4cfbe0de07de33e1ce17360c1945627124571f95b7eee1a016099a6",
       "executable": false
     },
     "tests/api/security.test.mjs": {
@@ -7548,7 +7548,7 @@
       "executable": false
     },
     "tests/app/search-journey.mjs": {
-      "sha256": "78a4dc81e1308cbd4e2f16db0de8a400a62aecbbae38f8d126be581c23a55bcc",
+      "sha256": "6c9a2ffb9135d5c5d1b3c0940dcfbb127ccedf4744c82a003f4fc652f1640799",
       "executable": false
     },
     "tests/app/standing-journey.mjs": {
