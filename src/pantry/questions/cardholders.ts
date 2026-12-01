@@ -1,0 +1,75 @@
+import { runtimeBindings, type Bindings } from '../../auth.server'
+import { authority, who } from '../access'
+import type { Command } from '../context'
+import { now, optionalText, requireThat, text, uid } from '../core'
+import { all, audit, guard, one, q, run } from '../db'
+import { cardholderCharge } from '../receipts/attachments'
+import { seal, unseal } from '../seal'
+import { attachQuestionReceipt, type Answer } from './answer'
+import { OPEN, question, type Question } from './store'
+
+const PURPOSE = 'cardholder-receipt-request'
+export const receiptFileType = /^(application\/pdf|image\/(png|jpeg|webp|gif))$/
+export const receiptFileLimit = 1_500_000
+export type CardholderCharge = { id: string; email: string; assignment_revision: string; card_name: string; number_last4: string; amount_cents: number }
+
+export async function cardholderAssignments(db: D1Database) {
+  return all(db, `SELECT b.id, b.name, b.number_last4, h.email, h.revision
+    FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
+    LEFT JOIN pt_receipt_cardholders h ON h.bank_account_id = b.id
+    WHERE a.type = 'liability' AND a.subtype = 'bank' ORDER BY b.name, b.id`)
+}
+
+export const saveCardholder: Command = { need: 'owner', async run(c, b) {
+  const id = text(b.cardId, 'Card')
+  const card = await one(c.db, `SELECT b.id, h.revision FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
+    LEFT JOIN pt_receipt_cardholders h ON h.bank_account_id = b.id
+    WHERE b.id = ? AND a.type = 'liability' AND a.subtype = 'bank'`, id)
+  requireThat(card, 'Card account not found', 404)
+  const email = optionalText(b.email, 'Cardholder email', 254).toLowerCase()
+  if (email) {
+    requireThat(/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(email), 'Enter a valid cardholder email')
+    requireThat(b.consent === true, 'Confirm the cardholder agreed to receipt requests by email')
+  }
+  const revision = b.revision || null
+  requireThat(card.revision === revision, 'The cardholder assignment changed; reload', 409)
+  await run(c.db, [
+    authority(c.actor, 'owner'),
+    guard('(SELECT revision FROM pt_receipt_cardholders WHERE bank_account_id = ?) IS ?', id, revision),
+    email ? q(`INSERT INTO pt_receipt_cardholders (bank_account_id, email, consented_by, consented_at, revision)
+      VALUES (?, ?, ?, ?, ?) ON CONFLICT(bank_account_id) DO UPDATE SET email = excluded.email,
+      consented_by = excluded.consented_by, consented_at = excluded.consented_at, revision = excluded.revision`,
+    id, email, c.actor.email, now(), uid()) : q('DELETE FROM pt_receipt_cardholders WHERE bank_account_id = ?', id),
+    audit(who(c.actor), email ? 'receipt.cardholder-assigned' : 'receipt.cardholder-removed', 'bank-account', id, { email }),
+  ])
+  return { cards: await cardholderAssignments(c.db) }
+} }
+
+export async function currentCardholder(db: D1Database, qn: Question) {
+  if (qn.kind !== 'missing-receipt' || qn.subject_kind !== 'journal') return null
+  return one<CardholderCharge>(db, `SELECT * FROM (${cardholderCharge}) WHERE id = ?`, qn.subject_id)
+}
+
+export const cardholderStillAssigned = `EXISTS (SELECT 1 FROM (${cardholderCharge}) WHERE id = ? AND assignment_revision = ? AND email = ?)`
+
+export async function cardholderUploadLink(env: Bindings, qn: Question, revision: string) {
+  const expires = Date.now() + 30 * 86_400_000
+  const token = await seal(env.SESSION_SECRET, PURPOSE, JSON.stringify([qn.id, revision, expires]))
+  return `${runtimeBindings(env).AUTH_ORIGIN}/receipt-request/${encodeURIComponent(token)}`
+}
+
+export async function cardholderUploadRequest(env: Bindings, token: string) {
+  const opened = token.length <= 400 && await unseal(env.SESSION_SECRET, PURPOSE, token)
+  requireThat(opened, 'Receipt request not found', 404)
+  const [id, revision, expires] = JSON.parse(opened) as [string, string, number]
+  requireThat(Date.now() <= expires, 'This receipt link has expired', 410)
+  const qn = await question(env.DB, id), card = await currentCardholder(env.DB, qn)
+  requireThat(OPEN.includes(qn.status) && card?.assignment_revision === revision && qn.receipt_card_revision === revision,
+    'This receipt request is closed', 410)
+  return { qn, card }
+}
+
+export async function attachCardholderReceipt(db: D1Database, qn: Question, card: CardholderCharge, file: NonNullable<Answer['document']>, via: 'email' | 'app') {
+  return attachQuestionReceipt(db, qn, file, '', { audit: { email: card.email, kind: 'person' }, via },
+    guard(cardholderStillAssigned, qn.subject_id, card.assignment_revision, card.email))
+}

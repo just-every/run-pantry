@@ -18,6 +18,7 @@ export const StatusChip = ({ status }: { status: string }) => <Chip tone={STATUS
 
 const FILES = ['category', 'invoice', 'bill', 'transfer', 'posting']
 const doLabel = (c: D) => FILES.includes(c.action.type) ? 'File it' : c.action.type === 'no-receipt' ? 'Save the reason' : 'Answer'
+const questionRecipient = (q: D) => (q.receipt_card_revision && q.emailed_to) || q.assignee
 
 /** The conversation: Pantry's question and what it did, and the owner's answers in the app or by email. */
 export function Thread({ messages }: { messages: D[] }) {
@@ -38,8 +39,9 @@ export function QuestionCard({ q, onDone, focused = false, compact = false }: { 
     <p>{q.why}</p>
     <dl className="facts record">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     <p className="hint">{asked}{q.recordLink && <> · <a href={q.recordLink}>Open the record</a></>}</p>
-    <p className="hint">For {q.assignee ? who(q.assignee) : 'the owner'}{q.assignee && <> · {q.assignee}</>}</p>
-    {can && (q.status === 'open' || q.status === 'confirm') && <AssignAccountant q={q} onDone={onDone} />}
+    <p className="hint">For {questionRecipient(q) ? who(questionRecipient(q)) : 'the owner'}</p>
+    {q.receipt_card_replied_at && q.status === 'open' && <p className="hint">The cardholder replied. The charge still needs a receipt or waiver.</p>}
+    {can && !q.receipt_card_revision && (q.status === 'open' || q.status === 'confirm') && <AssignAccountant q={q} onDone={onDone} />}
     <QuestionAnswer q={q} onDone={onDone} compact={compact} />
     {q.messages.length > 0 && <details className="details" open={!compact && q.messages.length > 1}><summary>Conversation ({q.messages.length})</summary><Thread messages={q.messages} /></details>}
   </Card>
@@ -104,7 +106,7 @@ function ReceiptUpload({ q, onDone }: { q: D; onDone: () => Promise<void> }) {
 
 function AgentStatus({ agent, open, onRun }: { agent: D; open: number; onRun: () => Promise<void> }) {
   const can = useShared().state.actor.can.record, r = agent.lastRun
-  const mail = agent.mail === 'ready' ? (agent.settings.emailOn ? `Emails new questions to ${agent.owner}, up to ${agent.settings.perDay} a day.` : 'Email is off; questions wait here.') : agent.mail === 'local' ? 'This computer sends no email, so questions wait here.' : 'No mail provider is set up, so questions wait here.'
+  const mail = agent.mail === 'ready' ? (agent.settings.emailOn ? `Emails ${agent.owner} and assigned cardholders, up to ${agent.settings.perDay} messages a day.` : 'Email is off; questions wait here.') : agent.mail === 'local' ? 'This computer sends no email, so questions wait here.' : 'No mail provider is set up, so questions wait here.'
   return <Card title="How Pantry checks">
     <ul className="plain">
       <li><strong>{r ? <>Last checked {day(r.at)}</> : 'Not checked yet'}</strong>{r && <span className="hint"> · {r.found} {r.found === 1 ? 'thing' : 'things'} to ask about; {open} open now</span>}</li>
@@ -124,17 +126,42 @@ function AgentSettings({ agent, onSaved }: { agent: D; onSaved: () => Promise<vo
       const f = Object.fromEntries(new FormData(e.currentTarget))
       try { await command('books-agent.save', { ...f, emailOn: f.emailOn === 'on', revision: s.revision }); setSaved(true); await onSaved() } catch (err) { setError((err as Error).message) }
     }}><div className="grid-form">
-      <label className="remember field-wide"><input type="checkbox" name="emailOn" defaultChecked={s.emailOn} /> Email me each new question</label>
-      <Field label="Questions a day, at most" name="perDay" type="number" min={1} max={20} defaultValue={s.perDay} required />
+      <label className="remember field-wide"><input type="checkbox" name="emailOn" defaultChecked={s.emailOn} /> Email book questions and receipt requests</label>
+      <Field label="Emails a day, at most" name="perDay" type="number" min={1} max={20} defaultValue={s.perDay} required />
       <Field label="Ask about a deposit after (days)" name="depositDays" type="number" min={0} max={90} defaultValue={s.depositDays} required />
       <Field label="Ask about an unfiled payment or missing receipt after (days)" name="fileDays" type="number" min={0} max={120} defaultValue={s.fileDays} required />
-      <Field label="Ask for receipts from (amount)" name="receiptAmount" defaultValue={s.receiptAmount} required hint="Costs under this need no receipt question" />
+      <Field label="Receipt threshold (amount)" name="receiptAmount" defaultValue={s.receiptAmount} required hint="Posted card charges above this amount need a receipt at close." />
+      <Field label="Days between receipt reminders" name="receiptReminderDays" type="number" min={1} max={90} defaultValue={s.receiptReminderDays} required />
       <p className="hint field-wide">{agent.replyTo ? <>Replies come back to your Pantry address, {agent.replyTo}: reply with a number, in your own words, or with the receipt attached.</>
         : agent.hosting === 'local' ? 'On this computer no email reaches Pantry; answer here, or send a saved reply (.eml) to your Pantry address in Settings › Receipts to try it.'
         : agent.hosting === 'no-domain' ? 'RER Managed hosting has no domain of yours yet, so replies cannot reach Pantry; the emails link here to answer.'
         : <>To answer by replying, create your Pantry address in <a href="/app/settings/receipts">Settings › Receipts</a>. Until then the emails link here to answer.</>}</p>
     </div><div className="form-end"><button className="btn btn-primary">Save</button>{saved && <span role="status" className="hint">Saved.</span>}{error && <p role="alert" className="error">{error}</p>}</div></form>
   </Card>
+}
+
+function Cardholders({ cards, onSaved }: { cards: D[]; onSaved: () => Promise<void> }) {
+  return <Card title="Cardholders">
+    {cards.length ? <div className="stack">{cards.map(card => <CardholderForm key={`${card.id}:${card.revision}`} card={card} onSaved={onSaved} />)}</div>
+      : <p>Link a credit card account in <a href="/app/bank">Bank</a> to assign its receipt requests.</p>}
+  </Card>
+}
+
+function CardholderForm({ card, onSaved }: { card: D; onSaved: () => Promise<void> }) {
+  const [error, setError] = useState(''), [saving, setSaving] = useState(false)
+  const [consent, setConsent] = useState(!!card.email)
+  return <form className="form" onSubmit={async e => {
+    e.preventDefault(); setError(''); setSaving(true)
+    const form = new FormData(e.currentTarget)
+    try {
+      await command('receipt.cardholder-save', { cardId: card.id, revision: card.revision, email: form.get('email'), consent: form.get('consent') === 'on' })
+      await onSaved()
+    } catch (err) { setError((err as Error).message) } finally { setSaving(false) }
+  }}>
+    <Field label={`${card.name} · ending ${card.number_last4}`} type="email" name="email" defaultValue={card.email ?? ''} onChange={() => setConsent(false)} maxLength={254} hint="Enter the cardholder’s email. Clear it to remove the assignment." />
+    <label className="remember"><input type="checkbox" name="consent" checked={consent} onChange={e => setConsent(e.target.checked)} /> The cardholder agreed to receive receipt requests by email</label>
+    <div className="form-end"><button type="submit" className="btn btn-secondary" disabled={saving}>Save cardholder</button>{error && <p role="alert" className="error">{error}</p>}</div>
+  </form>
 }
 
 export function Questions({ focus }: { focus?: string }) {
@@ -156,7 +183,7 @@ export function Questions({ focus }: { focus?: string }) {
         {current && <QuestionCard key={current.id} q={current} onDone={refresh} focused={current === focused} />}
         {rest.length > 0 && <Card title={`Still to answer (${rest.length})`}>
           <ol className="answered">{rest.map((x: D) => <li key={x.id}>
-            <div><strong>{x.title}</strong><span className="hint">{x.why}</span><span className="hint">For {x.assignee ? who(x.assignee) : 'the owner'}</span></div>
+            <div><strong>{x.title}</strong><span className="hint">{x.why}</span><span className="hint">For {questionRecipient(x) ? who(questionRecipient(x)) : 'the owner'}</span></div>
             <span className="answered-end"><StatusChip status={x.status} /><button type="button" className="btn btn-secondary btn-small" onClick={() => { setPicked(x.id); window.scrollTo({ top: 0 }) }}>Answer</button></span>
           </li>)}</ol>
         </Card>}
@@ -171,6 +198,7 @@ export function Questions({ focus }: { focus?: string }) {
       <div className="stack">
         <AgentStatus agent={data.agent} open={data.open.length} onRun={async () => { await command('books-agent.run', {}); await refresh() }} />
         {shared.state.actor.can.owner && <AgentSettings agent={data.agent} onSaved={refresh} />}
+        {shared.state.actor.can.owner && <Cardholders cards={data.agent.cards} onSaved={refresh} />}
       </div>
     </div>
   </>
@@ -184,7 +212,7 @@ export function MonthQuestions({ questions, month, onDone }: { questions: D[]; m
     {!questions.length ? <p>Pantry has asked nothing about {month}.</p> : <>
       {next && <QuestionCard key={next.id} q={next} onDone={onDone} compact />}
       <ol className="answered month-thread">{questions.filter(x => x !== next).map(x => <li key={x.id}>
-        <div><strong>{x.title}</strong><span className="hint">{x.status === 'open' || x.status === 'confirm' ? x.question : x.answer ? <>“{x.answer}” — {who(x.answered_by)}{x.answered_via === 'email' ? ' by email' : ''}</> : x.messages.at(-1)?.body}</span><span className="hint">For {x.assignee ? who(x.assignee) : 'the owner'}</span></div>
+        <div><strong>{x.title}</strong><span className="hint">{x.status === 'open' || x.status === 'confirm' ? x.question : x.answer ? <>“{x.answer}”{x.answered_by ? <> — {who(x.answered_by)}{x.answered_via === 'email' ? ' by email' : ''}</> : null}</> : x.messages.at(-1)?.body}</span><span className="hint">For {questionRecipient(x) ? who(questionRecipient(x)) : 'the owner'}</span></div>
         <span className="answered-end"><StatusChip status={x.status} />{(x.status === 'open' || x.status === 'confirm') && <Link to="/app/questions" search={{ q: x.id }}>Answer</Link>}</span>
       </li>)}</ol>
     </>}

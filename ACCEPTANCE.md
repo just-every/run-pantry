@@ -560,8 +560,8 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 1. Leave three card lines over $75 without receipts.
 2. See requests sent to their cardholders, a reply by email attaching the receipt to the right line, a second reminder for an unanswered request, and the remaining line as a close exception until waived with a reason.
 
-**Evidence.** `src/pantry/close.ts`, `src/pantry/questions/checks.ts`, `src/ui/close.tsx`, `tests/api/receipts.test.mjs`, `tests/api/questions.test.mjs`
-**Gap.** Spending without a receipt is listed at close with "Add receipt" and "No receipt needed", and a cost over the receipt amount (default $75) with no receipt past the set age becomes a question emailed to the owner, whose reply can attach the receipt; requests to the person who made the charge, push and SMS, repeated reminders and a waivable close exception per line do not exist.
+**Evidence.** Covering journey: “CAPTURE-008 cardholders receive requests and unanswered reminders, attach receipts by reply or upload, and a post-grant waiver clears close” (`tests/api/questions.test.mjs`). Evidence: `src/pantry/questions/cardholders.ts`, `src/pantry/questions/cardholder-upload.ts`, `src/pantry/questions/mail.ts`, `src/pantry/receipts/attachments.ts`, `src/pantry/close.ts`, `src/ui/questions.tsx`, `src/ui/close.tsx`.
+**Gap.** The owner assigns a card account by its last four and records email consent. Pantry emails the assigned cardholder and repeats on the owner’s schedule while unanswered. A reply with an attachment or a private photo/PDF upload files evidence against the charge. Close lists posted card charges above the threshold until the receipt or a post-grant waiver with a reason is recorded. Grouped entries with several funding legs or statement charges still need manual receipt handling. Coaster cardholder mapping, push and SMS are unimplemented.
 
 ### Invoicing that gets paid
 

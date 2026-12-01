@@ -146,7 +146,7 @@ export async function receiveMail(env: Bindings, recipients: string[], raw: Uint
   const ours = (r: string) => { const a = (/<([^<>]+)>/.exec(r)?.[1] ?? r).trim().toLowerCase(); return !!live && (sameText(a, live.address) || sameText(a, live.exactAddress)) }
   if (!live || !recipients.some(ours)) return { result: 'refused', reason: 'Unknown address' }
   // A reply to one of Pantry's questions answers it; everything else is a receipt.
-  const reply = await receiveReply(env, raw)
+  const reply = await receiveReply(env, raw, envelopeFrom)
   if (reply.result === 'refused') return reply
   if (reply.result !== 'not-mine') return { result: 'reply', question: reply.question, outcome: reply.result }
   let parsed: Parsed | null = null

@@ -17,6 +17,13 @@ const PATHS = [
 /** SQL condition: the entry `alias` keeps at least one document. */
 export const hasDocument = (alias: string) => '(' + PATHS.map(p => `EXISTS (SELECT 1 FROM (${p}) x WHERE x.entry_id = ${alias}.id)`).join(' OR ') + ')'
 
+const needsReceipt = (entry: string) => `${entry}.status = 'posted' AND ${entry}.reversed_by_id IS NULL AND ${entry}.reverses_id IS NULL
+  AND NOT ${hasDocument(entry)}
+  AND NOT EXISTS (SELECT 1 FROM pt_receipt_waivers w WHERE w.entry_id = ${entry}.id)`
+
+export const journalReceiptOutstanding = (id: string) =>
+  `EXISTS (SELECT 1 FROM pt_journal_entries e WHERE e.id = ${id} AND ${needsReceipt('e')})`
+
 /** The documents of each entry, by entry id. */
 export async function entryDocuments(db: D1Database) {
   const out: Record<string, Data[]> = {}, seen = new Set<string>()
@@ -36,13 +43,35 @@ export async function entryDocuments(db: D1Database) {
 export async function missingReceipts(db: D1Database, start: string, end: string) {
   return all(db, `SELECT e.id, e.number, e.entry_date, e.memo, e.source_kind, SUM(l.credit_cents) AS amount_cents
     FROM pt_journal_entries e JOIN pt_journal_lines l ON l.entry_id = e.id JOIN pt_accounts a ON a.id = l.account_id AND a.subtype = 'bank'
-    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.entry_date BETWEEN ? AND ? AND l.credit_cents > 0
+    WHERE ${needsReceipt('e')} AND e.entry_date BETWEEN ? AND ? AND l.credit_cents > 0
       AND EXISTS (SELECT 1 FROM pt_journal_lines o JOIN pt_accounts oa ON oa.id = o.account_id WHERE o.entry_id = e.id AND oa.subtype <> 'bank')
       AND NOT EXISTS (SELECT 1 FROM pt_payments p JOIN pt_allocations x ON x.source_kind = 'payment' AND x.source_id = p.id AND x.target_kind = 'bill' WHERE p.journal_id = e.id)
-      AND NOT ${hasDocument('e')}
-      AND NOT EXISTS (SELECT 1 FROM pt_receipt_waivers w WHERE w.entry_id = e.id)
     GROUP BY e.id ORDER BY e.entry_date, e.number`, start, end)
 }
+
+// A liability account linked to Bank is a card account. Match the credited
+// card leg of a posted expense, regardless of how it was filed.
+export const missingCardCharges = `SELECT e.id, e.entry_date, e.number, e.memo, b.id AS card_id,
+    b.name AS card_name, b.number_last4, l.credit_cents AS amount_cents
+  FROM pt_journal_entries e JOIN pt_journal_lines l ON l.entry_id = e.id
+  JOIN pt_bank_accounts b ON b.account_id = l.account_id
+  JOIN pt_accounts a ON a.id = l.account_id AND a.type = 'liability' AND a.subtype = 'bank'
+  WHERE ${needsReceipt('e')} AND l.credit_cents > (SELECT receipt_cents FROM pt_books_agent WHERE id = 1)
+    AND EXISTS (SELECT 1 FROM pt_journal_lines x JOIN pt_accounts xa ON xa.id = x.account_id
+      WHERE x.entry_id = e.id AND x.debit_cents > 0 AND xa.type = 'expense')
+    AND NOT EXISTS (SELECT 1 FROM pt_payments p JOIN pt_allocations x
+      ON x.source_kind = 'payment' AND x.source_id = p.id AND x.target_kind = 'bill' WHERE p.journal_id = e.id)`
+
+/** An entry with several funding legs or statement charges has no safe recipient. */
+export const cardholderCharge = `SELECT charge.*, h.email, h.revision AS assignment_revision
+  FROM (${missingCardCharges}) charge JOIN pt_receipt_cardholders h ON h.bank_account_id = charge.card_id
+  WHERE NOT EXISTS (SELECT 1 FROM pt_periods p WHERE p.status = 'locked' AND charge.entry_date BETWEEN p.start_date AND p.end_date)
+    AND (SELECT COUNT(*) FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id
+      WHERE l.entry_id = charge.id AND a.subtype = 'bank' AND l.credit_cents > 0) = 1
+    AND (SELECT COUNT(DISTINCT mb.bank_line_id) FROM pt_journal_lines l
+      JOIN pt_match_postings mp ON mp.journal_line_id = l.id AND mp.active = 1
+      JOIN pt_match_bank_lines mb ON mb.match_id = mp.match_id AND mb.active = 1
+      WHERE l.entry_id = charge.id) <= 1`
 
 const STOP = new Set(['the', 'inc', 'llc', 'co', 'corp', 'company', 'ltd', 'store', 'shop', 'pos', 'debit', 'purchase', 'card', 'payment', 'online', 'www', 'com'])
 const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w))

@@ -9,6 +9,7 @@ import { authority, allowed, who, type Person } from '../access'
 import { date, now, optionalText, requireThat, text, uid, usd, type Data } from '../core'
 import { all, audit, changed, guard, one, q, run, type AuditActor, type Sql } from '../db'
 import { documentInsert } from '../contacts'
+import { journalReceiptOutstanding } from '../receipts/attachments'
 import { matchInput, matchPlan } from '../matching'
 import { newRuleStatements, payeeKey } from '../rules'
 import { categoryEffect, NetIncome, type Choice } from './checks'
@@ -75,7 +76,7 @@ async function chosen(db: D1Database, qn: Question, a: Answer): Promise<Choice> 
   return { id: `account:${account.id}`, label: `${account.code} ${account.name}`, effect: await categoryEffect(new NetIncome(db), account, qn.amount_cents, qn.period), action: { type: 'category', accountId: account.id }, learn: true }
 }
 
-const settle = (qn: Question, status: string, by: Answerer, answer: string, result: { kind?: string; id?: string; rule?: string } = {}): Sql[] => [
+const settle = (qn: Question, status: string, by: Pick<Answerer, 'audit' | 'via'>, answer: string, result: { kind?: string; id?: string; rule?: string } = {}): Sql[] => [
   q(`UPDATE pt_questions SET status = ?, answer = ?, answered_by = ?, answered_via = ?, answered_at = ?, pending = NULL, result_kind = ?, result_id = ?, rule_id = ?, revision = ? WHERE id = ? AND revision = ? AND status IN ('open', 'confirm')`,
     status, answer.slice(0, 1000), by.audit.email, by.via, now(), result.kind ?? null, result.id ?? null, result.rule ?? null, uid(), qn.id, qn.revision), changed(),
 ]
@@ -142,6 +143,19 @@ async function learn(db: D1Database, qn: Question, accountId: string, by: Answer
   return { id: rule.id }
 }
 
+/** Keep the original and settle the exact question in the same write. */
+export async function attachQuestionReceipt(db: D1Database, qn: Question, file: NonNullable<Answer['document']>, note: string, by: Pick<Answerer, 'audit' | 'via'>, fence: Sql) {
+  requireThat(qn.kind === 'missing-receipt' && OPEN.includes(qn.status), 'This question no longer needs a receipt', 409)
+  const doc = await documentInsert({ actor: by.audit }, { ...file, linkedKind: qn.subject_kind, linkedId: qn.subject_id, note: `Sent in answer to Pantry's question${by.via === 'email' ? ' by email' : ''}` })
+  await run(db, [fence,
+    ...(qn.subject_kind === 'journal' ? [guard(journalReceiptOutstanding('?'), qn.subject_id)] : []),
+    ...doc.statements, ...settle(qn, 'filed', by, `Sent the receipt (${file.name})${note ? `: ${note}` : ''}`, { kind: 'document', id: doc.id }),
+    say(qn.id, by.audit.email, by.via, `Sent ${file.name}${note ? ` — ${note}` : ''}`),
+    say(qn.id, AGENT.email, 'agent', `Attached ${file.name} to the ${qn.subject_kind === 'bill' ? 'bill' : 'entry'}.`),
+    audit(by.audit, 'question.answer', 'question', qn.id, { kind: qn.kind, via: by.via, document: doc.id, sha256: doc.sha256 })])
+  return question(db, qn.id)
+}
+
 /** Apply a definite answer. Returns the question as it now stands. */
 export async function answer(env: Bindings, db: D1Database, id: string, a: Answer, by: Answerer): Promise<Question> {
   questionScope(by)
@@ -149,14 +163,7 @@ export async function answer(env: Bindings, db: D1Database, id: string, a: Answe
   requireThat(OPEN.includes(qn.status), qn.status === 'resolved' ? 'This no longer needs an answer' : 'This question is already answered', 409)
   const note = optionalText(a.note, 'Note', 500)
   // A receipt sent for a cost without one: kept byte for byte and attached to the record.
-  if (a.document) {
-    requireThat(qn.kind === 'missing-receipt', 'Only a question about a receipt takes a file')
-    const doc = await documentInsert({ actor: by.audit }, { ...a.document, linkedKind: qn.subject_kind, linkedId: qn.subject_id, note: `Sent in answer to Pantry's question${by.via === 'email' ? ' by email' : ''}` })
-    await run(db, [by.authority('record'), ...doc.statements, ...settle(qn, 'filed', by, `Sent the receipt (${a.document.name})${note ? `: ${note}` : ''}`, { kind: 'document', id: doc.id }),
-      say(qn.id, by.audit.email, by.via, `Sent ${a.document.name}${note ? ` — ${note}` : ''}`), say(qn.id, AGENT.email, 'agent', `Attached ${a.document.name} to the ${qn.subject_kind === 'bill' ? 'bill' : 'entry'}.`),
-      audit(by.audit, 'question.answer', 'question', qn.id, { kind: qn.kind, via: by.via, document: doc.id, sha256: doc.sha256 })])
-    return question(db, id)
-  }
+  if (a.document) return attachQuestionReceipt(db, qn, a.document, note, by, by.authority('record'))
   const c = await chosen(db, qn, a)
   const said = `${c.label}${note ? ` — ${note}` : ''}`
   // A From header identifies where a proposal should wait, not who has authority to apply it.
@@ -184,7 +191,9 @@ export async function answer(env: Bindings, db: D1Database, id: string, a: Answe
       if (qn.subject_kind === 'bill') {
         await run(db, [by.authority('post'), q('UPDATE pt_bills SET evidence_waived = ?, revision = ? WHERE id = ? AND evidence_waived IS NULL', `${note} — ${by.audit.email}`, uid(), qn.subject_id), changed(),
           ...base('filed', { kind: 'bill', id: qn.subject_id }), say(qn.id, AGENT.email, 'agent', 'Recorded your reason on the bill.'), audit(by.audit, 'bill.evidence-waived', 'bill', qn.subject_id, { reason: note, question: qn.id })])
-      } else await run(db, [by.authority('post'), q('INSERT INTO pt_receipt_waivers (entry_id, reason, waived_by, waived_at) VALUES (?, ?, ?, ?)', qn.subject_id, note.slice(0, 300), by.audit.email, now()),
+      } else await run(db, [by.authority('post'), guard(journalReceiptOutstanding('?'), qn.subject_id),
+        guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE id = ? AND status = 'locked')", qn.period),
+        q('INSERT INTO pt_receipt_waivers (entry_id, reason, waived_by, waived_at) VALUES (?, ?, ?, ?)', qn.subject_id, note.slice(0, 300), by.audit.email, now()),
         ...base('filed', { kind: 'journal', id: qn.subject_id }), say(qn.id, AGENT.email, 'agent', 'Recorded your reason on the entry: no receipt needed.'), audit(by.audit, 'receipt.not-needed', 'journal', qn.subject_id, { reason: note, question: qn.id })])
       break
     }

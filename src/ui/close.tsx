@@ -17,21 +17,27 @@ import { ContinuousChecks } from './continuous-checks'
 function ReceiptsCard({ s, onChange }: { s: D; onChange: () => Promise<void> }) {
   const can = useShared().state.actor.can, [waiving, setWaiving] = useState<string | null>(null), open = s.status !== 'locked'
   const bills = s.checks.find((c: D) => c.key === 'evidence')?.items ?? []
+  const cards: D[] = s.checks.find((c: D) => c.key === 'card-receipts')?.items ?? []
   const count = s.receipts.missing.length + bills.length
-  return <Card title={<><Icon name="receipt" /> Receipts</>} actions={count ? <Chip tone="warn">{count} without a receipt</Chip> : <Chip tone="good">Every entry has its receipt</Chip>}>
+  return <div id="close-receipts"><Card title={<><Icon name="receipt" /> Receipts</>} actions={count ? <Chip tone="warn">{count} without a receipt</Chip> : <Chip tone="good">Every entry has its receipt</Chip>}>
     <Table heads={['Date', 'Entry', 'Amount', '']} figures={[2]} empty={s.receipts.waived.length ? `Every entry in ${monthName(s.id)} has its receipt or a recorded reason.` : `Every entry in ${monthName(s.id)} has its receipt.`}>
-      {s.receipts.missing.map((m: D) => <tr key={m.id}><td>{day(m.entry_date)}</td><td>{m.memo}{m.number ? <small className="sub"> · entry {m.number}</small> : null}</td><td className="fig">{usd(m.amount_cents)}</td>
+      {s.receipts.missing.map((m: D) => {
+        const charges = cards.filter(c => c.id === m.id)
+        return <tr key={m.id}><td>{day(m.entry_date)}</td><td>{m.memo}{m.number ? <small className="sub"> · entry {m.number}</small> : null}
+          {charges.length > 0 && <small className="sub"> · {charges.map(c => `${c.card} ending ${c.last4}`).join(', ')}</small>}</td><td className="fig">{usd(m.amount_cents)}</td>
         <td>{open && can.record && <div className="row-actions"><span className="hint">Add receipt</span><CaptureButtons compact target={{ kind: 'journal', id: m.id }} onDone={onChange} />
           {can.post && (waiving === m.id
             ? <Form label="Save reason" submit={b => command('receipt.not-needed', { entryId: m.id, ...b })} onDone={async () => { setWaiving(null); await onChange() }} className="inline-form"><Field label="Why no receipt" name="reason" required /></Form>
-            : <button type="button" className="btn btn-link" onClick={() => setWaiving(m.id)}>No receipt needed</button>)}</div>}</td></tr>)}
+            : <button type="button" className="btn btn-link" onClick={() => setWaiving(m.id)}>No receipt needed</button>)}</div>}</td></tr>
+      })}
       {bills.map((b: D) => <tr key={b.id}><td>{day(b.date)}</td><td>Bill {b.label}</td><td className="fig">{usd(b.amount_cents)}</td><td>{open && can.record && <div className="row-actions"><span className="hint">Add receipt</span><CaptureButtons compact target={{ kind: 'bill', id: b.id }} onDone={onChange} /></div>}</td></tr>)}
     </Table>
     {s.receipts.waived.length > 0 && <p className="hint">No receipt needed: {s.receipts.waived.map((w: D) => `${w.memo} (${w.reason})`).join('; ')}.</p>}
-  </Card>
+  </Card></div>
 }
 
 const LINK: Record<string, string> = { 'stripe-clearing': '/app/settings/stripe', bank: '/app/bank', feeds: '/app/bank', drafts: '/app/books', evidence: '/app/sales', subledgers: '/app/reports', 'trial-balance': '/app/reports', proposals: '/app/agents', 'year-end-1099': '/app/reports?report=contractors', 'year-end-payroll': '/app/settings/payroll', questions: '/app/questions' }
+const SECTION: Record<string, string> = { recognition: '#recognition', 'card-receipts': '#close-receipts' }
 
 export function Close() {
   const shared = useShared(), who = useWho(), [period, setPeriod] = useState(() => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('period') ?? shared.state.overview.closing ?? thisMonth())
@@ -51,7 +57,7 @@ export function Close() {
         <Card title="Close checklist" actions={s.checks.every((c: D) => c.ok) ? <Chip tone="good">All checks passed</Chip> : <Chip tone="warn">{s.checks.filter((c: D) => !c.ok).length} to resolve</Chip>}>
           <Help label="Before locking"><p>Every check must pass and every review task be done before the period locks. A lock stops all changes dated in the period, by people and agents alike.</p></Help>
           <Table heads={['Check', 'Status', 'Details']}>
-            {s.checks.map((c: D) => <tr key={c.key}><td><strong>{c.title}</strong></td><td>{c.ok ? <Chip tone="good">Passed</Chip> : <Chip tone="bad">Not yet</Chip>}</td><td>{readableTimes(c.detail)} {!c.ok && (c.key === 'recognition' ? <a href="#recognition">Open</a> : <Link to={LINK[c.key]}>Open</Link>)}</td></tr>)}
+            {s.checks.map((c: D) => <tr key={c.key}><td><strong>{c.title}</strong></td><td>{c.ok ? <Chip tone="good">Passed</Chip> : <Chip tone="bad">Not yet</Chip>}</td><td>{readableTimes(c.detail)} {!c.ok && (SECTION[c.key] ? <a href={SECTION[c.key]}>Open</a> : <Link to={LINK[c.key]}>Open</Link>)}</td></tr>)}
           </Table>
         </Card>
         <ContinuousChecks />

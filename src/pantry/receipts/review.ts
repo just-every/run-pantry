@@ -9,7 +9,7 @@ import { account } from '../accounts'
 import { documentFile } from '../documents'
 import { matchPlan } from '../matching'
 import type { Command, Context } from '../context'
-import { vendorLikeness } from './attachments'
+import { journalReceiptOutstanding, vendorLikeness } from './attachments'
 import { candidates, matchFacts, type Candidate } from './matches'
 import { readable, readingColumns, readWith, receipt } from './intake'
 import { emailReadable } from './mail'
@@ -128,10 +128,12 @@ const readAgain: Command = { need: 'record', async run(c, b) {
 } }
 
 const notNeeded: Command = { need: 'post', async run(c, b) {
-  const entry = await one(c.db, "SELECT id FROM pt_journal_entries WHERE id = ? AND status = 'posted'", text(b.entryId, 'Entry'))
+  const entry = await one(c.db, "SELECT id, entry_date FROM pt_journal_entries WHERE id = ? AND status = 'posted'", text(b.entryId, 'Entry'))
   requireThat(entry, 'Posted entry not found', 404)
   const reason = text(b.reason, 'Reason', 300)
-  await run(c.db, [authority(c.actor, 'post'), q('INSERT INTO pt_receipt_waivers (entry_id, reason, waived_by, waived_at) VALUES (?, ?, ?, ?)', entry.id, reason, c.actor.email, now()),
+  await run(c.db, [authority(c.actor, 'post'), guard(journalReceiptOutstanding('?'), entry.id),
+    guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date)", entry.entry_date),
+    q('INSERT INTO pt_receipt_waivers (entry_id, reason, waived_by, waived_at) VALUES (?, ?, ?, ?)', entry.id, reason, c.actor.email, now()),
     audit(who(c.actor), 'receipt.not-needed', 'journal', entry.id, { reason })])
   return { entryId: entry.id }
 } }

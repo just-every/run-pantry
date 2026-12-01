@@ -1,11 +1,119 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { at, fixture, harness } from './harness.mjs'
+import { at, books, fixture, harness } from './harness.mjs'
 import { importStatements, matchSeptember, september } from './scenario.mjs'
 
 /** A reply as a mail client writes it: the owner's words above the quoted question. */
 const reply = (from, to, subject, words) => [`From: Olivia Owner <${from}>`, `To: ${to}`, `Subject: Re: ${subject}`, `Message-ID: <${crypto.randomUUID()}@mail.example.test>`, `Date: ${new Date().toUTCString()}`,
   'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', '', words, '', 'On Sat, Oct 17, 2026, Juniper Lane Design books wrote:', '> What was the $1,250.00 ...', ''].join('\r\n')
+
+function receiptReply(from, to, subject, pdf) {
+  return [`From: ${from}`, `To: ${to}`, `Subject: Re: ${subject}`, `Message-ID: <${crypto.randomUUID()}@mail.example.test>`, `Date: ${new Date().toUTCString()}`, 'MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary=receipt-test', '', '--receipt-test',
+    'Content-Type: text/plain', '', 'Here is my receipt.', '--receipt-test',
+    'Content-Type: application/pdf', 'Content-Disposition: attachment; filename=card-receipt.pdf',
+    'Content-Transfer-Encoding: base64', '', pdf.toString('base64'), '--receipt-test--', ''].join('\r\n')
+}
+
+test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach receipts by reply or upload, and a post-grant waiver clears close', async t => {
+  const h = await harness(); t.after(() => h.close())
+  const { acct } = await books(h)
+  const secondLedger = await h.command('account.save', { code: '2110', name: 'Second credit card', type: 'liability', subtype: 'bank' })
+  const noPost = await h.member('bea@example.test', 'bookkeeper')
+  const canPost = await h.member('jordan@example.test', 'accountant', { canPost: true })
+  const maya = 'maya@example.test', sam = 'sam@example.test'
+  const period = '2026-09', box = (await h.command('receipt-address.create', { mailbox: 'books@example.test' })).address
+  const { settings } = (await h.view('questions')).agent
+  assert.deepEqual([settings.receiptAmount, settings.receiptReminderDays], ['75.00', 7])
+  await h.command('books-agent.save', { ...settings, fileDays: 0, perDay: 20, receiptReminderDays: 2 })
+  assert.equal((await h.view('questions', noPost)).agent.cards, undefined)
+
+  const entries = {}
+  async function importCard(accountId, last4, email, charges, closing) {
+    const card = await h.command('bank-account.save', { name: `Company card ${last4}`, institution: 'Amex',
+      accountId, numberLast4: last4, openingDate: '2026-08-31', openingBalance: '0' })
+    const assign = { cardId: card.id, email, consent: true }
+    await h.command('receipt.cardholder-save', assign, noPost, 403)
+    await h.command('receipt.cardholder-save', { ...assign, consent: false }, h.owner, 400)
+    await h.command('receipt.cardholder-save', assign)
+    assert.deepEqual((await h.view('questions')).agent.cards.find(c => c.id === card.id).email, email)
+    const content = 'Posting Date,Description,Amount\n' + charges.map(([merchant, amount], i) => `09/1${i}/2026,${merchant},-${amount}\n`).join('')
+    const imported = await h.command('statement.import', { bankAccountId: card.id, fileName: `card-${last4}.csv`, content,
+      opening: '0', closing, start: '2026-09-01', end: '2026-09-30', confirmLast4: last4 })
+    const path = `reconciliation/${imported.statement.id}`
+    for (const [merchant, amount] of charges) {
+      const line = at((await h.view(path)).lines, l => l.description === merchant)
+      await h.command('match.approve', { bankLineIds: [line.id], create: [{ type: 'fee', amount, accountId: acct['6500'], direction: 'out', memo: merchant }] })
+      entries[merchant] = at((await h.view('journal')).entries, e => e.memo === merchant).id
+    }
+    await h.command('reconciliation.complete', { statementId: imported.statement.id })
+  }
+  await importCard(acct['2100'], '1234', maya, [['LODGING', '90.00'], ['RIDE', '100.00']], '-190.00')
+  await importCard(secondLedger.id, '5678', sam, [['SUPPLIES', '125.00'], ['THRESHOLD', '75.00']], '-200.00')
+  const check = async key => at((await h.view(`close/${period}`)).checks, c => c.key === key)
+  assert.deepEqual((await check('card-receipts')).items.map(x => x.id).sort(), [entries.LODGING, entries.RIDE, entries.SUPPLIES].sort())
+  const tasks = (await h.command('close.tasks', { period })).tasks
+  for (const task of tasks) await h.command('close.task', { id: task.id, revision: task.revision, done: true })
+  const blocked = await h.command('period.lock', { period }, h.owner, 409)
+  assert.match(blocked.error, /Card charges have receipts or waivers/)
+
+  const anchor = Date.now(), days = n => anchor + n * 86_400_000
+  const requests = () => h.mail.filter(m => /^Receipt for your card|^Reminder: receipt for your card/.test(m.subject))
+  await h.cron(anchor)
+  assert.equal(requests().length, 3)
+  assert.equal(h.mail.filter(m => /\[Pantry [A-Z2-9]{10}\]/.test(m.subject)).length, 3, 'cardholder requests do not also go to the owner')
+  const hotel = at(requests(), m => /lodging/i.test(m.text)), ride = at(requests(), m => /ride charge/i.test(m.text))
+  const supplies = at(requests(), m => /supplies/i.test(m.text))
+  assert.deepEqual([hotel.to, ride.to, supplies.to].map(to => [to].flat()), [[maya], [maya], [sam]])
+  assert.ok(requests().every(m => m.reply_to === box))
+
+  const original = Buffer.from('%PDF-1.4\nExact lodging receipt\n')
+  const wrong = await h.email(receiptReply(sam, box, hotel.subject, original), { from: sam, to: box })
+  assert.notEqual(wrong.status, 200)
+  const mismatchedEnvelope = await h.email(receiptReply(maya, box, hotel.subject, original), { from: sam, to: box })
+  assert.notEqual(mismatchedEnvelope.status, 200)
+  assert.deepEqual((await check('card-receipts')).items.map(x => x.id).sort(), [entries.LODGING, entries.RIDE, entries.SUPPLIES].sort())
+  const received = await h.email(receiptReply(maya, box, hotel.subject, original), { from: maya, to: box })
+  assert.equal(received.status, 200, received.text)
+  const doc = at((await h.view('documents')).documents, d => d.name === 'card-receipt.pdf')
+  assert.deepEqual([doc.linked_kind, doc.linked_id, doc.uploaded_by], ['journal', entries.LODGING, maya])
+  assert.equal((await h.send(`/api/pantry/documents/${doc.id}`, undefined, { cookie: h.owner })).value, original.toString())
+  assert.equal((await h.email(reply(maya, box, ride.subject, 'I will send a photo tomorrow.'), { from: maya, to: box })).status, 200)
+  assert.deepEqual((await check('card-receipts')).items.map(x => x.id).sort(), [entries.RIDE, entries.SUPPLIES].sort())
+
+  await h.cron(days(1))
+  assert.equal(requests().length, 3)
+  await h.cron(days(2))
+  await h.cron(days(2) + 3_600_000)
+  assert.equal(requests().length, 4)
+  const reminder = requests().at(-1)
+  assert.match(reminder.subject, /^Reminder: receipt for your card ending 5678/)
+  assert.deepEqual([reminder.to].flat(), [sam])
+  assert.ok(reminder.subject.endsWith(supplies.subject.slice(supplies.subject.indexOf('[Pantry '))))
+
+  const uploadPath = m => new URL(m.text.match(/^https?:\/\/[^\s]+\/receipt-request\/[^\s]+$/m)[0]).pathname
+  assert.equal((await h.send(uploadPath(hotel))).status, 410, 'settling the charge closes its old upload link')
+  assert.match((await h.send(uploadPath(ride))).value, /Choose a photo or PDF/)
+  assert.equal((await h.send('/receipt-request/invalid')).status, 404)
+  const form = new FormData()
+  form.set('receipt', new Blob([original], { type: 'application/pdf' }), 'ride.pdf')
+  const upload = await fetch(h.origin + uploadPath(ride), { method: 'POST', headers: { origin: h.origin }, body: form })
+  assert.equal(upload.status, 200, await upload.text())
+  assert.equal(at((await h.view('documents')).documents, d => d.name === 'ride.pdf').linked_id, entries.RIDE)
+  assert.deepEqual((await check('card-receipts')).items.map(x => x.id), [entries.SUPPLIES])
+
+  const waiver = { entryId: entries.SUPPLIES, reason: 'Merchant could not supply a duplicate' }
+  await h.command('receipt.not-needed', waiver, noPost, 403)
+  await h.command('receipt.not-needed', { ...waiver, reason: '' }, canPost, 400)
+  await h.command('receipt.not-needed', waiver, canPost)
+  const close = await h.view(`close/${period}`)
+  assert.deepEqual(close.receipts.waived.map(w => [w.entry_id, w.reason, w.waived_by]), [[entries.SUPPLIES, waiver.reason, 'jordan@example.test']])
+  assert.equal((await check('card-receipts')).ok, true)
+  assert.equal((await check('questions')).ok, true, 'direct close waiver takes effect before the next agent pass')
+  assert.equal((await h.command('period.lock', { period })).status, 'locked')
+  await h.cron(days(4))
+  assert.equal(requests().length, 4)
+})
 
 test('emailed financial answers wait for authenticated native confirmation', async t => {
   const h = await harness(); t.after(() => h.close())

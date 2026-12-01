@@ -189,7 +189,7 @@ async function receipts(c: Ctx): Promise<Issue[]> {
     choices: [{ id: 'no-receipt', label: 'There is no receipt', effect: 'Records your reason on the bill, so the close and your accountant see why.', action: { type: 'no-receipt' }, note: 'Why there is none' }],
   })
   // Spending from a bank or card with no receipt and no recorded reason, as the close's Receipts card lists it.
-  const entries = (await missingReceipts(c.db, '0000-01-01', before)).filter(e => e.amount_cents >= c.settings.receipt_cents).slice(0, 100)
+  const entries = (await missingReceipts(c.db, '0000-01-01', before)).filter(e => e.amount_cents > c.settings.receipt_cents)
   for (const e of entries) {
     // Only costs want a receipt; money the owner took out (equity) or a loan payment does not.
     if (!await one(c.db, "SELECT 1 FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id WHERE l.entry_id = ? AND a.type = 'expense'", e.id)) continue

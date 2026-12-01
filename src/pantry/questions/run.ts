@@ -9,7 +9,7 @@ import type { Bindings } from '../../auth.server'
 import { longDay, now, uid, type Data } from '../core'
 import { all, one, q, run, type Sql } from '../db'
 import { categoryEffect, findIssues, NetIncome, type Choice, type Issue } from './checks'
-import { emailedToday, emailQuestion, waitingForEmail } from './mail'
+import { emailedToday, emailCardholder, emailQuestion, mailState, waitingForCardholders, waitingForEmail } from './mail'
 import { modelState, suggestCategory } from './model'
 import { AGENT, agentSettings, newRef, OPEN, parse, say, type Question } from './store'
 
@@ -61,7 +61,7 @@ export async function runAgent(env: Bindings, { scheduled = false } = {}): Promi
   if (!await one(db, 'SELECT 1 FROM pt_entity WHERE id = 1')) return null
   const settings = await agentSettings(db), at = now()
   if (scheduled) {
-    const claimed = await db.prepare('UPDATE pt_books_agent SET last_run_at = ? WHERE id = 1 AND (last_run_at IS NULL OR last_run_at < ?)').bind(at, new Date(Date.now() - HOURLY).toISOString()).run()
+    const claimed = await db.prepare('UPDATE pt_books_agent SET last_run_at = ? WHERE id = 1 AND (last_run_at IS NULL OR last_run_at < ?)').bind(at, new Date(Date.parse(at) - HOURLY).toISOString()).run()
     if (claimed.meta.changes !== 1) return null
   }
   await runStanding(db)
@@ -96,7 +96,15 @@ export async function runAgent(env: Bindings, { scheduled = false } = {}): Promi
   // Email the oldest unasked ones, a few a day, by email first.
   let emailed = 0, mail = 'off'
   if (settings.email_on) {
-    const room = Math.max(0, settings.per_day - await emailedToday(db))
+    let room = Math.max(0, settings.per_day - await emailedToday(db))
+    if (room && mailState(env) === 'ready') {
+      const due = new Date(Date.parse(at) - settings.receipt_reminder_days * 86_400_000).toISOString()
+      for (const qn of (await waitingForCardholders(db, due)).slice(0, room)) {
+        const status = await emailCardholder(env, qn, settings, at)
+        if (status) mail = status
+        if (status === 'sent') { emailed++; room-- }
+      }
+    }
     for (const qn of (await waitingForEmail(db)).slice(0, room)) {
       const status = await emailQuestion(env, db, qn)
       mail = status

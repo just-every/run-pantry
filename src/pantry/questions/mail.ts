@@ -10,11 +10,13 @@ import { operatorMail, mailOff } from '../../mail.server.mjs'
 import { parseMime as parseBaseMime } from '../../modules/mail/src/inbound/mime.mjs'
 import { ownerEmail } from '../access'
 import { now, uid, type Data } from '../core'
-import { all, one, q, run } from '../db'
+import { all, changed, guard, one, q, run } from '../db'
 import { questionRecipients } from './recipients'
 import { pantryAddress } from '../receipts/mail'
 import { answer, confirm, hear, ownerByEmail, memberByEmail, effectMessage, financialQuestionAllowed } from './answer'
-import { AGENT, OPEN, parse, say, type Question } from './store'
+import { AGENT, OPEN, parse, say, type AgentSettings, type Question } from './store'
+import { cardholderCharge } from '../receipts/attachments'
+import { attachCardholderReceipt, cardholderStillAssigned, cardholderUploadLink, currentCardholder, receiptFileLimit, receiptFileType, type CardholderCharge } from './cardholders'
 
 type MailResult = { status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }
 type Mailer = { send(message: Data): Promise<MailResult> }
@@ -84,6 +86,55 @@ export async function emailQuestion(env: Bindings, db: D1Database, qn: Question)
   return sent.status
 }
 
+type CardholderRequest = Question & { card: CardholderCharge }
+
+export async function waitingForCardholders(db: D1Database, due: string) {
+  const rows = await all(db, `SELECT p.*, card.email AS card_email, card.assignment_revision, card.card_name, card.number_last4, card.amount_cents AS card_amount
+    FROM pt_questions p JOIN (${cardholderCharge}) card ON card.id = p.subject_id
+    WHERE p.kind = 'missing-receipt' AND p.subject_kind = 'journal' AND p.status = 'open'
+      AND (p.receipt_card_revision IS NOT card.assignment_revision OR
+        (p.receipt_card_replied_at IS NULL AND p.receipt_card_attempted_at <= ?))
+    ORDER BY p.receipt_card_attempted_at, p.asked_at, p.record_date, p.id LIMIT 20`, due)
+  return rows.map((r): CardholderRequest => ({ ...parse(r), card: {
+    id: r.subject_id, email: r.card_email, assignment_revision: r.assignment_revision,
+    card_name: r.card_name, number_last4: r.number_last4, amount_cents: r.card_amount,
+  } }))
+}
+
+export async function emailCardholder(env: Bindings, qn: CardholderRequest, settings: AgentSettings, at: string) {
+  const db = env.DB, { card } = qn
+  const same = qn.receipt_card_revision === card.assignment_revision
+  const reminder = same && !!qn.emailed_at
+  // Claim this attempt before contacting the mail provider. Concurrent checks
+  // cannot send the same email; an interrupted attempt waits a full interval.
+  const claim = await db.prepare(`UPDATE pt_questions SET receipt_card_revision = ?, receipt_card_attempted_at = ?,
+      receipt_card_replied_at = ?, emailed_to = ?, emailed_at = ?, email_status = ?, email_detail = ''
+    WHERE id = ? AND revision = ? AND status = 'open' AND receipt_card_revision IS ?
+      AND receipt_card_attempted_at IS ? AND receipt_card_replied_at IS ?
+      AND EXISTS (SELECT 1 FROM pt_books_agent WHERE id = 1 AND email_on = 1 AND revision = ?)
+      AND ${cardholderStillAssigned}`)
+    .bind(card.assignment_revision, at, same ? qn.receipt_card_replied_at : null, card.email, reminder ? qn.emailed_at : null, reminder ? 'sent' : '',
+      qn.id, qn.revision, qn.receipt_card_revision, qn.receipt_card_attempted_at, qn.receipt_card_replied_at, settings.revision,
+      qn.subject_id, card.assignment_revision, card.email).run()
+  if (claim.meta.changes !== 1) return null
+
+  const link = await cardholderUploadLink(env, qn, card.assignment_revision)
+  const reply = !!await pantryAddress(db, env)
+  const title = `${reminder ? 'Reminder: receipt' : 'Receipt'} for your card ending ${card.number_last4}`
+  const prompt = `${qn.question} Card ending ${card.number_last4}.`
+  const how = reply ? 'Reply to this email with the receipt attached, or use the private upload link.' : 'Use the private upload link to send a photo or PDF.'
+  const sent = await deliver(env, db, card.email, `${title} ${subjectRef(qn.ref)}`,
+    `${prompt}\n\n${how}\n${link}\n`,
+    `<p>${escapeHtml(prompt)}</p><p>${how}</p><p><a href="${escapeHtml(link)}">Send your receipt</a></p>`)
+  await run(db, [
+    q(`UPDATE pt_questions SET email_status = ?, emailed_at = ?, email_detail = ?
+      WHERE id = ? AND receipt_card_revision = ? AND receipt_card_attempted_at = ?`,
+    reminder ? 'sent' : sent.status, sent.status === 'sent' ? at : reminder ? qn.emailed_at : null, sent.detail, qn.id, card.assignment_revision, at),
+    ...(sent.status === 'sent' ? [say(qn.id, AGENT.email, 'agent', `Emailed ${reminder ? 'a receipt reminder' : 'a receipt request'} to ${card.email}.`)] : []),
+  ])
+  return sent.status
+}
+
 /** After a reply Pantry read from the recipient's words: what waits for confirmation in Pantry. */
 async function emailConfirmation(env: Bindings, db: D1Database, qn: Question, message: string) {
   const to = qn.assignee || await ownerEmail(db, env), link = questionLink(env, qn.id)
@@ -110,11 +161,33 @@ export function replyText(m: { text: string | null; html: string | null }) {
   return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
-const RECEIPT = /^(application\/pdf|image\/(png|jpeg|webp|gif))$/
 export type ReplyOutcome = { result: 'not-mine' } | { result: 'refused'; reason: string } | { result: 'filed' | 'answered' | 'confirm' | 'unclear'; question: string }
 
+async function receiveCardholderReply(env: Bindings, qn: Question, m: Parsed, envelopeFrom?: string): Promise<ReplyOutcome> {
+  const db = env.DB, card = await currentCardholder(db, qn), from = m.from?.toLowerCase()
+  if (!card || !from || from !== card.email || (envelopeFrom && envelopeFrom.toLowerCase() !== from) ||
+      qn.receipt_card_revision !== card.assignment_revision || qn.emailed_to !== from) {
+    return { result: 'refused', reason: 'Only the current cardholder can reply to this receipt request' }
+  }
+  if (!OPEN.includes(qn.status)) return { result: 'answered', question: qn.id }
+  const file = m.attachments.find(a => receiptFileType.test(a.contentType) && a.content.length > 0 && a.content.length <= receiptFileLimit)
+  if (file) {
+    await attachCardholderReceipt(db, qn, card, { name: file.filename || 'receipt', mediaType: file.contentType, bytes: file.content }, 'email')
+    return { result: 'filed', question: qn.id }
+  }
+  if (m.attachments.length) return { result: 'refused', reason: 'Attach the receipt as a photo or PDF up to 1.5 MB' }
+  const words = replyText(m)
+  if (!words) return { result: 'unclear', question: qn.id }
+  await run(db, [
+    guard(cardholderStillAssigned, qn.subject_id, card.assignment_revision, card.email),
+    q("UPDATE pt_questions SET receipt_card_replied_at = ?, revision = ? WHERE id = ? AND revision = ? AND status IN ('open', 'confirm')", now(), uid(), qn.id, qn.revision), changed(),
+    say(qn.id, from, 'email', words),
+  ])
+  return { result: 'answered', question: qn.id }
+}
+
 /** One message delivered to the Pantry address (receipts/mail.ts asks here first). Anything without a question reference is not a reply. */
-export async function receiveReply(env: Bindings, raw: Uint8Array): Promise<ReplyOutcome> {
+export async function receiveReply(env: Bindings, raw: Uint8Array, envelopeFrom?: string): Promise<ReplyOutcome> {
   const db = env.DB
   let m: Parsed
   try { m = parseMime(raw, LIMITS) } catch { return { result: 'not-mine' } }
@@ -122,7 +195,9 @@ export async function receiveReply(env: Bindings, raw: Uint8Array): Promise<Repl
   if (!ref) return { result: 'not-mine' }
   const row = await one(db, 'SELECT * FROM pt_questions WHERE ref = ?', ref)
   if (!row) return { result: 'not-mine' }
-  const qn = parse(row), owner = await ownerEmail(db, env), from = String(m.from ?? '').toLowerCase()
+  const qn = parse(row)
+  if (qn.receipt_card_revision || await currentCardholder(db, qn)) return receiveCardholderReply(env, qn, m, envelopeFrom)
+  const owner = await ownerEmail(db, env), from = String(m.from ?? '').toLowerCase()
   const recipient = qn.assignee || owner
   if (!from || from !== recipient || (qn.emailed_to && from !== qn.emailed_to)) return { result: 'refused', reason: 'Only the question’s recipient answers by email' }
   const by = from === owner ? ownerByEmail(owner) : await memberByEmail(db, from), words = replyText(m)
@@ -132,7 +207,7 @@ export async function receiveReply(env: Bindings, raw: Uint8Array): Promise<Repl
     await run(db, [say(qn.id, by.audit.email, 'email', words || '(an empty reply)'), say(qn.id, AGENT.email, 'agent', 'This question was already settled, so the reply changed nothing.')])
     return { result: 'answered', question: qn.id }
   }
-  const file = qn.kind === 'missing-receipt' ? m.attachments.find(a => RECEIPT.test(a.contentType) && a.content.length <= 1_500_000) : null
+  const file = qn.kind === 'missing-receipt' ? m.attachments.find(a => receiptFileType.test(a.contentType) && a.content.length <= receiptFileLimit) : null
   if (file) { await answer(env, db, qn.id, { document: { name: file.filename || 'receipt', mediaType: file.contentType, bytes: file.content }, note: words.slice(0, 500) }, by); return { result: 'filed', question: qn.id } }
   if (qn.status === 'confirm' && /^(yes|y|yep|yeah|ok|okay|sure|do it|file it|approve)\b/i.test(words)) {
     await confirm(env, db, qn.id, true, by)
@@ -166,9 +241,12 @@ export async function receiveReply(env: Bindings, raw: Uint8Array): Promise<Repl
 
 /** Questions emailed today, to keep to the owner's daily limit. */
 export async function emailedToday(db: D1Database) {
-  return Number((await one(db, "SELECT COUNT(*) AS n FROM pt_questions WHERE email_status = 'sent' AND emailed_at >= ?", new Date().toISOString().slice(0, 10)))?.n ?? 0)
+  return Number((await one(db, "SELECT COUNT(*) AS n FROM pt_questions WHERE email_status = 'sent' AND emailed_at >= ?", now().slice(0, 10)))?.n ?? 0)
 }
 
 export async function waitingForEmail(db: D1Database) {
-  return (await all(db, "SELECT * FROM pt_questions WHERE status = 'open' AND email_status IN ('', 'failed') ORDER BY asked_at, record_date LIMIT 20")).map(parse)
+  return (await all(db, `SELECT p.* FROM pt_questions p WHERE p.status = 'open' AND p.email_status IN ('', 'failed')
+    AND p.receipt_card_revision IS NULL AND NOT (p.kind = 'missing-receipt' AND p.subject_kind = 'journal'
+      AND EXISTS (SELECT 1 FROM (${cardholderCharge}) WHERE id = p.subject_id))
+    ORDER BY p.asked_at, p.record_date LIMIT 20`)).map(parse)
 }
