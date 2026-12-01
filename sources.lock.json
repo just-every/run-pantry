@@ -7761,7 +7761,7 @@
       "executable": false
     },
     "tests/app/month-close-journey.mjs": {
-      "sha256": "e82b3702c1e60f01d52beed5cc4d09019c93d97774d578808cdd729dcf6c7ab7",
+      "sha256": "996df6ce41b291b3cd38ee08b3145a2227e6e53453f74bc73630d24db1e92e73",
       "executable": false
     },
     "tests/app/move-in-journey.mjs": {

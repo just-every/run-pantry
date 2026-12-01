@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
-import { worker, TOKEN } from './worker.mjs'
+import { TOKEN } from './worker.mjs'
+import { providerWorker } from './provider-worker.mjs'
 import { monthCloseScenario } from '../api/month-close-journey.mjs'
 
 // The existing close journey also reviews the coordinator's real proposals.
 export async function monthCloseBrowser(browser) {
-  const app = await worker(), owner = await browser.newContext(), origin = app.origin
+  const app = await providerWorker({ bindings: {}, clock: true }), owner = await browser.newContext(), origin = app.origin
   try {
     await owner.request.post(`${origin}/auth/bootstrap`, { headers: { origin }, data: { token: TOKEN, displayName: 'Synthetic owner' }, maxRedirects: 0 })
     await owner.request.post(`${origin}/setup`, { headers: { origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
@@ -13,7 +14,8 @@ export async function monthCloseBrowser(browser) {
       const r = data === undefined ? await owner.request.get(origin + path) : await owner.request.post(origin + path, { headers: { origin }, data })
       assert.equal(r.status(), 200, await r.text()); return r.json()
     }
-    const h = { command: (op, data) => json('/api/pantry/command/' + op, data), view: path => json('/api/pantry/' + path), cron: () => owner.request.get(`${origin}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('*/30 * * * *')}`) }
+    // Trigger the real scheduled handler at the scenario's accounting date.
+    const h = { command: (op, data) => json('/api/pantry/command/' + op, data), view: path => json('/api/pantry/' + path), cron: app.cron }
     const seeded = await monthCloseScenario(h)
     const document = await h.command('document.upload', { name: 'synthetic-pantry-40.txt', mediaType: 'text/plain', base64: Buffer.from('Synthetic office allocation 17 dollars.').toString('base64') })
     await h.command('journal.save-draft', { date: '2026-09-25', memo: 'synthetic-pantry-41 supported close draft', documentId: document.id, lines: [{ accountId: seeded.acct['6000'], debit: '17.00' }, { accountId: seeded.acct['3000'], credit: '17.00' }] })
