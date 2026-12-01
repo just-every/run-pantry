@@ -8,10 +8,10 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 113 | 21 | 156 |
+| Core | 22 | 114 | 20 | 156 |
 | Agent surface | 0 | 0 | 5 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 22 | 113 | 26 | 161 |
+| Full target | 22 | 114 | 25 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -1613,7 +1613,7 @@ Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 #### MIGRATE-004 — Recurring work carried over, nothing sent by surprise
 
-Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8
+Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 **Requirement.** Recurring invoices, reminder settings, autopay customers, recurring bills and journals, bank rules (from QuickBooks Online's rules export and Xero's bank-rule export) and saved report definitions are carried over and listed. Imported bank rules retain RULE-002’s suggest/automatic mode, priority, split semantics and revision provenance, and every imported rule remains disabled until explicitly enabled. Autopay customers keep their saved methods when the same Stripe account is connected. Otherwise they are asked to authorize again, and no card or bank data moves between systems. The detailed accounting and custody rules in [the capability record](docs/contract-mechanisms.md#migrate-004) govern the same workflow.
 
@@ -1624,8 +1624,8 @@ Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 4. See the 12 listed with their open bills, approve the requests through the Melio sandbox, and see one vendor complete Melio's form and its status update.
 5. See a bill due in 3 days from a vendor who has not answered listed with the three choices, and left unpaid until the owner picks one.
 
-**Evidence.** None.
-**Gap.** No implementation.
+**Evidence.** `src/pantry/cutover/qbo-rules.ts`, `src/pantry/rules.ts`, `src/ui/move-in.tsx`, `tests/api/move-in.test.mjs`, `tests/app/bank-rules.test.mjs`
+**Gap.** QuickBooks Online bank rules in the supported export layout can be previewed and imported disabled with source order, filing mode, percentage or fixed splits and source revision evidence. Repeat uploads preserve any edits, enablement and retirement. An owner enables each pending rule from Bank. Preview refuses unsupported QuickBooks fields, conditions and actions before anything is written. Evidence uses synthetic exports based on the published workbook layout. Still owed: a live QuickBooks export receipt, Xero bank rules, recurring work, reminders, saved reports, autopay and bill-pay vendor onboarding.
 
 #### MIGRATE-005 — Document archive move-in
 

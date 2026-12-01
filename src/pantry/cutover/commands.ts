@@ -9,6 +9,7 @@ import { ageing } from '../reports'
 import { requireEntity } from '../settings'
 import { bundle, checks, mapping, mappingVersion, readPackage } from './plan'
 import { quickbooks } from './qbo'
+import { qboRuleCommands } from './qbo-rules'
 import { qboCommands, qboView } from './qbo-api'
 import { archiveOrphanStatements } from './archive-sources'
 import { targetsFor } from './target'
@@ -149,6 +150,7 @@ export const moveInCommands: Record<string, Command> = {
   'move-in.undo': undo,
   ...xeroCommands,
   ...qboCommands,
+  ...qboRuleCommands,
   ...spreadsheetCommands,
 }
 

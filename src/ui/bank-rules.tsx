@@ -24,7 +24,7 @@ function when(r: D, banks: D[]) {
 
 function fileAs(r: D, state: D) {
   const name = (id: string) => state.accounts.find((a: D) => a.id === id)?.name ?? '—'
-  const split = r.splits.length === 1 ? name(r.splits[0].accountId) : r.splits.map((s: D) => `${r.split_mode === 'amount' ? usd(s.amountCents) : `${s.share / 100}%`} ${name(s.accountId)}`).join(' · ')
+  const split = r.splits.length === 1 && r.split_mode === 'percent' ? name(r.splits[0].accountId) : r.splits.map((s: D) => `${r.split_mode === 'amount' ? usd(s.amountCents) : `${s.share / 100}%`} ${name(s.accountId)}`).join(' · ')
   const extra = [r.contact_id && state.contacts.find((c: D) => c.id === r.contact_id)?.name, r.tax_code_id && `tax ${state.taxCodes.find((t: D) => t.id === r.tax_code_id)?.name ?? ''}`, r.memo && `“${r.memo}”`,...Object.entries(r.dimension_actions??{}).filter(([,v])=>v).map(([k,v])=>`${k.replace('Name','')} ${v}`)].filter(Boolean)
   return <>{split}{extra.length > 0 && <small className="sub"> · {extra.join(' · ')}</small>}</>
 }
@@ -92,9 +92,11 @@ export function Rules({ data, draft, setDraft, onDone }: { data: D | undefined; 
       <p className="hint">Rules file routine lines as they arrive, from a feed or a statement file. A line filed by a rule says so and can be undone. Rules never touch a locked month or a reconciled statement.</p>
       <div className="table-wrap"><table className="ledger"><thead><tr><th>Rule</th><th>When</th><th>Files as</th><th className="fig">Filed</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{data.rules.length ? data.rules.map((r: D) => <tr key={r.id} className="quiet-row" tabIndex={0}>
-          <td data-label="Rule"><strong>{r.name}</strong><small className="sub">{r.priority > 0 && <> · Priority {r.priority}</>} · {r.mode === 'suggest' ? 'Suggest only' : 'Add automatically'}</small></td><td data-label="When">{when(r, state.bankAccounts)}</td><td data-label="Files as">{fileAs(r, state)}</td>
+          <td data-label="Rule"><strong>{r.name}</strong><small className="sub">{(r.priority > 0 || r.import_source) && <> · Priority {r.priority}</>} · {r.mode === 'suggest' ? 'Suggest only' : 'Add automatically'}{!r.active && ' · Disabled'}{r.import_source && ' · QuickBooks Online'}</small></td><td data-label="When">{when(r, state.bankAccounts)}</td><td data-label="Files as">{fileAs(r, state)}</td>
           <td data-label="Filed" className="fig">{r.filed}</td>
-          <td data-label="Actions">{can && <div className="row-actions row-reveal"><button type="button" className="btn btn-secondary btn-small" onClick={() => setDraft(fromRule(r))}>Edit</button>
+          <td data-label="Actions">{r.import_pending === 1 && state.actor.role === 'owner' && <Action run={async () => {
+            await command('bank-rule.enable', { id: r.id, revision: r.revision }); await onDone()
+          }}>Enable rule</Action>}{r.active && can && <div className="row-actions row-reveal"><button type="button" className="btn btn-secondary btn-small" onClick={() => setDraft(fromRule(r))}>Edit</button>
             <Action tone="danger" run={async () => { if (window.confirm(`Retire the rule ${r.name}? Lines it filed stay filed.`)) { await command('bank-rule.retire', { id: r.id, revision: r.revision }); await onDone() } }}>Retire</Action></div>}</td>
         </tr>) : <tr className="empty"><td colSpan={5}>No rules yet. File a payee the same way a few times and Pantry suggests one.</td></tr>}</tbody></table></div>
     </Card>

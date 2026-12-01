@@ -4,6 +4,14 @@ Open **Move in from QuickBooks or Xero** under **More** and choose your old syst
 
 For your own CSV or Excel files, choose the **Spreadsheet** tab. This tested route brings in lists and an opening, without claiming support for another provider's export package or API.
 
+## QuickBooks Online bank rules
+
+In QuickBooks Online, open **Rules** and choose **Export rules** from the **New rule** menu. In Pantry, open **Move in**, choose **QuickBooks Online**, and upload the rules workbook in **QuickBooks Online bank rules**. The importer reads the first worksheet of an `.xls` or `.xlsx` workbook, or a CSV saved from it, with **Rule Name**, **Rule Conditions** and **Rule Outputs** columns. A file can contain up to 50 rules and 2 MB.
+
+Set up the destination categories, bank accounts and payees first. Pantry matches category names or account codes and bank accounts and payees by name. Choose **Preview bank rules** to see the rule order, matching conditions, categories, splits, payee, memo and mode. Pantry uses the export's priority when present and sheet order otherwise. It carries over supported percentage and fixed-amount splits. Auto-add rules retain their automatic mode. Rules without an auto-add flag are treated as suggestions. Bank-text matches use Pantry's bank-line description. The preview identifies unsupported fields and operations, such as rules that match any of several conditions, and missing or ambiguous destinations. Resolve each refused row and preview the file again before import.
+
+Choose **Import rules disabled**. Uploading the same rules again leaves the existing rules in place, including any owner edits or enablement. In **Bank → Rules**, the owner can enable each rule individually. Automatic rules can then file new matching lines as they arrive, and suggestion rules still wait for review. Earlier lines remain available for review.
+
 ## From spreadsheets: templates and mappings
 
 Use one file per list, with unique, nonempty headers in the first row. Download **template** beside each list; templates are CSV, and uploads accept CSV or `.xlsx`.

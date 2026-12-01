@@ -770,6 +770,18 @@
       "name": "0125_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0126_bank_rule_import.sql",
+      "sha256": "921d44c6ad7c7e6bb19e1653e4b94ac2ddeabfb100b507de1c3321c6d6e09d04",
+      "sql": "-- Source provenance travels with the native rule and its frozen filing snapshots.\nALTER TABLE pt_bank_rules ADD COLUMN import_source TEXT CHECK (import_source IS NULL OR json_valid(import_source));\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0127_bank_rule_import_pending.sql",
+      "sha256": "6e3178602f412e49c274276fc1a2fa164f8f3a99f64b08bf99a2427d26dd489a",
+      "sql": "-- Pending imports can be enabled by the owner. Retired rules stay retired.\nALTER TABLE pt_bank_rules ADD COLUMN import_pending INTEGER NOT NULL DEFAULT 0\n  CHECK (import_pending IN (0, 1) AND (import_pending = 0 OR (active = 0 AND import_source IS NOT NULL)));\n\nUPDATE pt_bank_rules SET import_pending = 1\nWHERE import_source IS NOT NULL AND active = 0 AND id NOT IN (\n  SELECT subject_id FROM pt_audit WHERE subject_kind = 'bank-rule' AND action = 'bank-rule.retire'\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

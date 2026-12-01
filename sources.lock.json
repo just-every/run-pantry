@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6602d685de14294622880547cd052c311f23facc7fdfbbef02b3ba797878c2c5",
+      "sha256": "d08dc8108195960446b44ebcfa8f1a7132837fe28a3d9cbb64722242cfeb4b77",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "f212281ebeeaa2d1bc2a4341bf3f369a44aac65c544e59af5232b4f32d3009c3",
+      "sha256": "bbdf2fe9872de94cddbf083eb66b3a3f5156cb38de9aa09d53018128bfc7c498",
       "executable": false
     },
     "DEMO.md": {
@@ -204,7 +204,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "7bc45524d5bcebbeede7e23b61bf380bfdefd9d0c3c54c11b5cac710f2e28854",
+      "sha256": "fd029cc10c76d12745520cc35dec168dd427021795e56e81522b4a855c7b9491",
       "executable": false
     },
     "docs/people.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "51872b680536b8820877f3ab92494f21003c32d9d278f6c79764bd3b5d5bf445",
+      "sha256": "50161402c1857845caf800b60f79708c82ce43a14a697168dca1f61a80eb0299",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -931,6 +931,14 @@
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "executable": false
     },
+    "migrations/core/0126_bank_rule_import.sql": {
+      "sha256": "921d44c6ad7c7e6bb19e1653e4b94ac2ddeabfb100b507de1c3321c6d6e09d04",
+      "executable": false
+    },
+    "migrations/core/0127_bank_rule_import_pending.sql": {
+      "sha256": "6e3178602f412e49c274276fc1a2fa164f8f3a99f64b08bf99a2427d26dd489a",
+      "executable": false
+    },
     "migrations/rewrites.json": {
       "sha256": "85daa9b69cfde96f1e5a82f736e59b0a98d544eea2ec518c01808b21408e2826",
       "executable": false
@@ -952,7 +960,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "3cf5f983642893abe1f1711d37fa75b407d5f0d039e676c225bcf8f0cef67c4b",
+      "sha256": "4b6bcbe2a27ca122c5e7f2ce8bbc7271c4538917028f968d11c87f32e0f9204b",
       "executable": false
     },
     "packaging.json": {
@@ -960,7 +968,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "43de5e7ed04a56121e1f29aabf3985ef79db3e4d00ea0fc86e15af6c49338657",
+      "sha256": "255db26d5a6502d238c3ead03e1e1be9cb089f26d8bb7e3c56e632ea44ce0eb8",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -4744,7 +4752,7 @@
       "executable": false
     },
     "src/pantry/cutover/commands.ts": {
-      "sha256": "bc66bb49ecc04f846035e3cb085ba78d158c9d404f119c2f5ddbdbed9dcb6adb",
+      "sha256": "ca7fab87c5aff53f224d7880b84e2a73573d5dfb23c75a8870e25a8265d7111a",
       "executable": false
     },
     "src/pantry/cutover/plan.ts": {
@@ -4753,6 +4761,14 @@
     },
     "src/pantry/cutover/qbo-api.ts": {
       "sha256": "f8959ea0afa95d530d4ec1e224e07fcfb6f4b1ade3a403fbfb767c3e3a138b04",
+      "executable": false
+    },
+    "src/pantry/cutover/qbo-rule-export.ts": {
+      "sha256": "d5820d4d08c707dffc38b7f9827bacf89eedc5199d74ef35fa41ef81e729aad2",
+      "executable": false
+    },
+    "src/pantry/cutover/qbo-rules.ts": {
+      "sha256": "595341d70567baaba282d1628c1bfb86f71decb036a05b1815815d88c88a589f",
       "executable": false
     },
     "src/pantry/cutover/qbo-snapshot.ts": {
@@ -5756,7 +5772,7 @@
       "executable": false
     },
     "src/pantry/rules.ts": {
-      "sha256": "15d55261c91dfd11f0e42816b5a4b83dd43d2e78df6f7079c41ac8d82f405ff5",
+      "sha256": "7a168a40003dd7d8f5b3c24e1322a7b6b263f82d7c6a2caad3b4f0652cd08af3",
       "executable": false
     },
     "src/pantry/sales-tax.ts": {
@@ -6488,7 +6504,7 @@
       "executable": false
     },
     "src/ui/bank-rules.tsx": {
-      "sha256": "f325981be3335bd4070f0c20822148e6826d7b5805fc46b1be046669b80660ad",
+      "sha256": "ee7c5c853d819be24ca01397bc402bf70e827be7da0a30f5030222e099efb63e",
       "executable": false
     },
     "src/ui/bank.tsx": {
@@ -6755,12 +6771,16 @@
       "sha256": "fd800c8d924c998bdfdec09b3d1e5d764f4fd4f4fb65e4d8526eb0d2df09d2aa",
       "executable": false
     },
+    "src/ui/move-in-qbo-rules.tsx": {
+      "sha256": "005fa30962e2cb6a9baa277023fbbd36f42d4bea8d70f2e433924f14f04e0c4d",
+      "executable": false
+    },
     "src/ui/move-in-sources.ts": {
-      "sha256": "18116817cd06022396c34c51059cc0dad3d3fe3c62347a5a522263a02eebbf30",
+      "sha256": "34ca7b3e5304b2b43f757fd01f6a58acfc287230982a8048838f3a76216ae90f",
       "executable": false
     },
     "src/ui/move-in-spreadsheets.tsx": {
-      "sha256": "f163442dd24f0a6521e872639dd640b192e0a8407f5ad56e6851dbf6d9fb4a71",
+      "sha256": "3dc9579322901439f319b1e8c3dc5645ff41c37aac06ccc2cd7af05d17067939",
       "executable": false
     },
     "src/ui/move-in-xero.tsx": {
@@ -6768,7 +6788,7 @@
       "executable": false
     },
     "src/ui/move-in.tsx": {
-      "sha256": "af67225e0f691d6a4cb2e230b1070b6f6d311301cc33d7cd897b3e7112819a3d",
+      "sha256": "16daf9138c0d05efa7cb394f065388735ddd7891374b2c3a0d16e383adb7a375",
       "executable": false
     },
     "src/ui/nexus.tsx": {
@@ -7192,7 +7212,7 @@
       "executable": false
     },
     "tests/api/move-in.test.mjs": {
-      "sha256": "b4011f277106f93e74aa227e9f0a0997a6452eab2ebcd458c62c72fc458c4298",
+      "sha256": "d3c368e60505e821c6638a6873cef5aa1bdb3239ea087be0419f6cc11750f545",
       "executable": false
     },
     "tests/api/oauth-return.test.mjs": {
@@ -7372,7 +7392,7 @@
       "executable": false
     },
     "tests/app/bank-rules.test.mjs": {
-      "sha256": "9f898664516e1a9ebce9fe4a900b0bdcc83e3872f12554de4bc87f86ab6893a2",
+      "sha256": "82b371c82c8cc6924f0ac3b64b3dae2679aa7b06f2eacd3a8b6e90e54c1dfc1d",
       "executable": false
     },
     "tests/app/bill-lifecycle.test.mjs": {
