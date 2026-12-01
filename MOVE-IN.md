@@ -4,13 +4,13 @@ Pantry has three move-in kits on one shared core (`src/pantry/cutover/`): QuickB
 
 ## QuickBooks Online
 
-The QuickBooks Online kit takes a **cutover package** from QuickBooks Online (QBO): the chart, customers and vendors, an accountant-approved trial balance on the cutover date, the open invoices and unpaid bills behind its receivable and payable balances, and a general-ledger history kept read-only. It is built on Base's import kit (`src/modules/import-kit`): every upload is planned as a dry run, committed as one journaled import job with the exact uploaded bytes kept, and undone by the kit while nothing it wrote has changed.
+The QuickBooks Online kit takes a **cutover package** from QuickBooks Online (QBO): the chart, customers and vendors, an accountant-approved trial balance on the cutover date, the open invoices and unpaid bills behind its receivable and payable balances, and a General Ledger or Journal report kept as read-only history. It is built on Base's import kit (`src/modules/import-kit`): every upload is planned as a dry run, committed as one journaled import job with the exact uploaded bytes kept, and undone by the kit while nothing it wrote has changed.
 
 QBO's export help (Settings → Export data) describes reports and lists exported as Excel files in one .zip, attachments exported as a separate .zip, and points to third-party apps for a full backup. Pantry therefore moves balances and open items, not transaction history: the history file is kept for reference only.
 
 ### The seven files
 
-Run each report in QBO for the cutover date and export it unchanged; save each Excel report as CSV (one sheet, values unchanged). This release reads CSV, not .xlsx. Pantry reads the layout those exports use: title rows (company, report name, date), one header row, data rows, a `TOTAL` row and a footer naming the basis and time; grouped reports put a group heading row before each group and a `Total for …` row after it.
+Run each report in QBO for the cutover date. Save the reports in the table as CSV with the sheet values intact. Pantry reads the title rows, header, data rows, totals and footer of each report. Grouped reports put a group heading row before each group and a `Total for …` row after it.
 
 | File | QBO report | Columns Pantry reads |
 | --- | --- | --- |
@@ -21,6 +21,8 @@ Run each report in QBO for the cutover date and export it unchanged; save each E
 | Open Invoices | Reports → Open Invoices, as of the cutover date, grouped by customer | `Date`, `Num`, `Due date`, `Amount`, `Open balance` |
 | Unpaid Bills | Reports → Unpaid Bills, as of the cutover date, grouped by vendor | `Date`, `Num`, `Due date`, `Amount`, `Open balance` |
 | General Ledger | Reports → General Ledger for the history you want kept, grouped by account | `Date`, `Transaction Type`, `Num`, `Name`, `Memo/Description`, `Split`, `Amount` |
+
+The [Journal report](docs/move-in.md#use-the-quickbooks-journal-for-history) can supply the history instead of General Ledger. In `move-in.preview` and `move-in.commit`, send `files.journal` with the other six reports and bank details. Use `{name, base64}` for `.xlsx` or `{name, content}` for CSV. Pantry checks the Journal’s debit and credit totals in preview. Commit queues the reviewed import and stores the original. Call `move-in.continue` with the returned `jobId` until it completes, or `move-in.undo` with the post grant to reverse it.
 
 Account types map as: Bank → asset (bank); Accounts receivable (A/R) → asset (receivable control); Other Current Assets, Fixed Assets, Other Assets → asset; Accounts payable (A/P) → liability (payable control); Credit Card, Other Current Liabilities, Long Term Liabilities → liability; Equity → equity (detail type Retained Earnings → retained earnings); Other Current Liabilities with detail type Sales Tax Payable → sales tax liability; Income, Other Income → income; Cost of Goods Sold, Expenses, Other Expense → expense. Any other type is refused with its row. Accounts without a number get one in their type's range.
 

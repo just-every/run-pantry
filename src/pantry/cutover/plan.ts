@@ -6,9 +6,12 @@ import { Buffer } from 'node:buffer'
 import { canonicalJson, sha256, type SourceBundle, type ImportMapping } from '../../modules/import-kit/src/d1/index'
 import { requireThat, text, usd, type Data } from '../core'
 import { idsFor, type Package, type Parsed, type Rec, type Source } from './source'
+import { journalUpload } from './qbo-journal'
 
 export function readPackage(source: Source, b: Data): Package {
   requireThat(b.files && typeof b.files === 'object', `Upload the ${source.name} export files`)
+  const journal = source.key === 'quickbooks-online' && b.files.journal != null
+  if (journal) requireThat(b.files.generalLedger == null && b.files.apiSnapshot == null, 'Choose one QuickBooks history source: Journal, General Ledger or API snapshot')
   if (source.key === 'quickbooks-online' && b.files.apiSnapshot) {
     const f = b.files.apiSnapshot
     requireThat(typeof f.content === 'string' && f.content.length > 0 && f.content.length <= 8_000_000, 'Choose the complete QuickBooks API snapshot (up to 8 MB)')
@@ -16,10 +19,12 @@ export function readPackage(source: Source, b: Data): Package {
   }
   const files: Package['files'] = {}
   for (const f of source.files) {
+    if (journal && f === 'generalLedger') continue
     const file = b.files[f]
     requireThat(file && typeof file.content === 'string' && file.content.length > 0 && file.content.length <= 2_000_000, `Upload the ${source.labels[f]} export (CSV, up to 2 MB)`)
     files[f] = { name: text(file.name ?? `${f}.csv`, 'File name', 200), content: file.content }
   }
+  if (journal) files.journal = journalUpload(b.files.journal)
   return { files, banks: Array.isArray(b.banks) ? b.banks : [], cutoverDate: b.cutoverDate }
 }
 
@@ -66,10 +71,11 @@ export function bundle(source: Source, p: Package, list: Rec[]): SourceBundle {
   return { records, diagnostics: [], artifacts: artifacts.filter((a, i) => artifacts.findIndex(b => b.name === a.name && b.sha256 === a.sha256) === i).map(a => ({ name: a.name, sha256: a.sha256, size: a.bytes.length, original: { status: 'available' as const, base64: a.base64 } })) }
 }
 
-export const mappingVersion = (source: Source, day: string) => `${source.prefix}-cutover-v1:${day}`
+export const JOURNAL_MAPPING = 'qbo-journal-cutover-v1:'
+export const mappingVersion = (source: Source, day: string, journal = false) => `${journal ? JOURNAL_MAPPING : `${source.prefix}-cutover-v1:`}${day}`
 
 /** Native values: exactly the columns the target adapter reads back. */
-export function mapping(source: Source, r: Parsed, preparedBy: string): ImportMapping {
+export function mapping(source: Source, r: Parsed, preparedBy: string, version = mappingVersion(source, r.cutoverDate)): ImportMapping {
   const day = r.cutoverDate, ids = idsFor(source.prefix), from = source.name
   const code = new Map<string, string>(), used = new Set<string>()
   const prefix: Record<string, number> = { asset: 1000, liability: 2000, equity: 3000, income: 4000, expense: 6000 }
@@ -79,7 +85,7 @@ export function mapping(source: Source, r: Parsed, preparedBy: string): ImportMa
     if (!c || used.has(c)) { let n = prefix[a.type]; while (used.has(String(n))) n += 10; c = String(n); prefix[a.type] = n + 10 }
     used.add(c); code.set(a.name, c)
   }
-  return { version: mappingVersion(source, day), map(rec) {
+  return { version, map(rec) {
     const x = rec.payload as Data
     if (x.refused) return { effects: [], rejection: x.refused }
     if (rec.kind === 'account') return { effects: [{ targetKind: 'chart', targetId: ids.account(x.name), value: { code: code.get(x.name)!, name: x.name, type: x.type, subtype: x.subtype, description: x.description || x.detail, active: 1 } }] }

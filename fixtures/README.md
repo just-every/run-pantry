@@ -9,6 +9,8 @@ inputs only; no real company's data is used.
   "Total for …" rows, a TOTAL row and a basis/time footer): Account List,
   Customer Contact List, Vendor Contact List, Trial Balance as of the cutover
   date (August 31, 2026), Open Invoices, Unpaid Bills and General Ledger.
+  The Journal is an alternate history report, with grouped Modern CSV and
+  Classic Excel fixtures for the same two transactions.
   The trial balance's receivables and payables equal the open items, and its
   checking balance equals the reconciled statement balance, so the move-in
   tie-outs pass.

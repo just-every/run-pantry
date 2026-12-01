@@ -204,7 +204,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "7bc45524d5bcebbeede7e23b61bf380bfdefd9d0c3c54c11b5cac710f2e28854",
+      "sha256": "b41fb595e57995df2e9cb5b3d327723d9756615bfaeb59d4c5ec273748914c6c",
       "executable": false
     },
     "docs/people.md": {
@@ -331,6 +331,14 @@
       "sha256": "19c844a7a84e4aceef06f570d80d353533ef8ba9042acc89a8773cde7968dc27",
       "executable": false
     },
+    "fixtures/quickbooks-online/journal.csv": {
+      "sha256": "c799a6f90e3ec6e1691473b3c4a40237088d529dfd27b52fefa0c39f20d5d41e",
+      "executable": false
+    },
+    "fixtures/quickbooks-online/journal.xlsx": {
+      "sha256": "d8dbff054efd2e416198b083bf893214f020d884cd0f1aa3be65aa1874de035f",
+      "executable": false
+    },
     "fixtures/quickbooks-online/open-invoices.csv": {
       "sha256": "b3f1b50317f3a1822e8371c7b370da6bb8398dc2a0fd169c71a608d907d84ee8",
       "executable": false
@@ -348,7 +356,7 @@
       "executable": false
     },
     "fixtures/README.md": {
-      "sha256": "7bac483cc030eadfac30892aa63ca896a66b8f1dc880d567fc2b5d9871f732c8",
+      "sha256": "7e0eb0a580666562ad6d59901b2f7d290111478701f9c039dedea09ff783f289",
       "executable": false
     },
     "fixtures/stripe/balance-transactions-po_1TestAutomatic.json": {
@@ -936,7 +944,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "345225dbbc7ebe4e29ad1840a359786b140f9082df8da7145260d65005266678",
+      "sha256": "096cab76e9ea54b0565344ef4b7e4b49c90a0b110bde2723aa5a27617da2cd8e",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -4740,15 +4748,19 @@
       "executable": false
     },
     "src/pantry/cutover/commands.ts": {
-      "sha256": "bc66bb49ecc04f846035e3cb085ba78d158c9d404f119c2f5ddbdbed9dcb6adb",
+      "sha256": "2edde9a0965e0cf78b7988df992ae918705a980ff1196ba720244b37343dbaae",
       "executable": false
     },
     "src/pantry/cutover/plan.ts": {
-      "sha256": "171217de0bb274db86a7ff6a291f7ce9968f49940d770a833769ee4710d90d15",
+      "sha256": "389540fc931d735bd9fcfa36dcb32b5f3cea241eae1d51b4e02a5b0327d7a982",
       "executable": false
     },
     "src/pantry/cutover/qbo-api.ts": {
       "sha256": "f8959ea0afa95d530d4ec1e224e07fcfb6f4b1ade3a403fbfb767c3e3a138b04",
+      "executable": false
+    },
+    "src/pantry/cutover/qbo-journal.ts": {
+      "sha256": "570704b14a80664214ff3b42155bd3b97386875382fb831adc9d4317f99e777b",
       "executable": false
     },
     "src/pantry/cutover/qbo-snapshot.ts": {
@@ -4756,7 +4768,7 @@
       "executable": false
     },
     "src/pantry/cutover/qbo.ts": {
-      "sha256": "601883dffbd4e61910547eb81d47bb434a75817781e046d0974b844fb15ce09c",
+      "sha256": "92a7e908bffc7b2b408ca9221a55043c7a07a78d3960f488a418cb0feceb3442",
       "executable": false
     },
     "src/pantry/cutover/report.ts": {
@@ -4768,7 +4780,7 @@
       "executable": false
     },
     "src/pantry/cutover/spreadsheet-files.ts": {
-      "sha256": "64f862d3a089bee223a89015443c465585328cb62dbba71c34c8c3e3a787f7b7",
+      "sha256": "76f253e87a232dc764f2a6c2ed6023f9caf128f64e99aa3ed021801a878d3484",
       "executable": false
     },
     "src/pantry/cutover/spreadsheet-mapping.ts": {
@@ -6752,7 +6764,7 @@
       "executable": false
     },
     "src/ui/move-in-sources.ts": {
-      "sha256": "18116817cd06022396c34c51059cc0dad3d3fe3c62347a5a522263a02eebbf30",
+      "sha256": "c5ab7bebf2544b52424fb7f83e863274bc1d0c99ad368da84e5d25fa38565416",
       "executable": false
     },
     "src/ui/move-in-spreadsheets.tsx": {
@@ -6764,7 +6776,7 @@
       "executable": false
     },
     "src/ui/move-in.tsx": {
-      "sha256": "af67225e0f691d6a4cb2e230b1070b6f6d311301cc33d7cd897b3e7112819a3d",
+      "sha256": "ea279fb5b526cd8eaf0f578844f6354eda93187d39f439a4afa51a0a1d594b4d",
       "executable": false
     },
     "src/ui/nexus.tsx": {
@@ -7184,7 +7196,7 @@
       "executable": false
     },
     "tests/api/move-in.test.mjs": {
-      "sha256": "b4011f277106f93e74aa227e9f0a0997a6452eab2ebcd458c62c72fc458c4298",
+      "sha256": "6d40fdbbd4102dae574f77c53429b0797e822e15da97fe5a58f1dc60e7d9ba5e",
       "executable": false
     },
     "tests/api/oauth-return.test.mjs": {

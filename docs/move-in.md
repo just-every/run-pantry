@@ -60,6 +60,12 @@ In QuickBooks Online, run each report for the cutover date, export it, and save 
 6. Unpaid Bills, as of the cutover date, grouped by vendor
 7. General Ledger, for the history you want kept, grouped by account
 
+### Use the QuickBooks Journal for history
+
+In QuickBooks Online, open **Reports → Journal** and set the report period through the cutover date. Keep the report title, date, transaction type, account, debit and credit columns. Include the number, name and memo or line description to carry those details. Use **Export to Excel** and upload the `.xlsx` as downloaded. You can also upload the report as UTF-8 CSV. In Pantry, select **Journal** under **History report** and upload it with the other six reports. [Intuit’s Journal report instructions](https://quickbooks.intuit.com/community/other-questions-72/how-do-i-export-journal-entry-data-with-memo-information-showing-in-the-export-dataset-144447) · [Intuit’s Excel export instructions](https://quickbooks.intuit.com/learn-support/en-us/help-article/report-management/export-reports-excel-quickbooks-online/L7iAoP97n_US_en_US)
+
+The preview checks that Journal debits equal credits. Pantry keeps the date, type, number, name, memo, account and debit less credit for each posting line in read-only history. The original retains the separate amount columns, report headings, groups, totals and any extra columns named in the preview, such as `Adj` or `Account #`. Use **Continue import** if the import was interrupted. The trial balance supplies the opening entry. Review attachments separately in **Document archive originals**.
+
 ## From Xero: six exports
 
 Export these from Xero on the cutover date, before you record anything dated later. Lists export as CSV; reports export to Excel, and you save the sheet as CSV without changing its values.

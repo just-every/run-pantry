@@ -121,7 +121,7 @@ function xlsx(bytes: Uint8Array, requested?: string): { row: number; cells: stri
   return rows
 }
 
-export function spreadsheetFile(file: Data): { sheet: Sheet; content: string; base64?: string } {
+export function worksheetRows(file: Data) {
   requireThat(file && typeof file.name === 'string', 'Choose a CSV or .xlsx file')
   let rows: { row: number; cells: string[]; error?: string }[], content = '', base64: string | undefined
   if (/\.xlsx$/i.test(file.name)) {
@@ -132,6 +132,11 @@ export function spreadsheetFile(file: Data): { sheet: Sheet; content: string; ba
     requireThat(/\.csv$/i.test(file.name) && typeof file.content === 'string' && new TextEncoder().encode(file.content).length <= MAX_FILE, 'Choose CSV text or an Excel .xlsx (up to 2 MB)')
     content = file.content; rows = csvSheet(content)
   }
+  return { rows, content, base64 }
+}
+
+export function spreadsheetFile(file: Data): { sheet: Sheet; content: string; base64?: string } {
+  const { rows, content, base64 } = worksheetRows(file)
   requireThat(rows.length && rows[0].cells.length <= 100 && rows.length <= 10001, 'The spreadsheet needs a header row and at most 10,000 data rows / 100 columns')
   requireThat(!rows[0].error, 'The header must contain text values')
   const headers = Array.from(rows[0].cells, v => (v ?? '').trim())

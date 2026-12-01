@@ -1,0 +1,14 @@
+Journal
+Juniper Lane Design LLC
+August 2026
+Transaction date,Transaction type,#,Name,Line description,Full name,Debit,Credit
+141 (2),,,,,,,
+08/05/2026,Journal Entry,JE-104,-,Monthly service fee,Bank Fees,12.00,-
+08/05/2026,Journal Entry,JE-104,-,Monthly service fee,Operating Checking,-,12.00
+Total for 141,,,,,,12.00,12.00
+157 (2),,,,,,,
+08/21/2026,Journal Entry,JE-117,Cedar Studio,Reclassify design advances,Deferred Revenue,300.00,-
+08/21/2026,Journal Entry,JE-117,Cedar Studio,Reclassify design advances,Service Revenue,-,300.00
+Total for 157,,,,,,300.00,300.00
+TOTAL,,,,,,312.00,312.00
+"Wednesday, September 2, 2026 09:12 AM GMT-04:00"

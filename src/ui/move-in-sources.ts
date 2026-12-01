@@ -2,10 +2,14 @@
 // in the old system, and how the page names what was counted.
 export type SourceKey = 'quickbooks-online' | 'xero'
 export type SourceUi = { key: SourceKey; name: string; files: [string, string, string][]; intro: string; bankName: string }
+export const QBO_HISTORY_FILES = {
+  generalLedger: ['generalLedger', 'General Ledger', 'The history you want kept read-only'],
+  journal: ['journal', 'Journal', 'Reports → Journal → Export to Excel, through the cutover date'],
+} satisfies Record<string, SourceUi['files'][number]>
 
 export const SOURCES: SourceUi[] = [
   { key: 'quickbooks-online', name: 'QuickBooks Online', bankName: 'QuickBooks account name',
-    intro: 'Run each report in QuickBooks Online for the cutover date, export it unchanged and save it as CSV. Attachments export separately; review their originals below.',
+    intro: 'Run the cutover reports in QuickBooks Online and save them as CSV. Choose one report for read-only history. The Journal also accepts the Excel export.',
     files: [
       ['accounts', 'Account List', 'Reports → Account List'],
       ['customers', 'Customer Contact List', 'Reports → Customer Contact List'],
@@ -13,7 +17,6 @@ export const SOURCES: SourceUi[] = [
       ['trialBalance', 'Trial Balance', 'As of the cutover date, accountant-approved'],
       ['openInvoices', 'Open Invoices', 'As of the cutover date'],
       ['unpaidBills', 'Unpaid Bills', 'As of the cutover date'],
-      ['generalLedger', 'General Ledger', 'The history you want kept read-only'],
     ] },
   { key: 'xero', name: 'Xero', bankName: 'Xero account name',
     intro: 'Export each list from Xero as CSV, and each report to Excel, then save its sheet as CSV. Export on the cutover date, before recording anything later. Xero’s exports carry no files; after importing, connect Xero to carry attachments over.',

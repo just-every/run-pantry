@@ -5,9 +5,10 @@ import { usDate } from '../statement-files'
 import { amount, asOf, report as readReport } from './report'
 import { bankRecords, collector, type Account, type Package, type Parsed, type Source, type TbRow } from './source'
 import { parseQboSnapshot } from './qbo-snapshot'
+import { parseJournal } from './qbo-journal'
 
 const FILES = ['accounts', 'customers', 'vendors', 'trialBalance', 'openInvoices', 'unpaidBills', 'generalLedger'] as const
-const LABELS: Record<string, string> = { accounts: 'Account List', customers: 'Customer Contact List', vendors: 'Vendor Contact List', trialBalance: 'Trial Balance', openInvoices: 'Open Invoices', unpaidBills: 'Unpaid Bills', generalLedger: 'General Ledger' }
+const LABELS: Record<string, string> = { accounts: 'Account List', customers: 'Customer Contact List', vendors: 'Vendor Contact List', trialBalance: 'Trial Balance', openInvoices: 'Open Invoices', unpaidBills: 'Unpaid Bills', generalLedger: 'General Ledger', journal: 'Journal' }
 const report = (source: string, required: string[], label: string) => readReport(source, required, label, 'Export the report from QuickBooks Online unchanged.')
 
 /** QuickBooks Online account types → Pantry type and role. */
@@ -95,6 +96,13 @@ function parse(p: Package): Parsed {
 
   bankRecords(c, p.banks, accountNames, 'QuickBooks Online')
 
+  c.out.push({ kind: 'cutover', sourceId: cutoverDate, payload: { date: cutoverDate, rows: tbRows }, artifact: 'trialBalance', row: 0 })
+  const attachments = { what: 'Attachments', count: 0, why: 'Review the separate attachment archive in Document archive originals; files without exact source matches wait for owner placement.' }
+  if (p.files.journal) {
+    const { extraChecks, notImported } = parseJournal(p.files.journal, cutoverDate, c)
+    return { list: c.out, cutoverDate, tbRows, accountNames, extraChecks, notImported: [...notImported, attachments] }
+  }
+
   const gl = report(p.files.generalLedger.content, ['date', 'transaction type', 'amount'], 'General Ledger')
   let history = 0
   for (const r of gl.rows) {
@@ -105,10 +113,9 @@ function parse(p: Package): Parsed {
       name: r.cells['name'] ?? '', memo: r.cells['memo/description'] ?? '', split: r.cells['split'] ?? '', amount: amount(r.cells['amount'], 'Amount'), row: r.row,
     }), () => String(r.row))
   }
-  c.out.push({ kind: 'cutover', sourceId: cutoverDate, payload: { date: cutoverDate, rows: tbRows }, artifact: 'trialBalance', row: 0 })
   return { list: c.out, cutoverDate, tbRows, accountNames, extraChecks: [], notImported: [
     { what: 'General ledger transactions as ledger entries', count: history, why: 'They come in as read-only history lines for reference; the trial balance carries their effect, so posting them again would count them twice.' },
-    { what: 'Attachments', count: 0, why: 'Review the separate attachment archive in Document archive originals; files without exact source matches wait for owner placement.' },
+    attachments,
   ] }
 }
 

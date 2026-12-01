@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { at, fixture, harness } from './harness.mjs'
 import { fakeXero, xeroExports } from './xero.mjs'
 import { spreadsheetPackage, spreadsheetWorkbook } from '../app/move-in-journey.mjs'
@@ -36,19 +37,59 @@ test('PAN-16 a QuickBooks Online cutover is previewed, imported as staged record
   assert.equal(at(refused.checks, c => c.key === 'tb').ok, false)
   // A preview that no longer matches the files is not imported.
   await h.command('move-in.commit', { ...pkg, fingerprint: refused.fingerprint }, bea, 409)
-  // Commit: staged records, the opening balances as a draft, the history kept read-only.
-  const { job } = await h.command('move-in.commit', { ...pkg, fingerprint: (await h.command('move-in.preview', pkg, ann)).fingerprint }, ann)
+  // Journal can supply history instead of General Ledger. Read the Modern CSV
+  // preview, then review and apply the Classic Excel report as downloaded.
+  const { generalLedger, ...cutoverFiles } = pkg.files
+  const withJournal = journal => ({ ...pkg, files: { ...cutoverFiles, journal } })
+  const wrongFile = await h.command('move-in.preview', withJournal(generalLedger), ann, 400)
+  assert.match(JSON.stringify(wrongFile), /Journal report from QuickBooks Online/)
+  const csv = withJournal({ name: 'journal.csv', content: await fixture('quickbooks-online/journal.csv') })
+  const csvReview = await h.command('move-in.preview', csv, ann)
+  const journalBytes = await readFile(new URL('../../fixtures/quickbooks-online/journal.xlsx', import.meta.url))
+  const journal = withJournal({ name: 'journal.xlsx', base64: journalBytes.toString('base64') })
+  const journalReview = await h.command('move-in.preview', journal, ann)
+  for (const reviewed of [csvReview, journalReview]) {
+    assert.deepEqual(reviewed.counts.historyLines, { accepted: 4, refused: 0 })
+    assert.ok(reviewed.checks.every(c => c.ok), JSON.stringify(reviewed.checks.filter(c => !c.ok)))
+  }
+  assert.equal(at(journalReview.notImported, l => l.what === 'Journal column: Adj').count, 4)
+  assert.equal(at(journalReview.notImported, l => l.what === 'Journal column: Account #').count, 4)
+  assert.equal(await count(h, 'pt_history_lines') + await count(h, 'ik_jobs') + await count(h, 'ik_originals'), 0)
+  await h.command('move-in.commit', { ...journal, fingerprint: csvReview.fingerprint }, ann, 409)
+  const queued = (await h.command('move-in.commit', { ...journal, fingerprint: journalReview.fingerprint }, ann)).job
+  assert.equal(queued.state, 'queued')
+  await h.command('move-in.commit', { ...pkg, fingerprint: preview.fingerprint }, bea, 409)
+  const { job } = await h.command('move-in.continue', { jobId: queued.id }, ann)
   assert.equal(job.state, 'completed')
-  assert.deepEqual([await count(h, 'pt_accounts'), await count(h, 'pt_contacts'), await count(h, 'pt_bank_accounts'), await count(h, 'pt_invoices'), await count(h, 'pt_bills'), await count(h, 'pt_history_lines')], [17, 6, 1, 2, 2, 6])
+  assert.deepEqual([await count(h, 'pt_accounts'), await count(h, 'pt_contacts'), await count(h, 'pt_bank_accounts'), await count(h, 'pt_invoices'), await count(h, 'pt_bills'), await count(h, 'pt_history_lines')], [17, 6, 1, 2, 2, 4])
   assert.equal((await h.view('reports/trial-balance?to=2026-08-31&basis=accrual')).rows.length, 0, 'nothing posts before sign-off')
-  const original = await h.db.prepare("SELECT sha256 FROM ik_originals WHERE job_id = ? AND name = 'trial-balance.csv'").bind(job.id).first()
-  assert.equal(original.sha256, createHash('sha256').update(pkg.files.trialBalance.content).digest('hex'), 'the uploaded export is kept byte for byte')
+  const original = await h.db.prepare('SELECT sha256 FROM ik_originals WHERE job_id = ? AND name = ?').bind(job.id, journal.files.journal.name).first()
+  assert.equal(original.sha256, createHash('sha256').update(journalBytes).digest('hex'), 'the uploaded export is kept byte for byte')
+  const { token } = await h.command('integration.create', { name: 'Cutover review', scopes: ['cutovers:read'] })
+  const history = async () => {
+    const result = await h.send('/api/pantry/integration/v1/historical-lines', undefined, { headers: { authorization: `Bearer ${token}` } })
+    assert.equal(result.status, 200, JSON.stringify(result.value))
+    return result.value.records.sort((a, b) => a.source_row - b.source_row)
+  }
+  const postedLines = await history()
+  assert.deepEqual(postedLines.map(r => [r.txn_date, r.txn_type, r.num, r.name, r.memo, r.account, r.amount_cents]), [
+    ['2026-08-05', 'Journal Entry', 'JE-104', '', 'Monthly service fee', 'Bank Fees', 1200],
+    ['2026-08-05', 'Journal Entry', 'JE-104', '', 'Monthly service fee', 'Operating Checking', -1200],
+    ['2026-08-21', 'Journal Entry', 'JE-117', 'Cedar Studio', 'Reclassify design advances', 'Deferred Revenue', 30000],
+    ['2026-08-21', 'Journal Entry', 'JE-117', 'Cedar Studio', 'Reclassify design advances', 'Service Revenue', -30000],
+  ])
+  const journalStatus = await h.view('move-in')
+  const journalReport = at(journalStatus.reports, r => r.jobId === job.id)
+  assert.equal(at(journalStatus.jobs, j => j.id === job.id).fingerprint, journalReview.fingerprint)
+  assert.equal(journalReport.cameIn.historyLines, postedLines.length)
+  assert.deepEqual(journalReport.leftOut, journalReview.notImported)
   // The accountant who imported the opening balances does not sign them off.
   const first = at((await h.view('move-in')).cutovers, c => c.status === 'staged')
   await h.command('move-in.accept', { id: first.id, revision: first.revision }, ann, 403)
   // Undo removes every staged record.
   await h.command('move-in.undo', { jobId: job.id }, bea, 403)
   await h.command('move-in.undo', { jobId: job.id }, ann)
+  assert.deepEqual(await history(), [])
   assert.deepEqual([await count(h, 'pt_accounts'), await count(h, 'pt_contacts'), await count(h, 'pt_journal_entries'), await count(h, 'pt_history_lines'), await count(h, 'pt_cutovers')], [0, 0, 0, 0, 0])
   // Import again and sign off: the opening balances post and tie out.
   const again = await h.command('move-in.commit', { ...pkg, fingerprint: preview.fingerprint }, bea)
