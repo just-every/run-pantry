@@ -776,6 +776,12 @@
       "name": "0126_invoice_refunds.sql",
       "sha256": "e8b9afd3547cde981f756dcc7b439ee09214f8afb2ca6b861ed225b7bf1cc017",
       "sql": "CREATE TABLE pt_invoice_refunds (\n id TEXT PRIMARY KEY,\n sequence INTEGER UNIQUE,\n invoice_id TEXT NOT NULL REFERENCES pt_invoices(id),\n discount_credit_id TEXT REFERENCES pt_invoices(id),\n refund_date TEXT NOT NULL,\n cash_account_id TEXT NOT NULL REFERENCES pt_accounts(id),\n lines TEXT NOT NULL CHECK (json_valid(lines) AND json_array_length(lines) > 0),\n amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),\n status TEXT NOT NULL CHECK (status IN ('draft', 'approved', 'recorded', 'canceled')),\n prepared_by TEXT NOT NULL,\n approved_by TEXT,\n journal_id TEXT UNIQUE REFERENCES pt_journal_entries(id),\n revision TEXT NOT NULL,\n created_at TEXT NOT NULL,\n CHECK ((status = 'recorded') = (sequence IS NOT NULL AND journal_id IS NOT NULL)),\n CHECK (status NOT IN ('approved', 'recorded') OR approved_by IS NOT NULL)\n);\nCREATE INDEX pt_invoice_refunds_source ON pt_invoice_refunds(invoice_id, status, id);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0127_invoice_refund_credit_cap.sql",
+      "sha256": "e9f1fc06c590eda85add5ecfb31c9238f88e06c90ea7180296af5fa163ff4ebd",
+      "sql": "-- Credit refunds and item receipts draw on the same original payment.\nDROP TRIGGER pt_refund_credit_cash_cap;\nCREATE TRIGGER pt_refund_credit_cash_cap BEFORE UPDATE OF status ON pt_customer_refunds\nWHEN NEW.source_kind = 'credit' AND NEW.status IN ('approved', 'pending', 'succeeded')\nBEGIN\n SELECT CASE WHEN NEW.amount_cents +\n   (SELECT COALESCE(SUM(r.amount_cents), 0) FROM pt_customer_refunds r\n     JOIN pt_invoices c ON c.id = r.source_id\n     WHERE r.id <> NEW.id AND r.source_kind = 'credit' AND r.status IN ('approved', 'pending', 'succeeded')\n       AND c.credit_for = (SELECT credit_for FROM pt_invoices WHERE id = NEW.source_id)) +\n   (SELECT COALESCE(SUM(r.amount_cents), 0) FROM pt_invoice_refunds r\n     WHERE r.invoice_id = (SELECT credit_for FROM pt_invoices WHERE id = NEW.source_id) AND r.status IN ('approved', 'recorded'))\n   > (SELECT COALESCE(SUM(a.amount_cents), 0) FROM pt_allocations a JOIN pt_payments p ON p.id = a.source_id\n     WHERE a.source_kind = 'payment' AND a.target_kind = 'invoice' AND a.voided_by IS NULL AND p.reversal_id IS NULL\n       AND a.target_id = (SELECT credit_for FROM pt_invoices WHERE id = NEW.source_id))\n THEN RAISE(ABORT, 'PANTRY_REFUND_AVAILABLE') END;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

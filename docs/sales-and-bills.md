@@ -15,6 +15,8 @@ Open the paid invoice and choose **Refund invoice items**. Enter the quantities 
 
 After returning the cash, choose **Record cash refund** or **Approve and record cash refund**, as applicable. Pantry issues an RR-numbered receipt on the invoice with a link to the journal entry. The invoice stays paid and its receivables aging is unchanged. Ask the owner to handle a refund above your payment approval limit.
 
+The sales tax report shows the reversal in the refund period. Use the item refund workflow for invoices settled by the refund date that have no separate sales credit, dispute, or other refund.
+
 ## Send it, and Pantry follows up
 
 Open an issued invoice and choose **Send invoice**. Pantry emails it to the customer's address (or the addresses you type) with the PDF attached and a link to the invoice's own page, where the customer can read it, download the PDF and pay. The panel shows when it was **sent** and when the customer first **viewed** it; opening the link yourself while signed in does not count.

@@ -12,7 +12,7 @@ import { entryStatements, type Line } from '../journal'
 
 type Selection = { lineId: string; quantityMilli: number }
 type RefundLine = Selection & {
-  description: string; netCents: number; taxCents: number; incomeAccountId: string; taxAccountId: string | null;
+  description: string; netCents: number; taxCents: number; taxableCents?: number; incomeAccountId: string; taxAccountId: string | null;
   className: string; locationName: string; projectName: string
 }
 
@@ -77,13 +77,15 @@ async function quote(db: D1Database, invoiceId: string, day: string, selections:
   const early = source.discount_detail ? JSON.parse(source.discount_detail).lines as Data[] : []
   const taxAccounts = new Map((await all(db, 'SELECT id, account_id FROM pt_tax_codes')).map(t => [t.id, t.account_id as string]))
   const reserved = await all(db, reservations, invoiceId)
-  const taken = new Map<string, { quantityMilli: number; netCents: number; taxCents: number }>()
+  const taken = new Map<string, { quantityMilli: number; netCents: number; taxCents: number; taxableCents: number; oldQuantityMilli: number }>()
   for (const r of reserved) {
     for (const line of readLines(r)) {
-      const total = taken.get(line.lineId) ?? { quantityMilli: 0, netCents: 0, taxCents: 0 }
+      const total = taken.get(line.lineId) ?? { quantityMilli: 0, netCents: 0, taxCents: 0, taxableCents: 0, oldQuantityMilli: 0 }
       total.quantityMilli += line.quantityMilli
       total.netCents += line.netCents
       total.taxCents += line.taxCents
+      total.taxableCents += line.taxableCents ?? 0
+      if (line.taxableCents === undefined) total.oldQuantityMilli += line.quantityMilli
       taken.set(line.lineId, total)
     }
   }
@@ -96,6 +98,8 @@ async function quote(db: D1Database, invoiceId: string, day: string, selections:
     const discount = early.find(l => l.line === line.line_no)
     const net = line.amount_cents - line.discount_cents - afterTax[index] - (discount?.discount ?? 0) - (returned?.netCents ?? 0)
     const tax = line.tax_cents - (discount?.reduction ?? 0) - (returned?.taxCents ?? 0)
+    const taxable = line.amount_cents - line.discount_cents - (discount?.treatment === 'reduce' ? discount.discount : 0)
+    const remainingTaxable = taxable - (returned?.taxableCents ?? 0) - scale(taxable, returned?.oldQuantityMilli ?? 0, line.quantity_milli)
     const taxAccountId = taxAccounts.get(line.tax_code) ?? null
     requireThat(net >= 0 && tax >= 0 && (!tax || taxAccountId), `Review the original discounts and tax for ${line.description}`, 409)
     // Prorate the remaining cents so returning the final quantity uses up any rounding remainder.
@@ -103,6 +107,7 @@ async function quote(db: D1Database, invoiceId: string, day: string, selections:
       lineId: selection.lineId, quantityMilli: selection.quantityMilli, description: line.description,
       netCents: scale(net, selection.quantityMilli, remaining), taxCents: scale(tax, selection.quantityMilli, remaining),
       incomeAccountId: line.account_id, taxAccountId, ...dimensionTags(line),
+      taxableCents: scale(Math.max(0, remainingTaxable), selection.quantityMilli, remaining),
     }
   })
   const amount = lines.reduce((sum, line) => sum + line.netCents + line.taxCents, 0)
@@ -117,8 +122,11 @@ function access(c: Context, need: 'record' | 'post') {
 }
 
 async function reviewedQuote(db: D1Database, row: Data) {
-  const result = await quote(db, row.invoice_id, row.refund_date, readLines(row))
-  requireThat(result.source.discount_id === row.discount_credit_id && JSON.stringify(result.lines) === row.lines,
+  const saved = readLines(row)
+  const result = await quote(db, row.invoice_id, row.refund_date, saved)
+  const reviewed = result.lines.map(({ taxableCents, ...line }, index) =>
+    saved[index].taxableCents === undefined ? line : { ...line, taxableCents })
+  requireThat(result.source.discount_id === row.discount_credit_id && JSON.stringify(reviewed) === row.lines,
     'Refund amounts changed; prepare the refund again', 409)
   return result
 }

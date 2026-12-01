@@ -25,7 +25,7 @@ async function setup(t) {
 }
 
 test('SALES-002 records an approved itemized cash refund without changing the paid invoice or aging', async t => {
-  const { h, item, issue, pay, selection } = await setup(t)
+  const { h, bank, customer, item, issue, pay, selection } = await setup(t)
   const invoice = await issue([item('Studio lamps', '2', '100'), item('Shade', '1', '30', 'exempt')])
   const unpaid = await issue([item('Another order', '1', '30', 'exempt')])
   const approver = await h.member('approver@example.test', 'accountant', { canPost: true })
@@ -69,6 +69,27 @@ test('SALES-002 records an approved itemized cash refund without changing the pa
   assert.deepEqual([paid.status, paid.open_cents, paid.total_cents, paid.revision], ['issued', 0, 25000, invoice.revision])
   const excess = await h.command('invoice-refund.prepare', selection(invoice, '1.001'), preparer, 409)
   assert.match(excess.error, /exceeds the remaining quantity/)
+
+  for (const basis of ['cash', 'accrual']) {
+    const period = { from: '2026-10-01', to: '2026-10-31', basis }
+    const taxReport = await h.view('reports/sales-tax?' + new URLSearchParams(period))
+    assert.deepEqual(taxReport.totals, { taxable: -10000, charged: -1000, collected: -1000, owed: -1000 })
+    const liability = at(taxReport.ledger.accounts, account => account.code === '2200')
+    assert.deepEqual([liability.opening, liability.fromSales, liability.other, liability.closing, liability.ties], [2000, -1000, 0, 1000, true])
+    for (const line of [['total', 'owed'], ['account', liability.id, 'fromSales']]) {
+      const detail = await h.view('reports/detail?' + new URLSearchParams({ ...period, report: 'sales-tax', line: JSON.stringify(line) }))
+      assert.deepEqual([detail.figure, detail.ties, detail.rows.length], [-1000, true, 1])
+      assert.equal(detail.rows[0].date, '2026-10-01')
+      if (line[0] === 'total') assert.match(detail.rows[0].description, /RR-0001/)
+      else assert.equal(detail.rows[0].entry.id, receipt.journal_id)
+    }
+  }
+
+  const credit = await issue([item('Another credit', '1', '200', 'exempt')], { kind: 'credit', creditFor: invoice.id, customerId: customer.id })
+  const cashCredit = { sourceKind: 'credit', sourceId: credit.id, date: '2026-10-02', bankAccountId: bank.id, method: 'recorded', reason: 'Customer credit' }
+  await h.command('customer-refund.prepare', { ...cashCredit, amount: '140.01' }, h.owner, 409)
+  const creditDraft = await h.command('customer-refund.prepare', { ...cashCredit, amount: '140' })
+  await h.command('customer-refund.approve', { id: creditDraft.id, revision: creditDraft.revision })
 })
 
 test('SALES-002 checks native bank scope, payment ceilings and the live credit limit at atomic self-approval', async t => {
@@ -121,13 +142,27 @@ test('SALES-002 reserves quantities atomically and caps fractional refunds at di
   const first = await h.command('invoice-refund.prepare', selection(invoice, '0.5'))
   const approved = await h.command('invoice-refund.approve', { id: first.id, revision: first.revision })
   const one = await post(approved)
-  assert.deepEqual(one.lines.map(l => [l.netCents, l.taxCents]), [[451, 45]])
+  assert.deepEqual(one.lines.map(l => [l.netCents, l.taxCents, l.taxableCents]), [[451, 45, 451]])
   const drafts = await Promise.all([1, 2].map(() => h.command('invoice-refund.prepare', selection(invoice, '2.5'))))
   const approvals = await Promise.all(drafts.map(d => h.send('/api/pantry/command/invoice-refund.approve', { id: d.id, revision: d.revision }, { cookie: h.owner })))
   assert.deepEqual(approvals.map(r => r.status).sort(), [200, 409])
   const two = await post(approvals.find(r => r.status === 200).value)
   assert.equal(two.number, 'RR-0002')
-  assert.deepEqual(two.lines.map(l => [l.netCents, l.taxCents]), [[2252, 225]])
+  assert.deepEqual(two.lines.map(l => [l.netCents, l.taxCents, l.taxableCents]), [[2252, 225, 2252]])
   assert.equal(one.amount_cents + two.amount_cents, 2973)
   await h.command('invoice-refund.prepare', selection(invoice, '0.001'), h.owner, 409)
+})
+
+test('SALES-002 keeps the original taxable base when a discount changes only the refund price', async t => {
+  const { h, item, issue, pay, selection } = await setup(t)
+  const discount = await h.command('account.save', { code: '4950', name: 'Sales discounts', type: 'income' })
+  await h.command('discount-settings.save', { discountAccountId: discount.id })
+  const invoice = await issue([item('Studio lamps', '2', '100')], {
+    discounts: [{ type: 'amount', value: '20', afterTax: true }],
+  })
+  await pay(invoice, '200')
+  const draft = await h.command('invoice-refund.prepare', selection(invoice, '1'))
+  const approved = await h.command('invoice-refund.approve', { id: draft.id, revision: draft.revision })
+  const receipt = await h.command('invoice-refund.post', { id: approved.id, revision: approved.revision })
+  assert.deepEqual(receipt.lines.map(l => [l.netCents, l.taxCents, l.taxableCents]), [[9000, 1000, 10000]])
 })
