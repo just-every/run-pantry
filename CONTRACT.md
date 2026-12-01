@@ -1199,7 +1199,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 **Acceptance.**
 1. Invoice a Canadian customer CA$10,000, collect it at a different rate, and see the realized gain or loss.
-2. Review a fully open, confirmed euro bill using a saved month-end rate. See the revaluation and its next-month reversal wait for approval. A person with journal posting authority approves the reviewed pair once. Both periods must be open.
+2. Review an open euro bill using a saved month-end rate. See the revaluation and its first-day-of-next-month reversal wait for approval. A person with journal posting authority approves the reviewed pair once. Both periods must be open.
 3. Under RL-106 an owner-attested worksheet keeps its dated source and retained link; the current authorized accountant previews read-only, a partially settled foreign remainder is explicit rather than inferred, and unattested unrealized gains or automatic postings are absent.
 
 ### Close and schedules
