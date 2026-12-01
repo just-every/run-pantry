@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { authority, who } from '../access'
 import type { Command, Context } from '../context'
 import { Fault, requireThat, sha256, type Data } from '../core'
@@ -11,7 +12,7 @@ type Ready = { id: string; input: RuleInput; source: Source }
 type PreviewRow = {
   id: string; row: number; name: string; status: 'ready' | 'imported' | 'refused'
   priority?: number; mapping?: string; note?: string; mode?: string; condition?: string
-  splits?: ReturnType<typeof qboRule>['splits']; splitMode?: string
+  splits?: ReturnType<typeof qboRule>['splits']; splitMode?: string; payee?: string; memo?: string
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -25,7 +26,7 @@ function resolve(rows: Data[], value: string, label: string) {
 async function prepare(c: Context, b: Data) {
   const file = b.file
   const rows = await readRuleExport(file)
-  const fileHash = await sha256(/\.xlsx?$/i.test(file.name) ? Buffer.from(file.base64, 'base64') : file.content)
+  const fileHash = await sha256(/\.xlsx?$/i.test(file.name.trim()) ? Buffer.from(file.base64, 'base64') : file.content)
   const [catalogue, saved] = await Promise.all([ruleCatalogue(c.db), all(c.db, 'SELECT id, name, import_source FROM pt_bank_rules')])
   const identities = new Set<string>(), names = new Set<string>(), priorities = new Set<number>()
   const ready: Ready[] = []
@@ -41,6 +42,7 @@ async function prepare(c: Context, b: Data) {
       identities.add(id)
       names.add(name.toLowerCase())
       const sourceRevision = await sha256(JSON.stringify(values))
+      requireThat(!values.priority || !values['rule order'] || values.priority === values['rule order'], 'Priority and Rule Order differ in the export')
       const sorted = values.priority || values['rule order'] || String(i + 1)
       requireThat(/^\d+$/.test(sorted) && Number.isSafeInteger(Number(sorted)), 'Priority must be a whole number')
       const priority = Number(sorted)
@@ -66,6 +68,7 @@ async function prepare(c: Context, b: Data) {
       const mapping = await sha256(JSON.stringify(input))
       ready.push({ id, input, source: { provider: 'quickbooks-online', row, fileHash, sourceRevision, mapping } })
       results.push({ ...base, priority, status: 'ready', mapping, mode: input.mode, splits: rule.splits, splitMode: input.splitMode,
+        payee: catalogue.contacts.find(contact => contact.id === input.contactId)?.name, memo: input.memo,
         condition: [rule.bank, input.direction === 'any' ? '' : `Money ${input.direction}`, input.descriptionContains && `Description ${input.descriptionMode} “${input.descriptionContains}”`,
           input.amountMin && `Amount ${(input.amountMin / 100).toFixed(2)}`].filter(Boolean).join(' · ') })
     } catch (e) {

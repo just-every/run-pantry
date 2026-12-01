@@ -121,8 +121,8 @@ export async function ruleInput(db: D1Database, b: Data, catalogue?: Awaited<Ret
 /** The rule as stored, from input (for previews of a rule not yet saved). */
 const asRow = (r: Awaited<ReturnType<typeof ruleInput>>, extra: Data = {}): Rule => ({ id: '', name: r.name, bank_account_id: r.bankAccountId, direction: r.direction, payee: r.payee, description_contains: r.descriptionContains, amount_min_cents: r.amountMin, amount_max_cents: r.amountMax, contact_id: r.contactId, tax_code_id: r.taxCodeId, memo: r.memo, splits: r.splits, priority: r.priority, mode: r.mode, description_mode: r.descriptionMode, split_mode: r.splitMode,dimension_conditions:r.dimensionConditions,dimension_actions:r.dimensionActions, ...extra })
 
-export async function rules(db: D1Database, { active = true } = {}): Promise<Rule[]> {
-  return (await all(db, `SELECT * FROM pt_bank_rules ${active ? 'WHERE active = 1' : ''} ORDER BY priority, created_at, id`)).map(r => ({ ...r, id:r.id,name:r.name,splits: JSON.parse(r.splits),dimension_conditions:JSON.parse(r.dimension_conditions),dimension_actions:JSON.parse(r.dimension_actions), import_source: r.import_source ? JSON.parse(r.import_source) : null })) as Rule[]
+export async function rules(db: D1Database, { includePending = false } = {}): Promise<Rule[]> {
+  return (await all(db, `SELECT * FROM pt_bank_rules WHERE active = 1 ${includePending ? 'OR import_pending = 1' : ''} ORDER BY priority, created_at, id`)).map(r => ({ ...r, id:r.id,name:r.name,splits: JSON.parse(r.splits),dimension_conditions:JSON.parse(r.dimension_conditions),dimension_actions:JSON.parse(r.dimension_actions), import_source: r.import_source ? JSON.parse(r.import_source) : null })) as Rule[]
 }
 
 const precedes = (a: Rule, b: Rule) => a.priority - b.priority || (String(a.created_at) < String(b.created_at) ? -1 : String(a.created_at) > String(b.created_at) ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -233,7 +233,9 @@ const previewRule: Command = { need: 'record', async run(c, b) {
 
 const ruleFields = (input: Awaited<ReturnType<typeof ruleInput>>) => [input.name, input.bankAccountId, input.direction, input.payee, input.descriptionContains, input.amountMin, input.amountMax, JSON.stringify(input.splits), input.contactId, input.taxCodeId, input.memo, input.mode, input.descriptionMode, input.splitMode,JSON.stringify(input.dimensionConditions),JSON.stringify(input.dimensionActions)]
 const ruleInsert = (id: string, fields: unknown[], by: string, priority: number | null, source: Data | null = null) =>
-  q('INSERT INTO pt_bank_rules (id, name, bank_account_id, direction, payee, description_contains, amount_min_cents, amount_max_cents, splits, contact_id, tax_code_id, memo, mode, description_mode, split_mode,dimension_conditions,dimension_actions, position, priority, active, created_by, created_at, revision, import_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM pt_bank_rules), COALESCE(?, (SELECT COALESCE(MAX(priority), 0) + 1 FROM pt_bank_rules)), ?, ?, ?, ?, ?)', id, ...fields, priority, source ? 0 : 1, by, now(), uid(), source && JSON.stringify(source))
+  q(`INSERT INTO pt_bank_rules (id, name, bank_account_id, direction, payee, description_contains, amount_min_cents, amount_max_cents, splits, contact_id, tax_code_id, memo, mode, description_mode, split_mode, dimension_conditions, dimension_actions, position, priority, active, created_by, created_at, revision, import_source, import_pending)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM pt_bank_rules), COALESCE(?, (SELECT COALESCE(MAX(priority), 0) + 1 FROM pt_bank_rules)), ?, ?, ?, ?, ?, ?)`,
+    id, ...fields, priority, source ? 0 : 1, by, now(), uid(), source && JSON.stringify(source), source ? 1 : 0)
 
 export function importedRuleInsert(id: string, input: Awaited<ReturnType<typeof ruleInput>>, by: string, source: Data) {
   return ruleInsert(id, ruleFields(input), by, input.priority, source)
@@ -283,9 +285,9 @@ const enableImportedRule: Command = { need: 'owner', async run(c, b) {
   const id = text(b.id, 'Rule')
   const current = await one(c.db, 'SELECT * FROM pt_bank_rules WHERE id = ? AND import_source IS NOT NULL', id)
   requireThat(current, 'Imported rule not found', 404)
-  requireThat(!current.active && current.revision === b.revision, 'This rule changed or is already enabled; reload', 409)
+  requireThat(current.import_pending && current.revision === b.revision, 'This rule changed or is no longer pending; reload', 409)
   await run(c.db, [authority(c.actor, 'owner'),
-    q('UPDATE pt_bank_rules SET active = 1, revision = ? WHERE id = ? AND active = 0 AND revision = ?', uid(), id, b.revision), changed(),
+    q('UPDATE pt_bank_rules SET active = 1, import_pending = 0, revision = ? WHERE id = ? AND import_pending = 1 AND revision = ?', uid(), id, b.revision), changed(),
     audit(who(c.actor), 'bank-rule.enable', 'bank-rule', id, { previousRevision: b.revision })])
   return { rule: await one(c.db, 'SELECT * FROM pt_bank_rules WHERE id = ?', id) }
 } }
@@ -344,7 +346,7 @@ export async function suggestions(db: D1Database, active: Rule[]) {
 }
 
 export async function rulesView(db: D1Database) {
-  const listed = (await rules(db, { active: false })).filter(r => r.active || r.import_source)
+  const listed = await rules(db, { includePending: true })
   const all_ = listed.filter(r => r.active)
   const open = await all(db, `${OPEN_LINES} ORDER BY l.posted_date DESC, l.id`)
   const suggestedLines: Data[] = []

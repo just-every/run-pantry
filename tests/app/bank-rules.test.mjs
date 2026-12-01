@@ -121,7 +121,9 @@ test('MIGRATE-004 owner moves in a QuickBooks rule and enables it in Bank', asyn
   await books(context.request, origin)
 
   const condition = JSON.stringify({ isAndRule: true, ruleConditions: [{ ruleType: 10, value: '-1' }, { ruleType: 6, value: 'QBO BROWSER' }] })
-  const output = JSON.stringify({ ruleActions: [{ actionType: 0, value: '6200' }], autoAdd: true })
+  const output = JSON.stringify({ ruleActions: [{ actionType: 8, value: { actionInfoList: [
+    { categoryId: '6200', percentage: '60' }, { categoryId: '6100', percentage: '40' },
+  ] } }], autoAdd: true })
   const workbook = utils.book_new()
   utils.book_append_sheet(workbook, utils.aoa_to_sheet([
     ['Rule Name', 'Rule Conditions', 'Rule Outputs'], ['QBO browser rule', condition, output],
@@ -134,6 +136,7 @@ test('MIGRATE-004 owner moves in a QuickBooks rule and enables it in Bank', asyn
   await page.getByRole('button', { name: 'Preview bank rules' }).click()
   const preview = page.getByRole('table', { name: 'Bank rule import preview' })
   await preview.getByText('Add automatically', { exact: true }).waitFor()
+  await preview.getByText('6200 (60%), 6100 (40%)', { exact: true }).waitFor()
   await preview.getByText('Ready · disabled on import', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Import rules disabled' }).click()
   await page.getByText('1 imported disabled. 0 already imported.', { exact: true }).waitFor()
@@ -147,4 +150,7 @@ test('MIGRATE-004 owner moves in a QuickBooks rule and enables it in Bank', asyn
   await rule.getByRole('button', { name: 'Enable rule' }).click()
   await rule.getByRole('button', { name: 'Edit' }).waitFor()
   assert.equal(await rule.getByText(/Disabled/).count(), 0)
+  page.once('dialog', dialog => dialog.accept())
+  await rule.getByRole('button', { name: 'Retire' }).click()
+  await rule.waitFor({ state: 'detached' })
 })

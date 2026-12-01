@@ -1625,7 +1625,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 5. See a bill due in 3 days from a vendor who has not answered listed with the three choices, and left unpaid until the owner picks one.
 
 **Evidence.** `src/pantry/cutover/qbo-rules.ts`, `src/pantry/rules.ts`, `src/ui/move-in.tsx`, `tests/api/move-in.test.mjs`, `tests/app/bank-rules.test.mjs`
-**Gap.** QuickBooks Online bank rules can be previewed and imported disabled with source order, filing mode, percentage or fixed splits and source revision evidence. Repeat uploads preserve existing rules. An owner enables each rule from Bank. Unsupported QuickBooks conditions and actions are reported in preview. Still owed: Xero bank rules, recurring work, reminders, saved reports, autopay and bill-pay vendor onboarding.
+**Gap.** QuickBooks Online bank rules in the supported export layout can be previewed and imported disabled with source order, filing mode, percentage or fixed splits and source revision evidence. Repeat uploads preserve any edits, enablement and retirement. An owner enables each pending rule from Bank. Preview refuses unsupported QuickBooks fields, conditions and actions before anything is written. Evidence uses synthetic exports based on the published workbook layout. Still owed: a live QuickBooks export receipt, Xero bank rules, recurring work, reminders, saved reports, autopay and bill-pay vendor onboarding.
 
 #### MIGRATE-005 — Document archive move-in
 

@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "f2f6b069daa7a91cb715ad9b75fc5a39f30120ad4694c76f55924aac08976391",
+      "sha256": "bd9e40c765b29608c65c38644a9d820e2baac1828c50333fa719cec7166d9096",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "7371ba164959a14a74e34fef5b4f1fc90db9cf2bb7839e47e43013cd416a627c",
+      "sha256": "eca03d5f3c0512123cf9cc9b4504f71d1d8137481e594f51ec6ea0aabdf1dfcc",
       "executable": false
     },
     "DEMO.md": {
@@ -204,7 +204,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "b87ff2ecad1e829f1c8208cecc9a1aa13b1a1371e24ea178318410c3e2030f3c",
+      "sha256": "fd029cc10c76d12745520cc35dec168dd427021795e56e81522b4a855c7b9491",
       "executable": false
     },
     "docs/people.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "575e6a7d866be9fd84ab9adc9bd586bdbb75d49f6eb97ef0b1f7dfa8b669f8e3",
+      "sha256": "50161402c1857845caf800b60f79708c82ce43a14a697168dca1f61a80eb0299",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -933,6 +933,10 @@
     },
     "migrations/core/0126_bank_rule_import.sql": {
       "sha256": "921d44c6ad7c7e6bb19e1653e4b94ac2ddeabfb100b507de1c3321c6d6e09d04",
+      "executable": false
+    },
+    "migrations/core/0127_bank_rule_import_pending.sql": {
+      "sha256": "6e3178602f412e49c274276fc1a2fa164f8f3a99f64b08bf99a2427d26dd489a",
       "executable": false
     },
     "migrations/rewrites.json": {
@@ -4756,11 +4760,11 @@
       "executable": false
     },
     "src/pantry/cutover/qbo-rule-export.ts": {
-      "sha256": "f5daead1b10ce6f836d8afee503c9c9a3664382f97919f75725f2e16da50cb93",
+      "sha256": "d5820d4d08c707dffc38b7f9827bacf89eedc5199d74ef35fa41ef81e729aad2",
       "executable": false
     },
     "src/pantry/cutover/qbo-rules.ts": {
-      "sha256": "d41717a14814989873242f7afeb1058b499f2f24018594d461068a073f8dcea8",
+      "sha256": "595341d70567baaba282d1628c1bfb86f71decb036a05b1815815d88c88a589f",
       "executable": false
     },
     "src/pantry/cutover/qbo-snapshot.ts": {
@@ -5764,7 +5768,7 @@
       "executable": false
     },
     "src/pantry/rules.ts": {
-      "sha256": "d421229eb2208ed5fb3805c34b69e85882aae731e05f7cfe9dab0ab1a10e4127",
+      "sha256": "7a168a40003dd7d8f5b3c24e1322a7b6b263f82d7c6a2caad3b4f0652cd08af3",
       "executable": false
     },
     "src/pantry/sales-tax.ts": {
@@ -6496,7 +6500,7 @@
       "executable": false
     },
     "src/ui/bank-rules.tsx": {
-      "sha256": "7379ca68a38942dbf10814703c4406098781e741bc134bf54081041de843ea1c",
+      "sha256": "ee7c5c853d819be24ca01397bc402bf70e827be7da0a30f5030222e099efb63e",
       "executable": false
     },
     "src/ui/bank.tsx": {
@@ -6764,7 +6768,7 @@
       "executable": false
     },
     "src/ui/move-in-qbo-rules.tsx": {
-      "sha256": "56c8c767cafe01d7b28f5b36e3d9de1fd7880d82608cb9c0ec803d9268979ca9",
+      "sha256": "005fa30962e2cb6a9baa277023fbbd36f42d4bea8d70f2e433924f14f04e0c4d",
       "executable": false
     },
     "src/ui/move-in-sources.ts": {
@@ -7200,7 +7204,7 @@
       "executable": false
     },
     "tests/api/move-in.test.mjs": {
-      "sha256": "f716019e184d0232b5e752df9f2729e3b9fae0432aa7e75cf2d037d1eba80ac7",
+      "sha256": "d3c368e60505e821c6638a6873cef5aa1bdb3239ea087be0419f6cc11750f545",
       "executable": false
     },
     "tests/api/oauth-return.test.mjs": {
@@ -7380,7 +7384,7 @@
       "executable": false
     },
     "tests/app/bank-rules.test.mjs": {
-      "sha256": "c7535cde5c0baf1dee4b34720682e1cbc2afc6556a8e9c213c05fb33d410d90f",
+      "sha256": "82b371c82c8cc6924f0ac3b64b3dae2679aa7b06f2eacd3a8b6e90e54c1dfc1d",
       "executable": false
     },
     "tests/app/bill-lifecycle.test.mjs": {

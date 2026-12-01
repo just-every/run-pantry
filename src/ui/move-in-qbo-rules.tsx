@@ -35,6 +35,7 @@ export function MoveInQboRules() {
         if (!file) return
         setChecked(undefined)
         setResult(undefined)
+        if (file.size > 2_000_000) throw new Error('Choose a rules export up to 2 MB')
         const uploaded = await uploadSpreadsheet(file)
         setChecked({ file: uploaded, preview: await command('move-in.qbo-rules.preview', { file: uploaded }) })
       })}>Preview bank rules</button>
@@ -45,11 +46,13 @@ export function MoveInQboRules() {
     {error && <p role="alert" className="error">{error}</p>}
     {busy && <p role="status">Working…</p>}
     {result && <p role="status">{result.imported} imported disabled. {result.alreadyImported} already imported.</p>}
-    {preview && !result && <Table heads={['Row', 'Rule', 'Priority', 'When', 'Mode', 'Categories', 'Status']} figures={[0, 2]} caption="Bank rule import preview">
+    {preview && !result && <Table heads={['Row', 'Rule', 'Priority', 'When', 'Mode', 'Files as', 'Status']} figures={[0, 2]} caption="Bank rule import preview">
       {preview.rows.map((rule: D) => <tr key={rule.row}>
         <td>{rule.row}</td><td>{rule.name || '—'}</td><td>{rule.priority ?? '—'}</td><td>{rule.condition ?? '—'}</td>
         <td>{rule.mode === 'automatic' ? 'Add automatically' : rule.mode === 'suggest' ? 'Suggest only' : '—'}</td>
-        <td>{rule.splits?.map((split: D) => `${split.category} (${split.amount == null ? split.percent + '%' : '$' + split.amount})`).join(', ') ?? '—'}</td>
+        <td>{rule.splits?.map((split: D) => `${split.category} (${split.amount == null ? split.percent + '%' : '$' + split.amount})`).join(', ') ?? '—'}
+          {rule.payee && <small className="sub">Payee {rule.payee}</small>}
+          {rule.memo && <small className="sub">Memo “{rule.memo}”</small>}</td>
         <td>{rule.status === 'ready' ? <Chip tone="good">Ready · disabled on import</Chip> : rule.note}</td>
       </tr>)}
     </Table>}
