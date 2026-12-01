@@ -16,9 +16,10 @@ CSV files, source JSON, original documents linked to posted entries, and a
 manifest that identifies unmapped records. Read the manifest and compare the
 destination's trial balance and open items before going live. Keep a `.rer`
 archive as well for open periods, drafts and originals outside the destination
-package's scope. Saved custom invoice values travel in the package's
-`source/invoices.json` as `document_values`, a JSON-encoded object keyed by
-template field key. Map them separately in the destination.
+package's scope. The manifest reports invoice template references and custom
+values as source-only fields. Find the values in `source/invoices.json` under
+`document_values`, a JSON-encoded object keyed by template field key. Map
+them separately where your destination supports them.
 
 ## Export
 

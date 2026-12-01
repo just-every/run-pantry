@@ -38,6 +38,7 @@ export async function destinationExportsBrowser(t) {
         await page.getByLabel('Destination accounting system', { exact: true }).selectOption(system)
         await page.getByRole('button', { name: 'Review destination export', exact: true }).click()
         await page.getByRole('link', { name: 'Download destination package', exact: true }).waitFor()
+        await page.getByText(/The destination CSV and native requests omit Pantry invoice templates/).waitFor()
         await screen(page, `destination-${system}`, width)
         const url = await page.getByRole('link', { name: 'Download destination package', exact: true }).getAttribute('href')
         const response = await next.request.get(destination.origin + url)

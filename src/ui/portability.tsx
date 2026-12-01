@@ -28,6 +28,7 @@ export function Portability({ initialYear = new Date().getFullYear()-1, endpoint
       <Chip tone={m.blockers.length?'warn':'neutral'}>{m.blockers.length?`${m.blockers.length} issues to resolve`:'Destination mapping and verification required'}</Chip>
       <p>{m.counts.accounts} accounts, {m.counts.contacts} contacts, {m.counts.items} items, {m.counts.openInvoices} open invoices, {m.counts.openBills} open bills and {m.counts.documents} original documents.</p>
       <p>{m.ledgerCoverage.representedEntries} of {m.ledgerCoverage.postedEntries} posted entries have native destination request payloads. Every posted entry remains in the source archive.</p>
+      {m.sourceOnly?.map((record: D) => <p className="hint" key={record.file}>{record.reason} <code>{record.file}</code></p>)}
       <p className="hint">Read the manifest and import instructions before uploading files. Destination IDs, tax and account mappings must come from the actual destination. Verify its trial balance, open balances and uploaded originals after importing.</p>
       <a href={`${endpoint}?${new URLSearchParams({destination:m.destination,year:String(m.period.year),format:'json'})}`} download>Download manifest and native request plan</a>
     </Card>

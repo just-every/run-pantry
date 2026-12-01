@@ -51,8 +51,8 @@ posting grants and issuing limits unset. Switch to Aroha using the local
 [sign-in steps](../../docs/people.md#work-as-someone-else-on-your-own-computer).
 Open an invoice draft and enter the delivery run under **Invoice
 presentation**. Aroha can save the draft and read the sales list. The owner
-approves it. Direct requests to banking and template settings should return
-403 when signed in as Aroha.
+approves it. Direct banking requests and attempts to change invoice
+templates should return 403 when signed in as Aroha.
 
 To list, search or export delivery runs, open `/api/pantry/sales` on the same
 installation in your signed-in browser. Save its JSON response to

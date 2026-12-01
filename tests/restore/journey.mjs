@@ -107,6 +107,7 @@ async function snapshot(context, origin, docName) {
       invoices: sales.invoices.map(i => [i.number, i.total_cents, i.open_cents]), bills: sales.bills.map(b => [b.reference, b.open_cents, b.lifecycle, b.scheduled_date, b.scheduled_note]),
       invoiceTemplates: await get('invoice-documents'),
       invoiceDocuments: await Promise.all(sales.invoices.filter(i => i.status === 'issued').map(i => get(`invoice-documents/${i.id}/preview`))),
+      recurringInvoices: sales.recurring,
       recurringBills: sales.recurringBills,
       assets: await get('assets'),
       trialBalance: (await get('reports/trial-balance?to=2026-09-30')).rows.map(r => [r.code, r.net]),
@@ -159,6 +160,7 @@ async function archivedBooks(t) {
   await command('customer.invoice-template', { customerId: customer.id, revision: customer.revision, templateId: branded.id })
   const brandedDraft = await command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-09-20', customFields: { po: 'PO-RESTORE' }, lines: [{ description: 'Retained engagement', quantity: '1', rate: '100.00', accountId: income, taxCode: 'exempt' }] })
   await command('invoice.approve', { id: brandedDraft.id, revision: brandedDraft.revision }); await command('invoice.issue', { id: brandedDraft.id })
+  await command('recurring.save', { customerId: customer.id, startDate: '2099-01-05', every: 1, unit: 'week', mode: 'draft', lines: [{ description: 'Weekly delivery', quantity: '1', rate: '100.00', accountId: income, taxCode: 'exempt' }] })
   const archiveOriginals=await archivesForRestore(context,server.origin,brandedDraft.id)
   await command('bill.schedule', { id: bill.id, revision: bill.revision, date: '2026-09-24', note: 'Bank transfer outside Pantry' })
   await command('recurring-bill.save', { name: 'Archived rent', vendorId: vendor.id, startDate: '2026-06-30', endDate: '2026-08-30', every: 1, unit: 'month', termsDays: 15, lines: [{ description: 'Monthly rent', amount: '1200.00', accountId: rent }] })
@@ -316,12 +318,17 @@ export async function roundTripRestore(t) {
   await salesRow.getByText('Sales', { exact: true }).waitFor()
   await salesRow.getByText('Needs invitation', { exact: true }).waitFor()
   await salesRow.getByRole('button', { name: 'Send sign-in invitation' }).click()
-  await salesRow.getByText('Active', { exact: true }).waitFor()
+  await salesRow.getByText('Invited', { exact: true }).waitFor()
   await people.goto(server.origin + '/signout')
   await people.getByRole('link', { name: 'Switch person' }).click()
   await people.getByRole('link', { name: 'Sign in as Restore Dispatch' }).click()
   await people.waitForURL(server.origin + '/app/sales')
+  const salesResponse = await context.request.get(server.origin + '/api/pantry/sales')
+  assert.equal(salesResponse.status(), 200)
+  const sales = await salesResponse.json()
+  assert.ok(sales.invoices.some(invoice => JSON.parse(invoice.document_values).po === 'PO-RESTORE'))
   assert.equal((await context.request.get(server.origin + '/api/pantry/bank')).status(), 403)
+  assert.equal((await context.request.get(server.origin + '/api/pantry/state').then(r => r.json())).settings.members.length, 0)
 
   await context.close(); await server.stop()
 

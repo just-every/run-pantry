@@ -97,11 +97,14 @@ flags, private state, deployment inputs and remote limitations.
 `.cache/typecheck.tsbuildinfo`; deleting it forces a full check, while
 `rer build` builds the real Worker and assets.
 
-## Work on this foundation
+## Adapt Pantry to a business
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and suppressed local
-mail. It has no product domain or background jobs.
+Start with [the Kettle & Crumb example](examples/kettle-and-crumb/README.md).
+Use setup answers for installation branding, invoice templates for document
+branding and custom fields, and People and permissions for role access.
+Keep business-specific code and sample inputs together so they can move with
+your Git history. Read the affected clauses in [CONTRACT.md](CONTRACT.md)
+and verify the workflow as the people who will use it.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

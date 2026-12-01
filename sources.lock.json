@@ -100,7 +100,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "c893c054bbba34bdbe35c5bc737e05fb86b523101c34fab6e8508ad6361607f1",
+      "sha256": "39723bfb9c93f96c3b59351b8484603e6331e100169be3b3025979469f31b7ee",
       "executable": false
     },
     "API.md": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "06044d39a51002cf0d5e66202f16cd713eb64436692c58079240e4414b83611f",
+      "sha256": "f14e3241f97802f0498aad35d7920feacfbce62eb0961cedd880e6089e2ec52a",
       "executable": false
     },
     "docs/bank-feeds-and-rules.md": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "examples/kettle-and-crumb/README.md": {
-      "sha256": "549b0c20649a6242e901ed41bf8419f3729dcb92e1f82b69df3fe0d166034c74",
+      "sha256": "65aa8edfc6b4603b1c83566f118bc3c664a104f27fa7c048168c3e4684f05cc4",
       "executable": false
     },
     "examples/kettle-and-crumb/setup.json": {
@@ -5408,7 +5408,7 @@
       "executable": false
     },
     "src/pantry/portability/index.ts": {
-      "sha256": "9b094a5528bda7f63adf3c39cadd2e62212befcfcdebb05fddc1e586226e836a",
+      "sha256": "8e89e404c9f81f145774ba03b2309d6a503ebaa8bf135f40530daeb48936e49a",
       "executable": false
     },
     "src/pantry/portability/qbo.ts": {
@@ -5792,7 +5792,7 @@
       "executable": false
     },
     "src/pantry/settings.ts": {
-      "sha256": "67351bb5e32b090835bc10f3c38da93d84ec3a63aaf0036f9cf8fbfaf8557d61",
+      "sha256": "f35561ec5c2a051e02c50a97a805fa8975c4302c06cd1b7c395cb48036b9d6ba",
       "executable": false
     },
     "src/pantry/standing/index.ts": {
@@ -6804,7 +6804,7 @@
       "executable": false
     },
     "src/ui/people.tsx": {
-      "sha256": "5e0d799ef20c44aab687425063f21235c0a823f96892c21799135253a4d50ff0",
+      "sha256": "1a4202198dd61b09562a4322c7420fa731687cfa5f7d8f3608fbe247c543ba28",
       "executable": false
     },
     "src/ui/plaid-link.ts": {
@@ -6812,7 +6812,7 @@
       "executable": false
     },
     "src/ui/portability.tsx": {
-      "sha256": "fee9dccbf5572e460f65a92740d100d3bedc7973d20e3489bb1ee11a25b1986a",
+      "sha256": "94dac9d3761ff705b921f0c7723a34f8e60bf0b0af35a815280cbbc48f6ed6bc",
       "executable": false
     },
     "src/ui/project-profitability.tsx": {
@@ -7232,7 +7232,7 @@
       "executable": false
     },
     "tests/api/portability-journey.mjs": {
-      "sha256": "63e340d239955c38d052aa9f6d529e90e8f318c5cb8252a90f6b70af65bd4dc7",
+      "sha256": "abb26df9524f8999b40f207bef88610f3f02f68fb15fcd28cc3b9d979c750553",
       "executable": false
     },
     "tests/api/qbo-journey.mjs": {
@@ -7512,7 +7512,7 @@
       "executable": false
     },
     "tests/app/migration-destinations.mjs": {
-      "sha256": "43c5569f9da4339c924f8c320b9ef83250f31ca1ef349174bda105edbc754309",
+      "sha256": "8b102cd34f431ebf7ea950a23fd4c2fad50d1afad3ae85bb6986b5d61ccadff8",
       "executable": false
     },
     "tests/app/month-close-journey.mjs": {
@@ -7700,7 +7700,7 @@
       "executable": false
     },
     "tests/restore/journey.mjs": {
-      "sha256": "bc5290fe63841dffc232e1c77c3bc5aed85791993896a519c15ad02f22ccfa4c",
+      "sha256": "2cc3b24581ed9836f0d7dfd17d62cc2478f186937568398e806adf8708c08a15",
       "executable": false
     },
     "tests/restore/restore.test.mjs": {

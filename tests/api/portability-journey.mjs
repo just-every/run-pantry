@@ -56,6 +56,10 @@ export async function destinationPortability(t) {
     assert.equal(m.openItems.receivables.items.find(i=>i.id===invoice.id).open,invoice.total_cents)
     assert.equal(m.openItems.payables.items.find(i=>i.id===bill.id).open,bill.total_cents)
     assert.equal(m.ledgerCoverage.representedEntries,m.ledgerCoverage.postedEntries)
+    assert.deepEqual(m.sourceOnly.map(({file,fields})=>({file,fields})), [{
+      file:'source/invoices.json',fields:['document_template_id','document_template_revision','document_values'],
+    }])
+    assert.match(m.sourceOnly[0].reason,/CSV and native requests omit/)
     assert.ok(p.operations.some(op=>op.key===`Invoice:${invoice.id}`))
     assert.ok(p.operations.some(op=>op.key===`Bill:${bill.id}`))
     assert.ok(!p.operations.some(op=>op.journalIds.includes(pending.id)))
@@ -74,6 +78,7 @@ export async function destinationPortability(t) {
     assert.deepEqual(JSON.parse(savedInvoice.document_values),{delivery_run:'CITY-TUE'})
     assert.equal(savedInvoice.document_template_id,invoice.document_template_id)
     assert.equal(savedInvoice.document_template_revision,invoice.document_template_revision)
+    assert.deepEqual(manifest.sourceOnly,m.sourceOnly)
     const entries=JSON.parse(files.get('source/postedEntries.json'))
     assert.ok(!entries.some(e=>e.id===pending.id))
   }

@@ -27,6 +27,13 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
   for (const op of operations) for (const key of op.dependsOn) if (!keys.has(key) && !mappingKeys.has(key)) block(plan, op.source, `Required source resource ${key} has no supported create operation or explicit destination mapping.`)
   const originals = await originalFiles(c, s, plan, destination)
   const represented = new Set(operations.flatMap(op => op.journalIds)), missing = s.entries.filter(e => !represented.has(e.id))
+  const hasInvoicePresentation = s.invoices.some(invoice =>
+    invoice.document_template_id || invoice.document_template_revision || Object.keys(JSON.parse(invoice.document_values) ?? {}).length)
+  const sourceOnly = hasInvoicePresentation ? [{
+    file: 'source/invoices.json',
+    fields: ['document_template_id', 'document_template_revision', 'document_values'],
+    reason: 'The destination CSV and native requests omit Pantry invoice templates and custom field values. Review the source JSON and map any fields the destination supports.',
+  }] : []
   const balance = (tb: Data) => ({ asOf: tb.asOf, debitMinor: tb.debit, creditMinor: tb.credit, balanced: tb.balanced, accounts: tb.rows.map((r:Data) => ({ sourceId:r.id,code:r.code,name:r.name,debitMinor:r.debitBalance,creditMinor:r.creditBalance,netMinor:r.net })) })
   // Validate all amounts before delivering any JSON or CSV, including aggregate totals.
   for (const tb of [s.opening,s.closing]) { decimal(tb.debit); decimal(tb.credit); for (const r of tb.rows) { decimal(r.net); decimal(r.debitBalance); decimal(r.creditBalance) } }
@@ -40,7 +47,7 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
     counts: { accounts:s.accounts.length,contacts:s.contacts.length,items:s.items.length,postedEntries:s.entries.length,postedLines:s.lines.length,openInvoices:s.receivables.items.length,openBills:s.payables.items.length,documents:s.documents.length },
     ledgerCoverage: { postedEntries:s.entries.length,representedEntries:represented.size,unrepresentedEntries:missing.map(e => e.id),unrepresentedAccountMinor:s.accounts.map(a => ({ sourceId:a.id,code:a.code,netMinor:s.lines.filter(l => l.account_id===a.id && !represented.has(l.entry_id)).reduce((n,l) => n+l.debit_cents-l.credit_cents,0) })).filter(a => a.netMinor!==0) },
     status: plan.blockers.length ? 'blocked' : 'requires-destination-mapping-and-verification',
-    destinationVerified:false, blockers:plan.blockers, mappings:plan.mappings, documents:originals.inventory,
+    destinationVerified:false, blockers:plan.blockers, mappings:plan.mappings, documents:originals.inventory, sourceOnly,
     verificationRequired: ['Read back destination trial balance by source account mapping at the export date; compare every debit and credit balance in minor units.', 'Read back each open invoice and bill remaining amount and all unapplied balances; compare the openItems manifest.', 'Read back uploaded original bytes and verify their SHA-256 against the document inventory.', 'Retain actual provider create and read response IDs and validation errors. Export generation is not provider acceptance.'],
     providerDocumentation:sources[destination],
   }
@@ -60,7 +67,7 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
       'CSV files use provider column names but require destination field, tax and account mapping and review of provider import limits. System and control accounts must map to existing destination accounts. Xero chart import can archive omitted destination accounts: review the full destination chart before confirming.',
       'Open invoice and bill CSVs contain original supported line amounts, not fabricated remaining-balance lines. Replay their actual payment and credit allocation operations to reproduce the remaining amounts in review/open-balances.csv. Do not import these CSVs again after native resource ingestion.',
       'CSV formula-leading text is prefixed with an apostrophe for spreadsheet safety; exact original names, memos and identifiers remain in source JSON. Use native transport for exact text when a CSV field was protected.',
-      'source/invoices.json carries each invoice’s template ID, template revision and JSON-encoded custom field values. Map these values separately if the destination has corresponding fields.',
+      ...sourceOnly.map(record => record.reason),
       'Inactive catalog flags and all original quantities and tags remain in source JSON. Restore destination inactive status after historical ingestion if required; no source records are silently deleted.',
       'originals/ contains byte-for-byte source documents with verified sizes and SHA-256. transport attachments describe raw-byte Xero uploads or QBO multipart metadata and content parts after actual destination IDs exist.',
       'manifest.json lists hashes of all other files, opening and closing trial balances, full open-item tie-outs, selected-year closed period revisions, source coverage and unsupported-record blockers. Prior posted entry revisions are rechecked before release.',
