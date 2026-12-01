@@ -1,6 +1,44 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Action, Card, Chip, Loading, Table, command, day, monthName, usd, useShared, useView, type D } from './kit'
+import { Action, Card, Chip, Field, Form, Loading, Table, command, day, monthName, usd, useShared, useView, type D } from './kit'
+
+function TaxTrialBalance({ year }: { year: number }) {
+  const { data: report, error, reload } = useView<D>(`year-end/${year}/tax-trial-balance`)
+  const { state } = useShared()
+  const [editing, setEditing] = useState<string | null>(null)
+  const canEdit = ['owner', 'accountant'].includes(state.actor.role)
+  const account = report?.rows.find((row: D) => row.id === editing)
+  return <section className="stack" aria-labelledby="tax-trial-balance-heading">
+    <h3 id="tax-trial-balance-heading">Form 1120-S tax-mapped trial balance</h3>
+    {!report ? <Loading error={error} what="tax mappings" /> : <>
+      <p>Review the tax codes for the accrual trial balance as of {day(report.end)}. The worksheet uses signed amounts, with debits positive and credits negative.</p>
+      <p><a href="https://www.thomsonreuters.com/en-us/help/ultratax-cs/integration/tax-code-listing">Look up UltraTax CS tax codes</a></p>
+      {error && <p role="alert" className="error">{error}</p>}
+      <p role="status">{report.unmapped > 0
+        ? `${report.unmapped} unmapped ${report.unmapped === 1 ? 'account' : 'accounts'}. Map these accounts before downloading.`
+        : report.rows.length > 0 && (report.balanced ? 'All worksheet accounts are mapped.' : 'Resolve the trial balance difference before downloading.')}</p>
+      {account && canEdit && <Form key={account.id} label="Save tax mapping" className="grid-form"
+        submit={b => command('tax-trial-balance.save', { year, accountId: account.id, revision: account.revision, taxCode: b.taxCode })}
+        onDone={async () => { await reload(); setEditing(null) }}
+        secondary={<button className="btn btn-secondary" type="button" onClick={() => setEditing(null)}>Cancel</button>}>
+        <Field label={`Tax code for ${account.code} ${account.name}`} name="taxCode" defaultValue={account.taxCode ?? ''} inputMode="numeric" maxLength={3}
+          hint={`${account.suggestedCode ? `Suggested code ${account.suggestedCode}. ` : ''}Leave blank to mark this account unmapped.`} />
+      </Form>}
+      <Table heads={['Account', 'Debit', 'Credit', 'Tax mapping', ...(canEdit ? [''] : [])]} figures={[1, 2]} empty="No balances to export.">
+        {report.rows.map((row: D) => <tr key={row.id}>
+          <td>{row.code} · {row.name}</td><td className="fig">{usd(row.debit)}</td><td className="fig">{usd(row.credit)}</td>
+          <td>{row.taxCode ? <>{row.taxCode} · {row.revision ? 'Override' : 'Suggested'}</> : <Chip tone="warn">Unmapped</Chip>}</td>
+          {canEdit && <td><button className="btn btn-secondary" type="button" aria-label={`Edit tax mapping for ${row.code} ${row.name}`} onClick={() => setEditing(row.id)}>Edit</button></td>}
+        </tr>)}
+      </Table>
+      {report.rows.length > 0 && <p>Total debits {usd(report.debit)} · Total credits {usd(report.credit)}</p>}
+      {!error && report.rows.length > 0 && !report.unmapped && report.balanced && <>
+        <a className="btn btn-secondary" href={`/api/pantry/year-end/${year}/ultratax.xlsx`} download>Download UltraTax CS worksheet</a>
+        <p className="hint">In UltraTax CS, open Utilities → Trial Balance Excel Import and map the worksheet columns.</p>
+      </>}
+    </>}
+  </section>
+}
 
 function YearEndPanel({ year }: { year: number }) {
   const { data: s, error, reload } = useView<D>(`year-end/${year}`), shared = useShared()
@@ -25,6 +63,7 @@ function YearEndPanel({ year }: { year: number }) {
     <Table heads={['Entry', 'Prepared by', 'Posted by', 'Debits', 'Credits']} figures={[3, 4]} empty="No posted adjusting entries. Flag a draft in Books and date it at fiscal year end.">
       {s.adjusting.entries.map((e: D) => <tr key={e.id}><td><Link to="/app/reports" search={{ report: 'profit-and-loss', from: s.start, to: s.end, basis: 'accrual', record: `entry:${e.id}` }}>Entry {e.number} · {e.memo}</Link></td><td>{e.prepared_by}</td><td>{e.posted_by}</td><td className="fig">{usd(e.lines.reduce((n: number, l: D) => n + l.debit_cents, 0))}</td><td className="fig">{usd(e.lines.reduce((n: number, l: D) => n + l.credit_cents, 0))}</td></tr>)}
     </Table>
+    {shared.state.settings?.entity?.entity_type === 's-corporation' && <TaxTrialBalance year={year} />}
     <h3>Monthly closes</h3>
     <Table heads={['Month', 'Status', 'What is left']}>
       {s.months.map((m: D) => <tr key={m.id}><td><a href={`/app/close?period=${m.id}`}>{monthName(m.id)}</a></td><td><Chip tone={m.status === 'locked' ? 'good' : m.ready ? 'info' : 'warn'}>{m.status === 'locked' ? 'Locked' : m.ready ? 'Ready' : 'Open'}</Chip></td><td>{m.checks.map((c: D) => c.title).join('; ')}{!m.hasTasks ? ' Add review tasks.' : m.tasksOpen ? ` ${m.tasksOpen} review tasks open.` : ''}</td></tr>)}

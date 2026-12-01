@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { worker, TOKEN } from './worker.mjs'
+import { spreadsheet } from '../xlsx.mjs'
 
 test('CLOSE-005 adjusting drafts, posted report, year-end review and locked end state work at 1440 and 390', async t => {
   const app = await worker(); t.after(() => app.close())
@@ -61,4 +62,44 @@ test('CLOSE-005 adjusting drafts, posted report, year-end review and locked end 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     assert.deepEqual(errors, []); await context.close()
   }
+})
+
+test('ACCT-002 year-end lists unmapped accounts and downloads the completed Form 1120-S worksheet', async t => {
+  const app = await worker(); t.after(() => app.close())
+  const browser = await chromium.launch({ headless: true }); t.after(() => browser.close())
+  const owner = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  await owner.request.post(`${app.origin}/auth/bootstrap`, { headers: { origin: app.origin }, data: { token: TOKEN, displayName: 'Rosa Rivera' }, maxRedirects: 0 })
+  await owner.request.post(`${app.origin}/setup`, { headers: { origin: app.origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
+  const cmd = async (op, data) => {
+    const response = await owner.request.post(`${app.origin}/api/pantry/command/${op}`, { headers: { origin: app.origin }, data })
+    assert.equal(response.status(), 200, await response.text())
+    return response.json()
+  }
+  await cmd('entity.save', { legalName: 'Rivera Design Studio', entityType: 's-corporation', state: 'NY', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2025-01-01' })
+  const { accounts } = await cmd('chart.start', {})
+  const accrual = await cmd('account.save', { code: '2500', name: 'Accrued expenses', type: 'liability' })
+  const draft = await cmd('journal.save-draft', { date: '2025-12-31', memo: 'Year-end accrual', lines: [{ accountId: accounts.find(a => a.code === '6200').id, debit: '200.27' }, { accountId: accrual.id, credit: '200.27' }] })
+  await cmd('journal.post', { id: draft.id, revision: draft.revision })
+
+  const page = await owner.newPage()
+  await page.goto(`${app.origin}/app/close?period=2025-12`)
+  await page.getByText('Review and lock a fiscal year', { exact: true }).click()
+  const tax = page.getByRole('region', { name: 'Form 1120-S tax-mapped trial balance' })
+  await tax.getByText(/1 unmapped account/).waitFor()
+  await tax.getByRole('row').filter({ hasText: 'Accrued expenses' }).getByText('Unmapped', { exact: true }).waitFor()
+  const link = tax.getByRole('link', { name: 'Download UltraTax CS worksheet' })
+  assert.equal(await link.count(), 0)
+  await tax.getByRole('button', { name: 'Edit tax mapping for 2500 Accrued expenses' }).click()
+  await tax.getByLabel('Tax code for 2500 Accrued expenses').fill('442')
+  await tax.getByRole('button', { name: 'Save tax mapping' }).click()
+  await tax.getByText('All worksheet accounts are mapped.').waitFor()
+  await tax.getByText('442 · Override').waitFor()
+  await tax.getByText('212 · Suggested').waitFor()
+  const downloaded = await owner.request.get(`${app.origin}${await link.getAttribute('href')}`)
+  assert.equal(downloaded.status(), 200)
+  assert.deepEqual(spreadsheet(await downloaded.body()).slice(1), [
+    ['2500', 'Accrued expenses', '1', '442', -200.27],
+    ['6200', 'Software and subscriptions', '1', '212', 200.27],
+  ])
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
 })

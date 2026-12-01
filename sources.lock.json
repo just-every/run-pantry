@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1c048aae78966351ec4475400e45421b98ae305508fa41c952b38de547f79069",
+      "sha256": "06edb8fa69f4a9b3217c20948908736b43cd8c62f19b38f1469c253413a184b0",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a38c6429d7701ea0b85f2d2174e3a8ffafc152400cae16a54042c8323fe09160",
+      "sha256": "cc38cd3cf1333c95fcf9158f3d67315a6b80ef577feb34e674c86928a29895db",
       "executable": false
     },
     "DEMO.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "51872b680536b8820877f3ab92494f21003c32d9d278f6c79764bd3b5d5bf445",
+      "sha256": "341767811371c4fcdc9756e181ba80c7abea43c7924517d84ad664fe25eeca23",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -929,6 +929,10 @@
     },
     "migrations/core/0125_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0126_tax_trial_balance.sql": {
+      "sha256": "7f29bfec9d77be3da3c19cc3a1ccf2fec2b350d21df6ee7917617306794672e5",
       "executable": false
     },
     "migrations/rewrites.json": {
@@ -4444,7 +4448,7 @@
       "executable": false
     },
     "src/pantry/api.ts": {
-      "sha256": "a4083f1586bd7089401dc9a5bf57baa03d6280ef0fe17287cfcb405c9f3ddf07",
+      "sha256": "51771c45af879526b653fc8a3f0198bcabe1334e998819a9288efd7ee7cccf44",
       "executable": false
     },
     "src/pantry/approved-write-offs.ts": {
@@ -5891,6 +5895,10 @@
       "sha256": "3dfc7d59fcc401719b66fba4d3a7ee7775d2f5d164f8e35011c50314eab1d260",
       "executable": false
     },
+    "src/pantry/tax-trial-balance.ts": {
+      "sha256": "683cb2a19796ef72131dd03d03a23de8b5fb8f26d812e2ea5e41252f6f5adb79",
+      "executable": false
+    },
     "src/pantry/terminal.ts": {
       "sha256": "f06374548bece52481241a557608d35159eba90d6740a7fa236a95805c116baa",
       "executable": false
@@ -6996,7 +7004,7 @@
       "executable": false
     },
     "src/ui/year-end.tsx": {
-      "sha256": "0ae92dc46c3cea74eeb84f55ff76e3b5554a813a9c503a31c0a11e8664cd76d7",
+      "sha256": "8b90f7f19fa544bca8cce4ae17c4cea4b3e08440f1603e5ff49e3101c362775b",
       "executable": false
     },
     "tests/api/access001-journey.mjs": {
@@ -7303,6 +7311,10 @@
       "sha256": "fcbb7f3986f91d81abd548d0e6e1a93b6cb0cdd21f96caa216ae42fb24dc4d40",
       "executable": false
     },
+    "tests/api/tax-trial-balance.test.mjs": {
+      "sha256": "493cb943756809d644662ddaa4d1b96fcc6837a0e80fd488295237f64f626190",
+      "executable": false
+    },
     "tests/api/terminal-journey.mjs": {
       "sha256": "5f77cebf67b0a76bcc905d504f486253cb27455f53c705969744c4c454831346",
       "executable": false
@@ -7592,7 +7604,7 @@
       "executable": false
     },
     "tests/app/year-end.test.mjs": {
-      "sha256": "8d32477366cbe1c57baaec85bff6ffc9ec75382f61dc749820116b7fc11bf0ca",
+      "sha256": "127d9b6f818d386f0e401a4245c0cce7f8ed3005f7173d5bcd7a0dc05b40d6b7",
       "executable": false
     },
     "tests/browser-home.mjs": {

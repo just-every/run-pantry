@@ -1553,8 +1553,8 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8 · Register 
 1. Map an S-corporation's chart, leave one account unmapped and see it listed.
 2. Map it, export to each format, and see each file's totals equal the year's trial balance.
 
-**Evidence.** `src/pantry/package.ts`, `tests/api/close.test.mjs`
-**Gap.** The trial balance is in the accountant package; tax-line mapping and tax-software formats do not exist.
+**Evidence.** `src/ui/year-end.tsx`, `src/pantry/tax-trial-balance.ts`, `tests/api/tax-trial-balance.test.mjs`, `tests/app/year-end.test.mjs`
+**Gap.** S corporations can review suggested Form 1120-S mappings and save fiscal-year overrides. Unmapped balances block the UltraTax CS worksheet, which ties to the accrual trial balance to the cent in synthetic tests. Other forms and vendor formats remain open, as does licensed UltraTax import verification.
 
 #### ACCT-003 — Accountant review tools
 

@@ -770,6 +770,12 @@
       "name": "0125_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0126_tax_trial_balance.sql",
+      "sha256": "7f29bfec9d77be3da3c19cc3a1ccf2fec2b350d21df6ee7917617306794672e5",
+      "sql": "CREATE TABLE pt_tax_trial_balance_mappings (\n  fiscal_year INTEGER NOT NULL CHECK (fiscal_year BETWEEN 2000 AND 9998),\n  account_id TEXT NOT NULL REFERENCES pt_accounts(id),\n  tax_code TEXT CHECK (tax_code IS NULL OR tax_code GLOB '[0-9][0-9][0-9]'),\n  revision TEXT NOT NULL,\n  PRIMARY KEY (fiscal_year, account_id)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
