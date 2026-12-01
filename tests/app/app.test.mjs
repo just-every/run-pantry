@@ -532,3 +532,79 @@ test('AGENT-007 calculated answers, citations and saved reports at 1440 and 390'
 
 import {w9Browser} from './w9-request-journey.mjs'
 test('TAXFORM-003 and AGENT-009 private request certification and readiness at 1440 and 390',w9Browser)
+
+test('CLOSE-003 calculated check assignments survive reload and respect the period lock at 1440 and 390', async t => {
+  const app = await worker(); t.after(() => app.close())
+  const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] }); t.after(() => browser.close())
+  const owner = await browser.newContext(); t.after(() => owner.close())
+  const { origin } = app
+  assert.equal((await owner.request.post(`${origin}/auth/bootstrap`, { headers: { origin }, data: { token: TOKEN, displayName: 'Olivia Owner' }, maxRedirects: 0 })).status(), 303)
+  assert.equal((await owner.request.post(`${origin}/setup`, { headers: { origin }, form: { confirm: 'yes' }, maxRedirects: 0 })).status(), 303)
+  const command = async (op, data, status = 200, request = owner.request) => {
+    const response = await request.post(`${origin}/api/pantry/command/${op}`, { headers: { origin }, data })
+    assert.equal(response.status(), status, `${op}: ${await response.text()}`)
+    return response.json()
+  }
+  await command('entity.save', { legalName: 'Juniper Lane Design LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2026-01-01', policies: '' })
+  await command('chart.start', {})
+  await command('member.save', { email: 'bea@example.test', name: 'Bea Bryant', role: 'bookkeeper' })
+  const state = await (await owner.request.get(`${origin}/api/pantry/state`)).json()
+  const vendor = await command('contact.save', { kind: 'vendor', name: 'Brightline Software' })
+  const storageState = await owner.storageState()
+
+  for (const [width, period, month, dueDate] of [[1440, '2026-09', 'September 2026', '2026-10-05'], [390, '2026-10', 'October 2026', '2026-11-05']]) {
+    const bill = await command('bill.save', { vendorId: vendor.id, reference: `License ${period}`, billDate: `${period}-10`, post: true,
+      lines: [{ description: 'Software license', accountId: state.accounts.find(a => a.code === '6200').id, amount: '40.00' }] })
+    const close = await command('close.tasks', { period, title: 'Review adjusting entries' })
+    await command('close.task', { id: close.tasks[0].id, revision: close.tasks[0].revision })
+    const context = await browser.newContext({ storageState, viewport: { width, height: 1000 } })
+    try {
+      const page = await context.newPage(), errors = []
+      page.on('pageerror', error => errors.push(String(error)))
+      await page.goto(`${origin}/app/close?period=${period}`)
+      const checkName = 'Bills have source documents'
+      const check = page.getByRole('row').filter({ has: page.getByRole('cell', { name: checkName, exact: true }) })
+      const edit = check.getByRole('button', { name: `Edit assignment for ${checkName}`, exact: true })
+      await check.getByText('Unassigned', { exact: true }).waitFor()
+      await edit.click()
+      await check.getByLabel('Check assignee', { exact: true }).selectOption('bea@example.test')
+      await check.getByLabel('Check due date', { exact: true }).fill(dueDate)
+      const [saved] = await Promise.all([
+        page.waitForResponse(r => r.url().endsWith('/command/close.check-assign') && r.ok()),
+        check.getByRole('button', { name: 'Save assignment', exact: true }).click(),
+      ])
+      const { assignment } = await saved.json()
+      await check.getByText('Bea Bryant', { exact: true }).waitFor()
+      await page.reload()
+      await check.getByText('Bea Bryant', { exact: true }).waitFor()
+      assert.equal(await check.locator(`time[datetime="${dueDate}"]`).count(), 1)
+      await check.getByText('Not yet', { exact: true }).waitFor()
+      const lock = page.getByRole('button', { name: `Lock ${month}`, exact: true })
+      assert.equal(await lock.isDisabled(), true)
+      const refused = await command('period.lock', { period }, 409, context.request)
+      assert.match(refused.error, /Resolve before locking: Bills have source documents/)
+
+      const board = page.getByRole('heading', { name: 'Monthly close board', exact: true }).locator('..').locator('..')
+      await board.locator('summary').click()
+      const row = board.getByRole('row').filter({ has: board.getByRole('link', { name: month, exact: true }) })
+      await row.getByText(checkName, { exact: true }).waitFor()
+      await row.getByText(/Bea Bryant/).waitFor()
+      assert.equal(await row.locator(`time[datetime="${dueDate}"]`).count(), 1)
+      await row.getByText('1 of 1 done', { exact: true }).waitFor()
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+
+      await command('bill.waive-evidence', { id: bill.id, revision: bill.revision, reason: 'License renewal is covered by the vendor agreement' })
+      await page.reload()
+      await check.getByText('Passed', { exact: true }).waitFor()
+      await lock.click()
+      await page.getByText(/Locked by Olivia Owner/).waitFor()
+      assert.equal(await edit.count(), 0)
+      const locked = await command('close.check-assign', { period, key: 'evidence', revision: assignment.revision, dueDate: '2026-12-10' }, 409, context.request)
+      assert.match(locked.error, /Reopen this month/)
+      await page.reload()
+      await check.getByText('Bea Bryant', { exact: true }).waitFor()
+      assert.equal(await check.locator(`time[datetime="${dueDate}"]`).count(), 1)
+      assert.deepEqual(errors, [])
+    } finally { await context.close() }
+  }
+})

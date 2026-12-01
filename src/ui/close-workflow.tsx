@@ -1,15 +1,20 @@
 import { useState } from 'react'
-import { Action, Card, Chip, command, day, Details, Field, Form, monthName, Table, useWho, type D } from './kit'
+import { Action, Card, Chip, command, day, Field, Form, monthName, Table, useWho, type D } from './kit'
 
 export function CloseBoard({ board, period, select }: { board: D; period: string; select: (id: string) => void }) {
+  const who = useWho()
   return <Card title="Monthly close board">
-    <p className="hint">Review tasks and unanswered questions across {board.year}. Open a month to review its calculated checks before locking.</p>
+    <p className="hint">Review assignments, tasks and unanswered questions across {board.year}. Open a month to see which checks still need work.</p>
     <details><summary>View all 12 months</summary>
-      <Table heads={['Month', 'Period', 'Review tasks', 'Questions waiting', 'Next task due']}>
+      <Table heads={['Month', 'Period', 'Review tasks', 'Questions waiting', 'Next task due', 'Assigned checks']}>
         {board.months.map((m: D) => <tr key={m.id} aria-current={period === m.id ? 'true' : undefined}>
           <td><a href={`/app/close?period=${m.id}`} onClick={e => { e.preventDefault(); select(m.id) }}>{monthName(m.id)}</a></td>
           <td><Chip tone={m.status === 'locked' ? 'info' : 'neutral'}>{m.status === 'locked' ? 'Locked' : 'Open'}</Chip></td>
           <td>{m.total ? `${m.done} of ${m.total} done` : 'No tasks yet'}</td><td>{m.waiting}</td><td>{day(m.nextDue)}</td>
+          <td>{m.checkAssignments.length ? <ul>{m.checkAssignments.map((check: D) => <li key={check.check_key}>
+            <strong>{check.title}</strong>
+            <small className="sub">{check.assignee ? who(check.assignee) : 'Unassigned'}{check.due_date && <> · Due {day(check.due_date)}</>}</small>
+          </li>)}</ul> : '—'}</td>
         </tr>)}
       </Table>
     </details>

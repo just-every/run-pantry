@@ -33,6 +33,30 @@ function ReceiptsCard({ s, onChange }: { s: D; onChange: () => Promise<void> }) 
 
 const LINK: Record<string, string> = { 'stripe-clearing': '/app/settings/stripe', bank: '/app/bank', feeds: '/app/bank', drafts: '/app/books', evidence: '/app/sales', subledgers: '/app/reports', 'trial-balance': '/app/reports', proposals: '/app/agents', 'year-end-1099': '/app/reports?report=contractors', 'year-end-payroll': '/app/settings/payroll', questions: '/app/questions' }
 
+function CheckAssignment({ check, period, people, editable, onChange }: { check: D; period: string; people: D[]; editable: boolean; onChange: () => Promise<void> }) {
+  const who = useWho(), [draft, setDraft] = useState<D | null>(null)
+  const assignment = check.assignment
+  const options = people.map(p => ({ value: p.email, label: p.name || p.email }))
+  if (draft?.assignee && !options.some(p => p.value === draft.assignee)) {
+    options.push({ value: draft.assignee, label: `${who(draft.assignee)} (inactive)` })
+  }
+  return <>
+    <span>{assignment?.assignee ? who(assignment.assignee) : 'Unassigned'}</span>
+    {assignment?.due_date && <small className="sub">Due {day(assignment.due_date)}</small>}
+    {editable && (draft
+      ? <Form label="Save assignment" tone="secondary"
+          submit={b => command('close.check-assign', { ...b, period, key: check.key, revision: draft.revision ?? null })}
+          onDone={async () => { setDraft(null); await onChange() }}
+          secondary={<button type="button" className="btn btn-link" onClick={() => setDraft(null)}>Cancel</button>}>
+          <Field label="Check assignee" name="assignee" options={options} defaultValue={draft.assignee ?? ''} empty="Unassigned" />
+          <Field label="Check due date" name="dueDate" type="date" defaultValue={draft.due_date ?? ''} />
+        </Form>
+      : <button type="button" className="btn btn-link" aria-label={`Edit assignment for ${check.title}`} onClick={() => setDraft(assignment ?? {})}>
+          {assignment?.assignee || assignment?.due_date ? 'Edit assignment' : 'Assign'}
+        </button>)}
+  </>
+}
+
 export function Close() {
   const shared = useShared(), who = useWho(), [period, setPeriod] = useState(() => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('period') ?? shared.state.overview.closing ?? thisMonth())
   const validPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period)
@@ -50,8 +74,9 @@ export function Close() {
       <div className="stack">
         <Card title="Close checklist" actions={s.checks.every((c: D) => c.ok) ? <Chip tone="good">All checks passed</Chip> : <Chip tone="warn">{s.checks.filter((c: D) => !c.ok).length} to resolve</Chip>}>
           <Help label="Before locking"><p>Every check must pass and every review task be done before the period locks. A lock stops all changes dated in the period, by people and agents alike.</p></Help>
-          <Table heads={['Check', 'Status', 'Details']}>
-            {s.checks.map((c: D) => <tr key={c.key}><td><strong>{c.title}</strong></td><td>{c.ok ? <Chip tone="good">Passed</Chip> : <Chip tone="bad">Not yet</Chip>}</td><td>{readableTimes(c.detail)} {!c.ok && (c.key === 'recognition' ? <a href="#recognition">Open</a> : <Link to={LINK[c.key]}>Open</Link>)}</td></tr>)}
+          <Table heads={['Check', 'Status', 'Details', 'Assignment']}>
+            {s.checks.map((c: D) => <tr key={c.key}><td><strong>{c.title}</strong></td><td>{c.ok ? <Chip tone="good">Passed</Chip> : <Chip tone="bad">Not yet</Chip>}</td><td>{readableTimes(c.detail)} {!c.ok && (c.key === 'recognition' ? <a href="#recognition">Open</a> : <Link to={LINK[c.key]}>Open</Link>)}</td>
+              <td><CheckAssignment key={`${period}:${c.key}`} check={c} period={period} people={s.assignees} editable={can.owner && s.status !== 'locked'} onChange={refresh} /></td></tr>)}
           </Table>
         </Card>
         <ContinuousChecks />

@@ -14,6 +14,8 @@ Pantry calculates each check from your books; nobody ticks them by hand.
 
 A check that fails shows **Not yet** with a link to the screen where you fix it.
 
+Owners can choose **Assign** on a check to set an assignee and a due date for that month. Saved assignments appear on the checklist and the **Monthly close board**. Pantry continues to calculate whether each check passes. A locked month keeps its assignments visible and requires reopening before they can change.
+
 ## Receipts
 
 Every entry keeps its receipt. The **Receipts** card lists each expense paid from a bank account in the month that has no receipt, and each bill without a document. Choose **Photo** or **File** on its row to add the receipt right there, or, with the post grant, **No receipt needed** and say why (a bank fee shown on the statement, say). See [Receipts](/docs/receipts).
