@@ -13,8 +13,10 @@ rer dev
   first launch can take several minutes. Give the shell tool at least 10
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
 - If the pinned pnpm or Node download fails, follow [the npm fallback](RUN-LOCALLY.md#pinned-tools-in-restricted-environments) and rerun `rer dev` from this checkout.
-- Never run install, setup, reset or deploy for this, and never ask for an
-  email, port, password or answers file.
+- If setup claims the owner but cleanup fails in a Linux container, use [the child subreaper recovery](RUN-LOCALLY.md#setup-in-a-linux-container-without-an-init-process).
+- Use `rer dev` for routine review and the documented recovery if it fails.
+  The automatic local owner needs no email, port, password or answers file
+  from the requester.
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.
@@ -104,6 +106,10 @@ Choose and verify the edition UX before changing product behavior. Pantry
 already has a bookkeeping domain, owner/operator auth, D1, scheduled work and
 suppressed local mail.
 
+For a company adaptation, start with [the settings and owner API guide](docs/adapt-pantry.md).
+Keep company-specific settings in their own example, as in
+[Northwind Freight](examples/northwind-freight/README.md).
+
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct
 transport calls; route guards alone are insufficient. Use server-only modules
@@ -141,8 +147,10 @@ Native-session/runtime evidence: https://github.com/runeditrun/base/tree/79f61fa
 `CONTRACT.md` owns acceptance text, status, evidence and gaps. After changing it,
 run `node src/base/contract-docs.mjs write`, then `node src/base/contract-docs.mjs check`.
 This regenerates the acceptance record, the homepage claim register and status
-summary counts. Regenerate the edition source lock last with
-`node scripts/edition-authoring/cli.mjs lock`, then run its `check` command.
+summary counts. For any tracked source or documentation change, stage new files
+before regenerating the edition source lock with
+`node scripts/edition-authoring/cli.mjs lock`. Run its `check` command and
+include the updated `sources.lock.json` in the commit.
 
 Lander-Regenerate: node src/base/contract-docs.mjs write
 Lander-Regenerate: node scripts/edition-authoring/cli.mjs lock

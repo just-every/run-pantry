@@ -33,7 +33,9 @@ function ContactEditor({ editing, onDone, onCancel }: { editing: D | null; onDon
       {!editing && !fixedKind && <Field label="Kind" name="kind" value={kind} onChange={(e: any) => setKind(e.target.value)} required options={[{ value: 'customer', label: 'Customer' }, { value: 'vendor', label: 'Vendor' }]} />}
       <Field label="Name" name="name" defaultValue={editing?.name} required />
       <Field label="Email" name="email" type="email" defaultValue={editing?.email} />
-      <Field label="Payment terms (days)" name="termsDays" type="number" defaultValue={editing?.terms_days ?? 30} min={0} max={365} />
+      <Field label="Payment terms (days)" name="termsDays" type="number" min={0} max={365}
+        defaultValue={kind === 'customer' && !editing?.invoice_terms_override ? '' : editing?.terms_days ?? ''}
+        hint={kind === 'customer' ? 'Leave blank to use the invoice template’s terms.' : 'Leave blank for 30 days.'} />
       {kind === 'vendor' && ['class','location','project'].filter(kind=>state.dimensions?.settings[kind==='class'?'classes_enabled':kind==='location'?'locations_enabled':'projects_enabled']).map(kind=><Field key={kind} label={`Default ${kind}`} name={`default${kind[0].toUpperCase()+kind.slice(1)}`} defaultValue={editing?.[`default_${kind}`]??''} empty="Unassigned" options={state.dimensions.values.filter((v:D)=>v.kind===kind&&(v.active||v.name===editing?.[`default_${kind}`])).map((v:D)=>({value:v.name,label:v.name+(v.active?'':' (inactive)')}))} />)}
       {kind === 'vendor' && <>
         <Field label="Vendor phone" name="phone" defaultValue={editing?.phone} />
@@ -91,12 +93,13 @@ function ContactList({ contacts, selected, rail, onPick }: { contacts: D[]; sele
   }, [selected, rail])
   const key = (c: D) => (k: React.KeyboardEvent) => { if (k.key === 'Enter' && k.target === k.currentTarget) onPick(c) }
   const status = (c: D) => c.active ? <Chip tone="good">Active</Chip> : <Chip>Inactive</Chip>
+  const terms = (c: D) => c.kind === 'customer' && !c.invoice_terms_override ? 'Invoice template' : `${c.terms_days} days`
   if (rail) return <ul ref={list} className="rail-list">{contacts.map(c => <li key={c.id} className={selected === c.id ? 'selected' : ''} aria-current={selected === c.id ? 'true' : undefined} tabIndex={0} onClick={() => onPick(c)} onKeyDown={key(c)}>
-    <span className="rail-text"><button type="button" className="btn btn-link" onClick={e => { e.stopPropagation(); onPick(c) }}>{c.name}</button><small>{c.kind === 'customer' ? 'Customer' : 'Vendor'} · {c.terms_days} days</small></span>{status(c)}
+    <span className="rail-text"><button type="button" className="btn btn-link" onClick={e => { e.stopPropagation(); onPick(c) }}>{c.name}</button><small>{c.kind === 'customer' ? 'Customer' : 'Vendor'} · {terms(c)}</small></span>{status(c)}
   </li>)}</ul>
   return <Table heads={['Name', 'Kind', 'Email', 'Terms', 'Status']} empty="No customers or vendors yet.">
     {contacts.map(c => <tr key={c.id} className={selected === c.id ? 'selected' : ''} tabIndex={0} onClick={() => onPick(c)} onKeyDown={key(c)}>
-      <td><button type="button" className="btn btn-link" onClick={e => { e.stopPropagation(); onPick(c) }}>{c.name}</button></td><td>{c.kind === 'customer' ? 'Customer' : 'Vendor'}</td><td>{c.email || '—'}</td><td>{c.terms_days} days</td><td>{status(c)}</td>
+      <td><button type="button" className="btn btn-link" onClick={e => { e.stopPropagation(); onPick(c) }}>{c.name}</button></td><td>{c.kind === 'customer' ? 'Customer' : 'Vendor'}</td><td>{c.email || '—'}</td><td>{terms(c)}</td><td>{status(c)}</td>
     </tr>)}
   </Table>
 }

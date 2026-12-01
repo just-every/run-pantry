@@ -21,7 +21,7 @@ Writes: `POST /api/pantry/command/:action` with a JSON object.
 | `journal.save-draft`, `journal.discard` | record | `date, memo, lines[{accountId, debit|credit, memo}], documentId?, id?, revision?` |
 | `journal.post` | post | `id, revision` (the version you reviewed; not your own preparation unless owner) |
 | `journal.reverse` | post | `id, date, memo` |
-| `invoice.save-draft` | record | `customerId, issueDate, dueDate?, number?, kind? ('credit'), creditFor?, lines[{kind? ('item'|'delivery'), description, quantity, rate, accountId, taxCode ('exempt' or a code id)}], discounts?[{type ('percent'|'amount'), value, lines? (line numbers; default the subtotal), afterTax?}], deposit?{amount, method, date?, bankAccountId, reference?}, earlyPayment?{percent, days}` (INVOICE-010; invoices only) |
+| `invoice.save-draft` | record | `customerId, issueDate, dueDate?, number?, templateId?, customFields?, kind? ('credit'), creditFor?, lines[{kind? ('item'|'delivery'), description, quantity, rate, accountId, taxCode ('exempt' or a code id)}], discounts?[{type ('percent'|'amount'), value, lines? (line numbers; default the subtotal), afterTax?}], deposit?{amount, method, date?, bankAccountId, reference?}, earlyPayment?{percent, days}` (INVOICE-010; invoices only) |
 | `estimate.save-draft`, `estimate.send` | record | Invoice draft economics and optional template/custom fields, with `id, revision` for edits; send uses the exact reviewed `id, revision`. Early-payment terms are text on the estimate and become offers only on converted invoices. |
 | `estimate.convert`, `estimate.refresh-invoice` | record | `id, revision, requestId, issueDate, mode ('full', 'percent', 'milestone', 'balance'), percent?, amount?, milestone?, depositId?, depositAmount?`; refresh uses `id, invoiceId, revision` and retains accepted pricing. |
 | `customer-deposit.record`, `customer-deposit.apply` | post | `customerId, date, amount, bankAccountId, liabilityAccountId, method, reference, memo?` / `depositId, invoiceId, amount, date, requestId`; advance money stays a liability until applied, with no second bank receipt. |
@@ -30,6 +30,8 @@ Writes: `POST /api/pantry/command/:action` with a JSON object.
 | `tax-code.early-treatment` | post | `id, revision, treatment ('retain'|'reduce'), source?{url, section, date}, reason?` (source prefilled from the suggestion table; a reason when it has no row or the choice goes against it) |
 | `early-discount.reverse` | post | `id` (the discount credit), `date, reason` |
 | `invoice.approve` / `invoice.issue` | post / record | `id, revision` / `id` |
+| `invoice-template.save` | owner | `name, layout, accentColor, textColor, termsDays, fields[{key,label,defaultValue}], address?, remitTo?, paymentInstructions?, footer?, message?, logoBase64?, id?, revision?` |
+| `invoice-document-settings.save` | owner | `revision, defaultTemplateId, nextInvoice`. Read current settings from `GET /api/pantry/invoice-documents`. |
 | `bill.save`, `bill.record` | record | `vendorId, reference, billDate, dueDate?, lines[{description, accountId, amount}], post` / `id, revision` |
 | `bill.waive-evidence` | post | `id, revision, reason` |
 | `payment.record`, `payment.allocate` | record | `direction ('received'|'paid'), contactId, date, amount, bankAccountId, reference, allocations[{targetId, amount}]` / `paymentId, date, allocations` |
@@ -46,6 +48,11 @@ Writes: `POST /api/pantry/command/:action` with a JSON object.
 | `move-in.preview`, `move-in.commit` | record | `source ('quickbooks-online' (default) or 'xero')`, `files{…: {name, content}}` (QuickBooks Online: `accounts, customers, vendors, trialBalance, openInvoices, unpaidBills, generalLedger`; Xero: `accounts, contacts, trialBalance, invoices, bills, bankTransactions`), `banks[{account, institution, last4, statementBalance}]`, commit adds `fingerprint` |
 | `move-in.accept` / `move-in.undo` | post | `id, revision` / `jobId` (undo also removes attachments carried from Xero) |
 | `move-in.xero.connect` / `move-in.xero.carry` / `move-in.xero.disconnect` | record | none: connect answers `{url}` to send the person to Xero (back at `/api/pantry/xero/callback`); carry runs one batch and answers the progress (`done`, `wait` seconds when Xero asks) |
+
+`GET /api/pantry/sales/invoices.csv` downloads up to 500 recent invoices and
+credits through the native invoice-list permissions. It includes a
+`custom:<key>` column for each saved field key present in those records. See
+[adapting invoice templates](docs/adapt-pantry.md#owner-api) for a worked example.
 
 ## Agents: `/api/pantry/agent/*`
 
@@ -123,6 +130,8 @@ space-separated words), `min`, `max` (absolute USD amounts), `from`, `to`,
 with date, number, contact, signed amount, status, description and an exact
 record link. Follow `nextCursor` with the same filters. No global hidden-record
 count is returned. Literal percent and underscore characters are not wildcards.
+Native invoice searches also match saved custom field values for unmasked
+readers. Scoped integration search keeps its existing projection.
 
 Search uses current native roles and bank visibility, or only the credential's
 selected record-family readback scopes. `post` and `reports:read` alone do not

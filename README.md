@@ -48,10 +48,11 @@ Pantry stores uploaded document and receipt bytes in D1, including ordered parts
 
 ## For developers
 
+- Adapt customer documents, invoice fields and defaults using [the adaptation guide](docs/adapt-pantry.md) and [the Northwind Freight example](examples/northwind-freight/README.md).
 - What Pantry does and the rules it keeps: [CONTRACT.md](CONTRACT.md); proof of each clause: [ACCEPTANCE.md](ACCEPTANCE.md).
 - HTTP and agent commands: [API.md](API.md) and `node scripts/pantry-agent.mjs`. Moving in from QuickBooks Online or Xero: [MOVE-IN.md](MOVE-IN.md). Synthetic example files: [fixtures/](fixtures/README.md).
 - Every `rer` command, local data custody, ports and personas: [RUN-LOCALLY.md](RUN-LOCALLY.md). Deployment and operations: [OPERATIONS.md](OPERATIONS.md).
-- Tests: `pnpm run test:pantry` (one flow per clause on the real Worker and D1), `pnpm run test:app` (the built app in a browser at 1440 and 390 wide), and `rer verify` for the full wall.
+- Tests: `rer run test:pantry` exercises the real Worker and D1. Run `rer verify` to build and run the full suite. To run browser tests separately with the pinned pnpm on PATH, run `rer dev --stop`, `rer build` and `pnpm exec playwright install chromium` before `pnpm run test:app`.
 - Built with Hono, TanStack Start, Vite, React and Cloudflare Workers with D1. Source: [just-every/run-pantry](https://github.com/just-every/run-pantry).
 
 ### Connect a company agent

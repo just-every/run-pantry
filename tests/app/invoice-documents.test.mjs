@@ -1,10 +1,108 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { chromium } from '@playwright/test'
 import { providerWorker } from './provider-worker.mjs'
 import { TOKEN } from './worker.mjs'
+
+test('Northwind Freight settings reach a draft, invoice list, search, CSV and the customer page', async t => {
+  const settings = JSON.parse(await readFile(new URL('../../examples/northwind-freight/settings.json', import.meta.url), 'utf8'))
+  const app = await providerWorker({ bindings: {}, outbound: async request => { throw new Error(`Unexpected provider request: ${new URL(request.url).hostname}`) } })
+  t.after(() => app.close())
+  const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
+  t.after(() => browser.close())
+  const owner = await browser.newContext()
+  assert.equal((await owner.request.post(`${app.origin}/auth/bootstrap`, { headers: { origin: app.origin }, data: { token: TOKEN, displayName: 'Northwind book owner' }, maxRedirects: 0 })).status(), 303)
+  await owner.request.post(`${app.origin}/setup`, { headers: { origin: app.origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
+  const command = async (op, data) => {
+    const response = await owner.request.post(`${app.origin}/api/pantry/command/${op}`, { headers: { origin: app.origin }, data })
+    assert.equal(response.status(), 200, `${op} returned HTTP ${response.status()}`)
+    return response.json()
+  }
+  const view = async path => {
+    const response = await owner.request.get(`${app.origin}/api/pantry/${path}`)
+    assert.equal(response.status(), 200)
+    return response.json()
+  }
+  await command('entity.save', settings.entity)
+  await command('chart.start', {})
+  const income = (await view('state')).accounts.find(account => account.code === '4000').id
+  const template = await command('invoice-template.save', settings.invoiceTemplate)
+  const documents = await view('invoice-documents')
+  await command('invoice-document-settings.save', {
+    revision: documents.settings.revision, nextInvoice: Number(documents.nextNumber.slice(4)), defaultTemplateId: template.id,
+  })
+
+  const page = await owner.newPage()
+  await page.goto(`${app.origin}/app/sales?tab=contacts`)
+  await page.getByLabel('Name', { exact: true }).fill('Lakeview Packaging')
+  await page.getByLabel('Email', { exact: true }).fill('billing@lakeview-packaging.example')
+  assert.equal(await page.getByLabel('Payment terms (days)', { exact: true }).inputValue(), '')
+  const [savedContact] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/command/contact.save') && response.status() === 200),
+    page.getByRole('button', { name: 'Add', exact: true }).click(),
+  ])
+  const contact = await savedContact.json()
+  assert.equal(contact.invoice_terms_override, 0)
+  const negotiated = await command('contact.save', { kind: 'customer', name: 'Negotiated Shipper', termsDays: 30 })
+  await page.waitForURL('**/app/sales/customer/*')
+  await page.getByRole('button', { name: 'Edit contact details' }).click()
+  assert.equal(await page.getByLabel('Payment terms (days)', { exact: true }).inputValue(), '')
+  const [updatedContact] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/command/contact.save') && response.status() === 200),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
+  ])
+  assert.equal((await updatedContact.json()).invoice_terms_override, 0)
+  await page.getByRole('button', { name: 'Edit contact details' }).waitFor()
+
+  const reference = 'NWF-261201-042'
+  await page.goto(`${app.origin}/app/sales`)
+  await page.getByRole('button', { name: 'Create invoice', exact: true }).click()
+  await page.getByLabel('Issue date', { exact: true }).fill('2026-12-01')
+  await page.getByLabel('Customer', { exact: true }).selectOption(negotiated.id)
+  assert.equal(await page.getByLabel('Due date', { exact: true }).inputValue(), '2026-12-31')
+  await page.getByLabel('Customer', { exact: true }).selectOption(contact.id)
+  assert.equal(await page.getByLabel('Due date', { exact: true }).inputValue(), '2026-12-16')
+  await page.getByLabel('Load reference', { exact: true }).fill(reference)
+  await page.getByLabel('Line 1 description', { exact: true }).fill('Dry-van haul, Columbus to Toledo')
+  await page.getByLabel('Line 1 quantity', { exact: true }).fill('1')
+  await page.getByLabel('Line 1 rate', { exact: true }).fill('950.00')
+  await page.getByLabel('Line 1 income account', { exact: true }).selectOption(income)
+  await page.getByLabel('Line 1 sales tax code', { exact: true }).selectOption('exempt')
+  const [savedDraft] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/command/invoice.save-draft') && response.status() === 200),
+    page.getByRole('button', { name: 'Save draft', exact: true }).click(),
+  ])
+  const draft = await savedDraft.json()
+  await page.getByText(`Load reference: ${reference}`, { exact: true }).waitFor()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download invoice CSV' }).click()])
+  const exported = await readFile(await download.path(), 'utf8')
+  assert.ok(exported.includes('"custom:load_reference"') && exported.includes(`"${reference}"`))
+
+  await page.goto(`${app.origin}/app/search`)
+  await page.getByLabel('Amount, reference or words').fill(reference)
+  await page.getByRole('button', { name: 'Search records' }).click()
+  await page.getByRole('link', { name: draft.number, exact: true }).waitFor()
+
+  await command('invoice.approve', { id: draft.id, revision: draft.revision })
+  await command('invoice.issue', { id: draft.id })
+  const sent = await command('invoice.send', { id: draft.id })
+  assert.equal(sent.deliveries[0].status, 'suppressed')
+  assert.ok(sent.deliveries[0].subject.includes(settings.entity.legalName))
+  const customer = await browser.newPage()
+  const response = await customer.goto(`${app.origin}/i/${sent.invoice.link_token}`)
+  assert.equal(response.status(), 200)
+  await customer.getByText(settings.invoiceTemplate.message, { exact: true }).waitFor()
+  await customer.getByText(reference, { exact: true }).waitFor()
+  assert.ok((await customer.title()).includes(settings.entity.legalName))
+  assert.equal(await customer.locator('main').evaluate(main => getComputedStyle(main).borderTopColor), 'rgb(27, 98, 83)')
+  const retained = await view(`invoice-documents/${draft.id}/preview`)
+  assert.equal(retained.document.accentColor, settings.invoiceTemplate.accentColor.toLowerCase())
+  assert.ok(retained.document.facts.some(([label, value]) => label === 'Terms' && value === 'Net 15 days'))
+  const pdf = await customer.request.get(`${app.origin}/i/${sent.invoice.link_token}/invoice.pdf`)
+  assert.equal(createHash('sha256').update(await pdf.body()).digest('hex'), retained.sha256)
+})
 
 test('INVOICE-001 owner edits branded templates and sequence, previews real invoices, selects customer defaults and shares retained PDFs at 1440 and 390', async t => {
   const evidence = process.env.PANTRY_EVIDENCE_DIR || '/tmp/pantry-invoice-proof'
