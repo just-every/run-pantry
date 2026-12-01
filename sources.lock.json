@@ -7957,7 +7957,7 @@
       "executable": false
     },
     "tests/release/compare.mjs": {
-      "sha256": "de480392409ccf121a83b0dfc49f2f7821d8b5ea5854983fd1178366c40c64c5",
+      "sha256": "67dfdc1b7ae4ad6fddcc9bf89aa24fcbe5c10dc9db4248568d74e85a02389151",
       "executable": false
     },
     "tests/release/populate.mjs": {
