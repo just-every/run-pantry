@@ -55,6 +55,7 @@ async function checkPlan(c: Context, b: Data) {
     if (expenseBillId) statements.push(q("INSERT INTO pt_allocations (id, source_kind, source_id, target_kind, target_id, amount_cents, allocation_date, created_by, created_at) VALUES (?, 'payment', ?, 'bill', ?, ?, ?, ?, ?)", uid(), p.id, expenseBillId, amount, day, c.actor.email, now()))
     const payee = await one(c.db, 'SELECT name, phone FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL', contactId)
     requireThat(payee, 'Choose an active vendor')
+    draft.payee = payee.name
     drafts.push({ id, item: draft, amount, phone: payee.phone })
     statements.push(guard('EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL AND name = ?)', contactId, payee.name),
       guard("NOT EXISTS (SELECT 1 FROM pt_payments WHERE bank_account_id = ? AND method = 'check' AND reference = ? AND id <> ?)", bank.id, String(number), p.id),

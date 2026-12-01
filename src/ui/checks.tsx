@@ -78,14 +78,15 @@ function FirstPaymentHolds({ holds, bills, reload }: { holds: D[]; bills: D[]; r
       const canApprove = actor.can.post && actor.email !== h.requested_by && actor.email !== h.callback_by &&
         (actor.policy?.paymentLimit == null || h.amount_cents <= actor.policy.paymentLimit)
       return <section key={h.id} className="stack">
-        <h3>{h.vendor_name} · {usd(h.amount_cents)}</h3>
+        <h3>{h.item.payee} · {usd(h.amount_cents)}</h3>
         <p>{bank?.name} · {day(h.check_date)} · Requested by {who(h.requested_by)} on {day(h.requested_at)}</p>
         {h.item.kind === 'bill' ? <ul>{h.item.allocations.map((a: D) => <li key={a.targetId}>Bill {bills.find(b => b.id === a.targetId)?.reference ?? a.targetId} · {usd(Math.round(Number(a.amount) * 100))}</li>)}</ul> :
           <p>{h.item.description} · {state.accounts.find((a: D) => a.id === h.item.accountId)?.name ?? h.item.accountId}</p>}
         {h.item.memo && <p>Memo · {h.item.memo}</p>}
         {[h.item.className, h.item.locationName, h.item.projectName].some(Boolean) && <p>{[h.item.className, h.item.locationName, h.item.projectName].filter(Boolean).join(' · ')}</p>}
         {h.callback_at && <p>Callback recorded by {who(h.callback_by)} on {day(h.callback_at)}. A different authorized person must approve and issue the check.</p>}
-        {!h.phone ? <p>The number on file is missing or changed. Cancel this hold and start again after verifying the vendor’s number.</p> :
+        {h.payeeChanged ? <p>The payee name changed. Cancel this hold and start again after verifying the vendor.</p> :
+          !h.phone ? <p>The number on file is missing or changed. Cancel this hold and start again after verifying the vendor’s number.</p> :
           !h.callback_at && <p>Call the vendor at the number already on file, <strong>{h.phone}</strong>, and confirm the payment details.</p>}
         <div className="form-end">
           {h.phone && !h.callback_at && actor.can.record && <Action tone="primary" run={async () => { await command('check.record-callback', { id: h.id }); await reload() }}>Record completed callback</Action>}

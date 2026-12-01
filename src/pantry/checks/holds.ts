@@ -29,7 +29,7 @@ const phoneHash = (id: string, phone: string) => sha256(JSON.stringify([id, phon
 export async function newHold(c: Context, draft: { item: Data; amount: number; phone: string }, bankId: string, day: string, threshold: number) {
   const id = uid(), vendorId = draft.item.contactId
   return { id, statements: [
-    guard("EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL AND phone = ?)", vendorId, draft.phone),
+    guard('EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL AND name = ? AND phone = ?)', vendorId, draft.item.payee, draft.phone),
     guard(`NOT EXISTS (${priorVendorPayment})`, vendorId),
     q(`INSERT INTO pt_first_check_holds (id, vendor_id, bank_account_id, check_date, amount_cents, threshold_cents, payload, phone_hash, requested_by, requested_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, vendorId, bankId, day, draft.amount, threshold, JSON.stringify(draft.item), draft.phone ? await phoneHash(id, draft.phone) : null, c.actor.email, now()),
@@ -37,7 +37,7 @@ export async function newHold(c: Context, draft: { item: Data; amount: number; p
   ] }
 }
 
-const holdWithVendor = `SELECT h.*, c.name AS vendor_name, c.phone AS vendor_phone, c.active AS vendor_active, c.erased_at AS vendor_erased
+const holdWithVendor = `SELECT h.*, c.name AS vendor_name, c.phone AS vendor_phone, c.active AS vendor_active
   FROM pt_first_check_holds h JOIN pt_contacts c ON c.id = h.vendor_id`
 
 export async function pendingHold(db: D1Database, id: string) {
@@ -51,9 +51,11 @@ async function onFilePhone(hold: Data) {
 }
 
 export async function requireOnFilePhone(hold: Data) {
+  const payee = JSON.parse(hold.payload).payee
+  requireThat(hold.vendor_name === payee, 'The payee name changed. Cancel this hold and start again after verifying the vendor.', 409)
   const phone = await onFilePhone(hold)
   requireThat(phone, 'The number on file is missing or changed. Cancel this hold and start again after verifying the vendor’s number.', 409)
-  return guard('EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL AND phone = ?)', hold.vendor_id, phone)
+  return guard('EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL AND name = ? AND phone = ?)', hold.vendor_id, payee, phone)
 }
 
 export const recordCheckCallback: Command = { need: 'record', async run(c, b) {
@@ -81,7 +83,8 @@ export const cancelCheckHold: Command = { need: 'record', async run(c, b) {
 export async function checkHoldsView(db: D1Database) {
   const holds = await all(db, `${holdWithVendor} WHERE h.status = 'pending' AND c.erased_at IS NULL ORDER BY h.requested_at, h.id`)
   return Promise.all(holds.map(async h => {
-    const { vendor_active, vendor_phone, vendor_erased, phone_hash, payload, ...hold } = h
-    return { ...hold, phone: await onFilePhone(h), item: JSON.parse(payload) }
+    const { vendor_active, vendor_phone, vendor_name, phone_hash, payload, ...hold } = h
+    const item = JSON.parse(payload), payeeChanged = vendor_name !== item.payee
+    return { ...hold, phone: payeeChanged ? null : await onFilePhone(h), item, payeeChanged }
   }))
 }
