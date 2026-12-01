@@ -6,7 +6,7 @@ import { DocumentArchives } from './document-archives'
 import { useEffect, useRef, useState } from 'react'
 import { Action, Card, Chip, command, Details, Field, Loading, PageHead, Table, Tabs, day, useShared, useView, useWho, type D } from './kit'
 import { Icon } from './icons'
-import { COUNT_LABEL, SOURCES, sourceName, type SourceKey } from './move-in-sources'
+import { COUNT_LABEL, SOURCES, sourceName, uploadSpreadsheet, type SourceKey } from './move-in-sources'
 import { MoveInSpreadsheets } from './move-in-spreadsheets'
 import { XeroAttachments } from './move-in-xero'
 import { MoveInQboRules } from './move-in-qbo-rules'
@@ -38,7 +38,11 @@ export function MoveIn() {
   const kit = SOURCES.find(s => s.key === source) ?? SOURCES[0]
   const read = async () => {
     const files: D = {}
-    for (const [key, label] of kit.files) { const f = inputs.current[`${source}-${key}`]?.files?.[0]; if (!f) throw new Error(`Choose the ${label} export`); files[key] = { name: f.name, content: await f.text() } }
+    for (const [key, label] of kit.files) {
+      const file = inputs.current[`${source}-${key}`]?.files?.[0]
+      if (!file) throw new Error(`Choose the ${label} export`)
+      files[key] = await uploadSpreadsheet(file)
+    }
     return { source, files, banks: banks.filter(b => b.account) }
   }
   const run = async (f: () => Promise<void>) => { setBusy(true); setError(''); try { await f() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
@@ -68,7 +72,7 @@ export function MoveIn() {
       <div className="split split-wide-left">
         <Card title={`1. ${kit.name} exports`}>
           <p className="hint">{kit.intro}</p>
-          <div className="grid-form">{kit.files.map(([key, label, hint]) => <div className="field" key={`${source}-${key}`}><label htmlFor={`${source}-${key}`}>{label}</label><input id={`${source}-${key}`} type="file" accept=".csv" ref={el => { inputs.current[`${source}-${key}`] = el }} /><small className="hint">{hint}</small></div>)}</div>
+          <div className="grid-form">{kit.files.map(([key, label, hint]) => <div className="field" key={`${source}-${key}`}><label htmlFor={`${source}-${key}`}>{label}</label><input id={`${source}-${key}`} type="file" accept=".csv,.xlsx" ref={el => { inputs.current[`${source}-${key}`] = el }} /><small className="hint">{hint}</small></div>)}</div>
         </Card>
         <Card title="2. Bank accounts at cutover">
           <p className="hint">For each bank account on the trial balance, enter the reconciled statement balance on the cutover date. It must equal the trial balance.</p>

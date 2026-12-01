@@ -10,7 +10,7 @@ QBO's export help (Settings → Export data) describes reports and lists exporte
 
 ### The seven files
 
-Run each report in QBO for the cutover date and export it unchanged; save each Excel report as CSV (one sheet, values unchanged). This release reads CSV, not .xlsx. Pantry reads the layout those exports use: title rows (company, report name, date), one header row, data rows, a `TOTAL` row and a footer naming the basis and time; grouped reports put a group heading row before each group and a `Total for …` row after it.
+Run each report in QBO for the cutover date and upload its CSV or Excel (.xlsx) export. Pantry reads the first worksheet, checks values, and keeps the original workbook with the staged import. Each workbook may be up to 2 MB. If the worksheet contains formulas, export values before importing. Pantry reads the layout those exports use: title rows (company, report name, date), one header row, data rows, a `TOTAL` row and a footer naming the basis and time; grouped reports put a group heading row before each group and a `Total for …` row after it.
 
 | File | QBO report | Columns Pantry reads |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ The synthetic files in [`fixtures/quickbooks-online`](fixtures/quickbooks-online
 
 ## Xero
 
-The Xero kit takes six of Xero's standard exports at a cutover date. Lists are Xero's CSV exports; reports are exported to Excel and the sheet saved as CSV, values unchanged. Header names are read without case or the `*` Xero marks required columns with; columns Pantry does not read are ignored. Dates are read as MM/DD/YYYY (a US organisation's exports), YYYY-MM-DD or `31 Aug 2026`.
+The Xero kit takes six of Xero's standard exports at a cutover date. Lists are Xero's CSV exports; report uploads accept either CSV or the original values-only Excel (.xlsx) workbook. Header names are read without case or the `*` Xero marks required columns with; columns Pantry does not read are ignored. Dates are read as MM/DD/YYYY (a US organisation's exports), YYYY-MM-DD or `31 Aug 2026`.
 
 | File | Xero export | What Pantry reads |
 | --- | --- | --- |

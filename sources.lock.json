@@ -1045,7 +1045,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "345225dbbc7ebe4e29ad1840a359786b140f9082df8da7145260d65005266678",
+      "sha256": "4fa8e6e2257f6323a95b46e1e6c11f1a5aa48b3e647b05b8bd63a2afe7a6f45f",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -4893,7 +4893,7 @@
       "executable": false
     },
     "src/pantry/cutover/plan.ts": {
-      "sha256": "171217de0bb274db86a7ff6a291f7ce9968f49940d770a833769ee4710d90d15",
+      "sha256": "983c9016d13ea26caaffe0768584062c16ee93136767be95198adb65b0f731fe",
       "executable": false
     },
     "src/pantry/cutover/qbo-api.ts": {
@@ -4925,7 +4925,7 @@
       "executable": false
     },
     "src/pantry/cutover/spreadsheet-files.ts": {
-      "sha256": "64f862d3a089bee223a89015443c465585328cb62dbba71c34c8c3e3a787f7b7",
+      "sha256": "81372d13bfbae779000dd5cdd251a9bbba12faaee8cfa9b4c58ce87a313abb80",
       "executable": false
     },
     "src/pantry/cutover/spreadsheet-mapping.ts": {
@@ -4961,7 +4961,7 @@
       "executable": false
     },
     "src/pantry/cutover/xero.ts": {
-      "sha256": "6e9edd39dfa532de26838d8824a5d2e49384e81fb0fb3291e1c0f98315781f68",
+      "sha256": "d3c6f14e605b5986968296cb08ac0e5d829dec07bb616805187cf5891ff9a666",
       "executable": false
     },
     "src/pantry/dashboard.ts": {
@@ -6985,7 +6985,7 @@
       "executable": false
     },
     "src/ui/move-in-sources.ts": {
-      "sha256": "34ca7b3e5304b2b43f757fd01f6a58acfc287230982a8048838f3a76216ae90f",
+      "sha256": "4bc120ec37f3425e2450a7193697b006957b2e543d82fa3930ad68f997300e54",
       "executable": false
     },
     "src/ui/move-in-spreadsheets.tsx": {
@@ -6997,7 +6997,7 @@
       "executable": false
     },
     "src/ui/move-in.tsx": {
-      "sha256": "16daf9138c0d05efa7cb394f065388735ddd7891374b2c3a0d16e383adb7a375",
+      "sha256": "b626bfc4fa5b9ae6057758c549fd4eb1f8462b4bcc1223e0ba29ed752a4c129c",
       "executable": false
     },
     "src/ui/nexus.tsx": {
@@ -7453,7 +7453,7 @@
       "executable": false
     },
     "tests/api/move-in.test.mjs": {
-      "sha256": "4a589b34bd323417f7b6b7c245f2bfc61c6a990885a418b51917c8b71da5cdce",
+      "sha256": "b9f866eb5aef863ed7cc42565846e601740c13ff6034ed70893d6a4b43623c8b",
       "executable": false
     },
     "tests/api/oauth-return.test.mjs": {

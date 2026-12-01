@@ -2,7 +2,7 @@ import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { utils, write } from 'xlsx'
+import { read, utils, write } from 'xlsx'
 import { at, books, fixture, harness } from './harness.mjs'
 import { fakeXero, xeroExports } from './xero.mjs'
 import { spreadsheetPackage, spreadsheetWorkbook } from '../app/move-in-journey.mjs'
@@ -13,6 +13,12 @@ async function cutoverPackage(overrides = {}) {
   for (const [key, name] of Object.entries(FILES)) files[key] = { name, content: overrides[key] ?? await fixture(`quickbooks-online/${name}`) }
   return { files, banks: [{ account: 'Operating Checking', institution: 'Chase', last4: '4821', statementBalance: overrides.balance ?? '24813.52' }] }
 }
+function reportWorkbook(file, formula = false) {
+  const book = read(file.content, { type: 'string', raw: true })
+  if (formula) book.Sheets[book.SheetNames[0]].B5 = { t: 'n', f: '1+1', v: 2 }
+  return { name: file.name.replace('.csv', '.xlsx'), base64: write(book, { type: 'base64', bookType: 'xlsx' }) }
+}
+
 const count = async (h, table) => Number((await h.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n)
 
 test("PAN-16 / MIGRATE-004 reviews and imports QuickBooks books and bank rules", t => runJourneys(t, [
@@ -26,6 +32,13 @@ async function panAQuickbooksOnlineCutoverIsPreviewedImported(t) {
   await h.command('entity.save', { legalName: 'Juniper Lane Design LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2026-09-01' })
   const bea = await h.member('bea@example.test', 'bookkeeper'), ann = await h.member('ann@example.test', 'accountant', { canPost: true })
   const pkg = await cutoverPackage()
+  const csv = await h.command('move-in.preview', pkg, bea)
+  const trialBalance = pkg.files.trialBalance
+  pkg.files.trialBalance = reportWorkbook(trialBalance, true)
+  const formula = await h.command('move-in.preview', pkg, bea, 400)
+  assert.match(JSON.stringify(formula), /row 5: Formula cell/)
+  pkg.files.trialBalance = reportWorkbook(trialBalance)
+  await h.command('move-in.commit', { ...pkg, fingerprint: csv.fingerprint }, bea, 409)
   // Dry run: counts, tie-outs and missing documents, and nothing written.
   const preview = await h.command('move-in.preview', pkg, bea)
   assert.equal(preview.cutoverDate, '2026-08-31')
@@ -48,8 +61,11 @@ async function panAQuickbooksOnlineCutoverIsPreviewedImported(t) {
   assert.equal(job.state, 'completed')
   assert.deepEqual([await count(h, 'pt_accounts'), await count(h, 'pt_contacts'), await count(h, 'pt_bank_accounts'), await count(h, 'pt_invoices'), await count(h, 'pt_bills'), await count(h, 'pt_history_lines')], [17, 6, 1, 2, 2, 6])
   assert.equal((await h.view('reports/trial-balance?to=2026-08-31&basis=accrual')).rows.length, 0, 'nothing posts before sign-off')
-  const original = await h.db.prepare("SELECT sha256 FROM ik_originals WHERE job_id = ? AND name = 'trial-balance.csv'").bind(job.id).first()
-  assert.equal(original.sha256, createHash('sha256').update(pkg.files.trialBalance.content).digest('hex'), 'the uploaded export is kept byte for byte')
+  const original = await h.db.prepare('SELECT original_key, sha256 FROM ik_originals WHERE job_id = ? AND name = ?').bind(job.id, pkg.files.trialBalance.name).first()
+  const uploaded = Buffer.from(pkg.files.trialBalance.base64, 'base64')
+  const chunks = await h.db.prepare("SELECT bytes FROM ik_d1_original_chunks WHERE job_id = ? AND kind = 'artifact' AND original_key = ? ORDER BY ordinal").bind(job.id, original.original_key).all()
+  assert.equal(chunks.results.map(chunk => chunk.bytes).join(''), pkg.files.trialBalance.base64)
+  assert.equal(original.sha256, createHash('sha256').update(uploaded).digest('hex'))
   // The accountant who imported the opening balances does not sign them off.
   const first = at((await h.view('move-in')).cutovers, c => c.status === 'staged')
   await h.command('move-in.accept', { id: first.id, revision: first.revision }, ann, 403)
@@ -267,6 +283,7 @@ test('XERO-001 Xero exports are previewed, imported, carry their attachments ove
   await h.command('entity.save', { legalName: 'Juniper Lane Design LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-09-01' })
   const bea = await h.member('bea@example.test', 'bookkeeper'), ann = await h.member('ann@example.test', 'accountant', { canPost: true })
   const pkg = await xeroExports()
+  pkg.files.bankTransactions = reportWorkbook(pkg.files.bankTransactions)
   // Preview: what comes in, what does not and why, every tie-out; nothing written.
   const preview = await h.command('move-in.preview', pkg, bea)
   assert.equal(preview.cutoverDate, '2026-08-31')

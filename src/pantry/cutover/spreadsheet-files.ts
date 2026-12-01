@@ -121,13 +121,27 @@ function xlsx(bytes: Uint8Array, requested?: string): { row: number; cells: stri
   return rows
 }
 
+function workbookRows(file: Data) {
+  requireThat(typeof file.base64 === 'string' && file.base64.length <= Math.ceil(MAX_FILE / 3) * 4 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.base64), 'Upload .xlsx bytes as base64 (up to 2 MB)')
+  const bytes = Buffer.from(file.base64, 'base64'); requireThat(bytes.length <= MAX_FILE, 'Workbook exceeds 2 MB')
+  try { return xlsx(bytes, file.sheet) } catch (error) { if (error instanceof Fault) throw error; throw new Fault(400, 'The .xlsx workbook is damaged or contains invalid XML; export it again') }
+}
+
+/** Provider exports keep title and grouping rows above the actual report header. */
+export function workbookReport(file: Data) {
+  const rows = workbookRows(file)
+  requireThat(rows.length, 'The report worksheet has no rows')
+  return rows.map(({ row, cells, error }) => {
+    requireThat(!error, `${file.name}, row ${row}: ${error}`)
+    return Array.from(cells, value => '"' + (value ?? '').replaceAll('"', '""') + '"').join(',')
+  }).join('\n')
+}
+
 export function spreadsheetFile(file: Data): { sheet: Sheet; content: string; base64?: string } {
   requireThat(file && typeof file.name === 'string', 'Choose a CSV or .xlsx file')
   let rows: { row: number; cells: string[]; error?: string }[], content = '', base64: string | undefined
   if (/\.xlsx$/i.test(file.name)) {
-    requireThat(typeof file.base64 === 'string' && file.base64.length <= Math.ceil(MAX_FILE / 3) * 4 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.base64), 'Upload .xlsx bytes as base64 (up to 2 MB)')
-    const bytes = Buffer.from(file.base64, 'base64'); requireThat(bytes.length <= MAX_FILE, 'Workbook exceeds 2 MB')
-    try { rows = xlsx(bytes, file.sheet) } catch (error) { if (error instanceof Fault) throw error; throw new Fault(400, 'The .xlsx workbook is damaged or contains invalid XML; export it again') }; base64 = file.base64
+    rows = workbookRows(file); base64 = file.base64
   } else {
     requireThat(/\.csv$/i.test(file.name) && typeof file.content === 'string' && new TextEncoder().encode(file.content).length <= MAX_FILE, 'Choose CSV text or an Excel .xlsx (up to 2 MB)')
     content = file.content; rows = csvSheet(content)

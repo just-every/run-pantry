@@ -5,6 +5,7 @@ import { dimensionTags } from '../dimensions'
 import { Buffer } from 'node:buffer'
 import { canonicalJson, sha256, type SourceBundle, type ImportMapping } from '../../modules/import-kit/src/d1/index'
 import { requireThat, text, usd, type Data } from '../core'
+import { workbookReport } from './spreadsheet-files'
 import { idsFor, type Package, type Parsed, type Rec, type Source } from './source'
 
 export function readPackage(source: Source, b: Data): Package {
@@ -17,7 +18,12 @@ export function readPackage(source: Source, b: Data): Package {
   const files: Package['files'] = {}
   for (const f of source.files) {
     const file = b.files[f]
-    requireThat(file && typeof file.content === 'string' && file.content.length > 0 && file.content.length <= 2_000_000, `Upload the ${source.labels[f]} export (CSV, up to 2 MB)`)
+    if (file && /\.xlsx$/i.test(file.name)) {
+      const name = text(file.name, 'File name', 200)
+      files[f] = { name, content: workbookReport(file), base64: file.base64 }
+      continue
+    }
+    requireThat(file && typeof file.content === 'string' && file.content.length > 0 && file.content.length <= 2_000_000, `Upload the ${source.labels[f]} export (CSV or .xlsx, up to 2 MB)`)
     files[f] = { name: text(file.name ?? `${f}.csv`, 'File name', 200), content: file.content }
   }
   return { files, banks: Array.isArray(b.banks) ? b.banks : [], cutoverDate: b.cutoverDate }

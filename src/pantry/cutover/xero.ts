@@ -9,7 +9,7 @@ import { bankRecords, collector, type Account, type Left, type Package, type Par
 
 const FILES = ['accounts', 'contacts', 'trialBalance', 'invoices', 'bills', 'bankTransactions'] as const
 const LABELS: Record<string, string> = { accounts: 'Chart of accounts', contacts: 'Contacts', trialBalance: 'Trial Balance', invoices: 'Sales invoices', bills: 'Bills', bankTransactions: 'Account Transactions (bank accounts)' }
-const report = (source: string, required: string[], label: string) => readReport(source, required, label, 'Export it from Xero unchanged (reports: export to Excel, then save the sheet as CSV).')
+const report = (source: string, required: string[], label: string) => readReport(source, required, label, 'Export it from Xero unchanged as CSV or .xlsx.')
 
 /** Xero account types (as its chart export names them, system accounts included) → Pantry type and role. */
 const XERO_TYPES: Record<string, [string, string]> = {

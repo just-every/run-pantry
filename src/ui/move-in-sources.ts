@@ -5,7 +5,7 @@ export type SourceUi = { key: SourceKey; name: string; files: [string, string, s
 
 export const SOURCES: SourceUi[] = [
   { key: 'quickbooks-online', name: 'QuickBooks Online', bankName: 'QuickBooks account name',
-    intro: 'Run each report in QuickBooks Online for the cutover date, export it unchanged and save it as CSV. Attachments export separately; review their originals below.',
+    intro: 'Run each report in QuickBooks Online for the cutover date, upload its CSV or Excel (.xlsx) export. Pantry reads values from the first worksheet. Attachments export separately; review their originals below.',
     files: [
       ['accounts', 'Account List', 'Reports → Account List'],
       ['customers', 'Customer Contact List', 'Reports → Customer Contact List'],
@@ -16,7 +16,7 @@ export const SOURCES: SourceUi[] = [
       ['generalLedger', 'General Ledger', 'The history you want kept read-only'],
     ] },
   { key: 'xero', name: 'Xero', bankName: 'Xero account name',
-    intro: 'Export each list from Xero as CSV, and each report to Excel, then save its sheet as CSV. Export on the cutover date, before recording anything later. Xero’s exports carry no files; after importing, connect Xero to carry attachments over.',
+    intro: 'Export each list from Xero as CSV and each report as CSV or Excel (.xlsx). Pantry reads values from the first worksheet. Export on the cutover date, before recording anything later. Xero’s exports carry no files; after importing, connect Xero to carry attachments over.',
     files: [
       ['accounts', 'Chart of accounts', 'Accounting → Chart of accounts → Export'],
       ['contacts', 'Contacts', 'Contacts → All contacts → Export'],
