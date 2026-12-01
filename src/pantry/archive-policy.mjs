@@ -10,6 +10,8 @@ const disabled = (table,row) => {
  if(table==='pt_autopay_setups')return {...row,status:'revoked',stripe_customer:''}
  if(table==='pt_text_consents')return {...row,revoked_at:'restored'}
  if(table==='pt_text_messages'&&['held','sending'].includes(row.status))return {...row,status:'cancelled',not_before:null}
+ if(table==='pt_invoice_email_schedules'&&['scheduled','sending'].includes(row.status))return {...row,status:row.status==='scheduled'?'cancelled':'uncertain',detail:'Sending disabled by restore'}
+ if(table==='pt_deliveries'&&row.schedule_id&&row.status==='sending')return {...row,status:'uncertain',detail:'Sending disabled by restore'}
 
  if(table==='pt_webhook_subscriptions')return {...row,enabled:0,owner_id:''}
  if(table==='pt_feed_items')return {...row,access_token:'',status:'disconnected',claim_id:null,claim_until:null}

@@ -47,6 +47,8 @@ test('INVOICE-002 staff schedule or cancel an invoice email in the business time
   await cancelSchedule(cancel.id, cancelled.id, viewer, 403)
   await cancelSchedule(cancel.id, cancelled.id)
   assert.equal((await state(cancelled.id)).status, 'cancelled')
+  const current = (await h.view('invoicing')).sending
+  await h.command('sending.save', { revision: current.revision, reminderDays: '0', remindersOn: false, timeZone: 'America/Chicago' })
 
   const countBefore = h.mail.length
   const tick = (time, cron = '* * * * *') => h.cron(Date.parse(time), cron)
@@ -54,6 +56,7 @@ test('INVOICE-002 staff schedule or cancel an invoice email in the business time
   assert.equal(h.mail.length, countBefore)
   const due = '2026-03-08T12:00:00Z'
   for (const result of await Promise.all([tick(due), tick(due, '*/30 * * * *')])) assert.equal(result.outcome, 'ok')
+  assert.equal(h.mail.length - countBefore, 1, 'the saved time zone determines the send time')
   assert.equal((await tick('2026-03-08T12:01:00Z')).outcome, 'ok')
   assert.equal(h.mail.length - countBefore, 1)
   const message = h.mail.at(-1)
@@ -65,5 +68,19 @@ test('INVOICE-002 staff schedule or cancel an invoice email in the business time
   assert.equal((await state(cancelled.id)).status, 'cancelled')
   const delivery = at((await h.view('sales')).deliveries, d => d.invoice_id === send.id)
   assert.equal(delivery.status, 'accepted')
+  assert.equal(delivery.schedule_id, scheduled.id)
   assert.ok(!(await h.view('sales')).deliveries.some(d => d.invoice_id === cancel.id))
+
+  const erasedRecipient = await schedule({ id: cancel.id, localTime: '2026-03-09T08:00', to: 'departed@cedar.example' })
+  const former = await h.command('contact.save', { kind: 'customer', name: 'Other Studio',
+    contacts: [{ name: 'Former buyer', email: 'departed@cedar.example', roles: ['primary'] }] })
+  const subject = { kind: 'contact-person', id: former.id, personIndex: 0 }
+  const preview = await h.command('erasure.preview', subject)
+  await h.command('erasure.execute', { ...subject, fingerprint: preview.fingerprint, confirm: 'ERASE',
+    requester: 'privacy@example.test', channel: 'email', reason: 'Remove former contact' })
+  const erasedSchedule = await state(erasedRecipient.id)
+  assert.equal(erasedSchedule.status, 'cancelled')
+  assert.deepEqual(erasedSchedule.recipients, ['[erased]'])
+  assert.equal((await tick('2026-03-09T13:00:00Z')).outcome, 'ok')
+  assert.equal(h.mail.length - countBefore, 1)
 })

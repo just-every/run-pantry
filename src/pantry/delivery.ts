@@ -60,7 +60,10 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
   requireThat(!mailOff(runtimeBindings(env)), 'Email is off for this installation (it was deployed with MAIL_PROVIDER=none), so Pantry cannot send email. Deploy again with a mail provider to send it.', 409)
   const inv = await invoice(db, invoiceId)
   requireThat(inv.kind === 'invoice' && inv.status === 'issued', 'Issue the invoice before sending it', 409)
-  const token = await ensureLink(db, inv.id), link = customerLink(env, token)
+  const scheduleFence = scheduleId ? [guard(scheduledInvoiceEligible, inv.id), guard(`EXISTS (
+    SELECT 1 FROM pt_invoice_email_schedules s, json_each(s.recipients) r
+    WHERE s.id=? AND s.invoice_id=? AND s.status='sending' AND r.value=?)`, scheduleId, inv.id, recipient)] : []
+  const token = await ensureLink(db, inv.id, scheduleFence), link = customerLink(env, token)
   const retained = await issuedDocument(db, inv.id), doc = retained.document, pdf = retained.pdf, settings = await sendingSettings(db)
   const mailControl = kind === 'reminder' ? await noticeMailState(db, inv.customer_id, recipient, settings.time_zone) : null
   if (mailControl?.row && mailControl.status === 'queued') return null
@@ -69,12 +72,9 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
   const subject = approved?.subject ?? (kind === 'reminder' && settings.reminder_subject ? merge(settings.reminder_subject) : null) ?? (kind === 'invoice' ? `Invoice ${inv.number} from ${doc.business}: ${usd(inv.open_cents)} due ${longDay(inv.due_date)}` : reminderSubject(inv.number, step!, doc.business))
   const id = uid(), reminderBatch = batch ?? { id: uid(), day: businessDay(settings.time_zone) }
   try {
-    const claim=q("INSERT INTO pt_deliveries (id, invoice_id, kind, step, recipient, subject, status, attachment_sha256, sent_by, at,reminder_day,reminder_cycle) VALUES (?, ?, ?, ?, ?, ?, 'sending', ?, ?, ?,?,(SELECT reminder_cycle FROM pt_invoices WHERE id=?))",id,inv.id,kind,step,recipient,subject,retained.sha256,actor.email,now(),kind==='reminder'?reminderBatch.day:null,inv.id)
+    const claim=q("INSERT INTO pt_deliveries (id, invoice_id, kind, step, recipient, subject, status, attachment_sha256, sent_by, at,reminder_day,reminder_cycle,schedule_id) VALUES (?, ?, ?, ?, ?, ?, 'sending', ?, ?, ?,?,(SELECT reminder_cycle FROM pt_invoices WHERE id=?),?)",id,inv.id,kind,step,recipient,subject,retained.sha256,actor.email,now(),kind==='reminder'?reminderBatch.day:null,inv.id,scheduleId??null)
     const fence = kind === 'reminder' ? [guard(reminderEligible, inv.id), ...(batch ? [guard('EXISTS(SELECT 1 FROM pt_reminder_batches WHERE invoice_id=? AND day=? AND id=?) AND EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND reminders_paused=0)', inv.id, batch.day, batch.id, inv.id)] : [reminderBatchClaim(inv.id, reminderBatch), changed()])] : []
-    if (scheduleId) fence.push(guard(scheduledInvoiceEligible, inv.id), guard(`EXISTS (
-      SELECT 1 FROM pt_invoice_email_schedules s, json_each(s.recipients) r
-      WHERE s.id=? AND s.status='sending' AND r.value=?)`, scheduleId, recipient))
-    await run(db, [...(approved?.claim ?? []), ...fence, claim, ...(approved?.onClaim(id) ?? [])])
+    await run(db, [...(approved?.claim ?? []), ...fence, ...scheduleFence, claim, ...(approved?.onClaim(id) ?? [])])
   } catch (error) {
     if (kind === 'reminder' && (/UNIQUE/i.test(String((error as Error).message)) || String((error as Error).message).startsWith('That record already exists: '))) return null
     throw error
@@ -96,6 +96,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
     if (live?.row && live.status !== 'ready') { held = true; detail = live.detail }
     else {
       if (live?.row) await run(db, [noticeMailFence(inv.customer_id, recipient, live.row.revision)])
+      if (scheduleId) await run(db, [...scheduleFence, guard('EXISTS (SELECT 1 FROM pt_invoices WHERE id=? AND link_token=?)', inv.id, token)])
       result = await mailer.send({
       deliveryId: id, from: fromName ? `${fromName} <${from.replace(/^.*<([^>]+)>.*$/, '$1')}>` : from, to: [recipient], subject, text: textBody, html,
       replyTo, attachments: [{ filename: `${inv.number}.pdf`, contentType: 'application/pdf', content: pdf }],
@@ -174,7 +175,7 @@ function scheduledInstant(localTime: string, timeZone: string) {
 
 const scheduleInvoice: Command = { need: 'record', async run(c, b) {
   const invoiceId = text(b.id, 'Invoice'), settings = await sendingSettings(c.db)
-  requireThat(b.timeZone === undefined || b.timeZone === settings.time_zone, 'The business time zone changed; reload and choose a time again', 409)
+  requireThat(b.timeZone === undefined || b.timeZone === settings.time_zone, 'The business time zone changed. Reload and choose a time again.', 409)
   const localTime = text(b.localTime, 'Send date and time', 16), sendAt = scheduledInstant(localTime, settings.time_zone)
   requireThat(await one(c.db, `SELECT 1 WHERE ${scheduledInvoiceEligible}`, invoiceId), 'Only an issued, unpaid invoice with a current customer can be scheduled', 409)
   const customer = (await one(c.db, 'SELECT c.* FROM pt_contacts c JOIN pt_invoices i ON i.customer_id=c.id WHERE i.id=?', invoiceId))!
@@ -200,16 +201,24 @@ const cancelInvoiceEmail: Command = { need: 'record', async run(c, b) {
   return { id, status: 'cancelled' }
 } }
 
-export async function invoiceEmailSchedules(db: D1Database) {
-  const rows = await all(db, 'SELECT * FROM pt_invoice_email_schedules ORDER BY created_at DESC, rowid DESC')
+export async function invoiceEmailSchedules(db: D1Database, invoiceIds: string[]) {
+  const rows = await all(db, `SELECT * FROM pt_invoice_email_schedules
+    WHERE invoice_id IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC, rowid DESC`, JSON.stringify(invoiceIds))
   return rows.map(s => ({ ...s, recipients: JSON.parse(s.recipients) as string[] }))
 }
+
+const INTERRUPTED_SEND = 'Sending was interrupted. Check the delivery history before scheduling again.'
 
 export async function sendScheduledInvoices(env: Bindings, at: Date) {
   const db = env.DB, dueAt = at.toISOString()
   // A worker interrupted after claiming an email may already have sent it.
-  await db.prepare(`UPDATE pt_invoice_email_schedules SET status='uncertain',finished_at=?,detail='Sending was interrupted; check the delivery history before scheduling again'
-    WHERE status='sending' AND claimed_at<=?`).bind(dueAt, new Date(at.getTime() - 15 * 60000).toISOString()).run()
+  const staleAt = new Date(at.getTime() - 15 * 60000).toISOString()
+  await run(db, [
+    q(`UPDATE pt_deliveries SET status='uncertain',finished_at=?,detail=? WHERE status='sending' AND schedule_id IN (
+      SELECT id FROM pt_invoice_email_schedules WHERE status='sending' AND claimed_at<=?)`, dueAt, INTERRUPTED_SEND, staleAt),
+    q("UPDATE pt_invoice_email_schedules SET status='uncertain',finished_at=?,detail=? WHERE status='sending' AND claimed_at<=?",
+      dueAt, INTERRUPTED_SEND, staleAt),
+  ])
   const due = await all(db, "SELECT id FROM pt_invoice_email_schedules WHERE status='scheduled' AND send_at<=? ORDER BY send_at,id LIMIT 50", dueAt)
   for (const { id } of due) {
     const s = await one(db, `UPDATE pt_invoice_email_schedules SET status='sending',claimed_at=?
@@ -223,14 +232,20 @@ export async function sendScheduledInvoices(env: Bindings, at: Date) {
         const result = await deliver(env, db, pantry('scheduled-invoices'), s.invoice_id, recipient, 'invoice', null, undefined, undefined, id)
         outcomes.push(result?.status ?? 'failed')
       } catch (error) {
-        outcomes.push(error instanceof Fault ? 'failed' : 'uncertain')
-        detail = error instanceof Fault ? error.message : 'Sending was interrupted; check the delivery history before scheduling again'
-        if (!(error instanceof Fault)) console.error('Scheduled invoice email interrupted', id)
+        const pending = await one(db, "SELECT 1 FROM pt_deliveries WHERE schedule_id=? AND status='sending'", id)
+        const failed = error instanceof Fault && !pending
+        outcomes.push(failed ? 'failed' : 'uncertain')
+        detail = failed ? error.message : INTERRUPTED_SEND
+        if (!failed) console.error('Scheduled invoice email interrupted', id)
         break
       }
     }
     const status = outcomes.includes('uncertain') ? 'uncertain' : new Set(outcomes).size > 1 ? 'partial' : outcomes[0] ?? 'failed'
-    await run(db, [q("UPDATE pt_invoice_email_schedules SET status=?,detail=?,finished_at=? WHERE id=? AND status='sending'", status, detail, now(), id)])
+    const finished = now()
+    await run(db, [
+      q("UPDATE pt_deliveries SET status='uncertain',detail=?,finished_at=? WHERE schedule_id=? AND status='sending'", INTERRUPTED_SEND, finished, id),
+      q("UPDATE pt_invoice_email_schedules SET status=?,detail=?,finished_at=? WHERE id=? AND status='sending'", status, detail, finished, id),
+    ])
   }
 }
 

@@ -1,16 +1,16 @@
 // One custody policy for the page, PDF and payment door of an invoice link.
 import { authority, who } from './access'
 import { now, requireThat, text } from './core'
-import { audit, changed, one, q, run } from './db'
+import { audit, changed, one, q, run, type Sql } from './db'
 import { invoice } from './invoices'
 import type { Command } from './context'
 
 export const LINK_TOKEN = /^[A-Za-z0-9_-]{32}$/
 
-export async function ensureLink(db: D1Database, invoiceId: string) {
+export async function ensureLink(db: D1Database, invoiceId: string, claim: Sql[] = []) {
   const bytes = crypto.getRandomValues(new Uint8Array(24))
   const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-  await db.prepare('UPDATE pt_invoices SET link_token = ? WHERE id = ? AND link_token IS NULL').bind(token, invoiceId).run()
+  await run(db, [...claim, q('UPDATE pt_invoices SET link_token = ? WHERE id = ? AND link_token IS NULL', token, invoiceId)])
   return (await one<{ link_token: string }>(db, 'SELECT link_token FROM pt_invoices WHERE id = ?', invoiceId))!.link_token
 }
 

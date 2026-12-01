@@ -13,6 +13,39 @@ const OUTCOME: Record<string, [string, Tone]> = {
 }
 export const DeliveryChip = ({ status }: { status: string }) => { const [label, tone] = OUTCOME[status] ?? [status, 'neutral']; return <Chip tone={tone}>{label}</Chip> }
 
+const SCHEDULE: Record<string, [string, Tone]> = {
+  scheduled: ['Scheduled', 'info'], cancelled: ['Cancelled', 'neutral'], partial: ['Mixed delivery outcomes', 'warn'],
+}
+
+function EmailSchedule({ i, schedules, timeZone, defaultTo, canRecord, onChange }: {
+  i: D; schedules: D[]; timeZone: string; defaultTo: string; canRecord: boolean; onChange: () => Promise<void>
+}) {
+  const active = schedules.find(s => s.status === 'scheduled' || s.status === 'sending')
+  return <>
+    {i.open_cents > 0 && canRecord && !active && <details className="details">
+      <summary>Schedule invoice email</summary>
+      <Form label="Schedule email" submit={b => command('invoice.schedule-email', { id: i.id, localTime: b.localTime, timeZone, ...(b.to === defaultTo ? {} : { to: b.to }) })} onDone={onChange}>
+        <Field label="Scheduled recipients" name="to" type="email" multiple defaultValue={defaultTo} required />
+        <Field label="Send date and time" name="localTime" type="datetime-local" required hint={`Time is in ${timeZone}, the business time zone.`} />
+      </Form>
+    </details>}
+    {schedules.length > 0 && <><h3>Scheduled email</h3><ul className="send-log">
+      {schedules.map(s => {
+        const status = SCHEDULE[s.status]
+        return <li key={s.id}>
+          <span><strong>{day(s.local_time.slice(0, 10))} at <time dateTime={s.send_at}>{s.local_time.slice(11)} ({s.time_zone})</time></strong></span>
+          {status ? <Chip tone={status[1]}>{status[0]}</Chip> : <DeliveryChip status={s.status} />}
+          <small>To {s.recipients.join(', ')}{s.detail ? ` · ${s.detail}` : ''}</small>
+          {canRecord && s.status === 'scheduled' && <Action run={async () => {
+            await command('invoice.cancel-email', { id: i.id, scheduleId: s.id })
+            await onChange()
+          }}>Cancel scheduled email</Action>}
+        </li>
+      })}
+    </ul></>}
+  </>
+}
+
 export function messageLabel(d: D) {
   if (d.kind === 'invoice') return 'Invoice'
   return `Reminder · ${d.step < 0 ? `${-d.step} day${d.step === -1 ? '' : 's'} before due` : d.step === 0 ? 'due date' : `${d.step} day${d.step === 1 ? '' : 's'} after due`}`
@@ -46,6 +79,8 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
     {i.open_cents > 0 && state.actor.can.record && <Form label={i.sent_at ? 'Send again' : 'Send invoice'} submit={b => command('invoice.send', { id: i.id, ...(b.to === defaultTo ? {} : { to: b.to }) })} onDone={onChange}>
       <Field label="Send to" name="to" type="email" multiple defaultValue={defaultTo} required hint="The PDF is attached and the email links to the customer page. Separate several addresses with commas." />
     </Form>}
+    <EmailSchedule key={i.id} i={i} schedules={(data.emailSchedules as D[]).filter(s => s.invoice_id === i.id)} timeZone={plan.timeZone}
+      defaultTo={defaultTo} canRecord={state.actor.can.record} onChange={onChange} />
     {i.open_cents > 0 && state.actor.can.record && <Action run={async () => { await command('invoice.reminders', { id: i.id, paused: !i.reminders_paused }); await onChange() }}>{i.reminders_paused ? 'Resume reminders' : 'Pause reminders'}</Action>}
     {i.open_cents > 0 && <LateFeeCharge invoice={i} onChange={onChange} />}
     {online.length > 0 && <><h3>Paid online</h3><ul className="send-log">

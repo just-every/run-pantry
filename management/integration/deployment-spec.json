@@ -770,6 +770,12 @@
       "name": "0125_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0126_invoice_email_schedules.sql",
+      "sha256": "c83b99f5125213b48259e9fe9b9909a2618ab83b0c9780d6640be5b7d86d2250",
+      "sql": "CREATE TABLE pt_invoice_email_schedules (\n id TEXT PRIMARY KEY,\n invoice_id TEXT NOT NULL REFERENCES pt_invoices(id),\n recipients TEXT NOT NULL CHECK (json_valid(recipients) AND json_type(recipients) = 'array'),\n local_time TEXT NOT NULL,\n time_zone TEXT NOT NULL,\n send_at TEXT NOT NULL,\n status TEXT NOT NULL CHECK (status IN ('scheduled', 'sending', 'cancelled', 'accepted', 'partial', 'rejected', 'rate_limited', 'uncertain', 'suppressed', 'failed')),\n scheduled_by TEXT NOT NULL,\n created_at TEXT NOT NULL,\n claimed_at TEXT,\n finished_at TEXT,\n detail TEXT NOT NULL DEFAULT ''\n);\nCREATE UNIQUE INDEX pt_invoice_email_schedule_active ON pt_invoice_email_schedules(invoice_id) WHERE status IN ('scheduled', 'sending');\nCREATE INDEX pt_invoice_email_schedule_due ON pt_invoice_email_schedules(send_at, id) WHERE status = 'scheduled';\nCREATE INDEX pt_invoice_email_schedule_history ON pt_invoice_email_schedules(invoice_id, created_at DESC, id);\n\nALTER TABLE pt_deliveries ADD COLUMN schedule_id TEXT REFERENCES pt_invoice_email_schedules(id);\nCREATE INDEX pt_deliveries_scheduled_sending ON pt_deliveries(schedule_id) WHERE status = 'sending' AND schedule_id IS NOT NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

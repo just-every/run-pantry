@@ -15,3 +15,6 @@ CREATE TABLE pt_invoice_email_schedules (
 CREATE UNIQUE INDEX pt_invoice_email_schedule_active ON pt_invoice_email_schedules(invoice_id) WHERE status IN ('scheduled', 'sending');
 CREATE INDEX pt_invoice_email_schedule_due ON pt_invoice_email_schedules(send_at, id) WHERE status = 'scheduled';
 CREATE INDEX pt_invoice_email_schedule_history ON pt_invoice_email_schedules(invoice_id, created_at DESC, id);
+
+ALTER TABLE pt_deliveries ADD COLUMN schedule_id TEXT REFERENCES pt_invoice_email_schedules(id);
+CREATE INDEX pt_deliveries_scheduled_sending ON pt_deliveries(schedule_id) WHERE status = 'sending' AND schedule_id IS NOT NULL;

@@ -612,8 +612,8 @@ Core · target · **partial** · Cites BASE-MAIL-001 · Rules D-1, D-2, D-4, D-5
 4. Resend, and schedule a send for 8:00 the next morning in the business's time zone and see it go then.
 5. Switch to the Gmail mailbox route and to an own-domain Postmark route and send again on each, seeing the outcome each route reports.
 
-**Evidence.** `src/pantry/delivery.ts`, `src/pantry/customer-profile.ts`, `src/ui/invoice-delivery.tsx`, `tests/api/invoices-out.test.mjs`, `tests/api/customer-delivery.test.mjs`
-**Gap.** Issued invoices send their retained PDF and hosted link through the installation's own mail provider with Reply-To and recorded acceptance or failure. Several explicit recipients and deduplicated billing/cc contacts receive individually recorded messages. Pantry Connect and Google/Microsoft mailbox routes, actual delivered/bounced/complained outcomes, bounce tasks and timezone-aware scheduled sends remain absent; contact cc roles do not create a single message's CC header.
+**Evidence.** `src/pantry/delivery.ts`, `src/pantry/customer-profile.ts`, `src/ui/invoice-delivery.tsx`, `tests/api/invoices-out.test.mjs`, `tests/api/customer-delivery.test.mjs`, `tests/api/invoice-email-schedules.test.mjs`, `tests/app/invoice-email-schedules.test.mjs`
+**Gap.** Issued invoices send their retained PDF and hosted link through the installation's own mail provider with Reply-To and recorded acceptance or failure. Several explicit recipients and deduplicated billing/cc contacts receive individually recorded messages. Staff can schedule or cancel an issued, unpaid invoice email in the business time zone and see its status in the Sending panel. Fixed-clock Worker tests with fake mail prove the 8:00 local send across a daylight saving change, cancellation and duplicate Cron ticks. Pantry Connect and Google/Microsoft mailbox routes, actual delivered/bounced/complained outcomes and bounce tasks remain absent; contact cc roles do not create a single message's CC header.
 
 #### INVOICE-003 — Hosted invoice page and viewed status
 

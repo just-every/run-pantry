@@ -23,6 +23,7 @@ const FIELDS: Record<string, string[]> = {
   pt_collection_sends:['snapshot'],
   pt_collection_cases:['subject','body','recipient','evidence','reply_note'],
   pt_deliveries: ['recipient', 'subject', 'detail'],
+  pt_invoice_email_schedules: ['recipients', 'detail'],
   pt_payment_notices: ['recipient','subject','detail'],
   pt_stripe_payments: ['payer_email','method_brand','method_bank','return_reason'],
   pt_terminal_payments: ['description','tax_reason'],
@@ -113,7 +114,8 @@ export async function eraseCopies(db: D1Database, input: Input) {
     const identity = input.member ? columns.filter(c => !c.pk && /(_by$|^(author|reviewer|assignee|actor_email)$)/.test(c.name) && !foreign.some(f => f.from === c.name && !['pt_members', 'oa_operators'].includes(f.table))).map(c => c.name) : []
     const fields = [...new Set([...(FIELDS[table] ?? []).filter(c => names.has(c)), ...identity])]
     if (!fields.length || !keys.length) continue
-    const selected = [...new Set([...keys, ...fields, ...(names.has('revision') ? ['revision'] : []), ...(table==='pt_tax_reminder_batches' ? ['status'] : []), ...(table === 'pt_receipts' ? ['document_id', 'file_document_id', 'vendor_id'] : []), ...(table === 'pt_terminal_payments' ? ['customer_id'] : []), ...(names.has('erased_at') ? ['erased_at'] : [])])]
+    const scheduleFields = table === 'pt_invoice_email_schedules' ? ['status', 'finished_at'] : []
+    const selected = [...new Set([...keys, ...fields, ...scheduleFields, ...(names.has('revision') ? ['revision'] : []), ...(table==='pt_tax_reminder_batches' ? ['status'] : []), ...(table === 'pt_receipts' ? ['document_id', 'file_document_id', 'vendor_id'] : []), ...(table === 'pt_terminal_payments' ? ['customer_id'] : []), ...(names.has('erased_at') ? ['erased_at'] : [])])]
     for (const row of await all(db, `SELECT ${selected.map(quote).join(',')} FROM ${quote(table)}`)) {
       if (row.erased_at) continue
       const set: Data = {}
@@ -138,6 +140,11 @@ export async function eraseCopies(db: D1Database, input: Input) {
       if (table === 'pt_bank_rules' && set.name !== row.name) set.name = `${set.name}:${row.id}`
       if(table==='pt_agent_permissions'&&Object.keys(set).some(k=>set[k]!==row[k]))set.active=0
       if(table==='pt_tax_reminder_batches' && ['draft','sending'].includes(row.status) && Object.keys(set).some(k=>set[k]!==row[k]))set.status='cancelled'
+      if (table === 'pt_invoice_email_schedules' && ['scheduled', 'sending'].includes(row.status) && set.recipients !== row.recipients) {
+        set.status = row.status === 'scheduled' ? 'cancelled' : 'uncertain'
+        set.finished_at = input.at
+        set.detail = 'Recipient information was erased'
+      }
       if (Object.keys(set).some(k => set[k] !== row[k]) && names.has('revision')) set.revision = crypto.randomUUID()
       if (table === 'pt_receipts' && (Object.keys(set).some(k => set[k] !== row[k]) || (!input.member && row.vendor_id === input.id))) {
         for (const id of [row.document_id, row.file_document_id]) if (id) receiptDocuments.add(id)
