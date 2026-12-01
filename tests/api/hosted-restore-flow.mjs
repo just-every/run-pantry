@@ -27,7 +27,9 @@ export async function hostedRestoreFlow(t) {
   let active
   t.after(async () => { await active?.close(); await rm(directory, { recursive: true, force: true }) })
   const archive = join(directory, 'books.rer'), journal = join(directory, 'later.rer')
-  active = await harness()
+  // Wall-clock time spent backing up these books must not start a second
+  // background audit run between erasure preview and confirmation.
+  active = await harness({ clock: new Date().toISOString() })
   await recordHostedMigrations(active.db)
   const { acct } = await books(active)
   const card = await active.command('bank-account.save', { name: 'Restorable card', institution: 'Test bank',

@@ -7381,7 +7381,7 @@
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
-      "sha256": "559370f4afdf48d656643bb8efce24c1de15de98f2c06ddae502356ed06cea1a",
+      "sha256": "95d29aca8a1e764a013b22e39e72815bcde49a424e05b6d9aafeac78f1a4bd9d",
       "executable": false
     },
     "tests/api/hosted-restore-journey.mjs": {
