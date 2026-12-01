@@ -7376,7 +7376,7 @@
       "executable": false
     },
     "tests/app/bank-question-follow-up.test.mjs": {
-      "sha256": "1e142da48621890456c06c40e044581f9df8bacf1a965b4dd82d308dfa3d886a",
+      "sha256": "4d34542f6979a2739d7ea9c6532f7354741ba9033d78351178be47924c616e27",
       "executable": false
     },
     "tests/app/bank-rules.test.mjs": {

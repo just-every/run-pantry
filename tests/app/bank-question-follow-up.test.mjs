@@ -18,10 +18,11 @@ test('AGENT-002 the owner saves and disables a bank follow-up schedule and opens
     return response.json()
   }
   const day = 86_400_000, date = new Date(Date.now() - 14 * day).toISOString().slice(0, 10)
-  await command('entity.save', { legalName: 'Rivera Design Studio LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'cash', booksStart: date, policies: '' })
+  const openingDate = new Date(Date.parse(date) - day).toISOString().slice(0, 10)
+  await command('entity.save', { legalName: 'Rivera Design Studio LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'cash', booksStart: openingDate, policies: '' })
   await command('chart.start', {})
   const state = await (await owner.request.get(origin + '/api/pantry/state')).json()
-  const bank = await command('bank-account.save', { name: 'Operating checking', institution: 'Chase', accountId: state.accounts.find(a => a.code === '1000').id, numberLast4: '4821', openingDate: date, openingBalance: '0' })
+  const bank = await command('bank-account.save', { name: 'Operating checking', institution: 'Chase', accountId: state.accounts.find(a => a.code === '1000').id, numberLast4: '4821', openingDate, openingBalance: '0' })
   await command('statement.import', {
     bankAccountId: bank.id, fileName: 'unknown-deposit.csv', opening: '0', closing: '2150', start: date, end: date, confirmLast4: '4821',
     content: `Posting Date,Description,Amount\n${date},HENDERSON DEPOSIT,2150.00\n`,
