@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "9fec4f6842a77c2df85724107caa0f2f738ff58d5084979b0eafd01b071c0d4d",
+      "sha256": "84a3e544c82a6b9f6180c48b45d0d33219200ea4f186b17f4f91b30a67f26c78",
       "executable": false
     },
     "agent-surface.json": {
@@ -104,7 +104,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "08ac024bf68fb63bea97bb3c6602e2b9b38623268287fbb48f472abaa5d2f925",
+      "sha256": "323d1d62b2efe042edf61979a23f89482036e6e26c710c7a89a831142de40bf6",
       "executable": false
     },
     "base-copies.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3a7116a30629703d6cee49dc4a5a94edcbdd4357d83dc19807a5d6cf9de57f8f",
+      "sha256": "c30f5b2e0c6fbcf1bce720a512226227861ac561a3690d317bf627159d01a498",
       "executable": false
     },
     "DEMO.md": {
@@ -4456,7 +4456,7 @@
       "executable": false
     },
     "src/pantry/archive-policy.mjs": {
-      "sha256": "c0f8fc8fc174d0b786c7d9eb1bfcc57f4e81016fd5d71442faacbde2ec65cfc6",
+      "sha256": "b70586542b0117dd6bb695cd803581cfcab6fc45380d50f5d85480fb22a505f5",
       "executable": false
     },
     "src/pantry/ask/index.ts": {
@@ -4556,11 +4556,11 @@
       "executable": false
     },
     "src/pantry/checks/holds.ts": {
-      "sha256": "6cfe4f6ed83271412a274813fc02d58c1302209a77b22e98022def4d164f4c2f",
+      "sha256": "b134f01510a890c3c22a9778e9fa8548ee75297850eea3686f39a4a91446aa9e",
       "executable": false
     },
     "src/pantry/checks/issue.ts": {
-      "sha256": "805d3e4dbf91c5e64c54c8f3cafcf35a088464164799a0ca083fd633ca687f95",
+      "sha256": "f85d9374f782ca5997092ce75086dc33ac7f40a5a1ff3c442965e0b0914fb19c",
       "executable": false
     },
     "src/pantry/checks/matching.ts": {
@@ -4828,7 +4828,7 @@
       "executable": false
     },
     "src/pantry/db.ts": {
-      "sha256": "ec4bec3e0088871dd6c22a92df8558e45c90bd1d6a307cfca841e546e20edc79",
+      "sha256": "f2f9f7e0ffb48217aa0bdae44103271bbbc4cf0abf4633275aaf00dbfa253e7c",
       "executable": false
     },
     "src/pantry/dedicated-report-export.ts": {
@@ -4952,7 +4952,7 @@
       "executable": false
     },
     "src/pantry/erasure/copies.ts": {
-      "sha256": "444ddb9b9299a08026b9f9c9cde30490bf4f6f79b4a8ee450775ca0c15b6f406",
+      "sha256": "42abc566732f3f0f89dc6aba6116bf5391947315d4c31db522fb04855f8ebe45",
       "executable": false
     },
     "src/pantry/erasure/custody.ts": {
@@ -5008,7 +5008,7 @@
       "executable": false
     },
     "src/pantry/erasure/unposted.ts": {
-      "sha256": "9d6f68d5b66d7a12ffcd6eef18208ba5aa24a0dffe43fc50cf1b6495196de179",
+      "sha256": "383c1abf9b0cea4149ef3accbbe321657b5d36cb594a4bb85f3b9b776abd9102",
       "executable": false
     },
     "src/pantry/estimates/commands.ts": {
@@ -6548,7 +6548,7 @@
       "executable": false
     },
     "src/ui/checks.tsx": {
-      "sha256": "e39a1d37885abe18e8d12c4041a9312893b444109fcc3070d652c5966ca003e9",
+      "sha256": "84cee47ee0a5baa91be3438e6b0facc14ce5ef0b6709b7f463b27de05d6c155e",
       "executable": false
     },
     "src/ui/close-workflow.tsx": {
@@ -7060,7 +7060,7 @@
       "executable": false
     },
     "tests/api/check-holds.test.mjs": {
-      "sha256": "a6a6dc43fa8225d2912e4cb066872a5eff1950d5c8fa2712037f0992e8f92636",
+      "sha256": "1a9700e1d5a21ef5bd885949c1bee579ae74991dc3b51431e3120d2bc5d3eefa",
       "executable": false
     },
     "tests/api/close-checks.test.mjs": {

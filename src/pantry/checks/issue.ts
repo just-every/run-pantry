@@ -44,9 +44,11 @@ async function checkPlan(c: Context, b: Data) {
       requireThat(new Set(allocations.map(a => a.targetId)).size === allocations.length, 'Choose each bill once per check')
       draft.allocations = []
       for (const allocation of allocations) {
-        requireThat((await bill(c.db, text(allocation.targetId, 'Bill'))).bill_date <= day, 'Check date cannot precede the bill date')
-        statements.push(guard("EXISTS (SELECT 1 FROM pt_bills WHERE id = ? AND vendor_id = ? AND status = 'posted')", allocation.targetId, contactId))
-        draft.allocations.push({ targetId: allocation.targetId, amount: (cents(allocation.amount, 'Bill payment') / 100).toFixed(2) })
+        const target = await bill(c.db, text(allocation.targetId, 'Bill'))
+        requireThat(target.status === 'posted', 'Choose a recorded bill for the check', 409)
+        requireThat(target.bill_date <= day, 'Check date cannot precede the bill date')
+        statements.push(guard("EXISTS (SELECT 1 FROM pt_bills WHERE id = ? AND vendor_id = ? AND status = 'posted')", target.id, contactId))
+        draft.allocations.push({ targetId: target.id, amount: (cents(allocation.amount, 'Bill payment') / 100).toFixed(2) })
       }
     }
     const p = await paymentStatements(c.db, c.actor, { ...dimensionTags(draft), direction: 'paid', contactId, date: day, amount: draft.amount, bankAccountId: bank.id,

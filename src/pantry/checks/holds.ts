@@ -17,7 +17,9 @@ export const setFirstCheckThreshold: Command = { need: 'owner', async run(c, b) 
   requireThat(previous.revision === (b.revision ?? null), 'First-payment settings changed; reload', 409)
   await run(c.db, [authority(c.actor, 'owner'), settingsUnchanged(previous.revision),
     q('INSERT INTO pt_first_check_settings (id, threshold_cents, revision) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET threshold_cents = excluded.threshold_cents, revision = excluded.revision', threshold, revision),
-    audit(who(c.actor), 'check.first-payment-threshold', 'entity', '1', { previousCents: previous.threshold_cents, thresholdCents: threshold })])
+    audit(who(c.actor), 'check.first-payment-threshold', 'check-first-payment-settings', '1', {
+      before: previous, after: { threshold_cents: threshold, revision },
+    })])
   return { threshold_cents: threshold, revision }
 } }
 

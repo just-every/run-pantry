@@ -21,6 +21,7 @@ export async function unpostedDependents(db:D1Database,id:string) {
     ['pt_recurring','customer_id=?',['id']],
     ['pt_recurring_bill_runs','recurring_id IN (SELECT id FROM pt_recurring_bills WHERE vendor_id=?)',['recurring_id','occurrence']],
     ['pt_recurring_bills','vendor_id=?',['id']],
+    ['pt_first_check_holds','vendor_id=?',['id']],
     ['pt_exemption_reminders','certificate_id IN (SELECT id FROM pt_exemption_certificates WHERE customer_id=?)',['certificate_id']],
     ['pt_exemption_certificates','customer_id=?',['id']],
   ]

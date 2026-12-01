@@ -1,16 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createPortability } from '@runeditrun/rer/modules/portability'
+import { importArchive } from '@runeditrun/rer/modules/portability/files'
+import policy from '../../src/pantry/archive-policy.mjs'
 import { at, books, harness } from './harness.mjs'
+import { recordHostedMigrations, saveHostedArchive } from './hosted-restore-journey.mjs'
+
+const positivePay = {
+  name: 'Bank layout', account: 'checking', columns: ['number', 'amount', 'date', 'status'].map(field => ({ field, header: field })),
+  header: true, delimiter: ',', dateFormat: 'YYYY-MM-DD', amountFormat: 'decimal', issueCode: 'I', voidCode: 'V',
+}
+
+async function checkAccount(h, accountId) {
+  const bank = await h.command('bank-account.save', { name: 'Checking', institution: 'Community Bank', accountId, numberLast4: '4821', openingDate: '2026-08-31', openingBalance: '0' })
+  const profile = await h.command('check.settings', { bankAccountId: bank.id, nextNumber: 3501, stock: 'voucher', positivePay })
+  return { bank, profile }
+}
 
 test('BILLPAY-002 holds a first vendor check without posting, then issues it once after an on-file callback and a second approval', async t => {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
-  const bank = await h.command('bank-account.save', { name: 'Checking', institution: 'Community Bank', accountId: acct['1000'], numberLast4: '4821', openingDate: '2026-08-31', openingBalance: '0' })
-  const positivePay = {
-    name: 'Bank layout', account: 'checking', columns: ['number', 'amount', 'date', 'status'].map(field => ({ field, header: field })),
-    header: true, delimiter: ',', dateFormat: 'YYYY-MM-DD', amountFormat: 'decimal', issueCode: 'I', voidCode: 'V',
-  }
-  await h.command('check.settings', { bankAccountId: bank.id, nextNumber: 3501, stock: 'voucher', positivePay })
+  const { bank } = await checkAccount(h, acct['1000'])
   const reviewer = await h.member('reviewer@example.test', 'accountant', { canPost: true })
   const ungranted = await h.member('keeper@example.test', 'bookkeeper')
   const limited = await h.member('limited@example.test', 'accountant', { canPost: true, paymentLimit: '100.00' })
@@ -18,6 +31,9 @@ test('BILLPAY-002 holds a first vendor check without posting, then issues it onc
   await h.command('check.first-payment-settings', { threshold: '100.00' }, reviewer, 403)
   await h.command('check.first-payment-settings', { threshold: '-1' }, h.owner, 400)
   const setting = await h.command('check.first-payment-settings', { threshold: '100.00' })
+  const [thresholdEvent] = (await h.view('activity?kind=check-first-payment-settings')).audit
+  assert.equal(thresholdEvent.subject_revision, setting.revision)
+  assert.deepEqual(JSON.parse(thresholdEvent.detail), { before: { threshold_cents: null, revision: null }, after: setting })
   const numberOnFile = '212-555-0133'
   const vendor = await h.command('contact.save', { kind: 'vendor', name: 'Cedar Repair', phone: numberOnFile })
   const other = await h.command('contact.save', { kind: 'vendor', name: 'Juniper Signs' })
@@ -47,6 +63,7 @@ test('BILLPAY-002 holds a first vendor check without posting, then issues it onc
   const signedOut = await h.send('/api/pantry/command/check.record-callback', { id })
   assert.equal(signedOut.status, 401)
   await h.command('check.approve-hold', { id }, reviewer, 409)
+  await h.view('checks', restricted, 403)
   await h.command('check.record-callback', { id }, restricted, 403)
   const changedVendor = await h.command('contact.save', { id: vendor.id, revision: vendor.revision, kind: 'vendor', phone: '212-555-0144' })
   assert.equal(at((await checks()).holds, row => row.id === id).phone, null, 'a newly edited number cannot be used for the callback')
@@ -90,4 +107,74 @@ test('BILLPAY-002 holds a first vendor check without posting, then issues it onc
   await h.command('check.first-payment-settings', { threshold: '100.00', revision: current.revision })
   const regular = await h.command('check.issue', await issue([expense(vendor.id, '120.00'), expense(other.id, '100.00')]))
   assert.deepEqual(regular.checks.map(c => c.number), [3502, 3503], 'prior payment and a first payment exactly at the threshold issue normally')
+})
+
+test('BILLPAY-002 archive restores check settings, pending and released holds, and their audit evidence', async t => {
+  const h = await harness(); t.after(() => h.close())
+  const { acct } = await books(h)
+  const { bank } = await checkAccount(h, acct['1000'])
+  await h.command('check.first-payment-settings', { threshold: '50.00' })
+  const reviewer = await h.member('reviewer@example.test', 'accountant', { canPost: true })
+  async function holdCheck(name) {
+    const vendor = await h.command('contact.save', { kind: 'vendor', name, phone: '212-555-0133' })
+    const { profiles: [profile] } = await h.view('checks')
+    const { holdIds: [id] } = await h.command('check.issue', { bankAccountId: bank.id, revision: profile.revision, date: '2026-09-02',
+      items: [{ kind: 'expense', contactId: vendor.id, amount: '75.00', accountId: acct['6000'], description: 'Repair work', memo: 'Repair quote 29' }] })
+    await h.command('check.record-callback', { id }, reviewer)
+    return id
+  }
+  const released = await holdCheck('Paid Vendor')
+  await h.command('check.approve-hold', { id: released }, h.owner, 403)
+  const approver = await h.member('approver@example.test', 'accountant', { canPost: true })
+  const batch = await h.command('check.approve-hold', { id: released }, approver)
+  const pending = await holdCheck('Pending Vendor')
+  const savedHolds = db => db.prepare('SELECT * FROM pt_first_check_holds ORDER BY id').all().then(r => r.results)
+  const archiveDir = await mkdtemp(join(tmpdir(), 'pantry-check-holds-')); t.after(() => rm(archiveDir, { recursive: true, force: true }))
+  const archive = join(archiveDir, 'books.rer')
+  await recordHostedMigrations(h.db)
+  await saveHostedArchive(h.db, archive, await h.bucket('PANTRY_DOCUMENTS'))
+
+  const restored = await harness(); t.after(() => restored.close())
+  assert.deepEqual((await restored.view('checks')).holds, [], 'a separate installation starts without the source tasks')
+  await restored.command('check.approve-hold', { id: pending }, restored.owner, 409)
+  await recordHostedMigrations(restored.db)
+  const service = await createPortability({ db: restored.db, policy, buckets: { PANTRY_DOCUMENTS: await restored.bucket('PANTRY_DOCUMENTS') } })
+  await importArchive(service, archive, [])
+
+  assert.deepEqual(await savedHolds(restored.db), await savedHolds(h.db))
+  assert.deepEqual(await restored.view('checks'), await h.view('checks'))
+  for (const id of [released, pending, batch.checks[0].id]) {
+    assert.deepEqual(await restored.view(`activity?record=${id}`), await h.view(`activity?record=${id}`))
+  }
+  await restored.command('check.approve-hold', { id: pending }, restored.owner, 403)
+  const newReviewer = await restored.member('restored-reviewer@example.test', 'accountant', { canPost: true })
+  const next = await restored.command('check.approve-hold', { id: pending }, newReviewer)
+  assert.deepEqual(next.checks.map(check => [check.number, check.payee]), [[3502, 'Pending Vendor']])
+})
+
+test('ERASURE-001 a vendor erasure removes unposted check holds and clears pending drafts for vendors with posted books', async t => {
+  const h = await harness(); t.after(() => h.close())
+  const { acct } = await books(h)
+  const { bank, profile } = await checkAccount(h, acct['1000'])
+  await h.command('check.first-payment-settings', { threshold: '10.00' })
+  async function eraseVendor(name, posted) {
+    const vendor = await h.command('contact.save', { kind: 'vendor', name, phone: '212-555-0199' })
+    if (posted) {
+      const draft = await h.command('journal.save-draft', { date: '2026-09-02', memo: 'Vendor opening adjustment',
+        lines: [{ accountId: acct['6000'], debit: '10.00', contactId: vendor.id }, { accountId: acct['3000'], credit: '10.00' }] })
+      await h.command('journal.post', { id: draft.id, revision: draft.revision })
+    }
+    const { holdIds: [id] } = await h.command('check.issue', { bankAccountId: bank.id, revision: profile.revision, date: '2026-09-02',
+      items: [{ kind: 'expense', contactId: vendor.id, amount: '20.00', accountId: acct['6000'], description: 'Call 212-555-0199' }] })
+    const subject = { kind: 'contact', id: vendor.id }
+    const preview = await h.command('erasure.preview', subject)
+    assert.ok(preview.classes.some(c => c.table === 'pt_first_check_holds'))
+    const receipt = await h.command('erasure.execute', { ...subject, fingerprint: preview.fingerprint, requester: 'Requester', channel: 'in-person', reason: 'Erase vendor personal data', confirm: 'ERASE' })
+    const saved = await h.db.prepare('SELECT status, payload, phone_hash FROM pt_first_check_holds WHERE id = ?').bind(id).first()
+    assert.deepEqual(saved, posted ? { status: 'cancelled', payload: null, phone_hash: null } : null)
+    assert.equal(receipt.counts.pt_first_check_holds[posted ? 'rowsReplaced' : 'rowsRemoved'], 1)
+    assert.deepEqual((await h.view('checks')).holds, [])
+  }
+  await eraseVendor('Unposted Vendor', false)
+  await eraseVendor('Posted Vendor', true)
 })

@@ -56,7 +56,7 @@ function Write({ bankId, profile, bills, reload }: { bankId: string; profile: D;
       <DimensionFormFields label="Check" />
       <Field label="Check memo" name="memo" wide />
     </Form>
-    {held && <p role="status">No checks were issued. Review the pending callback tasks in First-payment holds. You can submit other vendors’ checks separately.</p>}
+    {held && <p role="status">No checks were issued. Open First-payment holds to see which checks were saved. You can submit checks for vendors without a hold separately.</p>}
   </Card>
 }
 
@@ -84,10 +84,10 @@ function FirstPaymentHolds({ holds, bills, reload }: { holds: D[]; bills: D[]; r
           <p>{h.item.description} · {state.accounts.find((a: D) => a.id === h.item.accountId)?.name ?? h.item.accountId}</p>}
         {h.item.memo && <p>Memo · {h.item.memo}</p>}
         {[h.item.className, h.item.locationName, h.item.projectName].some(Boolean) && <p>{[h.item.className, h.item.locationName, h.item.projectName].filter(Boolean).join(' · ')}</p>}
-        {h.callback_at && <p>Callback recorded by {who(h.callback_by)} on {day(h.callback_at)}. A different authorized person must approve and issue the check.</p>}
         {h.payeeChanged ? <p>The payee name changed. Cancel this hold and start again after verifying the vendor.</p> :
           !h.phone ? <p>The number on file is missing or changed. Cancel this hold and start again after verifying the vendor’s number.</p> :
-          !h.callback_at && <p>Call the vendor at the number already on file, <strong>{h.phone}</strong>, and confirm the payment details.</p>}
+          h.callback_at ? <p>Callback recorded by {who(h.callback_by)} on {day(h.callback_at)}. A different authorized person must approve and issue the check.</p> :
+          <p>Call the vendor at the number already on file, <strong>{h.phone}</strong>, and confirm the payment details.</p>}
         <div className="form-end">
           {h.phone && !h.callback_at && actor.can.record && <Action tone="primary" run={async () => { await command('check.record-callback', { id: h.id }); await reload() }}>Record completed callback</Action>}
           {h.phone && h.callback_at && canApprove && <Action tone="primary" run={async () => { await command('check.approve-hold', { id: h.id }); await reload() }}>Approve and issue check</Action>}
