@@ -44,7 +44,8 @@
     "@tanstack/react-start": "1.168.60",
     "hono": "4.13.7",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "unpdf": "2.2.3"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "13.1.0",

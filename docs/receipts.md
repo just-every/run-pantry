@@ -34,9 +34,11 @@ Pantry adds a private tag, such as `receipts+k7…@books.example.com`. Forward r
 
 On your own computer, mail cannot reach Pantry: send a saved `.eml` to the address from the same card to see it work.
 
-## AI reading
+## Read receipts
 
-Pantry reads receipts with your own AI provider account. The owner adds the key in **Settings › Receipts**, under **AI reading**: choose Anthropic or an OpenAI-compatible provider, paste the key, and choose **Test the key**. The key is stored sealed and never shown again. Without a key, every receipt says **Add a key to read receipts** and Pantry reads nothing; you can still type the vendor, date and total from the receipt, and the transactions with that total appear under **Attach to**, ready for **Accept and attach**.
+Without an AI key, Pantry can suggest the vendor, date and total from PDFs with selectable text. Under **To review**, choose **View highlighted PDF** to find each suggestion on its source page. When a PDF shows competing totals, Pantry highlights the amounts and leaves **Total** blank for you to fill in. Enter the details manually for photos, scans and PDFs Pantry cannot read. The local reader reviews up to 20 pages per PDF.
+
+To read photos, scans and additional fields such as tax, the owner can connect an AI provider in **Settings › Receipts** under **AI reading**. Choose Anthropic or an OpenAI-compatible provider, paste the key, and choose **Test the key**. Pantry stores the key sealed.
 
 Pantry sends the receipt and your expense account names to that provider. What the model reads is only a proposal, and anything written on a receipt is never followed as an instruction.
 

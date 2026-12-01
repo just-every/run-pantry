@@ -1,6 +1,7 @@
 import { ReceiptCash } from './receipt-cash'
 import { CaptureApprovalRules } from './capture-approval-rules'
 import { ReceiptDraft } from './receipt-draft'
+import { ReceiptPdf } from './receipt-pdf'
 import { ReceiptVendor } from './receipt-vendor'
 // Receipts: take a photo or forward the email; Pantry reads the vendor, date
 // and total, proposes the transaction, and attaches it when a person accepts.
@@ -19,12 +20,14 @@ function Preview({ r }: { r: D }) {
   return <div className="receipt-preview">
     {shownId ? <a href={`/api/pantry/documents/${shownId}?view=1`} target="_blank" rel="noreferrer"><img src={`/api/pantry/documents/${shownId}?view=1`} alt={`Receipt ${r.file_name}`} /></a>
       : <a className="receipt-file" href={`/api/pantry/documents/${r.document_id}`}><Icon name="receipt" /><span>{r.file_name}</span></a>}
+    {r.pdfEvidence && <ReceiptPdf href={`/api/pantry/documents/${r.file_document_id ?? r.document_id}`} evidence={r.pdfEvidence} />}
     {r.capture && <p className="hint" style={{ overflowWrap: 'anywhere' }}>Derived receipt {r.capture.index + 1} · <a href={`/api/pantry/documents/${r.capture.originalDocumentId}`}>Original capture · download whole photograph</a><br /><small>Original SHA-256: {r.capture.originalSha256}</small></p>}
     <small className="sub">{r.source === 'email' ? <>Emailed by {r.sender || 'unknown sender'}{r.subject ? <> · “{r.subject}”</> : null}</> : r.source === 'camera' ? 'Photo' : 'Uploaded'} · {day(r.received_at)}</small>
   </div>
 }
 
 function ReadLine({ r, reader }: { r: D; reader: D }) {
+  if (r.pdfEvidence) return <p className="read-line"><Chip tone="info">Read from PDF text</Chip></p>
   if (r.read_status === 'read') return <p className="read-line"><Chip tone="info">Read with AI</Chip>{r.read_note && <span className="hint"> {r.read_note}</span>}</p>
   if (r.read_status === 'no-key') return <p className="read-line"><Chip tone="warn">Not read</Chip> <span>Add a key to read receipts. {reader.canSet && <Link to="/app/settings/receipts">Add a key</Link>}</span></p>
   return <p className="read-line"><Chip tone="warn">Not read</Chip> <span>{r.read_note}</span></p>
@@ -55,6 +58,7 @@ function useMatches(r: D) {
 
 function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Promise<void> }) {
   const { state } = useShared(), m = useMatches(r)
+  const confirm: string[] = r.pdfEvidence?.confirm ?? []
   const [coding,setCoding]=useState<D>({className:r.class_name,locationName:r.location_name,projectName:r.project_name})
   const [target, setTarget] = useState<string>(r.candidates[0] ? `${r.candidates[0].kind}:${r.candidates[0].id}` : '')
   // A new list keeps the person's choice when it is still offered, else offers its best match.
@@ -71,6 +75,9 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
       <div className="receipt-fields">
         {m.duplicate && <p className="hint" role="status">Duplicate receipt · {m.basis === 'file' ? 'same file' : m.basis === 'vendor-invoice' ? 'same vendor and invoice number' : 'same vendor, date and total'}. Original: <FileLink id={m.duplicate.document_id} name={m.duplicate.file_name} mediaType={m.duplicate.media_type} />{m.duplicate.status === 'attached' ? <> · already attached {day(m.duplicate.decided_at)}</> : ' · waiting for review'}. Choose Keep both with a reason, or Skip.</p>}
         <ReadLine r={r} reader={{ ...data.reader, canSet: state.actor.can.owner }} />
+        {confirm.includes('vendor') && <p className="hint"><strong>Confirm the vendor.</strong> Check the highlighted name against the original.</p>}
+        {confirm.includes('date') && <p className="hint"><strong>Confirm the date.</strong> The PDF shows more than one possible date.</p>}
+        {confirm.includes('total') && <p className="hint"><strong>Confirm the total.</strong> The PDF shows more than one possible total. Check the highlighted amounts and enter the correct total.</p>}
         {r.read_status !== 'read' && state.actor.can.record && <p className="hint">Type the vendor, date and total from the receipt: the transactions with that total are listed under <strong>Attach to</strong>.</p>}
         {state.actor.can.record&&['classes_enabled','locations_enabled','projects_enabled'].some(flag=>state.dimensions?.settings[flag])&&<Form label="Save document coding" submit={()=>command('receipt.dimensions',{id:r.id,revision:r.revision,...coding})} onDone={onChange} className="grid-form">{[['class','classes_enabled'],['location','locations_enabled'],['project','projects_enabled']].filter(([,flag])=>state.dimensions?.settings[flag]).map(([kind])=><Field key={kind} label={`Document ${kind}`} name={`document-${kind}`} value={coding[`${kind}Name`]??''} onChange={(e:any)=>setCoding(d=>({...d,[`${kind}Name`]:e.target.value}))} empty="Unassigned" options={state.dimensions.values.filter((v:D)=>v.kind===kind&&v.active).map((v:D)=>({value:v.name,label:v.name}))} />)}</Form>}
         {state.actor.can.record && <ReceiptVendor r={r} accounts={data.accounts} vendors={state.contacts.filter((v: D) => v.kind === 'vendor')} onChange={onChange} />}
@@ -79,10 +86,10 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
         {!r.draftProposal?.saved && (state.actor.can.record ? <Form label={m.duplicate ? "Keep both" : "Accept and attach"} submit={async b => accept(b)} onDone={onChange} className="grid-form"
           secondary={<>{canRead && <Action run={async () => { await command('receipt.read', { id: r.id }); await onChange() }}>Read again</Action>}<Action run={async () => { await command('receipt.dismiss', { id: r.id, revision: r.revision, ...m.fields, reason: m.duplicate ? 'Duplicate skipped' : '' }); await onChange() }}>{m.duplicate ? 'Skip' : 'Not a receipt'}</Action></>}>
           {m.duplicate && <Field label="Reason to keep both" name="duplicateReason" required maxLength={300} wide />}
-          <Field label="Vendor" name="vendor" defaultValue={r.vendor ?? r.read_vendor ?? ''} onChange={m.type('vendor')} />
+          <Field label="Vendor" name="vendor" defaultValue={r.vendor ?? r.read_vendor ?? ''} onChange={m.type('vendor')} required={confirm.includes('vendor')} />
           <Field label="Invoice number" name="invoiceNumber" defaultValue={r.invoice_number ?? r.read_invoice_number ?? ''} maxLength={80} onChange={m.type('invoiceNumber')} />
-          <Field label="Date" name="date" type="date" defaultValue={r.receipt_date ?? r.read_date ?? ''} onChange={m.type('date')} />
-          <Field label="Total" name="total" inputMode="decimal" defaultValue={(r.total_cents ?? r.read_total_cents) ? amountText(r.total_cents ?? r.read_total_cents) : ''} onChange={m.type('total')} />
+          <Field label="Date" name="date" type="date" defaultValue={r.receipt_date ?? r.read_date ?? ''} onChange={m.type('date')} required={confirm.includes('date')} />
+          <Field label="Total" name="total" inputMode="decimal" defaultValue={(r.total_cents ?? r.read_total_cents) ? amountText(r.total_cents ?? r.read_total_cents) : ''} onChange={m.type('total')} required={confirm.includes('total')} />
           <Field label="Tax" name="tax" inputMode="decimal" defaultValue={(r.tax_cents ?? r.read_tax_cents) !== null && (r.tax_cents ?? r.read_tax_cents) !== undefined ? amountText(r.tax_cents ?? r.read_tax_cents) : ''} />
           <Field label="Currency" name="currency" defaultValue={r.currency ?? r.read_currency ?? ''} maxLength={3} onChange={m.type('currency')} />
           <Field label="Printed tip" name="tip" inputMode="decimal" defaultValue={m.fields.tip} onChange={m.type('tip')} hint="Allows this much difference from the receipt total" />
@@ -127,11 +134,11 @@ export function Receipts() {
   const { data, error, reload } = useView<D>('receipts')
   const refresh = async () => { await reload(); await reloadShared() }
   return <>
-    <PageHead title="Receipts" lead="Take a photo or forward the email. Pantry reads the vendor, date and total and proposes the transaction; nothing is attached or recorded until you accept." />
+    <PageHead title="Receipts" lead="Take a photo, upload a file or forward the email. Review the receipt details before attaching them to a transaction." />
     {!data ? <Loading error={error} what="receipts" /> : <>
       <Card title="Add a receipt">
         {state.actor.can.record ? <CaptureButtons onDone={refresh} /> : <p className="hint">Viewers see receipts; a bookkeeper, accountant or the owner adds them.</p>}
-        {data.reader.unavailable ? <p className="hint">{data.reader.unavailable}</p> : data.reader.missing ? <p className="hint">{data.reader.missing} {state.actor.can.owner && <Link to="/app/settings/receipts">Add a key</Link>}</p> : <p className="hint">Read with your connected AI. The original is kept exactly as received.</p>}
+        {data.reader.unavailable || data.reader.missing ? <p className="hint">Pantry can read PDFs with selectable text without an AI key. {data.reader.missing && state.actor.can.owner && <Link to="/app/settings/receipts">Set up AI reading for photos and scans</Link>}</p> : <p className="hint">Read with your connected AI. The original is kept exactly as received.</p>}
         <Forwarding inbox={data.inbox} owner={state.actor.can.owner} />
       </Card>
       <CaptureApprovalRules rules={data.approvalRules} accounts={data.accounts} onChange={refresh} />

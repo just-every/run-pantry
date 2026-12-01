@@ -11,7 +11,7 @@ import { matchPlan } from '../matching'
 import type { Command, Context } from '../context'
 import { vendorLikeness } from './attachments'
 import { candidates, matchFacts, type Candidate } from './matches'
-import { readable, readingColumns, readWith, receipt } from './intake'
+import { pdfEvidence, readable, readingColumns, readWith, receipt } from './intake'
 import { emailReadable } from './mail'
 import { flagDuplicate, noDuplicate, readFingerprint, vendorKey, type Duplicate } from './duplicates'
 
@@ -83,6 +83,7 @@ const attach: Command = { need: 'record', async run(c, b) {
   const kind = text(b.targetKind, 'Transaction') as Target['kind']
   requireThat(['bankline', 'bill', 'payment', 'journal'].includes(kind), 'Choose a bank or card line, bill, payment or entry')
   const entered = fieldsFrom(b)
+  for (const field of pdfEvidence(r)?.confirm ?? []) requireThat(entered[field], `Confirm the ${field} shown on the PDF`)
   const f: Fields = { vendor: entered.vendor ?? r.vendor ?? r.read_vendor, invoiceNumber: entered.invoiceNumber ?? r.invoice_number ?? r.read_invoice_number, date: entered.date ?? r.read_date, total: entered.total ?? r.read_total_cents, tax: entered.tax ?? r.read_tax_cents, currency: entered.currency ?? r.read_currency, accountId: entered.accountId ?? r.account_id ?? r.read_account_id }
   const duplicate = await flagDuplicate(c.db, r, f)
   const duplicateReason = optionalText(b.duplicateReason, 'Reason to keep both', 300)
@@ -118,7 +119,7 @@ const readAgain: Command = { need: 'record', async run(c, b) {
   const file = await documentFile(c.db, r.file_document_id ?? r.document_id, c.env.PANTRY_DOCUMENTS)
   requireThat(file, 'Document not found', 404)
   const input = file.mediaType === 'message/rfc822' ? emailReadable(file.bytes, file.name) : readable({ name: file.name, mediaType: file.mediaType, bytes: file.bytes })
-  const cols = await readingColumns(c.db, await readWith(c.db, c.env, input))
+  const cols = await readingColumns(c.db, await readWith(c.db, c.env, input, { localPdf: true }))
   await run(c.db, [authority(c.actor, 'record'),
     q("UPDATE pt_receipts SET read_status = ?, read_note = ?, read_model = ?, read_at = ?, read_vendor = ?, read_invoice_number = ?, read_date = ?, read_total_cents = ?, read_tax_cents = ?, read_currency = ?, read_account_id = ?, read_vendor_details = ?, read_draft_fields = ?, read_match_fields = ?, vendor_id = NULL, vendor = NULL, account_id = NULL, vendor_terms_days = NULL, vendor_is_1099 = NULL, vendor_class = NULL, vendor_confirmed_by = NULL, vendor_confirmed_at = NULL, revision = ?, vendor_key = ? WHERE id = ? AND status = 'review'",
       cols.read_status, cols.read_note, cols.read_model, cols.read_at, cols.read_vendor, cols.read_invoice_number, cols.read_date, cols.read_total_cents, cols.read_tax_cents, cols.read_currency, cols.read_account_id, cols.read_vendor_details, cols.read_draft_fields, cols.read_match_fields, uid(), vendorKey(cols.read_vendor), r.id), changed(),
@@ -163,6 +164,7 @@ export const reviewCommands: Record<string, Command> = {
 /** A person chose the transaction (from the close list): attach with whatever was read. */
 export async function attachChosen(c: Context, receiptId: string, target: Target) {
   const r = (await receipt(c.db, receiptId))!
+  if (pdfEvidence(r)?.confirm.length) return false
   const f: Fields = { vendor: r.read_vendor, invoiceNumber: r.read_invoice_number, date: r.read_date, total: r.read_total_cents, tax: r.read_tax_cents, currency: r.read_currency, accountId: r.read_account_id }
   if (await flagDuplicate(c.db, r, f)) return false
   const plan = await attachPlan(c.db, c.actor, r, target, f)
@@ -182,7 +184,8 @@ export async function attachChosen(c: Context, receiptId: string, target: Target
  */
 export async function applyRules(db: D1Database, receiptId: string) {
   const r = await receipt(db, receiptId)
-  if (!r || r.status !== 'review' || r.read_status !== 'read' || !r.read_vendor || !r.read_total_cents || !r.read_date) return null
+  // Local PDF readings are suggestions for a person, including when a receipt rule exists.
+  if (!r || r.status !== 'review' || r.read_status !== 'read' || pdfEvidence(r) || !r.read_vendor || !r.read_total_cents || !r.read_date) return null
   if (await flagDuplicate(db, r, readFingerprint(r))) return null
   const rules = await all(db, 'SELECT * FROM pt_receipt_rules WHERE active = 1 ORDER BY created_at')
   const rule = rules.find(x => vendorLikeness(x.vendor, r.read_vendor) === 1 && r.read_total_cents <= x.max_cents)
