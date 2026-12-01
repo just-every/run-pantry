@@ -62,7 +62,9 @@ export async function reportExport(db: D1Database, kind: string, from: string, t
     title = kind === 'receivables' ? 'Receivables ageing' : 'Payables ageing'; basis = 'accrual'
     const r = await ageing(db, kind === 'receivables' ? 'receivable' : 'payable', to, scope)
     rows = r.items.map((i:Data) => row(`${i.contact} · ${i.ref} · ${i.doc_date} · due ${i.due_date} · ${i.bucket}`, i.open))
-    totals = [...r.buckets.map((name,i)=>row(name,r.totals[i])),row('Open items',r.itemsTotal),row('Unapplied money',r.unapplied),row('Subledger balance',r.subledger),row('Control balance',r.control?.balance??0)]
+    totals = [...r.buckets.map((name,i)=>row(name,r.totals[i])),row('Open items',r.itemsTotal),row('Unapplied money',r.unapplied),
+      ...(r.valuation === undefined ? [] : [row('Month-end exchange revaluations', r.valuation)]),
+      row('Subledger balance',r.subledger),row('Control balance',r.control?.balance??0)]
   } else if (kind === 'sales-tax') {
     title = 'Sales tax by state'
     const r = await salesTax(db, from, to, basis, scope)

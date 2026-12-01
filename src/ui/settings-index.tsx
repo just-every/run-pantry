@@ -37,7 +37,7 @@ export function SettingsIndex() {
   // The index's one read beside the shared state; its refusal is never shown.
   const { data: flows } = useView<D>(owner ? 'data-flows' : null)
   const groups = groupedSections(offeredSections(state, onThisComputer()))
-  const activity = roleScreen(state.actor.role, '/app/activity', state.actor.policy?.bankAccounts != null)
+  const activity = roleScreen(state.actor, '/app/activity')
   const card = (names: string[]) => {
     const shown = groups.filter(g => names.includes(g.group))
     return shown.length > 0 && <section className="card settings-index-card"><div className="card-body">{shown.map(({ group, sections }) => <div className="settings-group" key={group}>

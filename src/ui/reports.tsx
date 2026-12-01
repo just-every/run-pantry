@@ -64,7 +64,7 @@ function Bridge({ b }: { b: D }) {
   return <div className="bridge"><h3>From accrual to cash net income</h3>
     <Table heads={['', 'Amount']} figures={[1]}>
       <tr><td>Net income on the accrual basis</td><td className="fig"><Figure line="bridge:accrual">{usd(b.accrualNetIncome)}</Figure></td></tr>
-      <tr><td>Less invoices, credits and bills recorded in this period</td><td className="fig"><Figure line="bridge:recorded">{usd(-b.recordedInRange)}</Figure></td></tr>
+      <tr><td>Less invoices, credits, bills and other accrual-only postings in this period</td><td className="fig"><Figure line="bridge:recorded">{usd(-b.recordedInRange)}</Figure></td></tr>
       <tr><td>Plus the shares of them paid or credited in this period</td><td className="fig"><Figure line="bridge:settled">{usd(b.settledInRange)}</Figure></td></tr>
       <tr className="total"><td>Net income on the cash basis {b.ties ? '' : '(does not tie)'}</td><td className="fig"><Figure line="bridge:cash">{usd(b.cashNetIncome)}</Figure></td></tr>
     </Table></div>
@@ -74,6 +74,7 @@ function Ageing({ r }: { r: D }) {
   return <>
     {r.dimension&&<p className="hint">Open document shares use their line coding and settlement rounding. The control account uses its own posting coding; choose All dimensions to check the whole subledger tie.</p>}
     <p className={r.agrees ? 'tone-good' : 'tone-bad'}>{r.kind === 'receivable' ? 'Receivables' : 'Payables'} <Figure line={JSON.stringify(['subledger'])}>{usd(r.subledger)}</Figure> {r.agrees ? 'agree to' : 'do not agree to'} {r.control ? <>{r.control.name} <Figure line={JSON.stringify(['control'])}>{usd(r.control.balance)}</Figure></> : 'a control account'}{r.unapplied ? <> (after <Figure line={JSON.stringify(['unapplied'])}>{usd(r.unapplied)}</Figure> received or credited but not yet applied)</> : ''}.</p>
+    {r.valuation !== undefined && <p>Payables include <Figure line={JSON.stringify(['valuation'])}>{usd(r.valuation)}</Figure> in month-end exchange revaluations. The open amounts below show the balances available for settlement.</p>}
     <Table heads={['Who', 'Reference', 'Due', 'Days overdue', 'Bucket', 'Open']} figures={[3, 5]} empty="Nothing open.">
       {[...r.items.map((i: D) => <tr key={i.id} className="quiet-row" tabIndex={0}><td>{i.contact}</td><td>{i.ref}<AskAccountant subjectKind={r.kind === 'receivable' ? 'invoice' : 'bill'} subjectId={i.id} label={`${i.ref} · ${i.contact} · ${usd(i.open)} open`} /></td><td>{day(i.due_date)}</td><td className="fig">{Math.max(0, i.overdue)}</td><td>{i.bucket}</td><td className="fig"><Figure line={JSON.stringify(['item', i.id])}>{usd(i.open)}</Figure></td></tr>),
         <tr key="t" className="total"><td>Total</td><td /><td /><td /><td>{r.buckets.map((b: string, k: number) => <span key={b}>{k ? ' · ' : ''}{b} <Figure line={JSON.stringify(['bucket', b])}>{usd(r.totals[k])}</Figure></span>)}</td><td className="fig"><Figure line={JSON.stringify(['items'])}>{usd(r.itemsTotal)}</Figure></td></tr>]}

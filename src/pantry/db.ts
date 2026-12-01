@@ -32,6 +32,7 @@ export function faultFrom(error: unknown): Fault | null {
   if (message.includes('PANTRY_ASSET_DISPOSAL')) return new Fault(409, 'The asset, its depreciation or the prepared disposal changed; review the asset and prepare the disposal again')
   if (message.includes('PANTRY_DIMENSION_REQUIRED_OR_UNKNOWN')) return new Fault(409, 'A required dimension is missing or a dimension value is inactive or unknown; review the line coding')
   if (message.includes('PANTRY_PERIOD_LOCKED')) return new Fault(409, 'That date is in a locked period; ask for the period to be reopened first')
+  if (message.includes('PANTRY_FX_REVALUATION_SOURCE')) return new Fault(409, 'A posted exchange revaluation depends on the bill being fully open on that date. Ask your accountant to review the revaluation before backdating this change.')
   if (message.includes('PANTRY_ADJUSTING_YEAR_END')) return new Fault(409, 'Adjusting entries must be dated at fiscal year end; review the business fiscal year setting')
   if (message.includes('PANTRY_SALE_DEPOSIT_ACTIVE')) return new Fault(409, 'Reverse the sales deposit before reversing a receipt in it')
   if (message.includes('PANTRY_UNBALANCED')) return new Fault(400, 'Entry does not balance: debits must equal credits')

@@ -10,7 +10,7 @@ const LINE: Record<string, string> = {
   '/app/collections': 'Review the facts and exact message before sending.',
   '/app/documents': 'Receipts, vendor invoices and statements, kept exactly as uploaded.',
   '/app/assets': 'Review capital purchases, approve book depreciation and keep tax elections separate.',
-  '/app/currency': 'Record a source-attested daily rate and compare an original foreign amount with its original USD record.',
+  '/app/currency': 'Use saved exchange rates to compare foreign amounts and review month-end bill revaluations.',
   '/app/move-in': 'Bring your books from QuickBooks Online or Xero.',
 }
 

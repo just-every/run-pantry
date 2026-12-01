@@ -8,6 +8,10 @@ export async function recordEvidence(db: D1Database, record: Data) {
   if (record.kind === 'invoice' && record.sourceKind === 'credit') subjects.push({ kind: 'credit', id: record.id })
   // Vendor credits open through their native journal entry.
   if (record.kind === 'entry') for (const c of await all(db, 'SELECT id FROM pt_vendor_credits WHERE journal_id = ?', record.id)) subjects.push({ kind: 'vendor-credit', id: c.id })
+  if (record.kind === 'entry') {
+    const revaluations = await all(db, 'SELECT id FROM pt_currency_bill_revaluations WHERE journal_id = ? OR reversal_id = ?', record.id, record.id)
+    for (const revaluation of revaluations) subjects.push({ kind: 'currency-revaluation', id: revaluation.id })
+  }
   const nativeKind = record.kind === 'entry' ? 'journal' : record.kind
   const captures = await all(db, `SELECT d.id, d.kind, d.receipt_id FROM pt_capture_drafts d JOIN pt_receipts r ON r.id = d.receipt_id WHERE d.bill_id = ? OR (r.linked_kind = ? AND r.linked_id = ?)`, record.kind === 'bill' ? record.id : '', nativeKind, record.id)
   for (const d of captures) subjects.push({ kind: 'capture-draft', id: d.id }, { kind: d.kind, id: record.kind === 'bill' ? record.id : d.id }, { kind: 'receipt', id: d.receipt_id })

@@ -2,8 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { worker, TOKEN } from './worker.mjs'
+import { runJourneys } from '../related-journeys.mjs'
+import { approveForeignBillFromTools } from './currency-journey.mjs'
 
-test('CLOSE-001 create and approve recurring journals, inspect dated daily, fortnightly and monthly postings and edit back to approval at 1440 and 390', async t => {
+test('CLOSE-001 and CURRENCY-001 approve recurring and month-end reversing journals', t => runJourneys(t, [
+  ['CLOSE-001 create and approve recurring journals, inspect dated daily, fortnightly and monthly postings and edit back to approval at 1440 and 390', approveRecurringJournals],
+  ['CURRENCY-001 an owner confirms a euro bill and an accountant approves both entries from Tools', approveForeignBillFromTools],
+]))
+
+async function approveRecurringJournals(t) {
   const app = await worker(); t.after(() => app.close())
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] }); t.after(() => browser.close())
   const owner = await browser.newContext()
@@ -97,7 +104,7 @@ test('CLOSE-001 create and approve recurring journals, inspect dated daily, fort
     await page.screenshot({ path: `/tmp/sx-pantry-r4-recurring-exceptions-${width}.png`, fullPage: true })
     await context.close()
   }
-})
+}
 
 test('CLOSE-002 people create and approve recognition schedules, inspect posted months and milestones, and resolve a close tie at 1440 and 390', async t => {
   const { recognitionScenario } = await import('../api/recognition-scenario.mjs')

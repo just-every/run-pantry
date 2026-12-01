@@ -7,9 +7,23 @@ import type { Data } from './core'
 type Kind = 'receivable' | 'payable'
 const live = (p = 'p') => `(${p}.reversal_id IS NULL OR EXISTS (SELECT 1 FROM pt_journal_entries r WHERE r.id = ${p}.reversal_id AND r.entry_date > ?))`
 
+/** Keep a later-voided bill open on historical dates before its reversal. */
+export const billOpenAt = `(b.status = 'posted' OR (b.opening = 1 AND b.status <> 'void') OR
+  (b.status = 'void' AND EXISTS (SELECT 1 FROM pt_journal_entries j
+    JOIN pt_journal_entries r ON r.id = j.reversed_by_id WHERE j.id = b.journal_id AND r.entry_date > ?)))`
+
 /** Allocations counted against open items as of a date (a reversed payment or voided credit stops counting from its date). */
 export const appliedAsOf = (db: D1Database, kind: Kind, asOf: string) => all(db, `SELECT a.id, a.source_kind, a.source_id, a.target_id, a.amount_cents, a.allocation_date FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id
   WHERE a.target_kind = ? AND a.allocation_date <= ? AND (a.source_kind = 'credit' OR ${live()}) AND (a.voided_on IS NULL OR a.voided_on > ?) ORDER BY a.allocation_date, a.created_at, a.id`, kind === 'receivable' ? 'invoice' : 'bill', asOf, asOf, asOf)
+
+/** Revaluations adjust the control balance for the closing date; bills keep their settlement balances. */
+export const payableValuations = (db: D1Database, asOf: string) => all<{
+  id: string; journal_id: string; amount: number; reference: string; class_name: string; location_name: string; project_name: string
+}>(db, `SELECT x.id, x.journal_id, l.credit_cents - l.debit_cents AS amount, b.reference, l.class_name, l.location_name, l.project_name
+  FROM pt_currency_bill_revaluations x JOIN pt_currency_documents d ON d.id = x.document_id
+  JOIN pt_bills b ON b.id = d.target_id
+  JOIN pt_journal_lines l ON l.entry_id = x.journal_id AND l.line_no = 1
+  WHERE x.as_of = ? ORDER BY b.reference, x.id`, asOf)
 
 /** Signed rows whose sum is the unapplied money: payments and credits in, their applications out. */
 export async function unappliedRows(db: D1Database, kind: Kind, asOf: string): Promise<Data[]> {

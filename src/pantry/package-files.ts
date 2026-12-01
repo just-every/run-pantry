@@ -21,7 +21,11 @@ function statement(sections: [string, Data[], number][], total?: [string, number
 
 const ageing = (a: Data) => csv([['Who', 'Reference', 'Due', 'Days overdue', 'Bucket', 'Open'],
   ...a.items.map((i: Data) => [i.contact, i.ref, i.due_date, Math.max(0, i.overdue), i.bucket, money(i.open)]),
-  ['Total', '', '', '', '', money(a.itemsTotal)], ...(a.unapplied ? [['Received or credited, not yet applied', '', '', '', '', money(-a.unapplied)]] : [])])
+  ['Total', '', '', '', '', money(a.itemsTotal)], ...(a.unapplied ? [['Received or credited, not yet applied', '', '', '', '', money(-a.unapplied)]] : []),
+  ...(a.valuation === undefined ? [] : [
+    ['Month-end exchange revaluations', '', '', '', '', money(a.valuation)],
+    ['Payables control balance', '', '', '', '', money(a.control?.balance)],
+  ])])
 
 /** The package's files and the archive's name. */
 export async function packageZip(db: D1Database, period: string, basis: Basis, dimension?: DimensionScope) {

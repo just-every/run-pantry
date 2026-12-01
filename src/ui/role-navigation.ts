@@ -1,10 +1,13 @@
 import { SHARED_SECTIONS } from './settings-sections'
 
+type NavigationActor = { role: string; policy?: { bankAccounts?: unknown; maskBank?: boolean; maskTin?: boolean } | null }
+
 // Navigation follows the same role boundaries as the native HTTP doors.
-export function roleScreen(role: string, path: string, banksLimited = false) {
+export function roleScreen({ role, policy }: NavigationActor, path: string) {
+  const banksLimited = policy?.bankAccounts != null
   if (role === 'owner') return true
   if (path === '/app/notifications' || path === '/app/settings' || path === '/app/settings/notifications') return true
-  if (path === '/app/currency') return false
+  if (path === '/app/currency') return role === 'accountant' && !banksLimited && !policy?.maskBank && !policy?.maskTin
   if (path === '/app/collections') return false
   if (role === 'time-only') return path === '/app/time'
   if (path === '/app/search') return true
