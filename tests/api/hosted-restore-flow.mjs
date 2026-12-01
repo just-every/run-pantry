@@ -13,6 +13,12 @@ async function expenseRows(db) {
   }
 }
 
+async function restoredSale(h, id) {
+  const response = await fetch(`${h.origin}/api/pantry/sales-receipts/${id}/pdf`, { headers: { cookie: h.owner } })
+  assert.equal(response.status, 200)
+  return { rows: (await domainImage(h.db)).filter(table => table.name.startsWith('pt_sales_')), pdf: Buffer.from(await response.arrayBuffer()) }
+}
+
 export async function hostedRestoreFlow(t) {
   const directory = await mkdtemp(join(tmpdir(), 'pantry-hosted-restore-'))
   let active
@@ -31,11 +37,21 @@ export async function hostedRestoreFlow(t) {
     name: 'synthetic-pantry-original.bin', mediaType: 'text/plain', base64: binary.toString('base64'),
     linkedKind: 'journal', linkedId: posted.id,
   })
-  const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
   const original = await restoredSnapshot(active, document.id)
   assert.equal(original.bytes, binary.toString('hex'))
   assert.equal(original.report.balanced, true)
   assert.equal(original.ledger.accounts.flatMap(account => account.rows).length, 2)
+  const item = await active.command('item.save', { name: 'Archived counter service', kind: 'service', rate: '25.50', accountId: acct['4000'], taxCategory: 'non-taxable' })
+  const counterAccount = await active.command('account.save', { code: '1015', name: 'Counter cash', type: 'asset' })
+  const counterBank = await active.command('bank-account.save', { name: 'Counter checking', institution: 'Fixture Bank', accountId: counterAccount.id, numberLast4: '1573', openingDate: '2025-12-31', openingBalance: '0' })
+  const sale = await active.command('sales-receipt.record', { requestId: crypto.randomUUID(), date: '2026-09-28',
+    method: 'check', reference: '0042', lines: [{ itemId: item.id, quantity: '2' }] })
+  await active.command('sales-receipt.deposit', { date: '2026-09-30', bankAccountId: counterBank.id, receiptIds: [sale.id] })
+  const salesEvidence = await restoredSale(active, sale.id)
+  assert.equal(salesEvidence.rows.filter(table => table.rows.length === 1).length, 4)
+  assert.ok(salesEvidence.pdf.includes(Buffer.from(sale.number)))
+  const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
+  assert.equal((await restoredSnapshot(active, document.id)).ledger.accounts.flatMap(account => account.rows).length, 6)
 
   const customer = await active.command('contact.save', { kind: 'customer', name: 'Restored expense customer' })
   const vendor = await active.command('contact.save', { kind: 'vendor', name: 'Restored expense vendor' })
@@ -90,6 +106,7 @@ export async function hostedRestoreFlow(t) {
   await active.command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-10-01', lines: [{
     billableExpenseId: billExpense.id, expenseRevision: billExpense.revision, accountId: acct['4000'], taxCode: 'exempt',
   }] }, active.owner, 409)
+  assert.deepEqual(await restoredSale(active, sale.id), salesEvidence, 'native restore retains every receipt and deposit field and the issued PDF bytes')
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

@@ -62,6 +62,21 @@ export async function salesTaxContributions(db: D1Database, from: string, to: st
     put('accrual',key,'taxable',l.discount_cents,{...source,line_id:l.line_id+':discount',...tags('discount')})
     put('accrual',key,'charged',-l.tax_cents,source)
   }
+  const receipts = await all(db, `SELECT r.number, l.name AS description, l.tax_code, l.amount_cents, l.tax_cents,
+    e.id AS journal_id, e.number AS journal_number, e.entry_date, e.reverses_id, j.class_name, j.location_name, j.project_name,
+    r.id || ':' || l.line_no AS line_id
+    FROM pt_journal_entries e JOIN pt_sales_receipts r ON r.journal_id = COALESCE(e.reverses_id, e.id)
+    JOIN pt_sales_receipt_lines l ON l.receipt_id = r.id JOIN pt_journal_lines j ON j.entry_id = e.id AND j.line_no = 1
+    WHERE e.status = 'posted' AND e.entry_date BETWEEN ? AND ?
+    ORDER BY e.entry_date, r.number, l.line_no`, from, to)
+  for (const l of receipts) {
+    const source = { kind: 'sales-receipt', ...l }, key = l.tax_code ?? 'exempt'
+    const sign = l.reverses_id ? -1 : 1
+    put('accrual', key, 'taxable', sign * l.amount_cents, source)
+    put('accrual', key, 'charged', sign * l.tax_cents, source)
+    put('paid', key, 'taxable', sign * l.amount_cents, source)
+    put('paid', key, 'collected', sign * l.tax_cents, source)
+  }
   // Paid in the period: the settled shares of each line and of its tax.
   const writeOffs = await writeOffCredits(db)
   for (const [index, c] of (await cashLines(db, from, to)).entries()) {
@@ -135,6 +150,7 @@ async function earlyItems(db: D1Database, from: string, to: string, dimension?: 
     discount: r.amount_cents, taxReduced: r.tax_cents, reversed: !!r.early_reversal_id, earlierPeriod: r.invoice_date < from, label: r.invoice_date < from ? 'Sale in an earlier period' : '' }))
 }
 
+export const FROM_SALES_RECEIPTS = "EXISTS (SELECT 1 FROM pt_sales_receipts r WHERE r.journal_id = COALESCE(e.reverses_id, e.id))"
 export const FROM_ITEM_REFUNDS = "EXISTS (SELECT 1 FROM pt_invoice_refunds r WHERE r.journal_id = e.id AND r.status = 'recorded')"
 /** Posted tax from invoices, credits, item refunds and linked sale reversals. */
 export const FROM_SALES = `(e.source_kind IN ('invoice', 'credit') OR ${FROM_ITEM_REFUNDS} OR (e.source_kind = 'reversal' AND EXISTS (SELECT 1 FROM pt_invoices d WHERE d.journal_id = e.reverses_id AND (d.early_discount = 1 OR d.void_reversal_id = e.id))))`
@@ -149,13 +165,14 @@ async function ledgerTie(db: D1Database, from: string, to: string, basis: Basis,
   const closing = new Map((await balances(db, to, undefined, basis, dimension)).map(b => [b.id, -b.net]))
   const writeOffs = await writeOffCredits(db)
   const cash = basis === 'cash' ? (await cashLines(db, from, to)).filter(c => inDimension(c,dimension) && !writtenOff(c, writeOffs)) : []
+  const postedSources = basis === 'cash' ? `(${FROM_ITEM_REFUNDS} OR ${FROM_SALES_RECEIPTS})` : `(${FROM_SALES} OR ${FROM_SALES_RECEIPTS})`
   const rows = []
   for (const a of accounts) {
-    // Read from the ledger, not from the invoice lines the report adds up.
-    const posted = Number((await one(db, `SELECT COALESCE(SUM(l.credit_cents - l.debit_cents), 0) AS n FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
-      WHERE e.status = 'posted' AND e.entry_date BETWEEN ? AND ? AND l.account_id = ?
-        AND ${basis === 'cash' ? FROM_ITEM_REFUNDS : FROM_SALES} ${dimension?`AND l.${dimension.kind}_name = ?`:''}`, from, to, a.id,...(dimension?[dimension.value]:[])))?.n ?? 0)
-    const fromSales = posted + cash.filter(c => c.accountId === a.id && c.role === 'tax').reduce((s, c) => s - c.net, 0)
+    const postedTax = Number((await one(db, `SELECT COALESCE(SUM(l.credit_cents - l.debit_cents), 0) AS n
+      FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
+      WHERE e.status = 'posted' AND e.entry_date BETWEEN ? AND ? AND l.account_id = ? AND ${postedSources}
+      ${dimension ? `AND l.${dimension.kind}_name = ?` : ''}`, from, to, a.id, ...(dimension ? [dimension.value] : [])))?.n ?? 0)
+    const fromSales = postedTax + cash.filter(c => c.accountId === a.id && c.role === 'tax').reduce((s, c) => s - c.net, 0)
     const owed = codes.filter(c => c.accountId === a.id).reduce((s, c) => s + c.owed, 0)
     const open = opening.get(a.id) ?? 0, close = closing.get(a.id) ?? 0
     rows.push({ id: a.id, code: a.code, name: a.name, opening: open, fromSales, other: close - open - fromSales, closing: close, owed, ties: fromSales === owed })

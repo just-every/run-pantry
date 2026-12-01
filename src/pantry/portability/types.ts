@@ -15,6 +15,7 @@ export type Snapshot = {
   entity: Data; year: number; start: string; end: string; periods: Data[]
   accounts: Data[]; contacts: Data[]; items: Data[]; entries: Data[]; lines: Data[]
   invoices: Data[]; invoiceLines: Data[]; bills: Data[]; billLines: Data[]
+  salesReceipts: Data[]; salesReceiptLines: Data[]; salesDeposits: Data[]; salesDepositReceipts: Data[]
   payments: Data[]; vendorCredits: Data[]; allocations: Data[]; banks: Data[]
   documents: Data[]; entryDocuments: Record<string, Data[]>; receivables: Data; payables: Data
   opening: Data; closing: Data
