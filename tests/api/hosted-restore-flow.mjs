@@ -16,7 +16,10 @@ async function expenseRows(db) {
 async function restoredSale(h, id) {
   const response = await fetch(`${h.origin}/api/pantry/sales-receipts/${id}/pdf`, { headers: { cookie: h.owner } })
   assert.equal(response.status, 200)
-  return { rows: (await domainImage(h.db)).filter(table => table.name.startsWith('pt_sales_')), pdf: Buffer.from(await response.arrayBuffer()) }
+  const tables = ['pt_sales_deposit_receipts', 'pt_sales_deposits', 'pt_sales_receipt_lines', 'pt_sales_receipts']
+  const results = await h.db.batch(tables.map(table => h.db.prepare(`SELECT * FROM ${table}`)))
+  const rows = results.map(({ results }) => results.map(row => JSON.stringify(row)).sort())
+  return { rows, pdf: Buffer.from(await response.arrayBuffer()) }
 }
 
 export async function hostedRestoreFlow(t) {
@@ -63,7 +66,7 @@ export async function hostedRestoreFlow(t) {
     method: 'check', reference: '0042', lines: [{ itemId: item.id, quantity: '2' }] })
   await active.command('sales-receipt.deposit', { date: '2026-09-30', bankAccountId: counterBank.id, receiptIds: [sale.id] })
   const salesEvidence = await restoredSale(active, sale.id)
-  assert.equal(salesEvidence.rows.filter(table => table.rows.length === 1).length, 4)
+  assert.equal(salesEvidence.rows.filter(rows => rows.length === 1).length, 4)
   assert.ok(salesEvidence.pdf.includes(Buffer.from(sale.number)))
   const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry', email: assignment.email })
   assert.equal((await restoredSnapshot(active, document.id)).ledger.accounts.flatMap(account => account.rows).length, 6)
