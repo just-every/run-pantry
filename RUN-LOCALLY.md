@@ -47,6 +47,27 @@ with exit 3 and a message naming the field.
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
 
+### Pinned tools in restricted environments
+
+If `rer dev` cannot download the pinned pnpm or Node but npm can reach its
+registry, install the exact versions from `package.json` in two local prefixes.
+Run these commands from the checkout root with the bootstrap Node and npm:
+
+```sh
+pantry_node_version=$(node -p "require('./package.json').engines.node")
+pantry_pnpm_version=$(node -p "require('./package.json').packageManager.split('@')[1]")
+pantry_tools_dir="$HOME/.rer/pantry-tools"
+npm install --prefix "$pantry_tools_dir/node-$pantry_node_version" --no-save "node@$pantry_node_version"
+npm install --prefix "$pantry_tools_dir/pnpm-$pantry_pnpm_version" --no-save "pnpm@$pantry_pnpm_version"
+export PATH="$HOME/.local/bin:$pantry_tools_dir/node-$pantry_node_version/node_modules/.bin:$pantry_tools_dir/pnpm-$pantry_pnpm_version/node_modules/.bin:$PATH"
+node --version
+pnpm --version
+rer dev
+```
+
+Keep the PATH export for later shells running this checkout. Using the pins on
+PATH also covers the Node processes that `rer dev` starts during setup.
+
 ## Install for a real owner
 
 To install with a real owner mailbox, run the verbs yourself from the runnable

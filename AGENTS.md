@@ -3,7 +3,7 @@
 ## Launch for review
 
 When asked to launch, run or review this app, run this from the checkout root
-and nothing else:
+using the `rer` command:
 
 ```sh
 rer dev
@@ -12,6 +12,7 @@ rer dev
 - It installs and sets up a fresh checkout by itself and prints progress; a
   first launch can take several minutes. Give the shell tool at least 10
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
+- If the pinned pnpm or Node download fails, follow [the npm fallback](RUN-LOCALLY.md#pinned-tools-in-restricted-environments) and rerun `rer dev` from this checkout.
 - Never run install, setup, reset or deploy for this, and never ask for an
   email, port, password or answers file.
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
@@ -99,9 +100,9 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and suppressed local
-mail. It has no product domain or background jobs.
+Choose and verify the edition UX before changing product behavior. Pantry
+already has a bookkeeping domain, owner/operator auth, D1, scheduled work and
+suppressed local mail.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

@@ -18,7 +18,9 @@ This brings its own Node; you do not need to install Node first. `rer` is the Ru
 npx -y @runeditrun/rer dev just-every/run-pantry
 ```
 
-It clones Pantry into a `run-pantry` folder, installs it (a few minutes the first time) and starts it in the background. When it is ready it prints:
+These commands clone Pantry into a `run-pantry` folder and install it, which can take a few minutes. If you already have a checkout, run `rer dev` from its root so you launch your current branch. If `rer` is missing and you have npm, run `npx -y @runeditrun/rer cli install`, then `export PATH="$HOME/.local/bin:$PATH"` in the shell that will run Pantry. See [pinned tools in restricted environments](RUN-LOCALLY.md#pinned-tools-in-restricted-environments) if the automatic Node or pnpm download fails.
+
+The app stays in the foreground in a terminal and detaches in a non-interactive shell. When it is ready it prints:
 
 - `RER_READY` with the address Pantry answers on, such as `http://127.0.0.1:8787`;
 - `RER_OPEN` with a link that opens Pantry signed in as you, the owner. Open it in your browser on the same computer, and treat it like a password.
