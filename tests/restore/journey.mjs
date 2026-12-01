@@ -184,6 +184,11 @@ async function archivedBooks(t) {
   const lead = await command('contact.save', { kind: 'customer', name: 'Synthetic Pantry Lead', email: 'synthetic-pantry-lead@example.test', internalNotes: 'Synthetic lead private note' })
   const latestCustomer = (await (await context.request.get(`${server.origin}/api/pantry/state`)).json()).contacts.find(c => c.id === customer.id)
   await command('contact.save', { id: customer.id, revision: latestCustomer.revision, kind: 'customer', email: 'synthetic-pantry-customer@example.test', phone: 'synthetic-pantry-phone', billingAddress: 'Synthetic Pantry Address', internalNotes: 'Synthetic Pantry private note', contacts: [{ name: 'Synthetic Pantry Billing', email: 'synthetic-pantry-billing@example.test', roles: ['billing'] }] })
+  const collections = await command('collections.prepare', {})
+  const collection = collections.cases.find(c => c.invoice_id === brandedDraft.id)
+  const dates = [7, 14, 21].map(days => new Date(Date.parse(collections.today) + days * 86400000).toISOString().slice(0, 10))
+  const installment = await command('collections.installments.preview', { id: brandedDraft.id, revision: collection.revision, dates })
+  await command('collections.installments.approve', { id: brandedDraft.id, revision: installment.revision })
   // Erasure refuses unresolved balances. Settle through the same payment door
   // a person uses before capturing the pre-erasure backup and book totals.
   const salesBeforeBackup = await (await context.request.get(`${server.origin}/api/pantry/sales`)).json()
@@ -191,6 +196,9 @@ async function archivedBooks(t) {
     const amount = (invoice.open_cents / 100).toFixed(2)
     await command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-09-30', amount, bankAccountId: invoiceState.bankAccounts[0].id, allocations: [{ targetId: invoice.id, amount }] })
   }
+  const paidCollections = await (await context.request.get(`${server.origin}/api/pantry/collections`)).json()
+  const savedProposal = paidCollections.cases.find(c => c.invoice_id === brandedDraft.id).installmentPlan.proposal
+  assert.equal(savedProposal.needsReview, true, 'the paid invoice retains its approved installment history')
   const webhook=await command('webhook.create',{destination:'https://receiver.example.test/pantry',events:['created']})
   await command('contact.save',{kind:'customer',name:'Synthetic Pantry webhook enquiry',email:'synthetic-pantry-webhook@example.test'})
   const dimensionEvidence=await dimensionsForRestore(context,server.origin)
@@ -244,7 +252,7 @@ async function archivedBooks(t) {
   assert.equal(archivedSubscriptions.find(row=>row.id===webhook.id).enabled,0)
 
 
-  return { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead }
+  return { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead, savedProposal }
 }
 
 async function startOver(fixture) {
@@ -266,7 +274,7 @@ async function startOver(fixture) {
 export async function roundTripRestore(t) {
   await (await import('../api/hosted-restore-flow.mjs')).hostedRestoreFlow(t)
   const fixture = await archivedBooks(t)
-  const { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead } = fixture
+  const { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead, savedProposal } = fixture
   let server, context
   // Restore into a fresh install, as the docs say: import first, then set up the owner.
   const second = await fresh(), port2 = await freePort()
@@ -285,6 +293,9 @@ export async function roundTripRestore(t) {
   const restoredMail = await (await context.request.get(`${server.origin}/api/pantry/autopay/${customer.id}`)).json()
   assert.deepEqual(restoredMail.noticeRecipients, mailStop.noticeRecipients, 'recipient hours and complaint stops survive restore')
   assert.equal(restoredMail.policy, null, 'restoring a negative mail preference grants no charge authority')
+  const restoredCollections = await (await context.request.get(`${server.origin}/api/pantry/collections`)).json()
+  const restoredProposal = restoredCollections.cases.map(c => c.installmentPlan.proposal).find(p => p?.revision === savedProposal.revision)
+  assert.deepEqual(restoredProposal, savedProposal, 'the full installment schedule and approval history survive restore')
 
   const restored = await snapshot(context, server.origin, 'acme-a-778.pdf')
   assert.deepEqual(restored.view, before.view, 'the fresh install holds the same books')

@@ -226,7 +226,7 @@ test('AGENT-008 five collection drafts require exact owner approval, stop at pro
 })
 
 test('AGENT-008 installment proposals require exact owner review of the current balance', async t => {
-  const h = await harness()
+  const h = await harness({ clock: '2026-10-01T12:00:00Z' })
   t.after(h.close)
   const { collectionsScenario } = await import('./collections-journey.mjs')
   const { bank, invoices: [invoice, other] } = await collectionsScenario(h)
@@ -236,9 +236,11 @@ test('AGENT-008 installment proposals require exact owner review of the current 
   const preview = 'collections.installments.preview', approve = 'collections.installments.approve'
   const input = { id: invoice.id, revision: (await read()).revision, dates }
   const viewer = await h.member('installment-viewer@example.test', 'viewer')
+  await h.command(preview, input, '', 401)
   await h.command(preview, input, viewer, 403)
   await h.command(preview, { ...input, dates: [dates[0], dates[0]] }, undefined, 400)
   await h.command(preview, { ...input, dates: ['2026-01-31', dates[0]] }, undefined, 400)
+  await h.command(preview, { ...input, dates: [dates[0], '2026-10-32'] }, undefined, 400)
   const first = await h.command(preview, input)
   let proposal = (await read()).installmentPlan.proposal
   assert.equal(proposal.revision, first.revision)
@@ -260,15 +262,35 @@ test('AGENT-008 installment proposals require exact owner review of the current 
   const mailCount = h.mail.length
   const fresh = await h.command(preview, { ...input, revision: stale.revision })
   await h.command(approve, { id: invoice.id, revision: first.revision }, undefined, 409)
-  await h.command(approve, { id: invoice.id, revision: fresh.revision })
-  await h.command(approve, { id: invoice.id, revision: fresh.revision }, undefined, 409)
+  const decisions = await Promise.all([1, 2].map(() => h.send('/api/pantry/command/' + approve,
+    { id: invoice.id, revision: fresh.revision }, { cookie: h.owner })))
+  assert.deepEqual(decisions.map(response => response.status).sort(), [200, 409])
   proposal = (await read()).installmentPlan.proposal
   assert.deepEqual(proposal.installments, dates.map(dueDate => ({ dueDate, amountCents: 2500 })))
   assert.equal(proposal.openCents, 7500)
   assert.equal(proposal.approvedBy, 'owner@example.test')
+  assert.equal(proposal.approvedAt, decisions.find(response => response.status === 200).value.approvedAt)
   assert.equal(proposal.needsReview, false)
   assert.equal(h.mail.length, mailCount)
   assert.deepEqual(await h.view('reports/trial-balance?to=' + today + '&basis=accrual'), before)
+
+  const otherCase = async () => at((await h.view('collections')).cases, c => c.invoice_id === other.id)
+  const otherInput = { id: other.id, revision: (await otherCase()).revision, dates }
+  const beforeReversal = await h.command(preview, otherInput)
+  const payment = await h.command('payment.record', { direction: 'received', contactId: other.customer_id, date: today,
+    amount: '25.00', bankAccountId: bank.id, allocations: [{ targetId: other.id, amount: '25.00' }] })
+  await h.command('journal.reverse', { id: payment.journal_id, date: today, memo: 'Payment returned' })
+  assert.equal((await otherCase()).currentOpen, 10000)
+  assert.equal((await otherCase()).installmentPlan.proposal.needsReview, true)
+  await h.command(approve, { id: other.id, revision: beforeReversal.revision }, undefined, 409)
+
+  const pending = await h.command(preview, otherInput)
+  // The lock fixture isolates the installments fence from the month-end checklist.
+  await h.db.prepare(`INSERT INTO pt_periods (id, start_date, end_date, status, revision)
+    VALUES ('2026-10', '2026-10-01', '2026-10-31', 'locked', 'synthetic-lock')`).run()
+  assert.match((await h.command(approve, { id: other.id, revision: pending.revision }, undefined, 409)).error, /locked/)
+  assert.match((await h.command(preview, otherInput, undefined, 409)).error, /locked/)
+  assert.equal((await otherCase()).installmentPlan.proposal.approvedAt, undefined)
 })
 
 test('AGENT-007 book questions equal posted reports on both bases, explain comparisons and save as custom reports', async t => {

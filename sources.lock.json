@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "50b69c27e5a687b3d9b55ec67b66ca8440b8479dd690b17e68139f32e82708ed",
+      "sha256": "cbb34548100135aaa2e0ae474095128e19190499a8e308478ea97afccb6d7177",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "9f36f163cdefa2d838fd2b8318f820a65786bd9103ee5c185f69d39ddde42019",
+      "sha256": "619409eb5294e1c4bfb4d38e8951668bb4b96d1872c3856701661ae58998736f",
       "executable": false
     },
     "DEMO.md": {
@@ -4600,7 +4600,7 @@
       "executable": false
     },
     "src/pantry/collections/installments.ts": {
-      "sha256": "3f5e4a6354d03e15b86d25c98c9ea09fb88741493a0c752056a4a7358e070a3c",
+      "sha256": "14b62f32552bb133845202fdd1e22b2766596697a60573aea4dd3a0608729faf",
       "executable": false
     },
     "src/pantry/connected-match.ts": {
@@ -6560,7 +6560,7 @@
       "executable": false
     },
     "src/ui/collections.tsx": {
-      "sha256": "12ce47cd0ae43176e196356ad317ef306b265e07f51ec1299f296e1bf9f83775",
+      "sha256": "3927d016fa9a2a83ebe466671d73e4b04efab34018df8a13619e50cc7b2cb76d",
       "executable": false
     },
     "src/ui/connected-settings.tsx": {
@@ -7016,7 +7016,7 @@
       "executable": false
     },
     "tests/api/agent.test.mjs": {
-      "sha256": "1f8a3d4aefde9eeeb7cff9360db9eb86d5bc0e4f138546e214c956a48a261bc0",
+      "sha256": "daa5bd5e647800b3da326654d82a90ec154c3684bc7ded0aa078a9aed942167f",
       "executable": false
     },
     "tests/api/approved-write-off-journey.mjs": {
@@ -7420,7 +7420,7 @@
       "executable": false
     },
     "tests/app/collections-journey.mjs": {
-      "sha256": "bf925075c1c7c4bf18c57623fc593018e5aef5b195162f18b500bed98f07f604",
+      "sha256": "96d63670e7c9ccbf8222ad5c6e78559c12ea164c6f7f0a0ed446afdf8546e835",
       "executable": false
     },
     "tests/app/custom-reports.test.mjs": {
@@ -7684,7 +7684,7 @@
       "executable": false
     },
     "tests/restore/journey.mjs": {
-      "sha256": "a81cf0944a03499aa0006b23bdc2137388120eb3ba19ec777fe6af5757f551bb",
+      "sha256": "dbcd290e637397752b137fce224a648ca66512634f6a711447d90c4e4e247af9",
       "executable": false
     },
     "tests/restore/restore.test.mjs": {

@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from 'react'
-import { Card,Field,Form,PageHead,Table,command,day,usd,useView,Loading,type D } from './kit'
+import { Action,Card,Field,Form,PageHead,Table,command,day,usd,useView,Loading,type D } from './kit'
 export function Collections(){const {data,error,reload}=useView<D>('collections')
  if(!data)return <Loading error={error} what="collection drafts"/>
  return <><PageHead title="Collection drafts" lead="Review the facts and exact message before sending. Promises, disputes and paid invoices stay out of chasing."/>
@@ -31,20 +31,23 @@ export function Collections(){const {data,error,reload}=useView<D>('collections'
 function InstallmentPlan({ draft, today, reload }: { draft: D; today: string; reload: () => Promise<void> }) {
  const { maxCount, proposal } = draft.installmentPlan
  const [count, setCount] = useState<number>(proposal?.installments.length ?? 3)
+ const [editedRevision, setEditedRevision] = useState<string>()
+ const edited = proposal && editedRevision === proposal.revision
+ const markEdited = () => setEditedRevision(proposal?.revision)
  const installments = Math.min(count, maxCount)
  return <details>
   <summary>Installment proposal</summary>
-  {maxCount > 0 && <Form label="Preview installments" onDone={reload} submit={fields => command('collections.installments.preview', {
+  {maxCount > 0 && <Form key={proposal?.revision} label="Preview installments" onDone={reload} submit={fields => command('collections.installments.preview', {
    id: draft.invoice_id, revision: draft.revision,
    dates: Array.from({ length: installments }, (_, i) => fields[`dueDate${i}`]),
   })}>
    <p>Choose due dates to split the open balance. Approval records the proposed schedule in Pantry.</p>
    <Field label="Number of installments" name="count" required value={String(installments)}
     options={Array.from({ length: maxCount - 1 }, (_, i) => ({ value: String(i + 2), label: String(i + 2) }))}
-    onChange={(event: ChangeEvent<HTMLSelectElement>) => setCount(Number(event.target.value) || 3)}/>
+    onChange={(event: ChangeEvent<HTMLSelectElement>) => { setCount(Number(event.target.value) || 3); markEdited() }}/>
    {Array.from({ length: installments }, (_, i) =>
     <Field key={i} label={`Installment ${i + 1} due date`} name={`dueDate${i}`} type="date" min={today}
-     defaultValue={proposal?.installments[i]?.dueDate} required/>)}
+     defaultValue={proposal?.installments[i]?.dueDate} onChange={markEdited} required/>)}
   </Form>}
   {proposal && <>
    <p>Proposed total {usd(proposal.openCents)}.</p>
@@ -54,10 +57,13 @@ function InstallmentPlan({ draft, today, reload }: { draft: D; today: string; re
    </Table>
    {proposal.approvedAt && <p>Approved by {proposal.approvedBy} on {day(proposal.approvedAt)}.</p>}
    {proposal.needsReview && <p>This proposal requires a fresh review.</p>}
-   {!proposal.needsReview && !proposal.approvedAt && <Form key={proposal.revision} label="Approve installment proposal"
-    onDone={reload} submit={() => command('collections.installments.approve', { id: draft.invoice_id, revision: proposal.revision })}>
-    {null}
-   </Form>}
+   {!proposal.needsReview && !proposal.approvedAt && <>
+    {edited && <p>Preview your changes before approving.</p>}
+    <Action key={proposal.revision} disabled={edited} tone="primary" run={async () => {
+     await command('collections.installments.approve', { id: draft.invoice_id, revision: proposal.revision })
+     await reload()
+    }}>Approve installment proposal</Action>
+   </>}
   </>}
  </details>
 }
