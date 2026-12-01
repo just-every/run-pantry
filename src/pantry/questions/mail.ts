@@ -11,14 +11,24 @@ import { operatorMail, mailOff } from '../../mail.server.mjs'
 import { parseMime as parseBaseMime } from '../../modules/mail/src/inbound/mime.mjs'
 import { ownerEmail } from '../access'
 import { now, uid, type Data } from '../core'
-import { all, one, q, run } from '../db'
+import { all, changed, guard, one, q, run } from '../db'
 import { questionRecipients } from './recipients'
 import { pantryAddress } from '../receipts/mail'
 import { answer, confirm, hear, ownerByEmail, memberByEmail, effectMessage, financialQuestionAllowed } from './answer'
-import { AGENT, OPEN, parse, say, type Question } from './store'
+import { AGENT, OPEN, parse, say, type AgentSettings, type Question } from './store'
+import { cardholderCharge } from '../receipts/attachments'
+import { attachCardholderReceipt, cardholderReplyKey, cardholderStillAssigned, cardholderUploadLink, currentCardholder, isCardholderReceipt, receiptFileLimit, receiptFileType, type CardholderCharge } from './cardholders'
 
 type MailResult = { status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }
 type Mailer = { send(message: Data): Promise<MailResult> }
+type Budget = { settings: AgentSettings; at: string }
+type CardholderEnvelope = { from: string; replyTo: string | null }
+
+const mailRoom = `EXISTS (SELECT 1 FROM pt_books_agent WHERE id = 1 AND email_on = 1 AND revision = ?
+  AND (SELECT COUNT(*) FROM pt_question_mail_attempts WHERE attempted_at >= ?) < per_day)`
+const ordinaryRecipient = `p.receipt_card_revision IS NULL AND NOT (p.kind = 'missing-receipt' AND p.subject_kind = 'journal'
+  AND EXISTS (SELECT 1 FROM (${cardholderCharge}) WHERE id = p.subject_id))`
+const noAttemptToday = `NOT EXISTS (SELECT 1 FROM pt_question_mail_attempts m WHERE m.question_id = p.id AND m.attempted_at >= ?)`
 
 /** Whether this install can email questions: 'ready', 'local' (this computer sends none) or 'none'. */
 export function mailState(env: Bindings): 'ready' | 'local' | 'none' {
@@ -28,9 +38,10 @@ export function mailState(env: Bindings): 'ready' | 'local' | 'none' {
 
 export const questionLink = (env: Bindings, id: string) => `${runtimeBindings(env).AUTH_ORIGIN}/app/questions?q=${encodeURIComponent(id)}`
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
+export const subjectRef = (ref: string) => `[Books ${ref}]`
 const questionSubject = (qn: Question) => {
   const summary = (qn.question.length <= 90 ? qn.question : qn.title).slice(0, 90).replace(/\p{Surrogate}$/u, '')
-  return `${branding.name}: ${summary} [Books ${qn.ref}]`
+  return `${branding.name}: ${summary} ${subjectRef(qn.ref)}`
 }
 
 async function sender(db: D1Database, env: Bindings) {
@@ -41,14 +52,15 @@ async function sender(db: D1Database, env: Bindings) {
 }
 
 /** Send one message about a question and say how it went. */
-async function deliver(env: Bindings, db: D1Database, to: string, subject: string, text: string, html: string): Promise<{ status: 'sent' | 'local' | 'no-mail' | 'failed'; detail: string }> {
+async function deliver(env: Bindings, db: D1Database, to: string, subject: string, text: string, html: string, cardholder?: CardholderEnvelope): Promise<{ status: 'sent' | 'local' | 'no-mail' | 'failed' | 'held'; detail: string }> {
   const mailer = operatorMail(runtimeBindings(env)) as unknown as Mailer | undefined
   if (!mailer) return { status: 'no-mail', detail: 'No mail provider is set up for this installation, so Pantry asks in the app only.' }
-  const s = await sender(db, env), replyTo = await pantryAddress(db, env)
-  if (!s.from) return { status: 'no-mail', detail: 'MAIL_FROM is not set for this installation, so Pantry asks in the app only.' }
+  const { from, replyTo } = cardholder ?? { from: (await sender(db, env)).from, replyTo: await pantryAddress(db, env) }
+  if (!from) return { status: 'no-mail', detail: 'MAIL_FROM is not set for this installation, so Pantry asks in the app only.' }
   try {
-    const result = await mailer.send({ deliveryId: uid(), from: s.from, to: [to], subject, text, html, ...(replyTo ? { replyTo } : {}) })
+    const result = await mailer.send({ deliveryId: uid(), from, to: [to], subject, text, html, ...(replyTo ? { replyTo } : {}) })
     if (result.status === 'development') return { status: 'local', detail: 'This computer sends no email; the question waits here in Pantry.' }
+    if (result.status === 'uncertain' && cardholder) return { status: 'held', detail: 'The mail provider did not confirm acceptance.' }
     return result.status === 'accepted' || result.status === 'uncertain' ? { status: 'sent', detail: result.providerMessageId ?? '' } : { status: 'failed', detail: `The mail provider answered ${result.status}${result.code ? ` (${result.code})` : ''}.` }
   } catch (error) {
     const code = (error as Error)?.name === 'MailValidationError' ? (error as Data).code : null
@@ -75,16 +87,74 @@ function questionBody(qn: Question, link: string, replies: boolean, business: st
 }
 
 /** Email one question to the owner and record the outcome on it. */
-export async function emailQuestion(env: Bindings, db: D1Database, qn: Question) {
+export async function emailQuestion(env: Bindings, db: D1Database, qn: Question, budget?: Budget) {
   const to = qn.assignee || await ownerEmail(db, env), s = await sender(db, env)
   if (qn.assignee && !(await questionRecipients(db)).some(p => p.email === to)) {
     await run(db, [q("UPDATE pt_questions SET email_status = 'failed', email_detail = ? WHERE id = ?", 'The mentioned person no longer has full, unmasked access to these books.', qn.id)])
     return 'failed'
   }
   const { text, html } = questionBody(qn, questionLink(env, qn.id), !!await pantryAddress(db, env), s.business)
+  if (budget && mailState(env) === 'ready') {
+    const { at, settings } = budget, day = at.slice(0, 10)
+    const claim = await db.prepare(`INSERT INTO pt_question_mail_attempts (id, question_id, attempted_at)
+      SELECT ?, p.id, ? FROM pt_questions p WHERE p.id = ? AND p.revision = ? AND p.status = 'open' AND p.email_status IN ('', 'failed')
+      AND ${ordinaryRecipient} AND ${noAttemptToday} AND ${mailRoom}`).bind(uid(), at, qn.id, qn.revision, day, settings.revision, day).run()
+    if (claim.meta.changes !== 1) return null
+  }
   const sent = to ? await deliver(env, db, to, questionSubject(qn), text, html) : { status: 'no-mail' as const, detail: 'The owner has no email address.' }
   await run(db, [q('UPDATE pt_questions SET email_status = ?, emailed_at = ?, emailed_to = ?, email_detail = ? WHERE id = ?', sent.status, sent.status === 'sent' ? now() : null, to || null, sent.detail, qn.id),
     ...(sent.status === 'sent' ? [say(qn.id, AGENT.email, 'agent', `Emailed this question to ${to}.`)] : [])])
+  return sent.status
+}
+
+type CardholderRequest = Question & { card: CardholderCharge }
+
+export async function waitingForCardholders(db: D1Database, due: string) {
+  const rows = await all(db, `SELECT p.*, card.email AS card_email, card.assignment_revision, card.card_name, card.number_last4, card.amount_cents AS card_amount
+    FROM pt_questions p JOIN (${cardholderCharge}) card ON card.id = p.subject_id
+    WHERE p.kind = 'missing-receipt' AND p.subject_kind = 'journal' AND p.status = 'open'
+      AND (p.receipt_card_revision IS NOT card.assignment_revision OR
+        (p.receipt_card_replied_at IS NULL AND p.receipt_card_attempted_at <= ?))
+    ORDER BY p.receipt_card_attempted_at, p.asked_at, p.record_date, p.id LIMIT 20`, due)
+  return rows.map((r): CardholderRequest => ({ ...parse(r), card: {
+    id: r.subject_id, email: r.card_email, assignment_revision: r.assignment_revision,
+    card_name: r.card_name, number_last4: r.number_last4, amount_cents: r.card_amount,
+  } }))
+}
+
+export async function emailCardholder(env: Bindings, qn: CardholderRequest, { settings, at }: Budget) {
+  const db = env.DB, { card } = qn
+  const same = qn.receipt_card_revision === card.assignment_revision
+  const reminder = same && !!qn.emailed_at
+  const [link, replyKey, { from }, replyTo] = await Promise.all([
+    cardholderUploadLink(env, qn, card.assignment_revision), cardholderReplyKey(env, qn, card.assignment_revision), sender(db, env), pantryAddress(db, env),
+  ])
+  const title = `${reminder ? 'Reminder: receipt' : 'Receipt'} for your card ending ${card.number_last4}`
+  const prompt = `${qn.question} Card ending ${card.number_last4}.`
+  const how = replyTo ? 'Reply to this email with the receipt attached, or use the private upload link.' : 'Use the private upload link to send a photo or PDF.'
+  // Claim this attempt before contacting the mail provider. Concurrent checks
+  // cannot send the same email; an interrupted attempt waits a full interval.
+  const [claim] = await db.batch([
+    db.prepare(`UPDATE pt_questions SET receipt_card_revision = ?, receipt_card_attempted_at = ?,
+        receipt_card_replied_at = ?, emailed_to = ?, emailed_at = ?, email_status = 'held', email_detail = ?
+      WHERE id = ? AND revision = ? AND status = 'open' AND receipt_card_revision IS ?
+        AND receipt_card_attempted_at IS ? AND receipt_card_replied_at IS ? AND ${mailRoom} AND ${cardholderStillAssigned}`)
+      .bind(card.assignment_revision, at, same ? qn.receipt_card_replied_at : null, card.email, reminder ? qn.emailed_at : null,
+        'Awaiting confirmation from the mail provider.', qn.id, qn.revision, qn.receipt_card_revision, qn.receipt_card_attempted_at,
+        qn.receipt_card_replied_at, settings.revision, at.slice(0, 10), qn.subject_id, card.assignment_revision, card.email),
+    db.prepare(`INSERT INTO pt_question_mail_attempts (id, question_id, attempted_at) SELECT ?, ?, ? WHERE changes() = 1`).bind(uid(), qn.id, at),
+  ])
+  if (claim.meta.changes !== 1) return null
+
+  const sent = await deliver(env, db, card.email, `${title} [Receipt ${replyKey}] ${subjectRef(qn.ref)}`,
+    `${prompt}\n\n${how}\n${link}\n`,
+    `<p>${escapeHtml(prompt)}</p><p>${how}</p><p><a href="${escapeHtml(link)}">Send your receipt</a></p>`, { from, replyTo })
+  await run(db, [
+    q(`UPDATE pt_questions SET email_status = ?, emailed_at = ?, email_detail = ?
+      WHERE id = ? AND receipt_card_revision = ? AND receipt_card_attempted_at = ?`,
+    sent.status, sent.status === 'sent' ? at : reminder ? qn.emailed_at : null, sent.detail, qn.id, card.assignment_revision, at),
+    ...(sent.status === 'sent' ? [say(qn.id, AGENT.email, 'agent', `Emailed ${reminder ? 'a receipt reminder' : 'a receipt request'} to ${card.email}.`)] : []),
+  ])
   return sent.status
 }
 
@@ -114,11 +184,37 @@ export function replyText(m: { text: string | null; html: string | null }) {
   return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
-const RECEIPT = /^(application\/pdf|image\/(png|jpeg|webp|gif))$/
 export type ReplyOutcome = { result: 'not-mine' } | { result: 'refused'; reason: string } | { result: 'filed' | 'answered' | 'confirm' | 'unclear'; question: string }
 
+async function receiveCardholderReply(env: Bindings, qn: Question, m: Parsed, envelopeFrom?: string): Promise<ReplyOutcome> {
+  const db = env.DB, card = await currentCardholder(db, qn), from = m.from?.toLowerCase()
+  if (!card || !from || from !== card.email || (envelopeFrom && envelopeFrom.toLowerCase() !== from) ||
+      qn.receipt_card_revision !== card.assignment_revision || qn.emailed_to !== from) {
+    return { result: 'refused', reason: 'Only the current cardholder can reply to this receipt request' }
+  }
+  const replyKey = /\[Receipt ([0-9a-f]{32})\]/.exec(m.subject ?? '')?.[1]
+  if (!replyKey || replyKey !== await cardholderReplyKey(env, qn, card.assignment_revision)) {
+    return { result: 'refused', reason: 'Reply to the current receipt request or use its upload link' }
+  }
+  if (!OPEN.includes(qn.status)) return { result: 'answered', question: qn.id }
+  const file = m.attachments.find(a => isCardholderReceipt(a.content, a.contentType))
+  if (file) {
+    await attachCardholderReceipt(db, qn, card, { name: file.filename || 'receipt', mediaType: file.contentType, bytes: file.content }, 'email')
+    return { result: 'filed', question: qn.id }
+  }
+  if (m.attachments.length) return { result: 'refused', reason: 'Attach the receipt as a photo or PDF up to 1.5 MB' }
+  const words = replyText(m)
+  if (!words) return { result: 'unclear', question: qn.id }
+  await run(db, [
+    guard(cardholderStillAssigned, qn.subject_id, card.assignment_revision, card.email),
+    q("UPDATE pt_questions SET receipt_card_replied_at = ?, revision = ? WHERE id = ? AND revision = ? AND status IN ('open', 'confirm')", now(), uid(), qn.id, qn.revision), changed(),
+    say(qn.id, from, 'email', words),
+  ])
+  return { result: 'answered', question: qn.id }
+}
+
 /** One message delivered to the Pantry address (receipts/mail.ts asks here first). Anything without a question reference is not a reply. */
-export async function receiveReply(env: Bindings, raw: Uint8Array): Promise<ReplyOutcome> {
+export async function receiveReply(env: Bindings, raw: Uint8Array, envelopeFrom?: string): Promise<ReplyOutcome> {
   const db = env.DB
   let m: Parsed
   try { m = parseMime(raw, LIMITS) } catch { return { result: 'not-mine' } }
@@ -127,7 +223,9 @@ export async function receiveReply(env: Bindings, raw: Uint8Array): Promise<Repl
   if (!ref) return { result: 'not-mine' }
   const row = await one(db, 'SELECT * FROM pt_questions WHERE ref = ?', ref)
   if (!row) return { result: 'not-mine' }
-  const qn = parse(row), owner = await ownerEmail(db, env), from = String(m.from ?? '').toLowerCase()
+  const qn = parse(row)
+  if (qn.receipt_card_revision || await currentCardholder(db, qn)) return receiveCardholderReply(env, qn, m, envelopeFrom)
+  const owner = await ownerEmail(db, env), from = String(m.from ?? '').toLowerCase()
   const recipient = qn.assignee || owner
   if (!from || from !== recipient || (qn.emailed_to && from !== qn.emailed_to)) return { result: 'refused', reason: 'Only the question’s recipient answers by email' }
   const by = from === owner ? ownerByEmail(owner) : await memberByEmail(db, from), words = replyText(m)
@@ -137,7 +235,7 @@ export async function receiveReply(env: Bindings, raw: Uint8Array): Promise<Repl
     await run(db, [say(qn.id, by.audit.email, 'email', words || '(an empty reply)'), say(qn.id, AGENT.email, 'agent', 'This question was already settled, so the reply changed nothing.')])
     return { result: 'answered', question: qn.id }
   }
-  const file = qn.kind === 'missing-receipt' ? m.attachments.find(a => RECEIPT.test(a.contentType) && a.content.length <= 1_500_000) : null
+  const file = qn.kind === 'missing-receipt' ? m.attachments.find(a => receiptFileType.test(a.contentType) && a.content.length <= receiptFileLimit) : null
   if (file) { await answer(env, db, qn.id, { document: { name: file.filename || 'receipt', mediaType: file.contentType, bytes: file.content }, note: words.slice(0, 500) }, by); return { result: 'filed', question: qn.id } }
   if (qn.status === 'confirm' && /^(yes|y|yep|yeah|ok|okay|sure|do it|file it|approve)\b/i.test(words)) {
     await confirm(env, db, qn.id, true, by)
@@ -169,11 +267,12 @@ export async function receiveReply(env: Bindings, raw: Uint8Array): Promise<Repl
   return { result: heard.result, question: qn.id }
 }
 
-/** Questions emailed today, to keep to the owner's daily limit. */
-export async function emailedToday(db: D1Database) {
-  return Number((await one(db, "SELECT COUNT(*) AS n FROM pt_questions WHERE email_status = 'sent' AND emailed_at >= ?", new Date().toISOString().slice(0, 10)))?.n ?? 0)
+/** Count the actual automatic attempts, including a provider refusal or timeout. */
+export async function attemptedToday(db: D1Database, at: string) {
+  return Number((await one(db, 'SELECT COUNT(*) AS n FROM pt_question_mail_attempts WHERE attempted_at >= ?', at.slice(0, 10)))?.n ?? 0)
 }
 
-export async function waitingForEmail(db: D1Database) {
-  return (await all(db, "SELECT * FROM pt_questions WHERE status = 'open' AND email_status IN ('', 'failed') ORDER BY asked_at, record_date LIMIT 20")).map(parse)
+export async function waitingForEmail(db: D1Database, at: string) {
+  return (await all(db, `SELECT p.* FROM pt_questions p WHERE p.status = 'open' AND p.email_status IN ('', 'failed')
+    AND ${ordinaryRecipient} AND ${noAttemptToday} ORDER BY p.asked_at, p.record_date LIMIT 20`, at.slice(0, 10))).map(parse)
 }

@@ -2,12 +2,14 @@
 import { authority, who } from '../access'
 import type { Command } from '../context'
 import { now, requireThat, text, uid, usd } from '../core'
-import { all, audit, changed, one, periodOpen, q, run } from '../db'
+import { all, audit, changed, guard, one, periodOpen, q, run } from '../db'
 import { recordView } from '../records'
 import { reportSource } from './report-source'
 import { emailQuestion } from './mail'
 import { questionRecipients, recipientLive } from './recipients'
 import { newRef, OPEN, question, say } from './store'
+import { currentCardholder } from './cardholders'
+import { cardholderCharge } from '../receipts/attachments'
 
 export const accountants = (db: D1Database) => all(db, "SELECT email, name FROM pt_members WHERE active = 1 AND role = 'accountant' ORDER BY name, email")
 async function assignee(db: D1Database, value: unknown) {
@@ -44,8 +46,10 @@ const ask: Command = { need: 'record', async run(c, b) {
 const assign: Command = { need: 'record', async run(c, b) {
   const qn = await question(c.db, text(b.id, 'Question')), to = await assignee(c.db, b.assignee)
   requireThat(OPEN.includes(qn.status), 'This question is already answered', 409)
+  requireThat(!qn.receipt_card_revision && !await currentCardholder(c.db, qn), 'Change the cardholder in Questions settings', 409)
   await run(c.db, [authority(c.actor, 'record'), recipientLive(to),
-    q("UPDATE pt_questions SET assignee = ?, email_status = '', emailed_to = NULL, emailed_at = NULL, revision = ? WHERE id = ? AND revision = ?", to, uid(), qn.id, qn.revision), changed(),
+    ...(qn.kind === 'missing-receipt' && qn.subject_kind === 'journal' ? [guard(`NOT EXISTS (SELECT 1 FROM (${cardholderCharge}) WHERE id = ?)`, qn.subject_id)] : []),
+    q("UPDATE pt_questions SET assignee = ?, email_status = '', emailed_to = NULL, emailed_at = NULL, revision = ? WHERE id = ? AND revision = ? AND receipt_card_revision IS NULL", to, uid(), qn.id, qn.revision), changed(),
     say(qn.id, c.actor.email, 'app', `Asked ${to} to answer.`), audit(who(c.actor), 'question.assign', 'question', qn.id, { assignee: to })])
   await emailQuestion(c.env, c.db, await question(c.db, qn.id))
   return { question: await question(c.db, qn.id) }

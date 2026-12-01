@@ -560,8 +560,8 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 1. Leave three card lines over $75 without receipts.
 2. See requests sent to their cardholders, a reply by email attaching the receipt to the right line, a second reminder for an unanswered request, and the remaining line as a close exception until waived with a reason.
 
-**Evidence.** `src/pantry/close.ts`, `src/pantry/questions/checks.ts`, `src/ui/close.tsx`, `tests/api/receipts.test.mjs`, `tests/api/questions.test.mjs`
-**Gap.** Spending without a receipt is listed at close with "Add receipt" and "No receipt needed", and a cost over the receipt amount (default $75) with no receipt past the set age becomes a question emailed to the owner, whose reply can attach the receipt; requests to the person who made the charge, push and SMS, repeated reminders and a waivable close exception per line do not exist.
+**Evidence.** “CAPTURE-008 cardholders receive requests and unanswered reminders, attach receipts by reply or upload, and a post-grant waiver clears close” (`tests/api/questions.test.mjs`). “CAPTURE-008 the owner assigns a cardholder and sets the reminder interval, then waives a charge from Close” (`tests/app/app.test.mjs`). The overlapping-check and provider-refusal journey is in `tests/api/questions.test.mjs`. The hosted archive round trip is in `tests/api/hosted-restore-flow.mjs`.
+**Gap.** The owner assigns a card account by its last four and records email consent. Pantry emails the assigned cardholder and repeats on the owner’s schedule while unanswered. A reply with an attachment or a private photo/PDF upload files evidence against the charge. Close lists posted card charges above the threshold until the receipt or a post-grant waiver with a reason is recorded. Backups keep the assignment and its consent record, and the owner confirms consent again after restore. Pantry keeps grouped matches and split funding in the owner’s manual receipt workflow when it cannot tie the request to one charge. Coaster cardholder mapping, push and SMS remain open.
 
 ### Invoicing that gets paid
 
@@ -2154,7 +2154,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 2. See the right person contacted, follow-up after no answer, the SMS answer “that’s the Henderson deposit” prepared as a Henderson invoice match, escalation of the unanswered question and no financial effect before the policy’s exact-revision approval.
 
 **Evidence.** `src/pantry/questions/`, `src/ui/questions.tsx`, `tests/api/questions.test.mjs`
-**Gap.** Unexplained deposits, unfiled money out, missing receipts, double payments and unreachable bank balances become questions emailed to the owner or assigned to an invited accountant, answered by reply or in the app with current grants and nothing posted before the answer. People can ask the accountant about any bank line, entry or report figure/source, keep its record and answer, and answer at close; asking other people (cardholder, customer, payroll provider), SMS, Slack, Nook and push, follow-ups, escalation, payroll mismatches and connected systems do not exist.
+**Gap.** Unexplained deposits, unfiled money out, missing receipts, double payments and unreachable bank balances become questions emailed to the owner or assigned to an invited accountant, answered by reply or in the app with current grants and nothing posted before the answer. People can ask the accountant about any bank line, entry or report figure/source, keep its record and answer, and answer at close; CAPTURE-008 adds consented cardholder email requests, attachment replies and scheduled reminders. Customer and payroll-provider requests, SMS, Slack, Nook, push, escalation, payroll mismatches and connected systems remain open.
 
 #### AGENT-003 — See the effect before approving
 

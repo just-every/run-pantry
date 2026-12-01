@@ -189,20 +189,15 @@ async function receipts(c: Ctx): Promise<Issue[]> {
     choices: [{ id: 'no-receipt', label: 'There is no receipt', effect: 'Records your reason on the bill, so the close and your accountant see why.', action: { type: 'no-receipt' }, note: 'Why there is none' }],
   })
   // Spending from a bank or card with no receipt and no recorded reason, as the close's Receipts card lists it.
-  const entries = (await missingReceipts(c.db, '0000-01-01', before)).filter(e => e.amount_cents >= c.settings.receipt_cents).slice(0, 100)
+  const entries = await missingReceipts(c.db, '0000-01-01', before, c.settings.receipt_cents)
   for (const e of entries) {
-    // Only costs want a receipt; money the owner took out (equity) or a loan payment does not.
-    if (!await one(c.db, "SELECT 1 FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id WHERE l.entry_id = ? AND a.type = 'expense'", e.id)) continue
-    e.cost = e.amount_cents
-    Object.assign(e, await one(c.db, `SELECT bl.description, bl.payee, ba.name AS bank_name FROM pt_journal_lines jl JOIN pt_match_postings mp ON mp.journal_line_id = jl.id AND mp.active = 1
-      JOIN pt_match_bank_lines mb ON mb.match_id = mp.match_id AND mb.active = 1 JOIN pt_bank_lines bl ON bl.id = mb.bank_line_id JOIN pt_bank_accounts ba ON ba.id = bl.bank_account_id WHERE jl.entry_id = ? LIMIT 1`, e.id) ?? {})
-    const what = e.payee ? title(e.payee) : e.description ?? e.memo
+    const cost = e.amount_cents, what = e.payee ? title(e.payee) : e.description ?? e.memo
     out.push({
-      kind: 'missing-receipt', fingerprint: `receipt:journal:${e.id}`, subjectKind: 'journal', subjectId: e.id, period: e.entry_date.slice(0, 7), recordDate: e.entry_date, amount: -e.cost,
-      title: `Receipt for ${usd(e.cost)} ${what} on ${shortDay(e.entry_date)}`,
-      question: `Do you have the receipt for the ${usd(e.cost)} ${what} charge on ${longDay(e.entry_date)}?`,
+      kind: 'missing-receipt', fingerprint: `receipt:journal:${e.id}`, subjectKind: 'journal', subjectId: e.id, period: e.entry_date.slice(0, 7), recordDate: e.entry_date, amount: -cost,
+      title: `Receipt for ${usd(cost)} ${what} on ${shortDay(e.entry_date)}`,
+      question: `Do you have the receipt for the ${usd(cost)} ${what} charge on ${longDay(e.entry_date)}?`,
       why: `It is filed as a business cost without a receipt, ${daysBetween(e.entry_date, c.today)} days on.`,
-      facts: { Date: longDay(e.entry_date), ...(e.bank_name ? { Account: e.bank_name } : {}), ...(e.description ? { 'The bank says': e.description } : {}), Amount: usd(e.cost), Filed: e.memo },
+      facts: { Date: longDay(e.entry_date), ...(e.bank_name ? { Account: e.bank_name } : {}), ...(e.description ? { 'The bank says': e.description } : {}), Amount: usd(cost), Filed: e.memo },
       choices: [{ id: 'no-receipt', label: 'There is no receipt', effect: 'Records your reason on the entry (No receipt needed), so the close and your accountant see why.', action: { type: 'no-receipt' }, note: 'Why there is none' }],
     })
   }

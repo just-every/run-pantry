@@ -32,6 +32,7 @@ const FIELDS: Record<string, string[]> = {
   pt_customer_deposits: ['reference','memo'],
   pt_questions: ['title', 'question', 'why', 'facts', 'choices', 'pending', 'answer', 'emailed_to', 'email_detail'],
   pt_question_messages: ['body'],
+  pt_receipt_cardholders: ['email'],
   pt_receipts: ['sender', 'subject', 'read_note', 'read_vendor', 'vendor', 'vendor_key', 'read_vendor_details', 'read_draft_fields', 'read_match_fields', 'duplicate_reason'],
   pt_capture_drafts: ['payload'],
   pt_notes: ['body', 'evidence'],
@@ -127,6 +128,12 @@ export async function eraseCopies(db: D1Database, input: Input) {
           set.lines = JSON.stringify(lines.map(line => ({ ...line, description: scrub(line.description, input.values, input.marker) })))
         }
         else set[field] = replacement(row[field], field, input)
+      }
+      if (table === 'pt_receipt_cardholders' && (set.email !== row.email || set.consented_by !== undefined)) {
+        statements.push(q('DELETE FROM pt_receipt_cardholders WHERE bank_account_id = ? AND revision = ?', row.bank_account_id, row.revision), changed())
+        removed.push({ table, key: { bank_account_id: row.bank_account_id } })
+        note(table, 'rowsRemoved', 1)
+        continue
       }
       if (table === 'pt_autopay_mail_controls') {
         if (!input.member && !input.posted && row.customer_id === input.id) continue

@@ -532,3 +532,51 @@ test('AGENT-007 calculated answers, citations and saved reports at 1440 and 390'
 
 import {w9Browser} from './w9-request-journey.mjs'
 test('TAXFORM-003 and AGENT-009 private request certification and readiness at 1440 and 390',w9Browser)
+
+test('CAPTURE-008 the owner assigns a cardholder and sets the reminder interval, then waives a charge from Close', async t => {
+  const app = await worker(); t.after(() => app.close())
+  const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
+  t.after(() => browser.close())
+  const origin = app.origin, owner = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  assert.equal((await owner.request.post(origin + '/auth/bootstrap', { headers: { origin }, data: { token: TOKEN, displayName: 'Rosa Rivera' }, maxRedirects: 0 })).status(), 303)
+  assert.equal((await owner.request.post(origin + '/setup', { headers: { origin }, form: { confirm: 'yes' }, maxRedirects: 0 })).status(), 303)
+  await books(owner.request, origin)
+  const command = async (op, data) => {
+    const response = await owner.request.post(origin + '/api/pantry/command/' + op, { headers: { origin }, data })
+    assert.equal(response.status(), 200, await response.text())
+    return response.json()
+  }
+  const state = await (await owner.request.get(origin + '/api/pantry/state')).json()
+  const acct = Object.fromEntries(state.accounts.map(a => [a.code, a.id]))
+  await command('bank-account.save', { name: 'Travel card', institution: 'Amex', accountId: acct['2100'], numberLast4: '4242', openingDate: '2026-09-30', openingBalance: '0' })
+  const entry = await command('journal.save-draft', { date: '2026-10-05', memo: 'Convention hotel',
+    lines: [{ accountId: acct['6500'], debit: '110.00' }, { accountId: acct['2100'], credit: '110.00' }] })
+  await command('journal.post', { id: entry.id, revision: entry.revision })
+
+  const page = await owner.newPage()
+  await page.goto(origin + '/app/questions')
+  await page.getByLabel('Travel card · ending 4242').fill('maya@example.test')
+  await page.getByLabel('The cardholder agreed to receive receipt requests by email').check()
+  await page.getByRole('button', { name: 'Save cardholder', exact: true }).click()
+  await page.getByText('Cardholder saved.', { exact: true }).waitFor()
+  const interval = page.getByLabel('Days between receipt reminders')
+  await interval.fill('5')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByText('Saved.', { exact: true }).waitFor()
+  await page.reload()
+  assert.equal(await page.getByLabel('Travel card · ending 4242').inputValue(), 'maya@example.test')
+  assert.equal(await interval.inputValue(), '5')
+
+  await page.goto(origin + '/app/close?period=2026-10')
+  const check = page.getByRole('row').filter({ hasText: 'Card charges have receipts or waivers' })
+  await check.getByText('Not yet', { exact: true }).waitFor()
+  await check.getByRole('link', { name: 'Open', exact: true }).click()
+  assert.equal(new URL(page.url()).hash, '#close-receipts')
+  const expense = page.locator('#close-receipts').getByRole('row').filter({ hasText: 'Convention hotel' })
+  await expense.getByText('· Travel card ending 4242', { exact: true }).waitFor()
+  await expense.getByRole('button', { name: 'No receipt needed' }).click()
+  await expense.getByLabel('Why no receipt').fill('Hotel could not resend the receipt')
+  await expense.getByRole('button', { name: 'Save reason' }).click()
+  await check.getByText('Passed', { exact: true }).waitFor()
+  await page.getByText(/Convention hotel \(Hotel could not resend the receipt\)/).waitFor()
+})

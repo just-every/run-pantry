@@ -27,6 +27,10 @@ export async function hostedRestoreFlow(t) {
   active = await harness()
   await recordHostedMigrations(active.db)
   const { acct } = await books(active)
+  const card = await active.command('bank-account.save', { name: 'Restorable card', institution: 'Test bank',
+    numberLast4: '0924', accountId: acct['2100'], openingDate: '2026-08-31', openingBalance: '0' })
+  const { cards } = await active.command('receipt.cardholder-save', { cardId: card.id, email: 'cardholder@example.test', consent: true })
+  const assignment = cards.find(row => row.id === card.id)
   const draft = await active.command('journal.save-draft', {
     date: '2026-09-30', memo: 'Synthetic hosted recovery purchase',
     lines: [{ accountId: acct['6500'], debit: '12.34' }, { accountId: acct['3000'], credit: '12.34' }],
@@ -50,7 +54,7 @@ export async function hostedRestoreFlow(t) {
   const salesEvidence = await restoredSale(active, sale.id)
   assert.equal(salesEvidence.rows.filter(table => table.rows.length === 1).length, 4)
   assert.ok(salesEvidence.pdf.includes(Buffer.from(sale.number)))
-  const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
+  const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry', email: assignment.email })
   assert.equal((await restoredSnapshot(active, document.id)).ledger.accounts.flatMap(account => account.rows).length, 6)
 
   const customer = await active.command('contact.save', { kind: 'customer', name: 'Restored expense customer' })
@@ -84,6 +88,7 @@ export async function hostedRestoreFlow(t) {
     kind: 'contact', id: lead.id, fingerprint: preview.fingerprint,
     requester: 'Synthetic requester', channel: 'in-person', reason: 'Remove obsolete enquiry', confirm: 'ERASE',
   })
+  assert.equal((await active.view('questions')).agent.cards.find(row => row.id === card.id).email, null, 'erasure removes affected cardholder consent')
   await saveHostedArchive(active.db, journal, await active.bucket('PANTRY_DOCUMENTS'))
   await active.close(); active = undefined
 
@@ -107,9 +112,15 @@ export async function hostedRestoreFlow(t) {
     billableExpenseId: billExpense.id, expenseRevision: billExpense.revision, accountId: acct['4000'], taxCode: 'exempt',
   }] }, active.owner, 409)
   assert.deepEqual(await restoredSale(active, sale.id), salesEvidence, 'native restore retains every receipt and deposit field and the issued PDF bytes')
+  const restoredCards = (await active.view('questions')).agent.cards
+  assert.deepEqual(restoredCards.find(row => row.id === card.id), { ...assignment, active: 0 })
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')
+  await active.command('receipt.cardholder-save', { cardId: card.id, revision: assignment.revision, email: assignment.email, consent: false }, active.owner, 400)
+  const renewed = await active.command('receipt.cardholder-save', { cardId: card.id, revision: assignment.revision, email: assignment.email, consent: true })
+  assert.equal(renewed.cards.find(row => row.id === card.id).active, 1)
+  assert.notEqual(renewed.cards.find(row => row.id === card.id).revision, assignment.revision, 'fresh consent revokes the archived receipt links and reply scopes')
   await active.close(); active = undefined
 
   active = await harness()

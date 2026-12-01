@@ -13,8 +13,8 @@ import { longDay, monthBounds, monthName, now, optionalText, requireThat, text, 
 import { all, approval, audit, changed, guard, one, q, run, type Sql } from './db'
 import { ageing, trialBalance } from './reports'
 import { requireEntity } from './settings'
-import { missingReceipts } from './receipts/attachments'
-import { openSummary, periodThread } from './questions/close'
+import { missingCardCharges, missingReceipts } from './receipts/attachments'
+import { openSummary, periodThread, questionsOutstanding } from './questions/close'
 import type { Command } from './context'
 
 const DEFAULT_TASKS = ['Review the trial balance', 'Review receivables and payables aging', 'Review adjusting entries']
@@ -46,6 +46,11 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
   const waived = Number((await one(db, "SELECT COUNT(*) AS n FROM pt_bills WHERE status = 'posted' AND bill_date BETWEEN ? AND ? AND evidence_waived IS NOT NULL", start, end))?.n ?? 0)
   checks.push({ key: 'evidence', title: 'Bills have source documents', ok: missing.length === 0, items: missing.map(m => ({ kind: 'bill', id: m.id, label: `${m.vendor} ${m.reference}`, date: m.bill_date, amount_cents: m.total_cents })),
     detail: missing.length ? `${missing.length} bill${missing.length === 1 ? '' : 's'} without a document or recorded reason` : waived ? `Every bill has a receipt or a recorded reason (${waived} waived)` : 'Every bill has a receipt' })
+
+  const cardCharges = await all(db, `SELECT * FROM (${missingCardCharges}) WHERE entry_date BETWEEN ? AND ? ORDER BY entry_date, number, card_id`, start, end)
+  checks.push({ key: 'card-receipts', title: 'Card charges have receipts or waivers', ok: cardCharges.length === 0,
+    items: cardCharges.map(m => ({ kind: 'journal', id: m.id, label: m.memo, date: m.entry_date, amount_cents: m.amount_cents, card: m.card_name, last4: m.number_last4 })),
+    detail: cardCharges.length ? `${cardCharges.length} card ${cardCharges.length === 1 ? 'charge needs' : 'charges need'} a receipt or waiver.` : 'No card charges above the receipt threshold need evidence.' })
 
   const ar = await ageing(db, 'receivable', end), ap = await ageing(db, 'payable', end)
   checks.push({ key: 'subledgers', title: 'Receivables and payables agree to control accounts', ok: ar.agrees && ap.agrees,
@@ -153,7 +158,8 @@ export async function lockPlan(db: D1Database, actor: Actor, id: string, note: s
     guard("(SELECT COUNT(*) FROM pt_close_tasks WHERE period = ? AND status <> 'done') = 0", id),
     guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'draft' AND entry_date BETWEEN ? AND ?)", state.start, state.end),
     guard("NOT EXISTS (SELECT 1 FROM pt_feed_accounts f JOIN pt_feed_items i ON i.id = f.item_id JOIN pt_bank_accounts b ON b.id = f.bank_account_id WHERE i.status <> 'disconnected' AND b.opening_date < ? AND (f.last_synced_at IS NULL OR f.last_synced_at < ?))", state.end, `${state.end}T23:59:59.999Z`),
-    guard("NOT EXISTS (SELECT 1 FROM pt_questions WHERE period = ? AND status IN ('open', 'confirm'))", id),
+    guard(`NOT EXISTS (SELECT 1 FROM (${missingCardCharges}) WHERE entry_date BETWEEN ? AND ?)`, state.start, state.end),
+    guard(`NOT EXISTS (SELECT 1 FROM pt_questions p WHERE p.period = ? AND ${questionsOutstanding})`, id),
     state.period
       ? q("UPDATE pt_periods SET status = 'locked', locked_by = ?, locked_at = ?, revision = ? WHERE id = ? AND revision = ? AND status = 'open'", actor.email, now(), revision, id, state.period.revision)
       : q("INSERT INTO pt_periods (id, start_date, end_date, status, locked_by, locked_at, revision) VALUES (?, ?, ?, 'locked', ?, ?, ?)", id, state.start, state.end, actor.email, now(), revision),

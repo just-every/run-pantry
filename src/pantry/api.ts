@@ -108,6 +108,7 @@ import { customer } from './customer-page'
 import { runDueWork } from './due'
 import { parse as parseQuestion, withThreads as questionThreads } from './questions/store'
 import { questionCommands, questionsView } from './questions/commands'
+import { cardholderUpload } from './questions/cardholder-upload'
 import { integrationCommands, integrationSettings } from './integrations/credentials'
 import { integrations } from './integrations/routes'
 import { recognitionCommands, recognitionView } from './recognition'
@@ -170,6 +171,7 @@ api.get('/health', c => c.json({ status: 'ok', ...deploymentHealth(c.env) }))
 registerTextingRoutes(api)
 api.route('/', customer)
 api.route('/', w9Public)
+api.route('/', cardholderUpload)
 api.use('/api/pantry/*', async (c, next) => { await next(); c.header('cache-control', 'no-store'); c.header('x-content-type-options', 'nosniff') })
 // Feed syncs that have come due run after an ordinary read answers, as well as on the Cron trigger.
 api.use('/api/pantry/*', async (c, next) => { await next(); if (c.req.method === 'GET' && await anyDue(c.env)) c.executionCtx.waitUntil(runDue(c.env, 2).catch(e => console.error(e))) })

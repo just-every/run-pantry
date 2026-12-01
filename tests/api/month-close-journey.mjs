@@ -36,7 +36,7 @@ export async function monthCloseJourney(h) {
   assert.deepEqual(report.judgments[2].evidence.entries.includes(s.expense.id), true)
   assert.equal(report.judgments[3].evidence.status, 'open')
   assert.ok(report.judgments.every(j => j.recommendation.length > 20))
-  assert.deepEqual(report.mechanical.map(c => c.key).sort(), ['bank', 'drafts', 'evidence', 'feeds', 'recognition', 'subledgers', 'trial-balance', 'unapplied'])
+  assert.deepEqual(report.mechanical.map(c => c.key).sort(), ['bank', 'card-receipts', 'drafts', 'evidence', 'feeds', 'recognition', 'subledgers', 'trial-balance', 'unapplied'])
   assert.deepEqual(report.mechanical.filter(c => c.status !== 'done').map(c => c.key), ['bank'])
   assert.deepEqual(report.scheduleExceptions, [])
   const recurring = (await h.view('recurring-journals')).templates.find(t => t.id === s.recurring.id)

@@ -14,6 +14,7 @@ const disabled = (table,row) => {
  if(table==='pt_webhook_subscriptions')return {...row,enabled:0,owner_id:''}
  if(table==='pt_feed_items')return {...row,access_token:'',status:'disconnected',claim_id:null,claim_until:null}
  if(table==='pt_tax_reminder_preferences')return {...row,enabled:0,owner_id:'',owner_email:''}
+ if(table==='pt_receipt_cardholders')return {...row,active:0}
  if(table==='pt_tax_reminder_batches')return {...row,status:row.status==='draft'?'cancelled':row.status}
  if(table==='pt_w9_requests')return {...row,token_hash:null}
  if(table==='pt_estimates')return {...row,link_token:null}
@@ -34,7 +35,7 @@ export default {
   if (table === 'pt_document_objects' && !['ready','erased'].includes(row.state)) throw new Error('document_storage_pending')
   return disabled(table,['pt_agents','pt_integrations'].includes(table)?{...row,token_hash:`disabled:${row.id}`}:row)
  },
- importSafety: {pt_autopay_policies:{enabled:[0],owner_id:['']},pt_autopay_setups:{status:['revoked'],stripe_customer:['']},pt_text_consents:{revoked_at:['restored']},pt_tax_reminder_preferences:{enabled:[0],owner_id:[''],owner_email:['']},pt_w9_requests:{token_hash:[null]},pt_collection_cases:{approved_by:[null],approved_revision:[null]},pt_agent_permissions:{active:[0],owner_id:[''],owner_email:['']},pt_estimates:{link_token:[null]},pt_webhook_subscriptions:{enabled:[0],owner_id:['']},pt_feed_items:{access_token:[''],status:['disconnected'],claim_id:[null],claim_until:[null]},pt_agents:{active:[0]},pt_integrations:{revoked_at:['restored']}},
+ importSafety: {pt_autopay_policies:{enabled:[0],owner_id:['']},pt_autopay_setups:{status:['revoked'],stripe_customer:['']},pt_text_consents:{revoked_at:['restored']},pt_tax_reminder_preferences:{enabled:[0],owner_id:[''],owner_email:['']},pt_receipt_cardholders:{active:[0]},pt_w9_requests:{token_hash:[null]},pt_collection_cases:{approved_by:[null],approved_revision:[null]},pt_agent_permissions:{active:[0],owner_id:[''],owner_email:['']},pt_estimates:{link_token:[null]},pt_webhook_subscriptions:{enabled:[0],owner_id:['']},pt_feed_items:{access_token:[''],status:['disconnected'],claim_id:[null],claim_until:[null]},pt_agents:{active:[0]},pt_integrations:{revoked_at:['restored']}},
  importRow: disabled,
  replaceableTables: ['pt_tax_reminder_preferences', 'pt_asset_settings', 'pt_dimension_settings', 'pt_retention_settings', 'pt_sending', 'pt_due_work', 'pt_books_agent', 'pt_invoice_document_settings', 'pt_invoice_templates'],
  requiredConfiguration: ['OWNER_EMAIL', 'SESSION_SECRET', 'SETUP_TOKEN', 'AUTH_ORIGIN', 'MAIL_PROVIDER', 'MAIL_FROM'],
