@@ -13,6 +13,7 @@ import { salesByItem } from './items/report'
 import { statementColumns } from './statement-columns'
 import { statementExport } from './statement-export'
 import { reportPdf } from './report-pdf'
+import { homeCurrency } from '../money'
 
 type Row = { description: string; amount: number }
 const money = (n: number) => (n / 100).toFixed(2)
@@ -74,8 +75,8 @@ export async function reportExport(db: D1Database, kind: string, from: string, t
   const label=kind==='cash-flow'?'Indirect method - accrual starting income':['receivables','payables'].includes(kind)?'Open items - accrual basis':BASIS_LABEL[basis]
   const name = `${kind}-${to}-${basis}.${format}`
   const headers = { 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store', 'x-pantry-basis': label }
-  if (format === 'xlsx') return xlsxResponse([[entity?.legal_name ?? 'Pantry', title, range, label], ['Description', 'Amount (USD)', 'Basis'], ...[...rows, ...totals].map(l => [l.description, l.amount / 100, label])], `${kind}-${to}-${basis}`, { 'x-pantry-basis': label })
+  if (format === 'xlsx') return xlsxResponse([[entity?.legal_name ?? 'Pantry', title, range, label], ['Description', `Amount (${homeCurrency()})`, 'Basis'], ...[...rows, ...totals].map(l => [l.description, l.amount / 100, label])], `${kind}-${to}-${basis}`, { 'x-pantry-basis': label })
   if (format === 'pdf') return new Response(reportPdf({ business: entity?.legal_name ?? 'Pantry', title, basis: label, range, rows, totals }), { headers: { ...headers, 'content-type': 'application/pdf' } })
-  if (format === 'csv') return new Response([[title, range, 'Amount (USD)', 'Basis'], ...[...rows, ...totals].map(l => [l.description, '', money(l.amount), label])].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n', { headers: { ...headers, 'content-type': 'text/csv; charset=utf-8' } })
+  if (format === 'csv') return new Response([[title, range, `Amount (${homeCurrency()})`, 'Basis'], ...[...rows, ...totals].map(l => [l.description, '', money(l.amount), label])].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n', { headers: { ...headers, 'content-type': 'text/csv; charset=utf-8' } })
   throw new Fault(400, 'Export format is pdf, csv or xlsx')
 }

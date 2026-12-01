@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from 'react'
-import { Action, Chip, Field, Loading, Table, command, day, usd, useView } from './kit'
+import { Action, Chip, Field, Loading, Table, command, day, moneyText, useView } from './kit'
 
 type Kind = 'w9-request' | 'w9-reminder' | 'tax'
 type Vendor = { id: string; name: string; email: string | null; optedOut: boolean }
@@ -14,7 +14,7 @@ function BatchWording({ batch }: { batch: Batch }) {
   return <div className="stack">
     {batch.items.map((item, index) => <section key={`${item.to}-${index}`} aria-label={`Message to ${item.name}`}>
       <p style={{ overflowWrap: 'anywhere' }}><strong>{item.name}</strong><span className="sub block">To: {item.to}</span></p>
-      {item.dueDate && <p>Recorded deadline: {day(item.dueDate)}{item.amountCents != null && <> · {usd(item.amountCents)} estimate</>}</p>}
+      {item.dueDate && <p>Recorded deadline: {day(item.dueDate)}{item.amountCents != null && <> · {moneyText(item.amountCents)} estimate</>}</p>}
       <p style={{ overflowWrap: 'anywhere' }}><strong>Subject:</strong> {item.subject}</p>
       <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.body}</div>
     </section>)}
@@ -74,7 +74,7 @@ export function TaxReminders({ year }: { year: number }) {
           {data.deadlines.map(deadline => <tr key={deadline.deadlineId}>
             <td>{deadline.label}</td>
             <td>{day(deadline.dueDate)}</td>
-            <td>{deadline.amountCents == null ? 'Not set' : `${usd(deadline.amountCents)} · estimate`}</td>
+            <td>{deadline.amountCents == null ? 'Not set' : `${moneyText(deadline.amountCents)} · estimate`}</td>
             <td><label className="check"><input type="checkbox" checked={selectedDeadlineIds.includes(deadline.deadlineId)} disabled={busy || (!selectedDeadlineIds.includes(deadline.deadlineId) && selectedDeadlineIds.length >= data.batchCap)} onChange={event => {
               setSelectedDeadlineIds(current => event.target.checked ? [...current, deadline.deadlineId] : current.filter(id => id !== deadline.deadlineId)); setBatch(null)
             }} /> Include {deadline.label}</label></td>

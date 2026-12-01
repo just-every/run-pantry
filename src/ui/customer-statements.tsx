@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { DeliveryChip } from './invoice-delivery'
 import { Fold } from './record-folds'
-import { command, Field, Form, Table, day, usd, useShared, type D } from './kit'
+import { command, Field, Form, Table, day, moneyText, useShared, type D } from './kit'
 
 const MODES: Record<string, string> = { 'open-items': 'Open items', 'balance-forward': 'Balance forward', 'transaction-list': 'Transaction list' }
 
@@ -21,7 +21,7 @@ export function CustomerStatements({ data, reload }: { data: D; reload: () => Pr
       {statements.map((s: D) => <tr id={`statement-${s.id}`} key={s.id}>
         <td><a href={s.document_href}>{MODES[s.mode]} statement</a></td>
         <td>{s.mode !== 'open-items' && <>{day(s.from)} – </>}{day(s.to)}</td>
-        <td>{usd(s.closing_balance_cents)}</td>
+        <td>{moneyText(s.closing_balance_cents)}</td>
         <td>{s.deliveries.map((d: D) => <div key={d.id}><span>{d.recipient}</span> <DeliveryChip status={d.status} />{d.detail && <p>{d.detail}</p>}</div>)}</td>
       </tr>)}
     </Table>

@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import { ownerEmail } from './access'
 import { all, guard, one, type Sql } from './db'
-import { requireThat, usd, type Data } from './core'
+import { requireThat, moneyText, type Data } from './core'
 import { contact } from './contacts'
 
 export const BATCH_CAP = 10, DAILY_CAP = 25
@@ -10,7 +10,7 @@ export async function taxItems(c: Context, year: number) {
   const deadlines = await all(c.db, 'SELECT * FROM pt_tax_deadlines WHERE due_date BETWEEN ? AND ? AND completed_at IS NULL ORDER BY due_date,id', `${year}-01-01`, `${year+1}-12-31`)
   const to = await ownerEmail(c.db, c.env)
   return deadlines.map(d => ({ deadlineId:d.id, revision:d.revision, name:'Owner', label:d.label, to, dueDate:d.due_date, amountCents:d.amount_cents,
-    subject:'Tax-readiness reminder', body:`Recorded deadline: ${d.label} — ${d.due_date}.${d.amount_cents === null ? '' : ` Estimated amount: ${usd(d.amount_cents)} (estimate).`} Review the recorded deadline in Pantry. This is a readiness reminder, never tax advice, payment authorization or a filing.` }))
+    subject:'Tax-readiness reminder', body:`Recorded deadline: ${d.label} — ${d.due_date}.${d.amount_cents === null ? '' : ` Estimated amount: ${moneyText(d.amount_cents)} (estimate).`} Review the recorded deadline in Pantry. This is a readiness reminder, never tax advice, payment authorization or a filing.` }))
 }
 export async function vendorItems(c: Context, ids: unknown, reminder: boolean) {
   requireThat(Array.isArray(ids) && ids.length > 0 && ids.length <= BATCH_CAP && new Set(ids).size === ids.length, 'Select one to ten distinct vendors')

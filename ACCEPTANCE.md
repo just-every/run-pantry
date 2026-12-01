@@ -1431,7 +1431,7 @@ Core · target · **partial**
 
 Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** USD stays the home currency. A customer, vendor or bank account can transact in another currency at the daily rate from a named rate source, or at an overridden rate. Realized gains and losses post on payment, and unrealized gains and losses are revalued at period end as a reversing entry the accountant approves. Reports show home-currency amounts with the foreign amounts available.
+**Requirement.** The workspace currency (D-1) stays the home currency. A customer, vendor or bank account can transact in another currency at the daily rate from a named rate source, or at an overridden rate. Realized gains and losses post on payment, and unrealized gains and losses are revalued at period end as a reversing entry the accountant approves. Reports show home-currency amounts with the foreign amounts available.
 
 **Acceptance.**
 1. Invoice a Canadian customer CA$10,000, collect it at a different rate, and see the realized gain or loss.

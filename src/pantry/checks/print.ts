@@ -1,4 +1,4 @@
-import { longDay, usd, type Data } from '../core'
+import { longDay, moneyText, type Data } from '../core'
 
 const escape = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
@@ -24,7 +24,7 @@ function checkFace(check: Data, alignment: boolean) {
     <span class="number" data-field="number">${alignment ? 'Check number' : escape(check.number)}</span>
     <span class="date" data-field="date">${alignment ? 'Date baseline' : escape(longDay(check.payment_date))}</span>
     <span class="payee" data-field="payee">${alignment ? 'Payee baseline +──────────────────────────────────+' : escape(check.payee)}</span>
-    <span class="amount" data-field="amount">${alignment ? '$0.00' : escape(usd(check.amount_cents))}</span>
+    <span class="amount" data-field="amount">${alignment ? '$0.00' : escape(moneyText(check.amount_cents))}</span>
     <span class="words" data-field="words">${alignment ? 'Written amount baseline +────────────────────────────────────────+' : escape(amountWords(check.amount_cents))}</span>
     <span class="memo" data-field="memo">${alignment ? 'Memo baseline +────────────────────+' : escape(check.memo)}</span>
     ${check.status === 'void' ? '<strong class="void">VOID</strong>' : ''}
@@ -32,9 +32,9 @@ function checkFace(check: Data, alignment: boolean) {
 }
 function stub(check: Data, batch: Data, label: string) {
   return `<section class="stub"><h2>${escape(batch.business_name)} · ${escape(label)}</h2>
-    <p>Check ${escape(check.number)} · ${escape(longDay(check.payment_date))} · ${escape(check.payee)} · ${escape(usd(check.amount_cents))}${check.status === 'void' ? ' · VOID' : ''}</p>
+    <p>Check ${escape(check.number)} · ${escape(longDay(check.payment_date))} · ${escape(check.payee)} · ${escape(moneyText(check.amount_cents))}${check.status === 'void' ? ' · VOID' : ''}</p>
     <p>${escape(batch.bank_name)} · …${escape(batch.number_last4)} · ${escape(check.memo)}</p>
-    <table><thead><tr><th>Bill / expense</th><th>Amount paid</th></tr></thead><tbody>${check.allocations.map((a: Data) => `<tr><td>${escape(a.reference)}</td><td>${escape(usd(a.amount_cents))}</td></tr>`).join('')}</tbody></table>
+    <table><thead><tr><th>Bill / expense</th><th>Amount paid</th></tr></thead><tbody>${check.allocations.map((a: Data) => `<tr><td>${escape(a.reference)}</td><td>${escape(moneyText(a.amount_cents))}</td></tr>`).join('')}</tbody></table>
     ${check.status === 'void' ? `<p>Voided ${escape(check.void_date)}: ${escape(check.void_reason)}</p>` : ''}</section>`
 }
 

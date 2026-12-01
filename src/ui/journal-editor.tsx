@@ -2,7 +2,7 @@ import { DimensionFields } from './dimensions'
 // A journal entry draft: one debit or credit per line, with the balance check
 // shown as the person types. The server decides; this only helps.
 import { useState } from 'react'
-import { accountOptions, command, Field, day, today, usd, useShared, type D } from './kit'
+import { accountOptions, command, Field, day, today, moneyText, useShared, type D } from './kit'
 
 type Line = { accountId: string; debit: string; credit: string; memo: string;className?:string;locationName?:string;projectName?:string }
 const blank = (): Line => ({ accountId: '', debit: '', credit: '', memo: '' })
@@ -38,7 +38,7 @@ export function JournalEditor({ entry, onDone }: { entry?: D; onDone: (saved: D)
         <td>{lines.length > 2 && <button type="button" className="btn btn-link" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>Remove</button>}</td>
       </tr>)}</tbody></table></div>
     <div className="balance-check"><button type="button" className="btn btn-secondary" onClick={() => setLines(ls => [...ls, blank()])}>Add line</button>
-      <strong className={debit === credit && debit > 0 ? 'tone-good' : 'tone-bad'}>Debits {usd(debit)} {debit === credit ? '=' : '≠'} Credits {usd(credit)}</strong></div>
+      <strong className={debit === credit && debit > 0 ? 'tone-good' : 'tone-bad'}>Debits {moneyText(debit)} {debit === credit ? '=' : '≠'} Credits {moneyText(credit)}</strong></div>
     <div className="form-end"><button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save draft'}</button>{error && <p role="alert" className="error">{error}</p>}</div>
   </form>
 }

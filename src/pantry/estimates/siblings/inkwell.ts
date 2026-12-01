@@ -1,6 +1,7 @@
 import { sha256, type Data } from '../../core'
 import { sourceBytes, sourceJson } from './transport'
 import { hash, hashProof, object, sourceNeed, sourceString, timestamp, type Evidence, type Source } from './model'
+import { homeCurrency } from '../../../money'
 export async function readInkwell(source:Source,estimate:Data,emails:Set<string>,originalHash:string):Promise<Evidence>{
  const base=`/api/v1/envelopes/${encodeURIComponent(source.remoteId)}/artifacts/`
  const data=await sourceJson(source,base+'handoff')
@@ -15,5 +16,5 @@ export async function readInkwell(source:Source,estimate:Data,emails:Set<string>
  const pdf=await sourceBytes(source,base+'signed',4*1024*1024)
  sourceNeed(new TextDecoder().decode(pdf.slice(0,5))==='%PDF-','source_invalid')
  sourceNeed(await sha256(pdf)===signed,'signed_mismatch')
- return {remoteRevision:signed,proof,proofHash:await hashProof(proof),pdf,pdfHash:signed,summary:{title:proof.title,status:'completed',customer_name:estimate.customer_name,contact_email:party.email,total_cents:estimate.total_cents,deposit_cents:0,currency:'USD',completed_at:proof.completed_at,original_sha256:original,signed_sha256:signed}}
+ return {remoteRevision:signed,proof,proofHash:await hashProof(proof),pdf,pdfHash:signed,summary:{title:proof.title,status:'completed',customer_name:estimate.customer_name,contact_email:party.email,total_cents:estimate.total_cents,deposit_cents:0,currency:homeCurrency(),completed_at:proof.completed_at,original_sha256:original,signed_sha256:signed}}
 }

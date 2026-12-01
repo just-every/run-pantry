@@ -8,7 +8,7 @@ import branding from '../branding.json'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { authority, ownerEmail, pantry, who } from './access'
-import { addDays, now, requireThat, text, uid, usd, type Data } from './core'
+import { addDays, now, requireThat, text, uid, moneyText, type Data } from './core'
 import { all, audit, guard, q, run } from './db'
 import { accountants } from './questions/accountant'
 import { businessDay, sendingSettings } from './delivery'
@@ -97,7 +97,7 @@ export async function runNexusAlerts(env: Bindings, db: D1Database) {
       if (claim.meta.changes !== 1) continue
       const bindings = runtimeBindings(env), mailer = operatorMail(bindings)
       const to = [...new Set([await ownerEmail(db, env), ...(await accountants(db)).map(a => a.email)].filter(Boolean))]
-      const threshold = `sales ${usd(s.sales)} of ${usd(s.thresholdSales)}, ${s.transactions} invoices${s.thresholdTransactions ? ` of ${s.thresholdTransactions}` : ''}`
+      const threshold = `sales ${moneyText(s.sales)} of ${moneyText(s.thresholdSales)}, ${s.transactions} invoices${s.thresholdTransactions ? ` of ${s.thresholdTransactions}` : ''}`
       let status = 'in-app', detail = 'The alert is shown in Books › Sales tax.'
       if (mailer && to.length && bindings.MAIL_FROM) {
         const body = `${s.state} economic nexus: ${level === 100 ? 'threshold reached' : '80% of the threshold reached'}.\n\n${s.period}: ${threshold} (${s.test === 'and' ? 'both' : s.test === 'or' ? 'either' : 'sales'} test, ${s.rule.toLowerCase()}).\nThreshold table ${NEXUS_VERSION}; source: ${s.source}.\n\nWhether to register is your accountant's decision, recorded in Pantry: ${bindings.AUTH_ORIGIN}/app/books (Sales tax tab)\n`

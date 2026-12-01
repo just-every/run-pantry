@@ -22,6 +22,7 @@ import { receiptVendorCommands } from './vendor-confirm'
 import { receiptVendorProposal } from './vendor-match'
 import { bytesOf, MEDIA } from './upload'
 import { captureRoutes, captureProvenance } from './captures'
+import { homeCurrency } from '../../money'
 
 export const receiptCommands: Record<string, Command> = { ...cashReceiptCommands, ...readerCommands, ...mailCommands, ...reviewCommands, ...receiptVendorCommands, ...captureDraftCommands }
 
@@ -116,12 +117,12 @@ export function receiptRoutes(api: Hono<{ Bindings: Bindings }>) {
     const actor = await person(c.req.raw, c.env)
     must(actor, 'record')
     const q = c.req.query(), total = q.total ? cents(q.total, 'Total') : null
-    const currency = optionalText(q.currency, 'Currency', 3).toUpperCase() || 'USD'
+    const currency = optionalText(q.currency, 'Currency', 3).toUpperCase() || homeCurrency()
     const facts = { vendor: optionalText(q.vendor, 'Vendor', 200) || null, invoiceNumber: optionalText(q.invoiceNumber, 'Invoice number', 80) || null, date: q.date ? date(q.date, 'Receipt date') : null, total }
     const r = q.id ? await receipt(c.env.DB, optionalText(q.id, 'Receipt', 80)) : null
     const duplicate = r?.status === 'review' ? await duplicateOf(c.env.DB, r.id, facts) : null
     const original = await duplicateDetails(c.env.DB, duplicate?.document_id ?? null)
-    const found = (await candidates(c.env.DB, facts.total, facts.date, facts.vendor, currency, { tip: q.tip ? cents(q.tip, 'Tip', { zero: true }) : null, chargedUsd: q.chargedUsd ? cents(q.chargedUsd, 'USD charge') : null, cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : null })).slice(0, 6)
+    const found = (await candidates(c.env.DB, facts.total, facts.date, facts.vendor, currency, { tip: q.tip ? cents(q.tip, 'Tip', { zero: true }) : null, chargedUsd: q.chargedUsd ? cents(q.chargedUsd, `${homeCurrency()} charge`) : null, cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : null })).slice(0, 6)
     return c.json({ candidates: offerOriginal(found, original, facts), duplicate: original, duplicateBasis: duplicate?.basis ?? null })
   })
 

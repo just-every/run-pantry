@@ -5,7 +5,7 @@ import { FeedStatement } from './feed-statement'
 import { useAddressTab } from './address-tabs'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import { FileInput, Card, Chip, command, Field, Form, Loading, PageHead, Table, Tabs, accountOptions, day, readFileText, usd, useShared, useView, type D } from './kit'
+import { FileInput, Card, Chip, command, Field, Form, Loading, PageHead, Table, Tabs, accountOptions, day, readFileText, moneyText, useShared, useView, type D } from './kit'
 import { Checks } from './checks'
 import { Reconcile } from './reconcile'
 import { ReconciliationReview } from './reconciliation-review'
@@ -27,7 +27,7 @@ function Import({ accounts, onDone }: { accounts: D[]; onDone: () => Promise<voi
         <Field label="Last four digits (CSV only)" name="confirmLast4" inputMode="numeric" hint="CSV files do not name the account; confirm it" />
       </div>
     </Form>}
-    {result && <div className={`callout ${result.duplicate ? 'callout-warn' : 'callout-good'}`} role="status"><strong>{result.duplicate ? 'This file was already imported' : `Imported ${result.added} line${result.added === 1 ? '' : 's'}`}</strong><span>{result.duplicate ? 'No lines were added.' : `${result.duplicates} already in Pantry were skipped.${result.fromFeed ? ` ${result.fromFeed} came in from the feed already and joined this statement.` : ''}${result.filedByRule ? ` ${result.filedByRule} filed by your rules.` : ''}`}{result.fileBalances && !result.fileBalances.agrees ? ` The file's lines total ${usd(result.fileBalances.lineTotal)}, which does not match its balances; reconciliation will show the difference.` : ''}</span></div>}
+    {result && <div className={`callout ${result.duplicate ? 'callout-warn' : 'callout-good'}`} role="status"><strong>{result.duplicate ? 'This file was already imported' : `Imported ${result.added} line${result.added === 1 ? '' : 's'}`}</strong><span>{result.duplicate ? 'No lines were added.' : `${result.duplicates} already in Pantry were skipped.${result.fromFeed ? ` ${result.fromFeed} came in from the feed already and joined this statement.` : ''}${result.filedByRule ? ` ${result.filedByRule} filed by your rules.` : ''}`}{result.fileBalances && !result.fileBalances.agrees ? ` The file's lines total ${moneyText(result.fileBalances.lineTotal)}, which does not match its balances; reconciliation will show the difference.` : ''}</span></div>}
     {result && <AutomaticResult automatic={result.automatic} recorded={result.recorded} />}
   </Card>
 }
@@ -36,8 +36,8 @@ function Import({ accounts, onDone }: { accounts: D[]; onDone: () => Promise<voi
 function AutomaticResult({ automatic, recorded = [] }: { automatic?: D; recorded?: D[] }) {
   if (!automatic) return null
   return <>
-    {recorded.length > 0 && <div className="callout callout-good" role="status"><strong>{recorded.length} recorded payment{recorded.length === 1 ? '' : 's'} met {recorded.length === 1 ? 'its' : 'their'} bank line{recorded.length === 1 ? '' : 's'}</strong><span>{recorded.map((m: D) => `${usd(Math.abs(m.amount))} ${m.amount < 0 ? 'to' : 'from'} ${m.contact}`).join('; ')}. Nothing was posted twice; each can be undone on the reconciliation screen.</span></div>}
-    {automatic.matched.length > 0 && <div className="callout callout-good" role="status"><strong>{automatic.matched.length} deposit{automatic.matched.length === 1 ? '' : 's'} matched automatically</strong><span>{automatic.matched.map((m: D) => `${usd(m.amount)} from ${m.customer} paid ${m.invoice}`).join('; ')}. Each can be undone on the reconciliation screen.</span></div>}
+    {recorded.length > 0 && <div className="callout callout-good" role="status"><strong>{recorded.length} recorded payment{recorded.length === 1 ? '' : 's'} met {recorded.length === 1 ? 'its' : 'their'} bank line{recorded.length === 1 ? '' : 's'}</strong><span>{recorded.map((m: D) => `${moneyText(Math.abs(m.amount))} ${m.amount < 0 ? 'to' : 'from'} ${m.contact}`).join('; ')}. Nothing was posted twice; each can be undone on the reconciliation screen.</span></div>}
+    {automatic.matched.length > 0 && <div className="callout callout-good" role="status"><strong>{automatic.matched.length} deposit{automatic.matched.length === 1 ? '' : 's'} matched automatically</strong><span>{automatic.matched.map((m: D) => `${moneyText(m.amount)} from ${m.customer} paid ${m.invoice}`).join('; ')}. Each can be undone on the reconciliation screen.</span></div>}
     {automatic.needsPerson.length > 0 && <div className="callout callout-warn" role="status"><strong>{automatic.needsPerson.length} deposit{automatic.needsPerson.length === 1 ? '' : 's'} need{automatic.needsPerson.length === 1 ? 's' : ''} you</strong><span>{automatic.needsPerson.map((m: D) => `${m.description}: ${m.reason}`).join(' · ')}</span></div>}
   </>
 }
@@ -60,10 +60,10 @@ function Statements({ data, connections, refresh, open }: { connections: D[]; da
   return <div className="split split-wide-left split-bank">
     <div className="stack">
       <Card title="Bank and card accounts"><Table heads={['Account', 'Bank', 'Ledger account', 'Opening statement']} figures={[3]} empty="No bank accounts yet.">
-        {data.accounts.map((a: D) => <tr key={a.id}><td>{a.name} <small className="sub">…{a.number_last4}</small></td><td>{a.institution}</td><td>{a.ledger_code} · {a.ledger_name}</td><td className="fig">{usd(a.opening_cents)} as of {day(a.opening_date)}{shared.state.actor.can.record && !data.statements.some((s: D) => s.bank_account_id === a.id && s.reconciliation_id) && <BankOpening bank={a} onDone={refresh} />}</td></tr>)}
+        {data.accounts.map((a: D) => <tr key={a.id}><td>{a.name} <small className="sub">…{a.number_last4}</small></td><td>{a.institution}</td><td>{a.ledger_code} · {a.ledger_name}</td><td className="fig">{moneyText(a.opening_cents)} as of {day(a.opening_date)}{shared.state.actor.can.record && !data.statements.some((s: D) => s.bank_account_id === a.id && s.reconciliation_id) && <BankOpening bank={a} onDone={refresh} />}</td></tr>)}
       </Table></Card>
       <Card title="Statements"><Table heads={['Account', 'Period', 'Lines', 'Closing', 'Status', '']} figures={[2, 3]} empty="No statements imported yet.">
-        {data.statements.map((s: D) => <tr key={s.id}><td>{data.accounts.find((a: D) => a.id === s.bank_account_id)?.name}</td><td className="nowrap">{day(s.start_date)} – {day(s.end_date)}</td><td className="fig">{s.line_count}{s.duplicate_count ? ` (+${s.duplicate_count} already in)` : ''}</td><td className="fig">{usd(s.closing_cents)}</td>
+        {data.statements.map((s: D) => <tr key={s.id}><td>{data.accounts.find((a: D) => a.id === s.bank_account_id)?.name}</td><td className="nowrap">{day(s.start_date)} – {day(s.end_date)}</td><td className="fig">{s.line_count}{s.duplicate_count ? ` (+${s.duplicate_count} already in)` : ''}</td><td className="fig">{moneyText(s.closing_cents)}</td>
           <td>{s.reconciliation_id ? <Chip tone="good">Reconciled</Chip> : <Chip tone="warn">To reconcile</Chip>}</td><td><button type="button" className="btn btn-secondary" onClick={() => open(s.id)}>{s.reconciliation_id ? 'View' : 'Reconcile'}</button></td></tr>)}
       </Table></Card>
     </div>

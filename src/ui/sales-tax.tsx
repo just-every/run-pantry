@@ -3,14 +3,14 @@
 // liability accounts. Every amount opens to the lines behind it.
 import { Link, useSearch } from '@tanstack/react-router'
 import { AskAccountant } from './ask-accountant'
-import { Chip, Table, usd, type D } from './kit'
+import { Chip, Table, moneyText, type D } from './kit'
 
 const rate = (milli: number) => `${(milli / 1000).toFixed(3)}%`
 
 export function SalesTax({ r }: { r: D }) {
   const ask = (line: string, label: string) => <AskAccountant subjectKind="report-line" subjectId={JSON.stringify({ report: 'sales-tax', line, from: r.from, to: r.to, basis: r.basis })} label={`${label} · ${r.from} to ${r.to}`} />
   const cash = r.basis === 'cash', search = useSearch({ from: '/app/reports' })
-  const open = (line: unknown[], amount: number) => <Link to="/app/reports" search={{ ...search, line: JSON.stringify(line), record: undefined }} className="figure-link">{usd(amount)}</Link>
+  const open = (line: unknown[], amount: number) => <Link to="/app/reports" search={{ ...search, line: JSON.stringify(line), record: undefined }} className="figure-link">{moneyText(amount)}</Link>
   const early = r.states.some((s: D) => s.early.kept || s.early.reduced || s.early.taxReduced)
   const heads = ['Tax code', 'Rate', cash ? 'Taxable sales paid' : 'Taxable sales', ...(cash ? [] : ['Tax charged']), 'Tax collected', 'Tax owed', ...(early ? r.earlyColumns : [])]
   const figures = (scope: string[], row: D) => [open([...scope, 'taxable'], row.taxable), ...(cash ? [] : [open([...scope, 'charged'], row.charged)]), open([...scope, 'collected'], row.collected), open([...scope, 'owed'], row.owed),

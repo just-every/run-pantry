@@ -14,6 +14,7 @@ import { candidates, matchFacts, type Candidate } from './matches'
 import { readable, readingColumns, readWith, receipt } from './intake'
 import { emailReadable } from './mail'
 import { flagDuplicate, noDuplicate, readFingerprint, vendorKey, type Duplicate } from './duplicates'
+import { homeCurrency } from '../../money'
 
 export type Fields = { vendor: string | null; invoiceNumber?: string | null; date: string | null; total: number | null; tax: number | null; currency: string | null; accountId: string | null }
 type Target = { kind: Candidate['kind']; id: string }
@@ -66,7 +67,7 @@ const amount = (v: unknown, label: string, zero = false) => v === undefined || v
 
 function fieldsFrom(b: Data): Fields {
   const currency = optionalText(b.currency, 'Currency', 3).toUpperCase() || null
-  requireThat(!currency || /^[A-Z]{3}$/.test(currency), 'Currency is a three-letter code like USD')
+  requireThat(!currency || /^[A-Z]{3}$/.test(currency), 'Currency is a three-letter code like USD or AUD')
   return { vendor: optionalText(b.vendor, 'Vendor', 200) || null, invoiceNumber: optionalText(b.invoiceNumber, 'Invoice number', 80) || null, date: b.date ? date(b.date, 'Receipt date') : null, total: amount(b.total, 'Total'), tax: amount(b.tax, 'Tax', true), currency, accountId: optionalText(b.accountId, 'Account', 80) || null }
 }
 
@@ -187,7 +188,7 @@ export async function applyRules(db: D1Database, receiptId: string) {
   const rules = await all(db, 'SELECT * FROM pt_receipt_rules WHERE active = 1 ORDER BY created_at')
   const rule = rules.find(x => vendorLikeness(x.vendor, r.read_vendor) === 1 && r.read_total_cents <= x.max_cents)
   if (!rule) return null
-  const found = (await candidates(db, r.read_total_cents, r.read_date, r.read_vendor, r.read_currency, matchFacts(r))).filter(x => (r.read_currency ?? 'USD') === 'USD' && x.amount_cents === r.read_total_cents)
+  const found = (await candidates(db, r.read_total_cents, r.read_date, r.read_vendor, r.read_currency, matchFacts(r))).filter(x => (r.read_currency ?? homeCurrency()) === homeCurrency() && x.amount_cents === r.read_total_cents)
   if (found.length !== 1) return null
   const owner = await one<{ email: string; role: string }>(db, "SELECT email, role FROM oa_operators WHERE lower(email) = lower(?) AND status = 'active'", rule.created_by)
   if (!owner || owner.role !== 'owner') return null

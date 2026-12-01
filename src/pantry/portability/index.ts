@@ -9,6 +9,7 @@ import { readSnapshot } from './read'
 import { block, type ExportOptions } from './types'
 import { requiredReferences, transportSchema } from './transport'
 import { xeroPlan } from './xero'
+import { homeCurrency } from '../../money'
 
 export { resolveOperation } from './transport'
 export { transportJson } from './format'
@@ -50,7 +51,7 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
     { name:'transport/schema.json',data:JSON.stringify(transportSchema,null,2) },
     { name:'README.txt',data:[
       `${s.entity.legal_name}: ${destination.toUpperCase()} destination export for fiscal year ending ${s.end}.`,
-      'All source money is integer USD cents. Transport $decimal values must become exact unquoted JSON decimal tokens; source JSON retains original text and integer amounts.',
+      `All source money is integer ${homeCurrency()} cents. Transport $decimal values must become exact unquoted JSON decimal tokens; source JSON retains original text and integer amounts.`,
       `Status: ${manifest.status}. There is no claim that a destination accepted this package. Resolve every blocker and mapping before financial ingestion.`,
       'transport/plan.json is the native provider request plan, in master, document, payment and journal order. Dependencies name actual IDs or codes from provider read or create receipts, never Pantry IDs.',
       'Read the existing destination chart before creating accounts. Explicitly map an existing account only when its code and financial class agree; otherwise resolve the conflict before ingestion. Skip create operations for master records explicitly mapped to an actual destination ID. Never rename or overwrite the destination chart automatically.',

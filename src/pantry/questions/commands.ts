@@ -1,6 +1,6 @@
 // The Questions page: the agent's questions and their threads, answering in
 // the app, "Check now", and the owner's settings for how Pantry asks.
-import { requireThat, text, now, uid, optionalText, cents, usd } from '../core'
+import { requireThat, text, now, uid, optionalText, cents, moneyText } from '../core'
 import { authority, ownerEmail, who } from '../access'
 import { all, audit, changed, q, run } from '../db'
 import type { Command, Context } from '../context'
@@ -68,7 +68,7 @@ const saveSettings: Command = { need: 'owner', async run(c, b) {
   await run(c.db, [authority(c.actor, 'owner'),
     q('UPDATE pt_books_agent SET email_on = ?, per_day = ?, deposit_days = ?, file_days = ?, receipt_cents = ?, updated_by = ?, updated_at = ?, revision = ? WHERE id = 1 AND revision = ?',
       fields.emailOn ? 1 : 0, fields.perDay, fields.depositDays, fields.fileDays, fields.receipt, c.actor.email, now(), uid(), s.revision), changed(),
-    audit(who(c.actor), 'books-agent.settings', 'books-agent', '1', { emailOn: fields.emailOn, perDay: fields.perDay, depositDays: fields.depositDays, fileDays: fields.fileDays, receipt: usd(fields.receipt) })])
+    audit(who(c.actor), 'books-agent.settings', 'books-agent', '1', { emailOn: fields.emailOn, perDay: fields.perDay, depositDays: fields.depositDays, fileDays: fields.fileDays, receipt: moneyText(fields.receipt) })])
   return agentView(c)
 } }
 

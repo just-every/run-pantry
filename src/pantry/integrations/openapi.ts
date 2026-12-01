@@ -8,7 +8,7 @@ import { resourceSchema } from './resources/schema'
 type Schema = Record<string, unknown>
 const string = { type: 'string' }
 const day = { type: 'string', format: 'date' }
-const decimal = { type: 'string', description: 'Decimal input in USD (quantities and rates also use decimal strings).' }
+const decimal = { type: 'string', description: 'Decimal input in the workspace currency (quantities and rates also use decimal strings).' }
 const bool = { type: 'boolean' }
 const dimensionInputs={className:string,locationName:string,projectName:string}
 const object = (properties: Record<string, Schema>, required: string[] = []): Schema => ({ type: 'object', properties, ...(required.length ? { required } : {}) })
@@ -90,7 +90,7 @@ export const integrationOpenApi = {
       ContactInput: object({ externalId: string, kind: { enum: ['customer', 'vendor'] }, name: string, email: string, termsDays: { type: 'integer', minimum: 0, maximum: 365 } }, ['externalId', 'kind', 'name']),
       BillInput: object({ vendorId: string, reference: string, billDate: day, dueDate: day, memo: string, className: string, post: bool, lines: array(object({ ...dimensionInputs,description: string, accountId: string, amount: decimal }, ['description', 'accountId', 'amount'])) }, ['vendorId', 'reference', 'billDate', 'lines']),
       InvoiceInput: object({ customerId: string, number: string, issueDate: day, dueDate: day, memo: string, templateId: string, customFields: { type: 'object', additionalProperties: string }, destinationState: string, kind: { enum: ['invoice', 'credit'] }, creditFor: string, post: bool, lines: array(invoiceLine),
-        discounts: array(object({ type: { enum: ['percent', 'amount'] }, value: { type: 'string', description: 'Percentage or USD amount according to type.' }, lines: { oneOf: [array({ type: 'integer', minimum: 1 }), { const: 'subtotal' }, { type: 'null' }] }, afterTax: bool }, ['type', 'value'])),
+        discounts: array(object({ type: { enum: ['percent', 'amount'] }, value: { type: 'string', description: 'Percentage or amount in the workspace currency according to type.' }, lines: { oneOf: [array({ type: 'integer', minimum: 1 }), { const: 'subtotal' }, { type: 'null' }] }, afterTax: bool }, ['type', 'value'])),
         deposit: object({ ...dimensionInputs,amount: decimal, method: string, date: day, bankAccountId: string, reference: string }, ['amount', 'method', 'bankAccountId']),
         earlyPayment: object({ percent: { type: 'string', description: 'More than 0 and less than 100 percent, up to three decimals.' }, days: { type: 'integer', minimum: 1, description: 'Whole days after issue, no later than the due date.' } }, ['percent', 'days']),
       }, ['customerId', 'issueDate', 'lines']),

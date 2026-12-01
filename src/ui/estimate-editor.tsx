@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { accountOptions, Card, command, contactOptions, Field, Loading, today, usd, useShared, useView, type D } from './kit'
+import { accountOptions, Card, command, contactOptions, Field, Loading, today, moneyText, useShared, useView, type D } from './kit'
 import { addDays, blank, ServiceLines, type Line } from './invoice-editor'
 import { EstimateDeliveryLines, EstimateEconomics } from './estimate-economics'
 
@@ -82,7 +82,7 @@ export function EstimateEditor({ estimate, onDone, onCancel }: { estimate?: D; o
       <EstimateEconomics discounts={discounts} setDiscounts={setDiscounts} deposit={deposit} setDeposit={setDeposit} early={early} setEarly={setEarly} />
       <Card title="Memo"><Field label="Memo on the estimate" name="memo" type="textarea" defaultValue={input.memo ?? ''} wide /></Card>
     </div><div className="stack"><Card title="Review estimate">
-      {estimate && <p>Last saved total: <strong>{usd(estimate.total_cents)}</strong>.</p>}
+      {estimate && <p>Last saved total: <strong>{moneyText(estimate.total_cents)}</strong>.</p>}
       <p>Save the draft, then review its calculated discounts, sales tax and document before sending this revision to the customer.</p>
       <div className="form-end column"><button className="btn btn-primary btn-block" disabled={busy || !documents}>{busy ? 'Saving…' : 'Save estimate draft'}</button><button type="button" className="btn btn-secondary btn-block" onClick={onCancel} disabled={busy}>Cancel</button>{error && <p role="alert" className="error">{error}</p>}</div>
     </Card></div></div>

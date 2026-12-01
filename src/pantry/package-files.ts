@@ -7,6 +7,7 @@ import { accountantPackage, ledgerCsv } from './package'
 import { cashFlowCsv } from './cash-flow'
 import { zip } from './zip'
 import type { Basis } from './basis'
+import { homeCurrency } from '../money'
 
 const cell = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
 const csv = (rows: unknown[][]) => rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n'
@@ -33,7 +34,7 @@ export async function packageZip(db: D1Database, period: string, basis: Basis, d
     { name: 'README.txt', data: [
       `Accountant package for ${p.entity.legalName}, ${p.period.start} to ${p.period.end}.`,
       ...(dimension?[`Financial dimension: ${dimension.label}.`,p.scopeNote]:[]),
-      `Ledger reports are on the ${basisName.toLowerCase()}; cash-flow starts from accrual net income. Figures are in US dollars, recalculated from the posted ledger on ${p.generatedAt.slice(0, 10)}.`,
+      `Ledger reports are on the ${basisName.toLowerCase()}; cash-flow starts from accrual net income. Figures are in ${homeCurrency()}, recalculated from the posted ledger on ${p.generatedAt.slice(0, 10)}.`,
       `The month is ${p.close.status === 'locked' ? 'locked' : 'not locked yet'}.`, '',
       'trial-balance.csv            Debit and credit balance of every account at the end of the month',
       'profit-and-loss.csv          Income and expenses for the month',

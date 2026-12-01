@@ -9,7 +9,7 @@ Target edition: 17 October 2026. Pantry is connected US small-business accountin
 | Category | Small-business accounting software |
 | Incumbents a buyer switches from | QuickBooks Online, Xero, FreshBooks |
 | Up-and-comers it must also beat | Digits, Puzzle |
-| First buyer | Owner and bookkeeper of one US service-business legal entity, working with an outside accountant; USD home currency, US tax norms and the business’s configured time zone. |
+| First buyer | Owner and bookkeeper of one US service-business legal entity, working with an outside accountant; USD home currency, US tax norms and the business’s configured time zone. A business outside the US keeps its books in its own workspace currency (D-1) without the US legal profile (Boundaries: Regions). |
 
 The primary journey: Set up the business, bring in its books, connect bank and providers, capture evidence, invoice and pay, reconcile, review the accountant’s close, and leave with the complete books.
 
@@ -25,7 +25,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 ## Door rules
 
-- **D-1.** One coherent book. One legal entity uses USD home currency and accrual double-entry books; cash-basis figures are calculated from those same posted lines. Money converts exactly from decimal strings and rounds half up in integer cents.
+- **D-1.** One coherent book. One legal entity keeps accrual double-entry books in one workspace currency, a two-decimal ISO 4217 code chosen at business set-up (USD by default) that cannot change once entries are posted; every amount renders and exports labelled in it, and Pantry never converts the books; cash-basis figures are calculated from those same posted lines. Money converts exactly from decimal strings and rounds half up in integer cents.
 - **D-2.** Immutable balanced postings. A posted entry has at least two lines with equal debits and credits and never changes or disappears; correction uses a linked reversal or correcting entry.
 - **D-3.** Current accounting authority. The applicable Base role duty governs reads and writes; Pantry’s post, lock and reopen grants remain distinct accounting capabilities.
 - **D-4.** Exact accounting revisions. Financial approvals, source mappings, schedules and period decisions bind their saved revision; changed source or inputs require a fresh decision.
@@ -1195,7 +1195,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 *Tier:* Core · *Rules:* D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** USD stays the home currency. A customer, vendor or bank account can transact in another currency at the daily rate from a named rate source, or at an overridden rate. Realized gains and losses post on payment, and unrealized gains and losses are revalued at period end as a reversing entry the accountant approves. Reports show home-currency amounts with the foreign amounts available.
+**Requirement.** The workspace currency (D-1) stays the home currency. A customer, vendor or bank account can transact in another currency at the daily rate from a named rate source, or at an overridden rate. Realized gains and losses post on payment, and unrealized gains and losses are revalued at period end as a reversing entry the accountant approves. Reports show home-currency amounts with the foreign amounts available.
 
 **Acceptance.**
 1. Invoice a Canadian customer CA$10,000, collect it at a different rate, and see the realized gain or loss.
@@ -2309,7 +2309,7 @@ Each row declares possible classes, decided per call from its arguments, current
 - **Tax judgment belongs to the accountant.** Pantry keeps rates, liabilities, forms and evidence, files sales tax and 1099s through the named services when told to, and hands the trial balance to tax software (ACCT-002). It does not prepare income-tax returns, give tax advice or guarantee compliance, and it never claims that a setting establishes compliance.
 - **Neighboring products stay separate.** Inventory quantities and costing are [Pier](https://github.com/just-every/run-pier)'s, and [Larder](https://github.com/just-every/run-larder)'s for manufacturers. Employee expense programs and corporate cards are Coaster's, purchase orders are Purse's, subscription billing is Nectar's, PSA is Gauge's, FP&A and multi-entity consolidation are Easel's, firm practice management is Blotter's, proposals are Platter's, e-signature is Inkwell's and CRM is Orbit's. Each posts to or reads from Pantry through INTEG-001.
 - **One entity per installation.** Several businesses use several installations, joined for their accountant by ACCT-001. Intercompany eliminations and consolidated statements are done in Easel or the accountant's tools.
-- **US first.** USD home currency, US banks, US tax forms and US norms come first. Foreign-currency customers and vendors are covered by CURRENCY-001; non-US tax regimes such as VAT or GST are not in this contract.
+- **Regions: US first.** Pantry supports US businesses fully today. The workspace currency (D-1) is the business's own, so a business anywhere keeps its ledger, invoices, bills, bank reconciliation, reports and close in its currency. The US legal profile stays US and is named as such: the US entity types and state of organization, state sales tax and nexus, 1099 and W-9 (IRS IRIS), US check printing and bank routing numbers, Gusto payroll, and Stripe card, ACH, Terminal and autopay, which charge and book US dollars and connect only to USD books. A business outside the US chooses no US state and leaves those pieces unused; its own tax regime (GST, VAT) and payment rails are what its agent adds. Foreign-currency customers and vendors are covered by CURRENCY-001.
 - **Partners, not models.** Pantry does not build its own bank aggregator, OCR model, email carrier or check-printing hardware. It uses the services named in each clause through adapters, keeps their originals and outcomes, and shows when a provider is down.
 
 ## Homepage claims

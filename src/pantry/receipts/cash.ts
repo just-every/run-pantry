@@ -9,6 +9,7 @@ import { entry, entryStatements } from '../journal'
 import type { Command } from '../context'
 import { duplicateOf, noDuplicate, vendorKey } from './duplicates'
 import { receipt } from './intake'
+import { homeCurrency } from '../../money'
 
 const cashDraft: Command = { need: 'record', async run(c, b) {
   const r = await receipt(c.db, text(b.id, 'Receipt'))
@@ -18,8 +19,8 @@ const cashDraft: Command = { need: 'record', async run(c, b) {
 
   const vendor = text(b.vendor, 'Vendor', 200), day = date(b.date, 'Receipt date')
   const total = cents(b.total, 'Receipt total')
-  const currency = optionalText(b.currency, 'Currency', 3).toUpperCase() || 'USD'
-  requireThat(currency === 'USD', 'Cash receipt drafts currently use USD; confirm the dollar amount first')
+  const currency = optionalText(b.currency, 'Currency', 3).toUpperCase() || homeCurrency()
+  requireThat(currency === homeCurrency(), `Cash receipt drafts use the book currency, ${homeCurrency()}; confirm that amount first`)
   const expense = await account(c.db, text(b.accountId, 'Expense account'))
   requireThat(expense.active && expense.type === 'expense', 'Choose an active expense account')
   const funding = await account(c.db, text(b.fundingAccountId, 'Paid from'))
@@ -43,8 +44,8 @@ const cashDraft: Command = { need: 'record', async run(c, b) {
     noDuplicate(r.id, facts),
     ...entryStatements({ id, revision, date: day, memo, sourceKind: 'manual', sourceId: r.id, preparedBy: c.actor.email, preparedKind: 'person', documentId: r.document_id, lines }),
     q(`UPDATE pt_documents SET linked_kind = 'journal', linked_id = ? WHERE id IN (${documents.map(() => '?').join(', ')}) AND linked_kind IS NULL`, id, ...documents), changed(documents.length),
-    q("UPDATE pt_receipts SET status = 'attached', vendor = ?, vendor_key = ?, receipt_date = ?, total_cents = ?, currency = 'USD', account_id = ?, invoice_number = ?, target_kind = 'journal', target_id = ?, linked_kind = 'journal', linked_id = ?, decided_by = ?, decided_at = ?, revision = ? WHERE id = ? AND revision = ? AND status = 'review'",
-      vendor, vendorKey(vendor), day, total, expense.id, facts.invoiceNumber, id, id, c.actor.email, now(), uid(), r.id, b.revision), changed(),
+    q("UPDATE pt_receipts SET status = 'attached', vendor = ?, vendor_key = ?, receipt_date = ?, total_cents = ?, currency = ?, account_id = ?, invoice_number = ?, target_kind = 'journal', target_id = ?, linked_kind = 'journal', linked_id = ?, decided_by = ?, decided_at = ?, revision = ? WHERE id = ? AND revision = ? AND status = 'review'",
+      vendor, vendorKey(vendor), day, total, currency, expense.id, facts.invoiceNumber, id, id, c.actor.email, now(), uid(), r.id, b.revision), changed(),
     audit(who(c.actor), 'journal.draft', 'journal', id, { receipt: r.id, before: null, after: { revision, date: day, memo, documentId: r.document_id, status: 'draft', lines } }),
     audit(who(c.actor), 'receipt.cash-draft', 'receipt', r.id, { journal: id, vendor, date: day, total, currency, accountId: expense.id, fundingAccountId: funding.id }),
   ])

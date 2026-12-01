@@ -1,4 +1,4 @@
-import { longDay, optionalText, requireThat, usd, type Data } from './core'
+import { longDay, optionalText, requireThat, moneyText, type Data } from './core'
 
 const FIELDS = ['customer', 'business', 'invoice', 'due_date', 'balance', 'link']
 
@@ -21,7 +21,7 @@ export function reminderWording(raw: unknown, label: string, max: number, curren
 }
 
 export function renderReminder(value: string, inv: Data, business: string, customer: string, link: string) {
-  const fields: Record<string, string> = { customer, business, invoice: inv.number, due_date: longDay(inv.due_date), balance: usd(inv.open_cents), link }
+  const fields: Record<string, string> = { customer, business, invoice: inv.number, due_date: longDay(inv.due_date), balance: moneyText(inv.open_cents), link }
   return value.replace(/\{\{([a-z_]+)\}\}/g, (_, field) => fields[field])
 }
 

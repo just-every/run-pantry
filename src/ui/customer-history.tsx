@@ -1,7 +1,7 @@
 import { CustomerAutopay } from './customer-autopay'
 import { CustomerTextConsent } from './texting'
 import { PaymentReceiptPreference } from './payment-notices'
-import { Action, Chip, FileLink, Loading, Table, day, usd, useShared, useView, type D } from './kit'
+import { Action, Chip, FileLink, Loading, Table, day, moneyText, useShared, useView, type D } from './kit'
 import { CustomerStatements } from './customer-statements'
 import { ExemptionCertificates } from './exemption-certificates'
 import { invoiceHref } from './estimate-progress'
@@ -26,8 +26,8 @@ export function CustomerHistory({ customerId, onEdit }: { customerId: string; on
       <div className="record-main">
         <div className="record-status">
           <p className="record-label">Open balance</p>
-          <strong className="record-figure">{usd(s.open_balance_cents)}</strong>
-          <p className="record-sub">Open invoices {usd(s.open_invoice_cents)} · Unapplied payments and credits {usd(s.unallocated_payment_cents + s.unallocated_credit_cents)}</p>
+          <strong className="record-figure">{moneyText(s.open_balance_cents)}</strong>
+          <p className="record-sub">Open invoices {moneyText(s.open_invoice_cents)} · Unapplied payments and credits {moneyText(s.unallocated_payment_cents + s.unallocated_credit_cents)}</p>
           <p className="hint">As of {day(data.asOf)}. Open balance uses the receivables aging: issued open invoices less unapplied posted payments and credits. Drafts and reversed records do not count.</p>
           <p><RecordLink href={`/app/reports?report=receivables&to=${data.asOf}`}>Reconcile with receivables aging</RecordLink></p>
         </div>
@@ -44,10 +44,10 @@ export function CustomerHistory({ customerId, onEdit }: { customerId: string; on
       <Fold title="Records" open>
         <Table heads={['Date', 'Record', 'Status', 'Total', 'Current balance', 'Details']} figures={[3, 4]} empty="No invoices, estimates, credits or payments for this customer yet.">
           {data.rows.map((r: D) => <tr key={`${r.kind}:${r.id}`}>
-            <td>{day(r.date)}</td><td><RecordLink href={r.href}>{KIND[r.kind] ?? r.kind} {r.reference}</RecordLink></td><td><Chip>{r.status}</Chip></td><td className="fig">{usd(r.total_cents)}</td><td className="fig">{usd(r.balance_cents)}</td>
+            <td>{day(r.date)}</td><td><RecordLink href={r.href}>{KIND[r.kind] ?? r.kind} {r.reference}</RecordLink></td><td><Chip>{r.status}</Chip></td><td className="fig">{moneyText(r.total_cents)}</td><td className="fig">{moneyText(r.balance_cents)}</td>
             <td><details className="details"><summary>{r.kind === 'estimate' ? 'Acceptance and invoices' : 'Allocations and documents'}</summary>
-              {r.kind === 'estimate' && <><p><RecordLink href={r.href}>Open estimate {r.reference}</RecordLink></p>{r.acceptance ? <p style={{ overflowWrap: 'anywhere' }}>Accepted by {r.acceptance.name} · {day(r.acceptance.at)} · IP {r.acceptance.ip} · Revision {r.acceptance.revision}</p> : <p>Not accepted.</p>}{(r.conversions ?? []).map((c: D) => <p key={c.invoice_id}><RecordLink href={invoiceHref(c.invoice_id)}>{c.number}</RecordLink> · {c.milestone || c.mode} · {usd(c.amount_cents)} · {c.status}</p>)}</>}
-              {(r.allocations ?? []).map((a: D) => <p key={a.id}><RecordLink href={r.kind === 'invoice' ? a.source_href : a.target_href}>{r.kind === 'invoice' ? a.source_reference || 'Applied record' : a.invoice_number || 'Applied record'}</RecordLink> · {usd(a.amount_cents)}</p>)}
+              {r.kind === 'estimate' && <><p><RecordLink href={r.href}>Open estimate {r.reference}</RecordLink></p>{r.acceptance ? <p style={{ overflowWrap: 'anywhere' }}>Accepted by {r.acceptance.name} · {day(r.acceptance.at)} · IP {r.acceptance.ip} · Revision {r.acceptance.revision}</p> : <p>Not accepted.</p>}{(r.conversions ?? []).map((c: D) => <p key={c.invoice_id}><RecordLink href={invoiceHref(c.invoice_id)}>{c.number}</RecordLink> · {c.milestone || c.mode} · {moneyText(c.amount_cents)} · {c.status}</p>)}</>}
+              {(r.allocations ?? []).map((a: D) => <p key={a.id}><RecordLink href={r.kind === 'invoice' ? a.source_href : a.target_href}>{r.kind === 'invoice' ? a.source_reference || 'Applied record' : a.invoice_number || 'Applied record'}</RecordLink> · {moneyText(a.amount_cents)}</p>)}
               {r.kind !== 'estimate' && !r.allocations?.length && <p>No allocations.</p>}
               {(r.documents ?? []).map((d: D) => <p key={d.id}><FileLink id={d.id} name={d.name} mediaType={d.media_type} /></p>)}
             </details></td>
@@ -68,7 +68,7 @@ export function CustomerHistory({ customerId, onEdit }: { customerId: string; on
       </Fold>
       {data.sections.estimates.available && <Fold title="Customer estimates">
         <Table heads={['Estimate', 'Date', 'Status', 'Total', 'Acceptance and progress invoices']} figures={[3]} empty="No estimates for this customer.">
-          {data.sections.estimates.rows.map((e: D) => <tr key={e.id}><td><RecordLink href={e.href}>{e.reference}</RecordLink></td><td>{day(e.date)}</td><td><Chip>{e.status}</Chip></td><td className="fig">{usd(e.total_cents)}</td><td>{e.acceptance && <p>Accepted by {e.acceptance.name} · {day(e.acceptance.at)}</p>}{(e.conversions ?? []).map((c: D) => <p key={c.invoice_id}><RecordLink href={invoiceHref(c.invoice_id)}>{c.number}</RecordLink> · {usd(c.amount_cents)}</p>)}</td></tr>)}
+          {data.sections.estimates.rows.map((e: D) => <tr key={e.id}><td><RecordLink href={e.href}>{e.reference}</RecordLink></td><td>{day(e.date)}</td><td><Chip>{e.status}</Chip></td><td className="fig">{moneyText(e.total_cents)}</td><td>{e.acceptance && <p>Accepted by {e.acceptance.name} · {day(e.acceptance.at)}</p>}{(e.conversions ?? []).map((c: D) => <p key={c.invoice_id}><RecordLink href={invoiceHref(c.invoice_id)}>{c.number}</RecordLink> · {moneyText(c.amount_cents)}</p>)}</td></tr>)}
         </Table>
       </Fold>}
       <CustomerAutopay customerId={customerId} />

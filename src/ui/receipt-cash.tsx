@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Card, command, Field, Form, today, usd, useShared, type D } from './kit'
+import { Card, command, Field, Form, today, moneyText, useShared, type D } from './kit'
+import { homeCurrency } from '../money'
 
 /** A person explicitly chooses cash or owner funds; the journal approves it. */
 export function ReceiptCash({ r, onChange }: { r: D; onChange: () => Promise<void> }) {
@@ -10,7 +11,7 @@ export function ReceiptCash({ r, onChange }: { r: D; onChange: () => Promise<voi
   const options = (list: D[]) => list.map(a => ({ value: a.id, label: `${a.code} · ${a.name}` }))
   const total = r.total_cents ?? r.read_total_cents
   if (saved) return <Card title="Cash expense draft saved">
-    <p>{saved.memo} · {usd(saved.lines.reduce((sum: number, line: D) => sum + line.debit_cents, 0))}. The receipt is attached to the draft.</p>
+    <p>{saved.memo} · {moneyText(saved.lines.reduce((sum: number, line: D) => sum + line.debit_cents, 0))}. The receipt is attached to the draft.</p>
     <p><Link to="/app/books" onClick={() => { void onChange() }}>Review in Books → Journal entries</Link></p>
     <button type="button" className="btn btn-secondary" onClick={() => { void onChange() }}>Back to receipts</button>
   </Card>
@@ -20,7 +21,7 @@ export function ReceiptCash({ r, onChange }: { r: D; onChange: () => Promise<voi
       <Field label="Cash receipt vendor" name="vendor" required defaultValue={r.vendor ?? r.read_vendor ?? ''} />
       <Field label="Cash receipt date" name="date" type="date" required defaultValue={r.receipt_date ?? r.read_date ?? today()} />
       <Field label="Cash receipt total" name="total" required inputMode="decimal" defaultValue={total == null ? '' : (total / 100).toFixed(2)} />
-      <Field label="Cash receipt currency" name="currency" required maxLength={3} defaultValue={r.currency ?? r.read_currency ?? 'USD'} hint="Cash expense drafts use USD." />
+      <Field label="Cash receipt currency" name="currency" required maxLength={3} defaultValue={r.currency ?? r.read_currency ?? homeCurrency()} hint={`Cash expense drafts use the book currency, ${homeCurrency()}.`} />
       <Field label="Cash expense account" name="accountId" required defaultValue={r.account_id ?? r.read_account_id ?? ''} options={options(accounts.filter((a: D) => a.type === 'expense'))} />
       <Field label="Cash paid from" name="fundingAccountId" required options={options(accounts.filter((a: D) => ['asset', 'equity'].includes(a.type) && !['receivable', 'payable', 'retained'].includes(a.subtype)))} hint="Choose cash on hand or the owner's contribution account." />
     </Form>

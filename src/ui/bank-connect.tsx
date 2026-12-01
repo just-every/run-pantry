@@ -3,7 +3,7 @@
 // feeds (an existing one, a new one, or none), then the first transactions arrive.
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { Card, Chip, command, Field, Loading, PageHead, accountOptions, today, usd, useShared, useView, type D } from './kit'
+import { Card, Chip, command, Field, Loading, PageHead, accountOptions, today, moneyText, useShared, useView, type D } from './kit'
 import { openLink, pendingLink } from './plaid-link'
 import { SetupSteps } from './provider-guides'
 import { HistoryFields } from './feed-history'
@@ -54,7 +54,7 @@ function Choose({ connection, onDone }: { connection: D; onDone: (r: D) => void 
   return <Card title={`2 · Choose where each ${connection.institution_name} account goes`}>
     <p className="hint">Each account feeds one Pantry bank or card account. Choose where its history starts; Pantry requests up to 24 months, as far as the bank provides. Leave out accounts you do not keep books for. History before your books start or in a locked period stays as reference.</p>
     <div className="connect-accounts">{connection.accounts.map((a: D) => { const c = choices[a.id]; return <fieldset key={a.id} className="connect-account">
-      <legend>{a.name} <small className="sub">••{a.mask} · {a.kind}{a.balance_cents !== null ? ` · ${usd(a.balance_cents)}` : ''}</small></legend>
+      <legend>{a.name} <small className="sub">••{a.mask} · {a.kind}{a.balance_cents !== null ? ` · ${moneyText(a.balance_cents)}` : ''}</small></legend>
       <Field label="Brings transactions into" name={`target-${a.id}`} value={c.target} onChange={(e: any) => set(a.id, { target: e.target.value })}
         empty="Leave it out" options={[...free.filter((b: D) => compatible(a, b)).map((b: D) => ({ value: b.id, label: `${b.name} (…${b.number_last4})` })), { value: 'new', label: 'A new bank or card account' }]} />
       {c.target && <HistoryFields prefix={a.id} mode={c.historyMode} startDate={c.historyDate} onChange={patch => set(a.id, patch)} />}

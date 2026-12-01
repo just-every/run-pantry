@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Action, Card, Chip, Loading, Table, command, day, monthName, usd, useShared, useView, type D } from './kit'
+import { Action, Card, Chip, Loading, Table, command, day, monthName, moneyText, useShared, useView, type D } from './kit'
 
 function YearEndPanel({ year }: { year: number }) {
   const { data: s, error, reload } = useView<D>(`year-end/${year}`), shared = useShared()
@@ -10,20 +10,20 @@ function YearEndPanel({ year }: { year: number }) {
   return <div className="stack">
     <p>{day(s.start)} to {day(s.end)} · Accrual books. Earnings roll by calculation; no closing journal is posted.</p>
     <Table heads={['At fiscal year end', 'First day of the next year']}>
-      <tr><td>Current earnings {usd(earnings(s.closingBalanceSheet, 'current-earnings'))}<br />Prior earnings {usd(earnings(s.closingBalanceSheet, 'prior-earnings'))}</td><td>Current earnings {usd(earnings(s.openingBalanceSheet, 'current-earnings'))}<br />Prior earnings {usd(earnings(s.openingBalanceSheet, 'prior-earnings'))}</td></tr>
+      <tr><td>Current earnings {moneyText(earnings(s.closingBalanceSheet, 'current-earnings'))}<br />Prior earnings {moneyText(earnings(s.closingBalanceSheet, 'prior-earnings'))}</td><td>Current earnings {moneyText(earnings(s.openingBalanceSheet, 'current-earnings'))}<br />Prior earnings {moneyText(earnings(s.openingBalanceSheet, 'prior-earnings'))}</td></tr>
     </Table>
     <h3>Year-end readiness</h3>
     <Table heads={['Check', 'Status', 'Details']}>
       {s.checks.map((c: D) => <tr key={c.key}><td>{c.title}</td><td><Chip tone={c.ok ? 'good' : 'warn'}>{c.ok ? 'Ready for review' : 'Resolve'}</Chip></td><td>{c.detail}</td></tr>)}
     </Table>
-    <p>Recorded payroll totals: gross {usd(s.payrollTotals.gross)} · employer taxes {usd(s.payrollTotals.employerTax)} · withheld {usd(s.payrollTotals.withheld)} · net pay {usd(s.payrollTotals.net)} · bank debits {usd(s.payrollTotals.debit)}.</p>
+    <p>Recorded payroll totals: gross {moneyText(s.payrollTotals.gross)} · employer taxes {moneyText(s.payrollTotals.employerTax)} · withheld {moneyText(s.payrollTotals.withheld)} · net pay {moneyText(s.payrollTotals.net)} · bank debits {moneyText(s.payrollTotals.debit)}.</p>
     <p><Link to="/app/reports" search={{report:'adjusting-entries',from:s.start,to:s.end,basis}}>Filter and split adjusting entries by dimension</Link></p>
     <h3>Adjusting entries <Chip tone="info">{basis === 'cash' ? 'Cash basis' : 'Accrual basis'}</Chip></h3>
     <div className="field inline"><label htmlFor="adjusting-basis">Adjusting report basis</label><select id="adjusting-basis" value={basis} onChange={e => setBasis(e.target.value)}><option value="cash">Cash</option><option value="accrual">Accrual</option></select></div>
     <p className="hint">Manual adjusting journals have the same lines on both bases. The earnings roll above uses the accrual books.</p>
     <a className="btn btn-secondary" href={`/api/pantry/year-end/${year}/adjusting-entries.pdf?basis=${basis}`} download>Download adjusting entries PDF</a>
     <Table heads={['Entry', 'Prepared by', 'Posted by', 'Debits', 'Credits']} figures={[3, 4]} empty="No posted adjusting entries. Flag a draft in Books and date it at fiscal year end.">
-      {s.adjusting.entries.map((e: D) => <tr key={e.id}><td><Link to="/app/reports" search={{ report: 'profit-and-loss', from: s.start, to: s.end, basis: 'accrual', record: `entry:${e.id}` }}>Entry {e.number} · {e.memo}</Link></td><td>{e.prepared_by}</td><td>{e.posted_by}</td><td className="fig">{usd(e.lines.reduce((n: number, l: D) => n + l.debit_cents, 0))}</td><td className="fig">{usd(e.lines.reduce((n: number, l: D) => n + l.credit_cents, 0))}</td></tr>)}
+      {s.adjusting.entries.map((e: D) => <tr key={e.id}><td><Link to="/app/reports" search={{ report: 'profit-and-loss', from: s.start, to: s.end, basis: 'accrual', record: `entry:${e.id}` }}>Entry {e.number} · {e.memo}</Link></td><td>{e.prepared_by}</td><td>{e.posted_by}</td><td className="fig">{moneyText(e.lines.reduce((n: number, l: D) => n + l.debit_cents, 0))}</td><td className="fig">{moneyText(e.lines.reduce((n: number, l: D) => n + l.credit_cents, 0))}</td></tr>)}
     </Table>
     <h3>Monthly closes</h3>
     <Table heads={['Month', 'Status', 'What is left']}>

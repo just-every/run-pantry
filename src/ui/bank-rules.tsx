@@ -1,7 +1,7 @@
 // Bank rules: the list, and an editor that previews exactly which open lines a
 // rule would file before it is saved (and which it may not touch, and why).
 import { useState } from 'react'
-import { Action, Card, command, Field, accountOptions, day, usd, useShared, type D } from './kit'
+import { Action, Card, command, Field, accountOptions, day, moneyText, useShared, type D } from './kit'
 import { Suggestions } from './bank-lines'
 
 export type Draft = { id?: string; revision?: string; name: string; priority: string; mode: string; descriptionMode: string; splitMode: string; bankAccountId: string; direction: string; payee: string; descriptionContains: string; amountMin: string; amountMax: string; splits: { accountId: string; percent: string; amount: string }[]; contactId: string; taxCodeId: string; memo: string;dimensionConditions?:D;dimensionActions?:D }
@@ -17,14 +17,14 @@ function when(r: D, banks: D[]) {
   if (r.bank_account_id) parts.push(`from ${banks.find(b => b.id === r.bank_account_id)?.name ?? 'one account'}`)
   if (r.payee) parts.push(`payee ${r.payee}`)
   if (r.description_contains) parts.push(`description ${r.description_mode === 'equals' ? 'equals' : 'contains'} “${r.description_contains}”`)
-  if (r.amount_min_cents || r.amount_max_cents) parts.push(r.amount_min_cents && r.amount_max_cents ? `${usd(r.amount_min_cents)}–${usd(r.amount_max_cents)}` : r.amount_min_cents ? `${usd(r.amount_min_cents)} or more` : `up to ${usd(r.amount_max_cents)}`)
+  if (r.amount_min_cents || r.amount_max_cents) parts.push(r.amount_min_cents && r.amount_max_cents ? `${moneyText(r.amount_min_cents)}–${moneyText(r.amount_max_cents)}` : r.amount_min_cents ? `${moneyText(r.amount_min_cents)} or more` : `up to ${moneyText(r.amount_max_cents)}`)
   for(const [key,value] of Object.entries(r.dimension_conditions??{}))if(value)parts.push(`${key.replace('Name','')} ${value}`)
   return parts.join(', ')
 }
 
 function fileAs(r: D, state: D) {
   const name = (id: string) => state.accounts.find((a: D) => a.id === id)?.name ?? '—'
-  const split = r.splits.length === 1 ? name(r.splits[0].accountId) : r.splits.map((s: D) => `${r.split_mode === 'amount' ? usd(s.amountCents) : `${s.share / 100}%`} ${name(s.accountId)}`).join(' · ')
+  const split = r.splits.length === 1 ? name(r.splits[0].accountId) : r.splits.map((s: D) => `${r.split_mode === 'amount' ? moneyText(s.amountCents) : `${s.share / 100}%`} ${name(s.accountId)}`).join(' · ')
   const extra = [r.contact_id && state.contacts.find((c: D) => c.id === r.contact_id)?.name, r.tax_code_id && `tax ${state.taxCodes.find((t: D) => t.id === r.tax_code_id)?.name ?? ''}`, r.memo && `“${r.memo}”`,...Object.entries(r.dimension_actions??{}).filter(([,v])=>v).map(([k,v])=>`${k.replace('Name','')} ${v}`)].filter(Boolean)
   return <>{split}{extra.length > 0 && <small className="sub"> · {extra.join(' · ')}</small>}</>
 }
@@ -71,10 +71,10 @@ function Editor({ start, onClose, onDone }: { start: Draft; onClose: () => void;
       <div className="form-end"><button className="btn btn-secondary" disabled={busy}>{busy && !preview ? 'Working…' : 'Preview'}</button><button type="button" className="btn btn-link" onClick={onClose}>Cancel</button>{error && <p role="alert" className="error">{error}</p>}</div>
     </form>
     {preview && <div className="rule-preview" aria-live="polite">
-      <p><strong>{d.mode === 'suggest' && preview.suggested.length ? `This rule suggests ${preview.suggested.length} open line${preview.suggested.length === 1 ? '' : 's'} for a person to file` : preview.count ? `This rule would file ${preview.count} line${preview.count === 1 ? '' : 's'} now` : 'No open line can be filed by this rule now'}</strong>{preview.count > 0 && <> · {usd(preview.total)}</>}</p>
-      {preview.files.length > 0 && <ul className="preview-lines">{preview.files.map((l: D) => <li key={l.id}><span>{day(l.posted_date)} {l.description}</span><strong>{usd(l.amount_cents)}</strong></li>)}</ul>}
-      {[...preview.held, ...preview.preceded, ...preview.suggested].length > 0 && <><p className="hint">Matches it will leave alone:</p><ul className="preview-lines held">{[...preview.held, ...preview.preceded, ...preview.suggested].map((l: D) => <li key={l.id}><span>{day(l.posted_date)} {l.description} <small className="sub">({l.reason})</small></span><strong>{usd(l.amount_cents)}</strong></li>)}</ul></>}
-      {preview.earlier.length > 0 && <><p className="hint">Last six matching charges, including previously filed lines:</p><ul className="preview-lines">{preview.earlier.map((l: D) => <li key={l.id}><span>{day(l.posted_date)} {l.description}</span><strong>{usd(l.amount_cents)}</strong></li>)}</ul></>}
+      <p><strong>{d.mode === 'suggest' && preview.suggested.length ? `This rule suggests ${preview.suggested.length} open line${preview.suggested.length === 1 ? '' : 's'} for a person to file` : preview.count ? `This rule would file ${preview.count} line${preview.count === 1 ? '' : 's'} now` : 'No open line can be filed by this rule now'}</strong>{preview.count > 0 && <> · {moneyText(preview.total)}</>}</p>
+      {preview.files.length > 0 && <ul className="preview-lines">{preview.files.map((l: D) => <li key={l.id}><span>{day(l.posted_date)} {l.description}</span><strong>{moneyText(l.amount_cents)}</strong></li>)}</ul>}
+      {[...preview.held, ...preview.preceded, ...preview.suggested].length > 0 && <><p className="hint">Matches it will leave alone:</p><ul className="preview-lines held">{[...preview.held, ...preview.preceded, ...preview.suggested].map((l: D) => <li key={l.id}><span>{day(l.posted_date)} {l.description} <small className="sub">({l.reason})</small></span><strong>{moneyText(l.amount_cents)}</strong></li>)}</ul></>}
+      {preview.earlier.length > 0 && <><p className="hint">Last six matching charges, including previously filed lines:</p><ul className="preview-lines">{preview.earlier.map((l: D) => <li key={l.id}><span>{day(l.posted_date)} {l.description}</span><strong>{moneyText(l.amount_cents)}</strong></li>)}</ul></>}
       {preview.count > 0 && <label className="check"><input type="checkbox" checked={fileNow} onChange={e => setFileNow(e.target.checked)} /> {preview.count === 1 ? 'File this line' : `File these ${preview.count} lines`} when I save</label>}
       <div className="form-end"><button type="button" className="btn btn-primary" disabled={busy} onClick={() => void act(async () => { await command('bank-rule.save', { ...body(), fileExisting: preview.count > 0 && fileNow }); await onDone(); onClose() })}>{busy ? 'Working…' : 'Save rule'}</button></div>
     </div>}
@@ -87,7 +87,7 @@ export function Rules({ data, draft, setDraft, onDone }: { data: D | undefined; 
   return <div className="stack">
     {!draft && <Suggestions items={data.suggestions} onPick={s => setDraft(fromSuggestion(s))} />}
     {draft && <Editor key={draft.id ?? draft.name} start={draft} onClose={() => setDraft(null)} onDone={onDone} />}
-    {data.suggestedLines?.length > 0 && <Card title="Suggested by your rules"><ul className="preview-lines">{data.suggestedLines.map((l: D) => <li key={l.id}><span>{day(l.posted_date)} {l.description}<small className="sub"> · {l.ruleName} · {l.reason}</small><small className="sub"> · {fileAs(data.rules.find((r: D) => r.id === l.ruleId), state)}</small></span><strong>{usd(l.amount_cents)}</strong></li>)}</ul></Card>}
+    {data.suggestedLines?.length > 0 && <Card title="Suggested by your rules"><ul className="preview-lines">{data.suggestedLines.map((l: D) => <li key={l.id}><span>{day(l.posted_date)} {l.description}<small className="sub"> · {l.ruleName} · {l.reason}</small><small className="sub"> · {fileAs(data.rules.find((r: D) => r.id === l.ruleId), state)}</small></span><strong>{moneyText(l.amount_cents)}</strong></li>)}</ul></Card>}
     <Card title="Bank rules" actions={can && !draft && <button type="button" className="btn btn-primary btn-small" onClick={() => setDraft(blank)}>New rule</button>}>
       <p className="hint">Rules file routine lines as they arrive, from a feed or a statement file. A line filed by a rule says so and can be undone. Rules never touch a locked month or a reconciled statement.</p>
       <div className="table-wrap"><table className="ledger"><thead><tr><th>Rule</th><th>When</th><th>Files as</th><th className="fig">Filed</th><th><span className="sr-only">Actions</span></th></tr></thead>

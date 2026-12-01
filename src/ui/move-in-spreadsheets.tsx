@@ -1,7 +1,7 @@
 // The generic spreadsheet path uses the same staged journal and sign-off as the
 // source-specific kits, with editable headers and an inspectable preview of all rows.
 import { useState } from 'react'
-import { Action, Card, Chip, command, Field, Table, useShared, usd, type D } from './kit'
+import { Action, Card, Chip, command, Field, Table, useShared, moneyText, type D } from './kit'
 
 const LISTS = [['customers', 'Customers'], ['vendors', 'Vendors'], ['items', 'Items'], ['accounts', 'Chart of accounts'], ['openInvoices', 'Open invoices'], ['unpaidBills', 'Open bills'], ['trialBalance', 'Opening trial balance']] as const
 const LABELS = Object.fromEntries(LISTS)
@@ -75,7 +75,7 @@ export function MoveInSpreadsheets({ status, reload }: { status: D; reload: () =
       </Card>
       <Card title="Spreadsheet tie-outs" actions={<Chip tone={preview.checks.every((c: D) => c.ok) ? 'good' : 'bad'}>{preview.checks.every((c: D) => c.ok) ? 'All match' : 'Resolve differences'}</Chip>}>
         <Table heads={['Check', 'Result', 'Details']}>{preview.checks.map((c: D) => <tr key={c.key}><td>{c.title}</td><td>{c.ok ? 'Matches' : 'Differs'}</td><td>{c.detail}</td></tr>)}</Table>
-        {preview.trialBalance.length > 0 && <details><summary>Opening trial balance</summary><Table heads={['Account', 'Debit', 'Credit']} figures={[1, 2]}>{preview.trialBalance.map((r: D, i: number) => <tr key={i}><td>{r.account}</td><td>{usd(r.debit)}</td><td>{usd(r.credit)}</td></tr>)}</Table></details>}
+        {preview.trialBalance.length > 0 && <details><summary>Opening trial balance</summary><Table heads={['Account', 'Debit', 'Credit']} figures={[1, 2]}>{preview.trialBalance.map((r: D, i: number) => <tr key={i}><td>{r.account}</td><td>{moneyText(r.debit)}</td><td>{moneyText(r.credit)}</td></tr>)}</Table></details>}
       </Card>
       <Card title={`Refused spreadsheet rows (${preview.refused.length})`}><Table heads={['File', 'Row', 'Reason']} empty="No refused rows.">{preview.refused.map((r: D, i: number) => <tr key={i}><td>{r.file}</td><td>{r.row || 'Opening total'}</td><td>{r.reason}</td></tr>)}</Table></Card>
       <Card title={`Every row (${preview.rows.length})`}>

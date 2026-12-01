@@ -76,7 +76,7 @@ export async function businessCarryJourney() {
           const legalName = business ? business.legal_name ?? business.name : 'Example Accounting LLC'
           await page.getByLabel('Legal name', { exact: true }).fill(legalName)
           await page.getByLabel('Entity type', { exact: true }).selectOption('single-member-llc')
-          await page.getByLabel('State of organization', { exact: true }).selectOption('NY')
+          await page.getByLabel('US state of organization', { exact: true }).selectOption('NY')
           await page.getByLabel('Fiscal year starts', { exact: true }).selectOption('4')
           await page.getByLabel('Books start', { exact: true }).fill('2026-01-01')
           await page.getByLabel('Tax accounting method (declared with your accountant)', { exact: true }).selectOption('cash')

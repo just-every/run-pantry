@@ -3,7 +3,7 @@ import { timeText } from './display-time'
 // a plain warning and a Re-link button when the bank needs the owner to sign in
 // again, and the link to connect another one.
 import { Link } from '@tanstack/react-router'
-import { Action, Card, Chip, command, usd, useShared, type D } from './kit'
+import { Action, Card, Chip, command, moneyText, useShared, type D } from './kit'
 import { Icon } from './icons'
 import { openLink } from './plaid-link'
 import { SetupSteps } from './provider-guides'
@@ -34,7 +34,7 @@ function Connection({ c, notice, onDone }: { c: D; notice?: D; onDone: () => Pro
     <div className="feed-head"><strong>{c.institution_name}</strong>{notice ? <Chip tone="warn">{notice.kind === 'expiring' ? 'Consent expiring' : notice.requiresRelink ? 'Needs re-link' : 'Needs attention'}</Chip> : <Chip tone="good">Live</Chip>}</div>
     <ul className="feed-accounts">{c.accounts.map((a: D) => <li key={a.id}>
       <span>{a.name} <small className="sub">••{a.mask}</small></span>
-      {a.bank_account_id ? <small>→ {a.bank_name} · {a.last_synced_at ? <>synced {ago(a.last_synced_at)}</> : 'not synced yet'}{a.pending ? ` · ${a.pending} pending` : ''}{a.balance_cents !== null ? ` · bank shows ${usd(a.balance_cents)}${a.kind.startsWith('credit') ? ' owed' : ''} · ${a.balance_as_of ? `as of ${timeText(a.balance_as_of)}` : `observed ${a.balance_observed_at || a.last_synced_at ? timeText(a.balance_observed_at ?? a.last_synced_at) : 'at an unknown time'} (bank gave no as-of time)`}` : ''}</small> : <small className="sub">Not brought in</small>}
+      {a.bank_account_id ? <small>→ {a.bank_name} · {a.last_synced_at ? <>synced {ago(a.last_synced_at)}</> : 'not synced yet'}{a.pending ? ` · ${a.pending} pending` : ''}{a.balance_cents !== null ? ` · bank shows ${moneyText(a.balance_cents)}${a.kind.startsWith('credit') ? ' owed' : ''} · ${a.balance_as_of ? `as of ${timeText(a.balance_as_of)}` : `observed ${a.balance_observed_at || a.last_synced_at ? timeText(a.balance_observed_at ?? a.last_synced_at) : 'at an unknown time'} (bank gave no as-of time)`}` : ''}</small> : <small className="sub">Not brought in</small>}
       {a.bank_account_id && can && <HistoryChoice account={a} onDone={onDone} />}
     </li>)}</ul>
     {c.status === 'active' && brought.length > 0 && <p className="hint">Next sync: {new Date(c.sync_due_at).getTime() <= Date.now() ? 'due now' : timeText(c.sync_due_at)}</p>}
@@ -76,8 +76,8 @@ export function Feeds({ data, onDone, onImport }: { data: D | undefined; onDone:
     {data.connections.map((c: D) => <Connection key={c.id} c={c} notice={data.health?.find((n: D) => n.itemId === c.id)} onDone={onDone} />)}
     {data.exceptions?.map((e: D) => <div key={e.id} className="callout callout-warn" role="status"><Icon name="alert" /><div>
       <strong>{e.name}</strong>
-      <p>{e.bank_name} · {e.preservedLine.date} · {e.preservedLine.description} · {usd(e.preservedLine.amountCents)}</p>
-      <p>{e.kind === 'removed' ? 'The bank removed this transaction.' : `The bank now reports ${e.providerChange.date} · ${e.providerChange.description} · ${usd(e.providerChange.amountCents)}.`} The saved line, matches and ledger postings are preserved. Review the discrepancy before making a correction.</p>
+      <p>{e.bank_name} · {e.preservedLine.date} · {e.preservedLine.description} · {moneyText(e.preservedLine.amountCents)}</p>
+      <p>{e.kind === 'removed' ? 'The bank removed this transaction.' : `The bank now reports ${e.providerChange.date} · ${e.providerChange.description} · ${moneyText(e.providerChange.amountCents)}.`} The saved line, matches and ledger postings are preserved. Review the discrepancy before making a correction.</p>
       {e.protection === 'reconciled' && <p>The completed reconciliation is preserved.</p>}
     </div></div>)}
     <HistoryObservations history={data.history} canRecord={can.record} onDone={onDone} />

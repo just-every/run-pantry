@@ -4,6 +4,7 @@ import { date, monthBounds, requireThat, type Data } from '../core'
 import { all } from '../db'
 import { generalLedger } from '../reports'
 import { budget, monthAt } from './commands'
+import { homeCurrency } from '../../money'
 
 const rounded = (amount: number, n: number, d: number) => Math.sign(amount) * Number((BigInt(Math.abs(amount)) * BigInt(n) * 2n + BigInt(d)) / (2n * BigInt(d)))
 /** A budget cell's share of an inclusive range: its month's amount times the covered calendar days over the month's days, rounded half away from zero to cents. */
@@ -36,5 +37,5 @@ export async function budgetReport(db: D1Database, id: string, from: string, to:
 }
 export function budgetCsv(r: Awaited<ReturnType<typeof budgetReport>>) {
   const cell = (s: unknown) => `"${String(s).replaceAll('"', '""')}"`
-  return [['Budget', r.name, 'From', r.from, 'To', r.to, BASIS_LABEL[r.basis],...(r.dimension?[r.dimension,r.dimensionValue??'']:[])], ['Account', 'Budget USD', 'Actual USD', 'Variance USD', 'Variance %', 'Basis'], ...[...r.rows, { name: 'Net income', ...r.netIncome }].map(row => [row.name, (row.budget / 100).toFixed(2), (row.actual / 100).toFixed(2), (row.variance / 100).toFixed(2), row.percent ?? 'Not comparable', BASIS_LABEL[r.basis]])].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
+  return [['Budget', r.name, 'From', r.from, 'To', r.to, BASIS_LABEL[r.basis],...(r.dimension?[r.dimension,r.dimensionValue??'']:[])], ['Account', `Budget ${homeCurrency()}`, `Actual ${homeCurrency()}`, `Variance ${homeCurrency()}`, 'Variance %', 'Basis'], ...[...r.rows, { name: 'Net income', ...r.netIncome }].map(row => [row.name, (row.budget / 100).toFixed(2), (row.actual / 100).toFixed(2), (row.variance / 100).toFixed(2), row.percent ?? 'Not comparable', BASIS_LABEL[r.basis]])].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
 }

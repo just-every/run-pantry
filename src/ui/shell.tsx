@@ -13,11 +13,13 @@ import { OwnerMenu } from './owner-menu'
 import { AppMenu } from './app-menu'
 import { countText, currentEntry, offered, SEARCH, SETTINGS, TOOLS_PAGE, type Job } from './destinations'
 import { roleScreen } from './role-navigation'
+import { setHomeCurrency } from '../money'
 
 export function Shell() {
   const path = useRouterState({ select: s => s.location.pathname.replace(/\/$/, '') || '/app' })
   const [state, setState] = useState<D>(), [error, setError] = useState(''), [menu, setMenu] = useState(false)
-  const reload = useCallback(async () => { try { setState(await api('state')); setError('') } catch (e) { setError((e as Error).message) } }, [])
+  // Amounts render in the workspace currency, so it is set before the new state renders.
+  const reload = useCallback(async () => { try { const next = await api('state'); setHomeCurrency(next.settings.entity?.currency); setState(next); setError('') } catch (e) { setError((e as Error).message) } }, [])
   useEffect(() => { void reload() }, [reload])
   const navigate = useNavigate(), menuButton = useRef<HTMLButtonElement>(null)
   const actor = state?.actor, offer = offered(actor), current = currentEntry(path), queue = state?.overview?.queue

@@ -1,7 +1,7 @@
 import { DimensionFields } from './dimensions'
 import { useState } from 'react'
 import { VendorHistory } from './vendor-history'
-import { Action, command, Field, Form, usd, useShared, useView, type D } from './kit'
+import { Action, command, Field, Form, moneyText, useShared, useView, type D } from './kit'
 
 const amount = (n?: number | null) => n == null ? '' : (n / 100).toFixed(2)
 export function ReceiptDraft({ r, accounts, onChange }: { r: D; accounts: D[]; onChange: () => Promise<void> }) {
@@ -16,7 +16,7 @@ export function ReceiptDraft({ r, accounts, onChange }: { r: D; accounts: D[]; o
   return <section aria-label="Document draft">
     <h3>{saved ? `${saved.kind === 'bill' ? 'Bill' : 'Expense'} draft · ${saved.status}` : 'Draft from this document'}</h3>
     {saved && !editing ? <>
-      <p>{p.vendor} · {usd(p.total)} · {p.lines.map((l: D) => l.description).join(', ')}. Tax {usd(p.tax)}. {p.termsDays} day terms{p.kind === 'bill' ? `; due ${p.dueDate}` : ''}.{p.className ? ` Class: ${p.className}.` : ''}</p>
+      <p>{p.vendor} · {moneyText(p.total)} · {p.lines.map((l: D) => l.description).join(', ')}. Tax {moneyText(p.tax)}. {p.termsDays} day terms{p.kind === 'bill' ? `; due ${p.dueDate}` : ''}.{p.className ? ` Class: ${p.className}.` : ''}</p>
       <p className="hint">{saved.ownerRequired ? 'Owner approval required. ' : ''}The original document stays attached. Review its coding and vendor history before approving this revision. {p.is1099 ? '1099 vendor.' : ''}</p>
       <VendorHistory key={r.vendor_id + saved.revision} vendorId={r.vendor_id} />
       <div className="row-actions">
@@ -31,7 +31,7 @@ export function ReceiptDraft({ r, accounts, onChange }: { r: D; accounts: D[]; o
       <Field label="Document total" name="total" value={totalText} onChange={(e: any) => setTotalText(e.target.value)} inputMode="decimal" required />
       <Field label="Purchase tax" name="tax" defaultValue={amount(p?.tax ?? proposed.tax)} inputMode="decimal" />
       <Field label="Document payment terms (days)" name="termsDays" defaultValue={p?.termsDays ?? proposed.termsDays} type="number" min={0} max={365} />
-      {kind === 'bill' ? <Field label="Document due date" name="dueDate" type="date" defaultValue={p?.dueDate ?? proposed.dueDate ?? ''} /> : <Field label="Paid bank or card charge" name="bankLineId" required defaultValue={p?.bankLineId ?? ''} options={charges.map((c: D) => ({ value: c.id, label: `${c.label} · ${usd(c.amount_cents)}` }))} />}
+      {kind === 'bill' ? <Field label="Document due date" name="dueDate" type="date" defaultValue={p?.dueDate ?? proposed.dueDate ?? ''} /> : <Field label="Paid bank or card charge" name="bankLineId" required defaultValue={p?.bankLineId ?? ''} options={charges.map((c: D) => ({ value: c.id, label: `${c.label} · ${moneyText(c.amount_cents)}` }))} />}
       <Field label="Document class" name="className" defaultValue={p?.className ?? proposed.className} />
       <fieldset className="field-wide"><legend>Document lines before tax</legend>{lines.map((l, i) => <div className="grid-form" key={i}>
         <Field label={`Description ${i + 1}`} name={`description-${i}`} value={l.description} required onChange={(e: any) => setLines(ls => ls.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} />

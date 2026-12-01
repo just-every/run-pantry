@@ -2,6 +2,7 @@
 // package. Each cell retains its own basis, date range and unit, including formulas.
 import type { SpreadsheetCell } from '../xlsx'
 import type { CalculatedCustomReport } from './types'
+import { homeCurrency } from '../../money'
 
 type CsvReport = CalculatedCustomReport
 const HEAD = ['Package', 'Report order', 'Report', 'Source', 'Basis', 'From', 'To', 'Row', 'Row kind', 'Column', 'Column from', 'Column to', 'Unit', 'Value', 'Note']
@@ -22,7 +23,7 @@ export function customReportsRows(reports: CsvReport[], title = '', commentary: 
         const display = unit === 'text' ? String(value ?? '') : value === null || value === undefined ? 'undefined'
           : unit === 'money' ? Number(value) / 100 : Number(Number(value).toFixed(2))
         rows.push([...base, row.name, row.kind, column.label, column.from ?? report.from, column.to ?? report.to,
-          unit === 'money' ? 'USD' : unit, display, ''])
+          unit === 'money' ? homeCurrency() : unit, display, ''])
       }
     }
     for (const note of report.notes) rows.push([...base, '', 'note', '', '', '', 'text', '', note])

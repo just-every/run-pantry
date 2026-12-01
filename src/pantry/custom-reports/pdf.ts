@@ -1,6 +1,7 @@
-import { requireThat, usd } from '../core'
+import { requireThat, moneyText } from '../core'
 import { pdfDocument, pdfLiteral, pdfTextWidth, pdfWrap } from '../pdf-document'
 import type { CalculatedCustomReport, CalculatedCustomReportRow, CustomReportColumn, ManagementReportPackage, ReportUnit } from './types'
+import { homeCurrency } from '../../money'
 
 /** Composes page operations once, including management covers and commentary.
  * Every page repeats its report/package identity and the relevant basis labels.
@@ -43,7 +44,7 @@ function valueOf(row: CalculatedCustomReportRow, column: CustomReportColumn): st
   if (value === null || value === undefined) return 'undefined'
   requireThat(typeof value === 'number' && Number.isFinite(value), 'PDF requires calculated numeric report values')
   const unit: ReportUnit = row.kind === 'formula' && !['share', 'percent'].includes(column.id) ? row.unit : column.unit
-  if (unit === 'money') { requireThat(Number.isSafeInteger(value), 'PDF money must be integer cents'); return usd(value) }
+  if (unit === 'money') { requireThat(Number.isSafeInteger(value), 'PDF money must be integer cents'); return moneyText(value) }
   return value.toFixed(2) + (unit === 'percent' ? '%' : ' ratio')
 }
 
@@ -99,7 +100,7 @@ function renderReport(pages: Pages, report: CalculatedCustomReport) {
     // Notes and formula units are not swallowed by the chosen numeric bands.
     if (bandIndex === bands.length - 1) {
       for (const note of report.notes) pages.paragraph(note, false, 9)
-      if (report.rows.some(row => row.kind === 'formula')) pages.paragraph('Formula money values are USD. Ratios and percentages are labelled in each cell. Undefined means a formula has no defined result, including division by zero.', false, 8)
+      if (report.rows.some(row => row.kind === 'formula')) pages.paragraph(`Formula money values are ${homeCurrency()}. Ratios and percentages are labelled in each cell. Undefined means a formula has no defined result, including division by zero.`, false, 8)
     }
   }
 }

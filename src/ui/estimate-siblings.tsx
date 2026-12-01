@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Action, Card, Chip, command, Details, Field, Form, Loading, Table, day, usd, useShared, useView, type D } from './kit'
+import { Action, Card, Chip, command, Details, Field, Form, Loading, Table, day, moneyText, useShared, useView, type D } from './kit'
 
 type Provider = 'inkwell' | 'platter'
 const providerName = (provider: Provider) => provider === 'inkwell' ? 'Inkwell' : 'Platter'
@@ -11,7 +11,7 @@ const sourceErrors: Record<string, string> = {
   source_timeout: 'The source did not finish answering in time.', source_redirect: 'The source redirected the request. Enter its direct installation origin.',
   source_too_large: 'The source response exceeds the supported document size.', source_invalid: 'The source did not return a supported record.',
   source_not_completed: 'Complete the signature envelope in Inkwell before attaching it.', source_not_accepted: 'The proposal has not been accepted in Platter.',
-  source_revision_mismatch: 'The source acceptance does not match its current proposal revision.', currency_mismatch: 'The proposal currency does not match these USD books.',
+  source_revision_mismatch: 'The source acceptance does not match its current proposal revision.', currency_mismatch: 'The proposal currency does not match these books’ currency.',
   amount_mismatch: 'The accepted proposal amount does not match this estimate.', contact_mismatch: 'The source signer or accepting contact does not match this customer.',
   original_mismatch: 'The signed envelope began with a different estimate PDF.', signed_mismatch: 'The downloaded signed document does not match Inkwell’s recorded hash.',
   origin_refused: 'The request left the selected installation origin.',
@@ -31,8 +31,8 @@ function PreviewReview({ preview: p, estimate, onAttached }: { preview: D; estim
     <dl className="facts" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))' }}>
       <div><dt>Matched customer</dt><dd>{estimate.customer_name}</dd></div>
       <div><dt>Contact in source</dt><dd>{s.contact_email}</dd></div>
-      <div><dt>Estimate total</dt><dd>{usd(estimate.total_cents)}</dd></div>
-      {p.provider === 'platter' && <><div><dt>Accepted proposal total</dt><dd>{usd(s.total_cents)} · {s.currency}</dd></div><div><dt>Requested proposal deposit</dt><dd>{usd(s.deposit_cents)} · not recorded as received</dd></div><div><dt>Accepted proposal revision</dt><dd>{p.remote_revision}</dd></div></>}
+      <div><dt>Estimate total</dt><dd>{moneyText(estimate.total_cents)}</dd></div>
+      {p.provider === 'platter' && <><div><dt>Accepted proposal total</dt><dd>{moneyText(s.total_cents)} · {s.currency}</dd></div><div><dt>Requested proposal deposit</dt><dd>{moneyText(s.deposit_cents)} · not recorded as received</dd></div><div><dt>Accepted proposal revision</dt><dd>{p.remote_revision}</dd></div></>}
       {s.accepted_at && <div><dt>Accepted in source</dt><dd><time dateTime={s.accepted_at}>{new Date(s.accepted_at).toLocaleString()}</time></dd></div>}
       {s.completed_at && <div><dt>Completed in source</dt><dd><time dateTime={s.completed_at}>{new Date(s.completed_at).toLocaleString()}</time></dd></div>}
     </dl>

@@ -3,6 +3,7 @@ import { type Data } from '../core'
 import { all } from '../db'
 import { ageing } from '../reports'
 import type { LibraryReport } from './types'
+import { homeCurrency } from '../../money'
 
 /** Open documents are filtered by original document date, with balances as of to. */
 export async function openItems(db: D1Database, kind: string, from: string, to: string, dimension?: DimensionScope): Promise<Partial<LibraryReport>> {
@@ -19,7 +20,7 @@ export async function openItems(db: D1Database, kind: string, from: string, to: 
       totals: [{ label: 'Control account balance', amount: report.control?.balance ?? 0 }] }
   }
   const total = items.reduce((n, i) => n + i.open, 0)
-  const note = `Documents dated within the inclusive range, still open as of ${to}. Unapplied money is shown separately on customer/vendor balances; full subledger ${report.subledger / 100} USD, control ${(report.control?.balance ?? 0) / 100} USD.`
+  const note = `Documents dated within the inclusive range, still open as of ${to}. Unapplied money is shown separately on customer/vendor balances; full subledger ${report.subledger / 100} ${homeCurrency()}, control ${(report.control?.balance ?? 0) / 100} ${homeCurrency()}.`
   if (kind.endsWith('-summary')) {
     const grouped = new Map<string, Data>()
     for (const i of items) {

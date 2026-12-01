@@ -1,5 +1,6 @@
 // Activity in words: what each recorded action and approval means to a person.
 import { monthName } from './kit'
+import { homeCurrency } from '../money'
 
 const ACTIONS: Record<string, string> = {
   'account.create': 'Added an account', 'account.update': 'Changed an account',
@@ -83,7 +84,7 @@ export function detailFacts(detail: string | null | undefined): Record<string, s
   const facts: Record<string, string> = {}
   for (const [key, label] of [['label', 'Approval'], ['limitId', 'Limit'], ['limitRevision', 'Limit revision'], ['name', 'Name'], ['file', 'File'], ['memo', 'Memo'], ['task', 'Task'], ['reason', 'Reason'], ['summary', 'Summary'], ['reference', 'Reference'], ['vendor', 'Vendor']] as const)
     if (typeof d[key] === 'string' && d[key].trim()) facts[label] = d[key]
-  if (typeof d.limit === 'number') facts['Limit amount (USD)'] = (d.limit / 100).toFixed(2)
+  if (typeof d.limit === 'number') facts[`Limit amount (${homeCurrency()})`] = (d.limit / 100).toFixed(2)
   if (Array.isArray(d.added) && d.added.length) facts.Tasks = d.added.join(', ')
   return facts
 }

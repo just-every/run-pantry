@@ -8,7 +8,7 @@ import { suggestionDecisions } from './line-suggestions'
 // names (a fee, a receipt the books lack, a transfer), so a payment already
 // recorded is never posted a second time when its bank line arrives.
 import { authority, who } from './access'
-import { cents, optionalText, scale, requireThat, text, uid, usd, now, type Data } from './core'
+import { cents, optionalText, scale, requireThat, text, uid, moneyText, now, type Data } from './core'
 import { all, assertOpen, audit, changed, guard, one, periodOpen, q, run, type AuditActor, type Sql } from './db'
 import { account } from './accounts'
 import { entry, entryStatements, reversalStatements, type Line } from './journal'
@@ -61,7 +61,7 @@ export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchI
   })
   const statementTotal=lines.reduce((sum,line)=>sum+line.amount_cents,0)
   const ledgerTotal=postings.reduce((sum,p)=>sum+p.debit_cents-p.credit_cents,0)+requested.reduce((sum,item)=>sum+item.signed,0)
-  requireThat(statementTotal===ledgerTotal,`Match does not balance: statement ${usd(statementTotal)}, ledger ${usd(ledgerTotal)}, difference ${usd(statementTotal-ledgerTotal)}`)
+  requireThat(statementTotal===ledgerTotal,`Match does not balance: statement ${moneyText(statementTotal)}, ledger ${moneyText(ledgerTotal)}, difference ${moneyText(statementTotal-ledgerTotal)}`)
   const codedItems=requested
   const contributions=distributeDimensionAmounts([
     ...lines.map(line=>({source:line,amount:line.amount_cents})),
