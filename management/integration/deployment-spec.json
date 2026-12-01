@@ -770,6 +770,12 @@
       "name": "0125_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0126_first_check_holds.sql",
+      "sha256": "3a4038a9a9992ef9a28fcd79409659d705e8b759760478fafc52eebf4e5f53cc",
+      "sql": "CREATE TABLE pt_first_check_settings (\n id INTEGER PRIMARY KEY CHECK (id = 1),\n threshold_cents INTEGER CHECK (threshold_cents >= 0),\n revision TEXT NOT NULL\n);\n\nCREATE TABLE pt_first_check_holds (\n id TEXT PRIMARY KEY,\n vendor_id TEXT NOT NULL REFERENCES pt_contacts(id) ON DELETE CASCADE,\n bank_account_id TEXT NOT NULL REFERENCES pt_bank_accounts(id),\n check_date TEXT NOT NULL,\n amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),\n threshold_cents INTEGER NOT NULL CHECK (threshold_cents >= 0),\n payload TEXT CHECK (json_valid(payload)),\n phone_hash TEXT,\n requested_by TEXT NOT NULL,\n requested_at TEXT NOT NULL,\n callback_by TEXT,\n callback_at TEXT,\n status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'released', 'cancelled')),\n check_id TEXT UNIQUE REFERENCES pt_checks(id),\n CHECK ((status = 'pending') = (payload IS NOT NULL)),\n CHECK ((status = 'released') = (check_id IS NOT NULL)),\n CHECK ((callback_by IS NULL) = (callback_at IS NULL))\n);\nCREATE UNIQUE INDEX pt_first_check_pending ON pt_first_check_holds(vendor_id) WHERE status = 'pending';\nCREATE INDEX pt_active_vendor_payments ON pt_payments(contact_id) WHERE direction = 'paid' AND reversal_id IS NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
