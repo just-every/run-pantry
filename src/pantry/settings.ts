@@ -4,7 +4,7 @@ import { authority, who } from './access'
 import { limitsView } from './issuing-limits'
 import { memberRoles, memberPolicy, privacyView } from './access-policy/settings'
 import { date, now, optionalText, requireThat, sha256, text, uid, Fault, type Data } from './core'
-import { all, audit, changed, one, q, run } from './db'
+import { all, audit, changed, guard, one, q, run, type Sql } from './db'
 import type { Command, Context } from './context'
 import { setHomeCurrency, workspaceCurrency, WORKSPACE_CURRENCIES } from '../money'
 
@@ -36,7 +36,7 @@ const saveEntity: Command = { need: 'owner', async run(c, b) {
   const state = optionalText(b.state, 'US state of organization')
   requireThat(state === '' || STATES.includes(state), 'Choose the US state the business is organized in, or none for a business outside the US')
   const currency = (optionalText(b.currency, 'Currency', 3) || current?.currency || 'USD').toUpperCase()
-  requireThat(workspaceCurrency(currency), 'Currency is a three-letter code with cents, like USD or AUD')
+  requireThat(workspaceCurrency(currency), `Currency is one of ${WORKSPACE_CURRENCIES.join(', ')}`)
   const fy = Number(b.fiscalYearStart)
   requireThat(Number.isInteger(fy) && fy >= 1 && fy <= 12, 'Fiscal year start must be a month (1–12)')
   const taxMethod = text(b.taxMethod, 'Tax accounting method')
@@ -48,13 +48,19 @@ const saveEntity: Command = { need: 'owner', async run(c, b) {
     requireThat(b.revision === current.revision, 'Business settings changed; reload', 409)
     const posted = await one(c.db, "SELECT 1 FROM pt_journal_entries WHERE status = 'posted' LIMIT 1")
     requireThat(current.books_start === booksStart || !posted, 'Books start cannot move once entries are posted', 409)
-    // Amounts are stored as this currency's cents; changing it later would relabel every posted amount.
+    // Amounts are stored as this currency's cents; changing it later would relabel every posted amount,
+    // and dated foreign-amount rates are book-currency units per foreign unit.
     requireThat(current.currency === currency || !posted, 'Currency cannot change once entries are posted', 409)
+    requireThat(current.currency === currency || !(await one(c.db, 'SELECT 1 FROM pt_currency_rates LIMIT 1')), 'Currency cannot change once foreign-amount rates are kept', 409)
   }
+  // The same conditions hold inside the write, so a posting or Stripe connection that lands meanwhile refuses it.
+  const fences: Sql[] = []
+  if (current && current.currency !== currency) fences.push(guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'posted') AND NOT EXISTS (SELECT 1 FROM pt_currency_rates)"))
   if (currency !== 'USD') {
     requireThat(!(await one(c.db, 'SELECT 1 FROM pt_stripe WHERE id = 1')), 'Online payment through Stripe is US-dollar only today: disconnect Stripe before keeping the books in another currency', 409)
+    fences.push(guard('NOT EXISTS (SELECT 1 FROM pt_stripe WHERE id = 1)'))
   }
-  await run(c.db, [authority(c.actor, 'owner'),
+  await run(c.db, [authority(c.actor, 'owner'), ...fences,
     current
       ? q('UPDATE pt_entity SET legal_name = ?, entity_type = ?, state = ?, currency = ?, fiscal_year_start = ?, tax_method = ?, policies = ?, books_start = ?, revision = ?, updated_by = ?, updated_at = ? WHERE id = 1 AND revision = ?', legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at, current.revision)
       : q("INSERT INTO pt_entity (id, legal_name, entity_type, state, currency, fiscal_year_start, book_basis, tax_method, policies, books_start, revision, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?, 'accrual', ?, ?, ?, ?, ?, ?)", legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at),
