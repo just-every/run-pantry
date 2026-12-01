@@ -28,7 +28,7 @@ export function SalesTax({ r }: { r: D }) {
       <tr className="total"><td>Tax owed for the period, all states{ask('total', 'Tax owed, all states')}</td><td className="fig">{open(['total', 'owed'], r.totals.owed)}</td></tr>
     </Table>
     <div className="gl-account"><h3>Tie to the ledger {r.ledger.ties ? <Chip tone="good">Ties</Chip> : <Chip tone="bad">Does not tie</Chip>}</h3>
-      <Table heads={['Liability account', 'Opening', 'From invoices and credits', 'Paid to the state and other', 'Closing', 'Tax owed above']} figures={[1, 2, 3, 4, 5]}>
+      <Table heads={['Liability account', 'Opening', 'From sales', 'Paid to the state and other', 'Closing', 'Tax owed above']} figures={[1, 2, 3, 4, 5]}>
         {r.ledger.accounts.map((a: D) => <tr key={a.id}><td>{a.code} · {a.name}{ask(`account:${a.id}`, `${a.code} · ${a.name}`)}</td><td className="fig">{open(['account', a.id, 'opening'], a.opening)}</td><td className="fig">{open(['account', a.id, 'fromSales'], a.fromSales)}</td><td className="fig">{open(['account', a.id, 'other'], a.other)}</td><td className="fig">{open(['account', a.id, 'closing'], a.closing)}</td><td className="fig">{open(['account', a.id, 'owed'], a.owed)} {a.ties ? '' : '≠'}</td></tr>)}
       </Table></div>
   </>

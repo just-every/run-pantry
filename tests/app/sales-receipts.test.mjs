@@ -87,6 +87,23 @@ test('SALES-001 records cash and check sales, prints receipts and matches their 
   const aging = await view('reports/receivables?to=2026-10-31')
   assert.equal(aging.itemsTotal, 0)
   assert.ok(aging.agrees)
+  for (const basis of ['accrual', 'cash']) {
+    const range = `from=2026-10-01&to=2026-10-31&basis=${basis}`
+    const itemSales = await view(`reports/sales-by-item?${range}`)
+    assert.deepEqual(Object.fromEntries(itemSales.rows.map(r => [r.id, r.amount])), { [service.id]: 15000, [goods.id]: 4500 })
+    const customerSales = await view(`reports/sales-by-customer?${range}`)
+    assert.deepEqual(Object.fromEntries(customerSales.rows.map(r => [r.id, r.amount])), { [customer.id]: 9500, unassigned: 10000 })
+    const taxReport = await view(`reports/sales-tax?${range}`)
+    assert.deepEqual(taxReport.totals, { taxable: 15000, charged: 1332, collected: 1332, owed: 1332 })
+    assert.ok(taxReport.ledger.ties)
+    for (const line of [['code', tax.id, 'owed'], ['account', acct['2200'], 'fromSales']]) {
+      const detail = await view(`reports/detail?report=sales-tax&line=${encodeURIComponent(JSON.stringify(line))}&${range}`)
+      assert.equal(detail.figure, 1332)
+      assert.ok(detail.ties)
+      assert.equal(detail.rows.length, 2)
+      assert.ok(detail.rows.every(row => row.record.kind === 'entry' && row.record.id === row.entry.id))
+    }
+  }
 
   await command('sales-receipt.deposit', { date: '2026-10-04', bankAccountId: bank.id, receiptIds: [cash.id, check.id] }, 409)
   await page.getByRole('checkbox', { name: /SR-00001/ }).check()

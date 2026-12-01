@@ -13,6 +13,16 @@ export async function itemGrouping(db: D1Database) {
   // An issued document posts its receivable on line 1 and its Nth sale line on journal line N + 1; a reversal keeps that order.
   const sold = new Map((await all(db, `SELECT i.journal_id, l.line_no, l.account_id, l.item_id FROM pt_invoice_lines l JOIN pt_invoices i ON i.id = l.invoice_id
     WHERE i.journal_id IS NOT NULL AND l.item_id IS NOT NULL`)).map(r => [`${r.journal_id}:${r.line_no + 1}`, r]))
+  // Receipts post the clearing debit first, then each line's nonzero income
+  // and tax credits in order. Use the same numbering for their reversals.
+  const receipts = await all(db, `WITH posting_order AS (
+    SELECT r.journal_id, l.item_id, l.amount_cents, 2 + COALESCE(SUM((l.amount_cents > 0) + (l.tax_cents > 0))
+      OVER (PARTITION BY r.id ORDER BY l.line_no ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS posting_no
+    FROM pt_sales_receipts r JOIN pt_sales_receipt_lines l ON l.receipt_id = r.id
+  )
+  SELECT p.*, j.account_id FROM posting_order p JOIN pt_journal_lines j ON j.entry_id = p.journal_id AND j.line_no = p.posting_no
+  WHERE p.amount_cents > 0`)
+  for (const receipt of receipts) sold.set(`${receipt.journal_id}:${receipt.posting_no}`, receipt)
   const corrections=new Map((await all(db,'SELECT r.correcting_entry_id,l.entry_id,l.line_no FROM pt_reclassifications r JOIN pt_journal_lines l ON l.id=r.document_line_id WHERE r.document_line_id IS NOT NULL')).map(r=>[r.correcting_entry_id,r]))
   return {
     of: (line: Data) => {

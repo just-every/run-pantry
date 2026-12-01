@@ -818,8 +818,8 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 6. Let the Stripe payout land and see PROC-001 match it, with the clearing account at zero.
 7. a sales receipt never carries an INVOICE-012 early-payment term.
 
-**Evidence.** `src/pantry/terminal.ts`, `tests/api/connected.test.mjs`, `tests/api/terminal-journey.mjs`
-**Gap.** Only the owner-operated Terminal service receipt foundation exists. Still missing the general receipt screen, sales-role recording and optional ACCESS-003 threshold, item lines with discounts and delivery, jurisdiction tax, document settings and retained PDF, numbering sequence, email outcomes, reporting as a sale by customer and item and jurisdiction, cash and check deposit grouping, other payment methods, and the full SALES-001 payout and zero-clearing journey. No full SALES-001 completion is claimed.
+**Evidence.** `src/pantry/sales-receipts.ts`, `src/pantry/terminal.ts`, `tests/app/sales-receipts.test.mjs`, `tests/api/connected.test.mjs`, `tests/api/terminal-journey.mjs`
+**Gap.** The Sales receipts screen records cash and check payments for walk-ins or named customers, using catalog prices and configured tax codes. It posts once to Payments to deposit, income by item and tax liability, with no receivable. Numbered printable PDFs, an atomic grouped bank deposit and a one-time statement match are covered by the browser journey, which also ties the sales and tax reports on both bases. The owner-operated Terminal service receipt foundation also exists. Remaining work includes sales-role recording and optional ACCESS-003 approval, discounts and delivery, address-based tax determination, invoice document settings and retained PDF revisions, email outcomes, other payment methods, and the full SALES-001 payout and zero-clearing journey.
 
 #### SALES-002 — Refund receipts
 
