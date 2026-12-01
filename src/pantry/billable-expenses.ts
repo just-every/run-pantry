@@ -4,6 +4,10 @@ import { cents, requireThat, scale, text, uid, type Data } from './core'
 import { all, audit, changed, guard, one, q, run, type Sql } from './db'
 import type { Command, Context } from './context'
 
+function canUseExpenseSources(c: Pick<Context, 'actor'>) {
+  return c.actor.kind === 'person' && ['owner', 'bookkeeper', 'accountant', 'viewer'].includes(c.actor.role)
+}
+
 const activeCustomer = "kind = 'customer' AND active = 1 AND erased_at IS NULL"
 
 function sourceFence(source: Data) {
@@ -15,11 +19,12 @@ function sourceFence(source: Data) {
 
 function mark(bank: boolean): Command {
   return { need: 'record', async run(c, b) {
+    requireThat(canUseExpenseSources(c), 'Expense sources are outside your role', 403)
     const sourceId = text(b.id, bank ? 'Bank line' : 'Bill line')
     const key = bank ? 'bank_line_id' : 'bill_line_id'
     const source = await one(c.db, bank ? 'SELECT * FROM pt_billable_bank_sources WHERE id = ?'
       : 'SELECT * FROM pt_billable_bill_sources WHERE id = ?', sourceId)
-    requireThat(source, bank ? 'File this bank outflow on its own to an expense category first' : 'Record the bill before marking its line billable', 409)
+    requireThat(source, bank ? 'File this bank outflow to an expense category first' : 'Record the bill before marking its line billable', 409)
     const bankScope = bank ? bankAuthority(c.actor, [source.bank_account_id]) : []
     const previous = await one(c.db, `SELECT e.*, l.invoice_id FROM pt_billable_expenses e
       LEFT JOIN pt_invoice_lines l ON l.billable_expense_id = e.id WHERE e.${key} = ?`, sourceId)
@@ -33,7 +38,6 @@ function mark(bank: boolean): Command {
     requireThat(await one(c.db, `SELECT 1 FROM pt_contacts WHERE id = ? AND ${activeCustomer}`, customerId), 'Choose an active customer')
 
     const markup = cents(b.markup || '0', 'Markup percent', { zero: true })
-    requireThat(markup <= 100000, 'Markup must be at most 1,000%')
     const cost = source.cost_cents
     const charge = cost + scale(cost, markup, 10000)
     cents((charge / 100).toFixed(2), 'Charge')
@@ -61,24 +65,30 @@ export const billableExpenseCommands = {
   'bank-line.mark-billable': mark(true),
 }
 
-const expenseDetails = `SELECT e.*, p.name AS project_name, s.bank_account_id, l.invoice_id
+// Native customer projects and ledger dimensions have separate catalogues.
+const projectDimension = `CASE WHEN (SELECT projects_enabled FROM pt_dimension_settings WHERE id = 1) = 0
+  OR EXISTS (SELECT 1 FROM pt_dimensions WHERE kind = 'project' AND name = p.name AND active = 1) THEN p.name END`
+
+const expenseDetails = `SELECT e.*, ${projectDimension} AS project_dimension, s.bank_account_id, b.id AS eligible_bill_line_id, l.invoice_id
   FROM pt_billable_expenses e LEFT JOIN pt_time_projects p ON p.id = e.project_id
   LEFT JOIN pt_invoice_lines l ON l.billable_expense_id = e.id
   LEFT JOIN pt_billable_bill_sources b ON b.id = e.bill_line_id AND b.cost_cents = e.cost_cents
   LEFT JOIN pt_billable_bank_sources s ON s.id = e.bank_line_id AND s.match_id = e.bank_match_id AND s.cost_cents = e.cost_cents`
 
 export async function billableExpensesView(c: Context, customerId?: string) {
+  requireThat(canUseExpenseSources(c), 'Expense sources are outside your role', 403)
   if (!customerId) return { projects: await all(c.db, `SELECT p.id, p.customer_id, p.name FROM pt_time_projects p
     WHERE p.active = 1 AND p.customer_id IN (SELECT id FROM pt_contacts WHERE ${activeCustomer}) ORDER BY p.name, p.id`) }
-  const banks = c.actor.kind === 'person' && c.actor.role === 'sales' ? [] : c.actor.kind === 'person' ? c.actor.policy?.bankAccounts : []
-  const expenses = await all(c.db, `SELECT e.id, e.revision, e.description, e.cost_cents, e.markup_bps, e.charge_cents, p.name AS project_name
+  const banks = c.actor.kind === 'person' ? c.actor.policy?.bankAccounts ?? null : []
+  const expenses = await all(c.db, `SELECT e.id, e.revision, e.description, e.cost_cents, e.markup_bps, e.charge_cents, p.name AS project_name,
+    ${projectDimension} AS project_dimension
     FROM pt_billable_expenses e LEFT JOIN pt_time_projects p ON p.id = e.project_id
     LEFT JOIN pt_billable_bill_sources b ON b.id = e.bill_line_id AND b.cost_cents = e.cost_cents
     LEFT JOIN pt_billable_bank_sources s ON s.id = e.bank_line_id AND s.match_id = e.bank_match_id AND s.cost_cents = e.cost_cents
     WHERE e.customer_id = ? AND e.customer_id IN (SELECT id FROM pt_contacts WHERE ${activeCustomer})
       AND NOT EXISTS (SELECT 1 FROM pt_invoice_lines WHERE billable_expense_id = e.id)
       AND (b.id IS NOT NULL OR (s.id IS NOT NULL AND (? IS NULL OR s.bank_account_id IN (SELECT value FROM json_each(?)))))
-    ORDER BY e.description, e.id`, customerId, banks == null ? null : JSON.stringify(banks), JSON.stringify(banks ?? []))
+    ORDER BY e.description, e.id`, customerId, banks === null ? null : JSON.stringify(banks), JSON.stringify(banks ?? []))
   return { expenses }
 }
 
@@ -91,8 +101,8 @@ export async function invoiceExpenses(c: Context, b: Data, previous: Data | null
   requireThat(!released.length || (Array.isArray(b.releaseExpenseIds) && released.every(id => b.releaseExpenseIds.includes(id))),
     'Remove linked expenses explicitly to release them from this draft', 409)
   const audit = { ...(selected.length ? { billableExpenseIds: selected } : {}), ...(released.length ? { releasedExpenseIds: released } : {}) }
-  const guards: Sql[] = []
-  if (!selected.length) return { body: b, ids, guards, audit }
+  if (!selected.length) return { body: b, ids, guards: [], audit }
+  const guards: Sql[] = [guard(`EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND ${activeCustomer})`, b.customerId)]
   requireThat(b.kind !== 'credit' && previous?.kind !== 'credit', 'Billable expenses belong on customer invoices')
   requireThat(selected.length <= 100 && kept.size === selected.length, 'Choose each billable expense only once')
   const expenses = await all(c.db, `${expenseDetails} WHERE e.id IN (SELECT value FROM json_each(?))`, JSON.stringify(selected))
@@ -103,13 +113,23 @@ export async function invoiceExpenses(c: Context, b: Data, previous: Data | null
     requireThat(e && e.customer_id === b.customerId, 'This billable expense does not belong to the invoice customer', 409)
     requireThat(!e.invoice_id || e.invoice_id === previous?.id, 'This expense is already on an invoice', 409)
     if (!e.invoice_id) {
+      requireThat(canUseExpenseSources(c), 'Expense sources are outside your role', 403)
       requireThat(e.revision === l.expenseRevision, 'The billable expense changed; reload and add it again', 409)
-      requireThat(!e.bank_line_id || e.bank_account_id, 'The bank expense was recategorized; mark it billable again', 409)
+      requireThat(e.bank_account_id || e.eligible_bill_line_id, 'The expense posting changed; review the source and mark it again', 409)
       if (e.bank_account_id) guards.push(...bankAuthority(c.actor, [e.bank_account_id]))
       guards.push(sourceFence(e), guard('EXISTS (SELECT 1 FROM pt_billable_expenses WHERE id = ? AND revision = ?)', e.id, e.revision))
     }
     return { ...l, kind: 'item', itemId: null, description: e.description, quantity: '1', rate: (e.charge_cents / 100).toFixed(2),
-      projectName: e.project_name ?? l.projectName }
+      projectName: l.projectName ?? e.project_dimension }
   })
   return { body: { ...b, lines }, ids, guards, audit }
+}
+
+export async function invoiceExpenseFences(db: D1Database, invoiceId: string, lines: { billable_expense_id?: string | null }[]) {
+  if (!lines.some(l => l.billable_expense_id)) return []
+  const expenses = await all(db, `${expenseDetails} WHERE l.invoice_id = ?`, invoiceId)
+  return expenses.map(e => {
+    requireThat(e.bank_account_id || e.eligible_bill_line_id, 'An expense posting changed; remove the linked expense and review its source', 409)
+    return sourceFence(e)
+  })
 }

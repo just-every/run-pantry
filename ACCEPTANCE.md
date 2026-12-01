@@ -755,8 +755,8 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 2. See both on the next invoice at $440 and the hourly rate, marked invoiced, and refused on a second invoice.
 3. Bring in Harvest time entries through INTEG-005 to INTEG-009 and see them wait on that customer's next invoice the same way.
 
-**Evidence.** `src/pantry/billable-expenses.ts`, `src/pantry/invoices.ts`, `src/ui/invoice-editor.tsx`, `tests/api/subledgers.test.mjs`
-**Gap.** Mark posted bill lines and individually categorized bank expenses for a customer or project, review the markup and tax coding in the invoice editor, and reserve each source to one invoice line. The API journey proves $400 at 10% becomes $440 and both sources reject a second claim. Native time entries already join new invoices. The combined timer and expense acceptance journey and the named provider time imports remain unproven.
+**Evidence.** `src/pantry/billable-expenses.ts`, `src/pantry/invoices.ts`, `src/ui/invoice-editor.tsx`, `tests/api/subledgers.test.mjs`, `tests/app/billable-expenses.test.mjs`
+**Gap.** Mark posted bill lines and categorized bank expenses for a customer or project, review the markup and tax coding in the invoice editor, and reserve each source to one invoice line. The API journey proves $400 at 10% becomes $440 and both sources reject a second claim. Native time entries already join new invoices. The combined timer and expense acceptance journey and the named provider time imports remain unproven.
 
 #### INVOICE-008 — Statements, late fees, write-offs and refunds
 

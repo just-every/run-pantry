@@ -38,7 +38,7 @@ export async function assertDoor(c: Context, path: string, body?: Data) {
     } else {
       const shared = ['state', 'time', 'sales', 'search'].includes(door)
       const custom = /^(custom-reports|management-packages)(\/|$)/.test(door)
-      const sale = actor.role === 'sales' && (/^(customers|estimates|statements)\//.test(door) || door === 'late-fees' || door === 'estimates' || door === 'invoice-documents' || door === 'billable-expenses' || door === 'exemptions' || /^invoice-documents\/[^/]+\/(pdf|preview)$/.test(door))
+      const sale = actor.role === 'sales' && (/^(customers|estimates|statements)\//.test(door) || door === 'late-fees' || door === 'estimates' || door === 'invoice-documents' || door === 'exemptions' || /^invoice-documents\/[^/]+\/(pdf|preview)$/.test(door))
       const payable = actor.role === 'payables-clerk' && (/^vendors\/[^/]+\/history$/.test(door) || /^documents\/[^/]+$/.test(door) && !!await one(c.db, "SELECT id FROM pt_documents WHERE id = ? AND linked_kind = 'bill'", door.slice(10)))
       requireThat(actor.role === 'time-only' ? door === 'state' || door === 'time' : shared || custom || sale || payable, 'This screen is not part of your role', 403)
     }
@@ -110,7 +110,16 @@ export async function projectAccess(c: Context, value: unknown, path = new URL(c
   if (limitedBanks(actor) && door === 'bank/lines') out = { lines: v.lines?.filter((b: Data) => actor.policy!.bankAccounts!.includes(b.bank_account_id)), pending: v.pending?.filter((b: Data) => actor.policy!.bankAccounts!.includes(b.bank_account_id)), suggestions: {}, suggestionRates: [], recordedPayments: [], depositProposals: [] }
   if (door === 'sales' && Array.isArray(out.bills)) out = { ...out, bills: out.bills.map((b: Data) => { const ownerApprovalRequired = actor.policy?.billLimit != null && b.total_cents > actor.policy.billLimit; return { ...b, ownerApprovalRequired, lifecycle: ownerApprovalRequired && b.status === 'draft' ? { ...b.lifecycle, nextActor: 'Owner' } : b.lifecycle } }) }
   if (/^(estimates(\/|$)|customers\/|command\/estimate\.)/.test(door)) out = estimateAccess(out, actor)
+  if (actor.role === 'payables-clerk') {
+    if (door === 'sales') out = { ...out, bills: out.bills.map(payablesBill) }
+    if (door.startsWith('command/bill.') && Array.isArray(out.lines)) out = payablesBill(out)
+  }
   return redact(out, actor)
+}
+
+function payablesBill(bill: Data) {
+  return { ...bill, lines: bill.lines.map((line: Data) =>
+    Object.fromEntries(Object.entries(line).filter(([key]) => !key.startsWith('expense_')))) }
 }
 function redact(value: any, actor: Person): any {
   if (Array.isArray(value)) return value.map(v => redact(v, actor))

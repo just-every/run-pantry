@@ -10,8 +10,8 @@ import { transferState } from './transfers'
 
 export async function bankLinesView(db: D1Database): Promise<Data> {
   const lines = await all(db, `SELECT l.id, l.bank_account_id, l.posted_date, l.amount_cents, l.description, l.payee, l.source, l.statement_id, l.feed_txn_id, l.removed_at, l.rules_off,l.excluded_at,l.excluded_reason,l.excluded_kind,l.excluded_by,l.exclusion_revision,
-      b.name AS bank_name, m.id AS match_id, m.rule_id, m.reconciliation_id, m.approved_by, m.automatic, m.payment_id, m.rule_revision, m.rule_snapshot, json_extract(m.rule_snapshot, '$.name') AS rule_name,(SELECT json_extract(a.permission_snapshot,'$.name') FROM pt_agent_actions a WHERE a.match_id=m.id) AS agent_permission_name
-    , s.id IS NOT NULL AS expense_eligible, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
+      b.name AS bank_name, m.id AS match_id, m.rule_id, m.reconciliation_id, m.approved_by, m.automatic, m.payment_id, m.rule_revision, m.rule_snapshot, json_extract(m.rule_snapshot, '$.name') AS rule_name,(SELECT json_extract(a.permission_snapshot,'$.name') FROM pt_agent_actions a WHERE a.match_id=m.id) AS agent_permission_name,
+      s.id IS NOT NULL AS expense_eligible, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
       e.project_id AS expense_project_id, e.description AS expense_description, e.markup_bps AS expense_markup_bps,
       e.charge_cents AS expense_charge_cents, il.invoice_id AS expense_invoice_id,
       e.bank_match_id IS m.id AND e.cost_cents = -l.amount_cents AS expense_current

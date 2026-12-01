@@ -19,10 +19,11 @@ import { requiresOwner } from './receipts/draft-approval'
 import { billRulePayload, billRules, manualBillPostingApproval } from './bill-approval'
 import { takeEarlyDiscounts } from './early-payment'
 
-const billLineDetails = `SELECT l.*, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
+const billLineDetails = `SELECT l.*, s.id IS NOT NULL AS expense_eligible, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
   e.project_id AS expense_project_id, e.description AS expense_description, e.markup_bps AS expense_markup_bps,
   e.charge_cents AS expense_charge_cents, il.invoice_id AS expense_invoice_id
-  FROM pt_bill_lines l LEFT JOIN pt_billable_expenses e ON e.bill_line_id = l.id
+  FROM pt_bill_lines l LEFT JOIN pt_billable_bill_sources s ON s.id = l.id
+  LEFT JOIN pt_billable_expenses e ON e.bill_line_id = l.id
   LEFT JOIN pt_invoice_lines il ON il.billable_expense_id = e.id`
 
 export async function bill(db: D1Database, id: string) {

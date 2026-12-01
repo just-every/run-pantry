@@ -38,6 +38,7 @@ const FIELDS: Record<string, string[]> = {
   pt_history_lines: ['name', 'memo', 'split'],
   pt_invoices: ['void_reason', 'memo', 'document_template', 'document_values', 'self_approval'],
   pt_bills: ['memo', 'scheduled_note'],
+  pt_billable_expenses: ['description'],
   pt_payments: ['reference', 'memo'],
   pt_recurring: ['name', 'memo', 'lines'],
   pt_recurring_bills: ['name', 'lines'],

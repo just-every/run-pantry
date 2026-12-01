@@ -7,7 +7,7 @@ CREATE TABLE pt_billable_expenses (
   project_id TEXT REFERENCES pt_time_projects(id) ON DELETE SET NULL,
   description TEXT NOT NULL,
   cost_cents INTEGER NOT NULL CHECK (cost_cents > 0),
-  markup_bps INTEGER NOT NULL CHECK (markup_bps BETWEEN 0 AND 100000),
+  markup_bps INTEGER NOT NULL CHECK (markup_bps >= 0),
   charge_cents INTEGER NOT NULL CHECK (charge_cents >= cost_cents),
   revision TEXT NOT NULL,
   CHECK ((bill_line_id IS NOT NULL AND bank_line_id IS NULL AND bank_match_id IS NULL)
@@ -21,8 +21,8 @@ ALTER TABLE pt_invoice_lines ADD COLUMN billable_expense_id TEXT REFERENCES pt_b
 CREATE UNIQUE INDEX pt_invoice_lines_billable_expense ON pt_invoice_lines(billable_expense_id)
   WHERE billable_expense_id IS NOT NULL;
 
--- A bank line must be an outflow filed on its own to expense postings. A
--- payment match or a transfer cannot charge the customer a second time.
+-- The entire match must be outflows filed to expense postings. A payment
+-- match or a transfer cannot charge the customer a second time.
 CREATE VIEW pt_billable_bank_sources AS
 SELECT l.id, m.id AS match_id, l.bank_account_id, -l.amount_cents AS cost_cents
 FROM pt_bank_lines l
@@ -31,10 +31,15 @@ JOIN pt_matches m ON m.id = mb.match_id AND m.status = 'approved'
 JOIN pt_bank_accounts b ON b.id = l.bank_account_id
 WHERE l.amount_cents < 0 AND l.removed_at IS NULL AND l.excluded_at IS NULL
   AND NOT EXISTS (
-    SELECT 1 FROM pt_match_bank_lines other
-    WHERE other.match_id = m.id AND other.active = 1 AND other.bank_line_id <> l.id
+    SELECT 1 FROM pt_match_bank_lines mb2 JOIN pt_bank_lines other ON other.id = mb2.bank_line_id
+    WHERE mb2.match_id = m.id AND mb2.active = 1
+      AND (other.amount_cents >= 0 OR other.removed_at IS NOT NULL OR other.excluded_at IS NOT NULL OR other.bank_account_id <> l.bank_account_id)
   )
-  AND l.amount_cents = (
+  AND (
+    SELECT SUM(outflow.amount_cents) FROM pt_match_bank_lines mb2
+    JOIN pt_bank_lines outflow ON outflow.id = mb2.bank_line_id
+    WHERE mb2.match_id = m.id AND mb2.active = 1
+  ) = (
     SELECT SUM(bl.debit_cents - bl.credit_cents) FROM pt_match_postings mp
     JOIN pt_journal_lines bl ON bl.id = mp.journal_line_id
     WHERE mp.match_id = m.id AND mp.active = 1 AND bl.account_id = b.account_id

@@ -9,7 +9,7 @@ import { depositForIssue } from './customer-deposits/applications'
 // never assumes zero tax.
 import { bankAuthority } from './access-policy/banks'
 import { invoiceTime } from './time/invoicing'
-import { invoiceExpenses } from './billable-expenses'
+import { invoiceExpenseFences, invoiceExpenses } from './billable-expenses'
 import { withinLimit } from './issuing-limits'
 import { authority, must, who } from './access'
 import { addDays, date, list, now, optionalText, quantity, requireThat, scale, text, uid, cents, type Data } from './core'
@@ -182,7 +182,7 @@ export async function invoiceApprovalPlan(c: Pick<Context, 'db' | 'actor'>, b: D
   }
   const certificateGuards = await approvalChecks(c.db, current)
   const revision = uid()
-  return { id: current.id, day: current.issue_date, dates: [current.issue_date], statements: [authority(c.actor, 'post'), ...(current.deposit ? bankAuthority(c.actor, [current.deposit.bankAccountId]) : []), ...certificateGuards, ...treatmentFence(current.early_offer), periodOpen(current.issue_date), approval(who(c.actor), current.kind, current.id, current.revision, 'approve', 'approved', optionalText(b.note, 'Note', 500)),
+  return { id: current.id, day: current.issue_date, dates: [current.issue_date], statements: [authority(c.actor, 'post'), ...(current.deposit ? bankAuthority(c.actor, [current.deposit.bankAccountId]) : []), ...certificateGuards, ...await invoiceExpenseFences(c.db, current.id, current.lines), ...treatmentFence(current.early_offer), periodOpen(current.issue_date), approval(who(c.actor), current.kind, current.id, current.revision, 'approve', 'approved', optionalText(b.note, 'Note', 500)),
     q("UPDATE pt_invoices SET status = 'approved', approved_by = ?, approved_revision = ?, revision = ? WHERE id = ? AND revision = ? AND status = 'draft'", c.actor.email, revision, revision, current.id, b.revision), changed(),
     audit(who(c.actor), `${current.kind}.approve`, current.kind, current.id, current.early_offer ? { earlyOffer: current.early_offer } : {})] }
 }
@@ -195,11 +195,11 @@ const approve: Command = { need: 'post', async run(c, b) {
 /** The invoice fields issuing reads; an invoice being created in the same batch passes them directly. */
 export type Issuable = { id: string; kind: string; number: string; customer_id: string; customer_name: string; issue_date: string; total_cents: number; credit_for?: string | null; revision: string; destination_state?: string; exemption_evidence?: string | null
   discounts?: import('./discounts').Discount[]; discount_cents?: number; after_tax_discount_cents?: number; discount_account_id?: string | null; deposit?: Deposit | null; early_offer?: Offer | null; early_for_number?: string; write_off?: number; early_detail?: Data; early_discount?: number
-  lines: { account_id: string; amount_cents: number; description: string; tax_code: string | null; tax_cents: number; discount_cents?:number;line_kind?:string; class_name?:string;location_name?:string;project_name?:string }[] }
+  lines: { account_id: string; amount_cents: number; description: string; tax_code: string | null; tax_cents: number; discount_cents?:number;line_kind?:string; class_name?:string;location_name?:string;project_name?:string; billable_expense_id?:string | null }[] }
 
 /** Issue posts the approved revision: receivable against income and sales tax (reversed for a credit). */
 export async function issueStatements(db: D1Database, current: Issuable, actor: AuditActor, preparedBy = actor.email, parsed?: Data): Promise<{ journalId: string; statements: Sql[] }> {
-  const certificateGuards = [...await assertInvoiceExemption(db, current), ...await writeOffChecks(db, current), ...await lateDiscountChecks(db, current)]
+  const certificateGuards = [...await assertInvoiceExemption(db, current), ...await writeOffChecks(db, current), ...await lateDiscountChecks(db, current), ...await invoiceExpenseFences(db, current.id, current.lines)]
   const receivable = await controlAccount(db, 'receivable')
   const taxAccounts = new Map((await all(db, 'SELECT id, account_id FROM pt_tax_codes')).map(t => [t.id, t.account_id]))
   const credit = current.kind === 'credit'

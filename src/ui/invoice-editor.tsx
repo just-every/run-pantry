@@ -37,13 +37,13 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
   const [customer, setCustomer] = useState<string>(source?.customer_id ?? ''), [issue, setIssue] = useState<string>(invoice?.issue_date ?? today())
   const [destination, setDestination] = useState<string>(source?.destination_state ?? '')
   const { data: waiting, error: expenseError, reload: reloadExpenses } = useView<D>(
-    kind === 'invoice' && customer ? `billable-expenses?customerId=${encodeURIComponent(customer)}` : null)
+    kind === 'invoice' && customer && state.actor.role !== 'sales' ? `billable-expenses?customerId=${encodeURIComponent(customer)}` : null)
   const originalExpenseIds: string[] = (invoice?.lines ?? []).flatMap((l: D) => l.billable_expense_id ? [l.billable_expense_id] : [])
   const keptExpenseIds = new Set(lines.map(l => l.billableExpenseId))
   const hasSavedExpense = originalExpenseIds.some(id => keptExpenseIds.has(id))
   const addExpense = (expense: D) => {
     const linked: Line = { ...blank(income[0]?.value), description: expense.description, rate: (expense.charge_cents / 100).toFixed(2),
-      billableExpenseId: expense.id, expenseRevision: expense.revision, projectName: expense.project_name ?? undefined }
+      billableExpenseId: expense.id, expenseRevision: expense.revision, projectName: expense.project_dimension ?? undefined }
     setLines(ls => ls.length === 1 && !ls[0].description.trim() && !ls[0].rate.trim() && !ls[0].itemId ? [linked] : [...ls, linked])
   }
   const { data: exemptions } = useView<D>('exemptions')
@@ -90,7 +90,7 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
         {!!waiting?.expenses.length && <Card title="Billable expenses">
           <Table heads={['Expense', 'Cost', 'Markup', 'Charge', '']} figures={[1, 2, 3]}>
             {waiting.expenses.map((expense: D) => <tr key={expense.id}>
-              <td>{expense.description}{expense.project_name && <small className="sub block">{expense.project_name}</small>}</td>
+              <td><span>{expense.description}</span>{expense.project_name && <small className="sub block">{expense.project_name}</small>}</td>
               <td className="fig">{usd(expense.cost_cents)}</td><td className="fig">{expense.markup_bps / 100}%</td>
               <td className="fig">{usd(expense.charge_cents)}</td>
               <td><button type="button" className="btn btn-secondary" disabled={keptExpenseIds.has(expense.id)}
