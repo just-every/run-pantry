@@ -2375,8 +2375,8 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 0 | 20 | 0 | 20 |
-| Target and push further | 22 | 93 | 26 | 141 |
-| All | 22 | 113 | 26 | 161 |
+| Target and push further | 22 | 94 | 25 | 141 |
+| All | 22 | 114 | 25 | 161 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2539,5 +2539,5 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 | `SURFACE-001` | Accounting registry and specialist coverage | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
 | `SURFACE-002` | Accounting content and financial classes | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
 | `SURFACE-003` | Authority, custody and running-service classes | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
-| `SURFACE-004` | Accounting records, changes and handoffs | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
+| `SURFACE-004` | Accounting records, changes and handoffs | target | partial | `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/mcp-invoice-evidence.test.mjs` | A connected MCP bookkeeper can follow a settled invoice through the applied payment, active bank match, completed reconciliation and its closing month's lock using separately scoped reads of native records. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved. |
 | `SURFACE-005` | A stranger bookkeeper completes a seeded week | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |

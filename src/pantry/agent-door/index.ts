@@ -1,6 +1,7 @@
 import { operatorAuth, runtimeBindings, type Bindings } from '../../auth.server.ts'
 import { createBusinessSettings } from '../../modules/business-settings/index.ts'
 import { CORE_CAPABILITIES, createAgentDoor, operatorAuthPeople, type Trust } from '../../modules/agent-door/index.ts'
+import { invoiceEvidenceResources, isInstallationOwner } from './invoice-evidence.ts'
 import { setupStatus } from './setup-status.ts'
 
 export async function agentResponse(request: Request, bindings: Bindings): Promise<Response | null> {
@@ -24,10 +25,10 @@ export async function agentResponse(request: Request, bindings: Bindings): Promi
   // service credentials keep their existing routes and permissions.
   const native = operatorAuthPeople({ db: env.DB, session: request => operatorAuth(env).getSession(request) })
   const owner = (person: Awaited<ReturnType<typeof native.person>>) =>
-    person?.active && person.role === 'owner' ? person : null
+    isInstallationOwner(person) ? person : null
   return createAgentDoor({
     seed: 'pantry', name: 'Pantry', specialist: 'bookkeeper', db: env.DB, origin, trust,
-    capabilities: CORE_CAPABILITIES, tools: [setupStatus],
+    capabilities: [...CORE_CAPABILITIES, 'resources'], tools: [setupStatus], resources: invoiceEvidenceResources,
     notTools: [{ clauses: ['PAN-15'], reason: 'screen' }],
     people: {
       ...native,
