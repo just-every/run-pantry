@@ -14,9 +14,8 @@ rer dev
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
 - Never run install, setup, reset or deploy for this, and never ask for an
   email, port, password or answers file.
-- Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
-  nothing. `RER_OPEN` is a credential: only use it in the owner's local browser.
-  Keep it out of shared logs and reports.
+- Give the owner the `RER_READY` address. `RER_OPEN` is a credential for the
+  owner's local browser. Keep it out of shared logs and reports.
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
   the cause. For pinned Node or pnpm download failures, see
   [Recover pinned tool downloads](RUN-LOCALLY.md#recover-pinned-tool-downloads).
@@ -102,7 +101,8 @@ flags, private state, deployment inputs and remote limitations.
 
 Pantry includes bookkeeping, invoicing and scheduled work on top of
 owner/operator auth and D1. Review the existing settings and product workflows
-before adding functionality. Local runs suppress email.
+before adding functionality. Start with [the business customization guide](ADAPTING.md)
+for invoice branding, fields and defaults. Local runs suppress email.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

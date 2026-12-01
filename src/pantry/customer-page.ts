@@ -28,6 +28,7 @@ const escape = (s: string) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;'
 // In Pantry's look (rer-theme.css tokens): the white card on the lavender paper, tracked-caps heads,
 // green for paid and apricot for what is due, the navy pill to pay.
 const STYLE = '.invoice-pdf{width:100%;height:640px;border:0}' + '.rer-themed main.invoice{max-width:720px}.rer-themed main.invoice h1{text-align:left}'
+  + '.rer-themed main.invoice-branded{border-top:6px solid var(--rer-brand-accent)}'
   + '.invoice .status{display:inline-block;margin:0 0 20px;padding:4px 12px;border-radius:999px;background:var(--row);color:var(--ink);font-size:14px;font-weight:600}'
   + '.invoice .status.paid{background:var(--green-tint);color:var(--green-ink)}.invoice .status.due{background:var(--apricot-tint);color:var(--apricot-text)}'
   + '.invoice table{width:100%;border-collapse:collapse;margin:0 0 16px}.invoice th,.invoice td{padding:10px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;color:var(--ink)}'
@@ -41,10 +42,10 @@ const STYLE = '.invoice-pdf{width:100%;height:640px;border:0}' + '.rer-themed ma
   + '@media(max-width:480px){.invoice th:nth-child(2),.invoice td:nth-child(2){display:none}}'
 const digest = async (text: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))))
 
-async function page(status: number, title: string, body: string) {
-  const frame = await themeFrame({ href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor })
+async function page(status: number, title: string, body: string, accentColor?: string) {
+  const frame = await themeFrame({ href: '/rer-theme.css', productName: branding.name, accentColor: accentColor ?? branding.primaryColor })
   const policy = frame.policy.replace("style-src 'self'", `style-src 'self' 'sha256-${await digest(STYLE)}'`)
-  const html = `<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title>${fontHead}${frame.head}<style>${STYLE}</style></head><body><main class="invoice">${body}</main></body></html>`
+  const html = `<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title>${fontHead}${frame.head}<style>${STYLE}</style></head><body><main class="invoice${accentColor ? ' invoice-branded' : ''}">${body}</main></body></html>`
   return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow',
     'content-security-policy': `default-src 'none'; frame-src 'self'; ${policy}; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; base-uri 'none'` } })
 }
@@ -113,7 +114,7 @@ customer.get('/i/:token', async c => {
     ${doc.notes.map(n => `<p>${escape(n)}</p>`).join('')}<p class="note">Current balance: ${escape(usd(inv.open_cents))}. The issued document is retained as originally issued.</p>${offerNote}${pay}
     ${history.length ? `<h2>Payments</h2><ul class="history">${history.map(h => `<li>${escape(longDay(h.payment_date))}: ${escape(usd(h.amount_cents))} · ${escape(h.memo || 'Payment received')}</li>`).join('')}</ul>` : ''}
     <iframe title="Issued invoice PDF" src="/i/${escape(token)}/invoice.pdf" class="invoice-pdf"></iframe><p class="note"><a href="/i/${escape(token)}/invoice.pdf">Download the invoice (PDF)</a></p>`
-  return page(200, `${doc.title} · ${doc.business}`, body)
+  return page(200, `${doc.title} · ${doc.business}`, body, doc.accentColor)
 })
 
 customer.get('/i/:token/invoice.pdf', async c => {

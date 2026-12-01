@@ -1,0 +1,28 @@
+{
+  "business": {
+    "legalName": "Northwind Freight LLC",
+    "entityType": "multi-member-llc",
+    "state": "OH",
+    "fiscalYearStart": 1,
+    "taxMethod": "accrual",
+    "booksStart": "2026-01-01"
+  },
+  "invoiceTemplate": {
+    "name": "Northwind Freight",
+    "layout": "banner",
+    "accentColor": "#11645E",
+    "textColor": "#202234",
+    "address": "Columbus, OH",
+    "termsDays": 15,
+    "message": "Regional freight service. Match this invoice to the load reference below.",
+    "paymentInstructions": "Include the invoice number and load reference with your remittance.",
+    "footer": "For proof of delivery or billing questions, contact billing@northwind-freight.example.",
+    "fields": [
+      {
+        "key": "load_reference",
+        "label": "Load reference",
+        "defaultValue": ""
+      }
+    ]
+  }
+}

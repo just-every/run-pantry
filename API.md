@@ -21,7 +21,7 @@ Writes: `POST /api/pantry/command/:action` with a JSON object.
 | `journal.save-draft`, `journal.discard` | record | `date, memo, lines[{accountId, debit|credit, memo}], documentId?, id?, revision?` |
 | `journal.post` | post | `id, revision` (the version you reviewed; not your own preparation unless owner) |
 | `journal.reverse` | post | `id, date, memo` |
-| `invoice.save-draft` | record | `customerId, issueDate, dueDate?, number?, kind? ('credit'), creditFor?, lines[{kind? ('item'|'delivery'), description, quantity, rate, accountId, taxCode ('exempt' or a code id)}], discounts?[{type ('percent'|'amount'), value, lines? (line numbers; default the subtotal), afterTax?}], deposit?{amount, method, date?, bankAccountId, reference?}, earlyPayment?{percent, days}` (INVOICE-010; invoices only) |
+| `invoice.save-draft` | record | `customerId, issueDate, dueDate?, number?, templateId?, customFields?, kind? ('credit'), creditFor?, lines[{kind? ('item' or 'delivery'), description, quantity, rate, accountId, taxCode ('exempt' or a code id)}], discounts?[{type ('percent' or 'amount'), value, lines? (line numbers; default the subtotal), afterTax?}], deposit?{amount, method, date?, bankAccountId, reference?}, earlyPayment?{percent, days}` (INVOICE-010; invoices only) |
 | `estimate.save-draft`, `estimate.send` | record | Invoice draft economics and optional template/custom fields, with `id, revision` for edits; send uses the exact reviewed `id, revision`. Early-payment terms are text on the estimate and become offers only on converted invoices. |
 | `estimate.convert`, `estimate.refresh-invoice` | record | `id, revision, requestId, issueDate, mode ('full', 'percent', 'milestone', 'balance'), percent?, amount?, milestone?, depositId?, depositAmount?`; refresh uses `id, invoiceId, revision` and retains accepted pricing. |
 | `customer-deposit.record`, `customer-deposit.apply` | post | `customerId, date, amount, bankAccountId, liabilityAccountId, method, reference, memo?` / `depositId, invoiceId, amount, date, requestId`; advance money stays a liability until applied, with no second bank receipt. |
@@ -46,6 +46,31 @@ Writes: `POST /api/pantry/command/:action` with a JSON object.
 | `move-in.preview`, `move-in.commit` | record | `source ('quickbooks-online' (default) or 'xero')`, `files{…: {name, content}}` (QuickBooks Online: `accounts, customers, vendors, trialBalance, openInvoices, unpaidBills, generalLedger`; Xero: `accounts, contacts, trialBalance, invoices, bills, bankTransactions`), `banks[{account, institution, last4, statementBalance}]`, commit adds `fingerprint` |
 | `move-in.accept` / `move-in.undo` | post | `id, revision` / `jobId` (undo also removes attachments carried from Xero) |
 | `move-in.xero.connect` / `move-in.xero.carry` / `move-in.xero.disconnect` | record | none: connect answers `{url}` to send the person to Xero (back at `/api/pantry/xero/callback`); carry runs one batch and answers the progress (`done`, `wait` seconds when Xero asks) |
+
+### Invoice templates and register
+
+- `GET /api/pantry/invoice-documents` lists templates, the current settings
+  revision, the business default template ID and the next invoice number.
+- Owner command `invoice-template.save` takes `name, layout, accentColor,
+  textColor, termsDays, address?, remitTo?, paymentInstructions?, message?,
+  footer?, logoBase64?, fields?[{key,label,defaultValue?}]`. Supply the current
+  `id` and `revision` for edits. Layout is `classic` or `banner`, colours are
+  six-digit hex and terms are 0–365 days.
+- Owner command `invoice-document-settings.save` takes `revision,
+  defaultTemplateId, nextInvoice`. Use the numeric part of the `nextNumber`
+  read above to keep the sequence. The `customer.invoice-template` command
+  takes `customerId, revision, templateId?` with the recording grant.
+- `invoice.save-draft` accepts a `customFields` object keyed by the selected
+  template's field keys. An explicit `templateId` takes precedence over the
+  customer template and business default. When due date is omitted, explicit
+  customer terms take precedence over the selected template's terms. Omit
+  `termsDays` when creating an inheriting customer or set it to `""` to clear
+  an existing override.
+- `GET /api/pantry/search?type=invoice&q=REFERENCE` includes retained custom
+  values visible to the native invoice reader's role.
+  `GET /api/pantry/sales/invoices.csv` exports the same latest 500 rows as the
+  native invoice list with columns named `Custom field: <key>`.
+  `GET /api/pantry/invoice-documents/:id/pdf` returns the customer document.
 
 ## Agents: `/api/pantry/agent/*`
 

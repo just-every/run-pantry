@@ -21,6 +21,7 @@
           "tests",
           "migrations",
           "fixtures",
+          "examples",
           "public",
           "docs"
         ],

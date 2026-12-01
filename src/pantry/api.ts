@@ -52,6 +52,7 @@ import { accountCommands } from './accounts'
 import { contactCommands } from './contacts'
 import { journalCommands, journalView } from './journal'
 import { invoiceDocumentCommands, invoiceDocumentsView, registerInvoiceDocumentRoutes } from './invoice-documents'
+import { invoiceRegister } from './invoice-register'
 import { invoiceCommands, invoicesView } from './invoices'
 import { issuingLimitCommands, selfApprovedDocuments } from './issuing-limits'
 import { discountAccounts, discountCommands, discountSettings } from './discounts'
@@ -253,6 +254,14 @@ view('journal', async ctx => ({ entries: await journalView(ctx.db) }))
 view('review', async ctx => reviewView(ctx.db, ctx.actor.email))
 view('write-offs/candidates', async (ctx, c) => ({ items: await smallBalances(ctx.db, c.req.query('kind') === 'bill' ? 'bill' : 'invoice', cents(c.req.query('ceiling'), 'Write off balances up to')) }))
 view('sales', async ctx => ({ refunds: await refundsView(ctx.db), paymentNotices: await paymentNoticesView(ctx.db), capturedBills: await capturedBillInbox(ctx.db), recurringBills: await recurringBillsView(ctx.db), approvalRules: await all(ctx.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY minimum_cents'), vendorCredits: await vendorCreditsView(ctx.db), invoices: await invoicesView(ctx.db), bills: await billsView(ctx.db), payments: await paymentsView(ctx.db), deliveries: await deliveriesView(ctx.db), reminders: await reminderPlans(ctx.db), recurring: await recurringView(ctx.db), onlinePayments: await all(ctx.db, 'SELECT id, invoice_id, method, amount_cents, status, fee_cents, created_at, updated_at, refunded_cents, disputed_cents, evidence_due_by, return_entry_id, return_code, return_reason FROM pt_stripe_payments ORDER BY created_at DESC LIMIT 500') }))
+api.get('/api/pantry/sales/invoices.csv', async c => {
+  const ctx = await reader(c)
+  const { invoices } = await projectAccess(ctx, { invoices: await invoicesView(ctx.db) }, '/api/pantry/sales')
+  return new Response(invoiceRegister(invoices), { headers: {
+    'content-type': 'text/csv; charset=utf-8',
+    'content-disposition': 'attachment; filename="invoices.csv"',
+  } })
+})
 view('invoicing', async ctx => ({ sending: await sendingView(ctx.env, ctx.db), stripe: await stripeView(ctx.env, ctx.db), discounts: { settings: await discountSettings(ctx.db), accounts: await discountAccounts(ctx.db) }, earlyPayment: await treatmentsView(ctx.db) }))
 view('stripe/events', async ctx => { must(ctx.actor,'owner'); return stripeEventsView(ctx.db) })
 view('stripe/clearing', async ctx => clearingState(ctx.db))

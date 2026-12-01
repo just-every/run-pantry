@@ -29,6 +29,9 @@ checkout that is not set up it sets up a local owner
 is set up. A required setup answer with no value and no `localDefault` stops it
 with exit 3 and a message naming the field.
 
+When recording launch output, keep the `RER_READY` address. The owner sign-in
+URL can also appear in the human-readable summary, where it is still a credential.
+
 - **Port.** The first port from 8787 that is free on both `127.0.0.1` and `::1`
   and held by no registered server. Override with `rer dev --port N`; start the
   search elsewhere with `RER_DEV_PORT_FROM=N`.
@@ -75,6 +78,23 @@ rer dev
 The CLI looks up these executables on PATH. This also works when the Node
 repair message redacts the path to its internal script. Reapply PATH in each
 new shell, including the one you use for verification.
+
+### First launch in a Linux container
+
+If setup reaches “Your application is running locally” and then exits with
+“Your application is running locally failed (Error)”, check the container's
+process reaping. Some containers run a PID 1 that leaves exited Worker
+processes in the process table. RER waits for those processes before marking
+setup complete. Run the container with an init process, or use an installed
+`tini` as a subreaper for the foreground launch.
+
+```sh
+tini -s -- rer dev --foreground
+```
+
+This retries the saved setup in place. Keep that command running while you
+work, then use `rer dev --stop` from a second shell. Run the command inside the
+checkout and use the same PATH in both shells.
 
 ## Install for a real owner
 
@@ -139,8 +159,9 @@ and new port. A refusal for a busy port names the process or checkout that
 holds it and gives that exact command with a free port.
 
 Heavy work (install, setup, build, verify) waits in a machine-wide gate in
-`~/.rer/jobs` when 3 jobs are running or available memory is at or below
-2 GiB. Available memory is what the OS can
+`~/.rer/jobs` when the configured job slots are full or available memory is
+at or below 2 GiB. The default is three slots. A fleet can set a different
+limit in `~/.rer/jobs/config.json`. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
@@ -250,6 +271,10 @@ exclusions. Import validates the archive and restores into an empty destination.
 After import, run setup to establish the owner and local configuration. Auth,
 private settings and transient runtime state are excluded. Remote
 transfer is unsupported by the maintained references and fails visibly.
+
+For direct browser-test runs, build with `rer build` and install the checkout's
+Chromium with `pnpm exec playwright install chromium` before
+`pnpm run test:app`. `rer verify` provisions the browser itself.
 
 Real deployment uses the owner-account procedure and its private credentials.
 `rer deploy --dry-run` validates and builds locally without a

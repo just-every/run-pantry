@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { chromium } from '@playwright/test'
 import { providerWorker } from './provider-worker.mjs'
@@ -170,4 +170,87 @@ test('INVOICE-001 owner edits branded templates and sequence, previews real invo
 
 test('ACCESS-003 owner sets limits, bookkeeper self-issues or waits, removed limits refuse, recurring prices and daily Activity at 1440 and 390', async t => {
   await (await import('./access003-journey.mjs')).access003Browser(t)
+})
+
+test('Northwind Freight profile carries the load reference from draft to search, CSV and customer invoice', async t => {
+  const profile = JSON.parse(await readFile(new URL('../../examples/northwind-freight/profile.json', import.meta.url), 'utf8'))
+  const app = await providerWorker({ bindings: {}, outbound: async () => { throw new Error('Unexpected provider request') } })
+  t.after(() => app.close())
+  const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const headers = { origin: app.origin }
+  const command = async (name, data) => {
+    const response = await page.request.post(app.origin + '/api/pantry/command/' + name, { headers, data })
+    assert.equal(response.status(), 200, await response.text())
+    return response.json()
+  }
+  const view = async path => {
+    const response = await page.request.get(app.origin + '/api/pantry/' + path)
+    assert.equal(response.status(), 200, await response.text())
+    return response.json()
+  }
+  assert.equal((await page.request.post(app.origin + '/auth/bootstrap', { headers, data: { token: TOKEN, displayName: 'Freight Owner' }, maxRedirects: 0 })).status(), 303)
+  await page.request.post(app.origin + '/setup', { headers, form: { confirm: 'yes' }, maxRedirects: 0 })
+  await command('entity.save', profile.business)
+  await command('chart.start', {})
+  const template = await command('invoice-template.save', profile.invoiceTemplate)
+  const { settings, nextNumber } = await view('invoice-documents')
+  await command('invoice-document-settings.save', { revision: settings.revision, defaultTemplateId: template.id, nextInvoice: Number(nextNumber.slice(4)) })
+
+  const customerName = 'Lake Erie Distribution'
+  await page.goto(app.origin + '/app/sales?tab=contacts')
+  const terms = page.getByLabel('Payment terms (days)', { exact: true })
+  await terms.waitFor()
+  assert.equal(await terms.inputValue(), '', 'a new customer inherits the template')
+  await page.getByLabel('Name', { exact: true }).fill(customerName)
+  await page.getByLabel('Email', { exact: true }).fill('ap@lake-erie-distribution.example')
+  const [contactResponse] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/command/contact.save')),
+    page.getByRole('button', { name: 'Add', exact: true }).click(),
+  ])
+  assert.equal(contactResponse.status(), 200)
+  const customer = await contactResponse.json()
+  assert.equal(customer.invoice_terms_override, 0)
+
+  await page.goto(app.origin + '/app/sales')
+  await page.getByRole('button', { name: 'Create invoice', exact: true }).click()
+  await page.getByLabel('Customer', { exact: true }).selectOption(customer.id)
+  const load = 'NWF-260301-0042'
+  await page.getByLabel('Load reference', { exact: true }).fill(load)
+  await page.getByLabel('Issue date', { exact: true }).fill('2026-03-01')
+  assert.equal(await page.getByLabel('Due date', { exact: true }).inputValue(), '2026-03-16')
+  await page.getByLabel('Line 1 description').fill('Columbus, OH to Fort Wayne, IN linehaul')
+  await page.getByLabel('Line 1 quantity').fill('1')
+  await page.getByLabel('Line 1 rate').fill('1250.00')
+  const income = (await view('state')).accounts.find(a => a.code === '4000')
+  await page.getByLabel('Line 1 income account').selectOption(income.id)
+  await page.getByLabel('Line 1 sales tax code').selectOption('exempt')
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
+  await page.getByRole('row').filter({ hasText: customerName }).getByText('Load reference: ' + load, { exact: true }).waitFor()
+  const csvUrl = await page.getByRole('link', { name: 'Download CSV', exact: true }).getAttribute('href')
+  const csv = await page.request.get(app.origin + csvUrl)
+  assert.equal(csv.status(), 200)
+  assert.match(await csv.text(), /"Custom field: load_reference"\r\n[^\r\n]*"NWF-260301-0042"\r\n/)
+
+  await page.goto(app.origin + '/app/search')
+  await page.getByLabel('Amount, reference or words').fill(load.toLowerCase())
+  await page.getByRole('button', { name: 'Search records' }).click()
+  await page.getByRole('row').filter({ hasText: customerName }).getByRole('link', { name: nextNumber }).waitFor()
+
+  const draft = (await view('sales')).invoices.find(i => i.customer_id === customer.id)
+  await command('invoice.approve', { id: draft.id, revision: draft.revision })
+  await command('invoice.issue', { id: draft.id })
+  await page.goto(app.origin + '/app/sales?invoice=' + draft.id)
+  await page.getByRole('button', { name: 'Send invoice', exact: true }).click()
+  const link = page.getByRole('link', { name: "Open the customer's view" })
+  const external = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await external.goto(app.origin + await link.getAttribute('href'))
+  await external.getByText(profile.business.legalName, { exact: true }).waitFor()
+  await external.getByText(profile.invoiceTemplate.message, { exact: true }).waitFor()
+  await external.getByText(load, { exact: true }).waitFor()
+  assert.equal(await external.locator('main').evaluate(el => getComputedStyle(el).borderTopColor), 'rgb(17, 100, 94)')
+  const pdf = await external.request.get(app.origin + await external.getByRole('link', { name: 'Download the invoice (PDF)' }).getAttribute('href'))
+  assert.equal(pdf.status(), 200)
+  assert.ok((await pdf.body()).includes(Buffer.from(load)), 'the retained PDF includes the reference')
 })

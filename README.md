@@ -46,10 +46,11 @@ rer dev --stop
 rer export --output exports/pantry-books.rer
 ```
 
-Pantry stores uploaded document and receipt bytes in D1, including ordered parts for files up to 25 MB. It does not configure R2. The archive holds the whole book, documents included. Restore it into a fresh clone, or start over in the same folder: [Back up and restore](https://run-pantry.com/docs/backup).
+Pantry stores books in D1 and original document and receipt bytes in its document bucket. The archive includes both. Restore it into a fresh clone, or start over in the same folder. See [Back up and restore](https://run-pantry.com/docs/backup).
 
 ## For developers
 
+- Adapt a checkout with [the business customization guide](ADAPTING.md). The [Northwind Freight example](examples/northwind-freight/README.md) configures customer invoice branding, a load reference and Net 15 billing.
 - What Pantry does and the rules it keeps: [CONTRACT.md](CONTRACT.md); proof of each clause: [ACCEPTANCE.md](ACCEPTANCE.md).
 - HTTP and agent commands: [API.md](API.md) and `node scripts/pantry-agent.mjs`. Moving in from QuickBooks Online or Xero: [MOVE-IN.md](MOVE-IN.md). Synthetic example files: [fixtures/](fixtures/README.md).
 - Every `rer` command, local data custody, ports and personas: [RUN-LOCALLY.md](RUN-LOCALLY.md). Deployment and operations: [OPERATIONS.md](OPERATIONS.md).

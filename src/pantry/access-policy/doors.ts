@@ -38,7 +38,7 @@ export async function assertDoor(c: Context, path: string, body?: Data) {
     } else {
       const shared = ['state', 'time', 'sales', 'search'].includes(door)
       const custom = /^(custom-reports|management-packages)(\/|$)/.test(door)
-      const sale = actor.role === 'sales' && (/^(customers|estimates|statements)\//.test(door) || door === 'late-fees' || door === 'estimates' || door === 'invoice-documents' || door === 'exemptions' || /^invoice-documents\/[^/]+\/(pdf|preview)$/.test(door))
+      const sale = actor.role === 'sales' && (/^(customers|estimates|statements)\//.test(door) || door === 'late-fees' || door === 'estimates' || door === 'invoice-documents' || door === 'sales/invoices.csv' || door === 'exemptions' || /^invoice-documents\/[^/]+\/(pdf|preview)$/.test(door))
       const payable = actor.role === 'payables-clerk' && (/^vendors\/[^/]+\/history$/.test(door) || /^documents\/[^/]+$/.test(door) && !!await one(c.db, "SELECT id FROM pt_documents WHERE id = ? AND linked_kind = 'bill'", door.slice(10)))
       requireThat(actor.role === 'time-only' ? door === 'state' || door === 'time' : shared || custom || sale || payable, 'This screen is not part of your role', 403)
     }
@@ -46,7 +46,7 @@ export async function assertDoor(c: Context, path: string, body?: Data) {
   if (limitedBanks(actor) && !narrow(actor)) {
     if (!op) {
       // Bank views are filtered below; reconcile is checked against its account.
-      const safe = ['state', 'time', 'sales', 'search', 'bank', 'bank/lines', 'invoice-documents', 'customer-deposits', 'estimates'].includes(door) || /^estimates\//.test(door) || /^reconciliation\//.test(door) || /^(custom-reports|management-packages)(\/|$)/.test(door)
+      const safe = ['state', 'time', 'sales', 'sales/invoices.csv', 'search', 'bank', 'bank/lines', 'invoice-documents', 'customer-deposits', 'estimates'].includes(door) || /^estimates\//.test(door) || /^reconciliation\//.test(door) || /^(custom-reports|management-packages)(\/|$)/.test(door)
       requireThat(safe, 'This screen requires access to all bank accounts', 403)
       if (door.startsWith('reconciliation/')) {
         const statement = await one(c.db, 'SELECT bank_account_id FROM pt_statements WHERE id = ?', door.slice(15))
