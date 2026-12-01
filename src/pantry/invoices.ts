@@ -43,6 +43,12 @@ export function addressTaxFence(address: TaxAddress | null, code: string | null 
   code, address.state, postalKey(address.postalCode), addressKey(address.city), addressKey(address.street))]
 }
 
+const retiredAddressRates = `SELECT 1 FROM json_each(?) AS rate
+  LEFT JOIN pt_tax_codes AS code ON code.id = rate.value WHERE code.active IS NOT 1`
+
+export const activeAddressRatesFence = (ids: string[]) => ids.length
+  ? [guard(`NOT EXISTS (${retiredAddressRates})`, JSON.stringify(ids))] : []
+
 const invoiceLine = (line: Data) => ({ ...line, tax_jurisdictions: parsed(line.tax_jurisdictions, null) } as Data)
 
 export async function invoice(db: D1Database, id: string) {
@@ -203,6 +209,16 @@ async function approvalChecks(db: D1Database, current: Data) {
     const matches = addressMatches(current.tax_address, await all(db, 'SELECT * FROM pt_tax_codes WHERE active = 1 AND state = ?', current.tax_address?.state ?? ''))
     requireThat(matches.length === 1 && matches[0].id === addressLine.tax_code, 'The address tax match changed. Edit this invoice and review the tax decision before approving.', 409)
     certificateGuards.push(...addressTaxFence(current.tax_address, addressLine.tax_code))
+  }
+  // Credits and accepted estimates can deliberately keep the original rate.
+  if (current.kind === 'invoice' && !current.estimate_id) {
+    const codes = [...new Set<string>(current.lines.filter((l: Data) => l.tax_jurisdictions && l.chosen_tax_code !== ADDRESS_TAX)
+      .map((l: Data) => l.tax_code))]
+    if (codes.length) {
+      const retired = await one(db, retiredAddressRates, JSON.stringify(codes))
+      requireThat(!retired, 'An address tax code was retired. Edit this invoice and choose the tax treatment again before approving.', 409)
+      certificateGuards.push(...activeAddressRatesFence(codes))
+    }
   }
   requireThat(!current.discounts.length || current.discount_account_id, 'No discounts account was chosen when this draft was saved: ask your accountant to choose one in Settings, then save the draft again', 409)
   const refusal = await offerRefusal(db, current.early_offer)

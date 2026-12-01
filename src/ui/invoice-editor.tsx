@@ -86,8 +86,10 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
         {kind === 'invoice' && <Card title="Sales tax address">
           <div className="grid-form">
             <Field label="Calculate tax from" name="addressSource" value={addressSource} empty="Choose tax by line" options={[{ value: 'service', label: 'Service address' }, { value: 'ship-to', label: 'Ship-to address' }]} onChange={(e: any) => {
-              setAddressSource(e.target.value)
-              if (!e.target.value) setLines(ls => ls.map(l => l.taxCode === ADDRESS_TAX ? { ...l, taxCode: '' } : l))
+              const next = e.target.value
+              setAddressSource(next)
+              if (next && !addressSource) setLines(ls => ls.map(l => l.taxCode === 'exempt' ? l : { ...l, taxCode: '' }))
+              if (!next) setLines(ls => ls.map(l => l.taxCode === ADDRESS_TAX ? { ...l, taxCode: '' } : l))
             }} />
             {taxAddress && <>
               <Field label="Tax address street" name="taxStreet" value={street} onChange={(e: any) => setStreet(e.target.value)} required maxLength={200} />
@@ -162,6 +164,7 @@ export function ServiceLines({ lines, setLines, validateTax = true, taxPrompt = 
           <label className="field"><span>Sales tax code</span><select aria-label={`Line ${i + 1} sales tax code`} disabled={items.find(it => it.id === l.itemId)?.tax_category === 'non-taxable'} className={needsDecision ? 'needs-decision' : ''} aria-invalid={needsDecision || undefined} value={choice} onChange={e => set(i, { taxCode: e.target.value })}>
             {!addressTax && <option value="">{taxPrompt}</option>}
             {(addressTax || choice === ADDRESS_TAX) && <option value={ADDRESS_TAX}>{addressRate ? `Use invoice address · ${addressRate.name}` : 'Use invoice address · tax decision needed'}</option>}
+            {choice && choice !== 'exempt' && choice !== ADDRESS_TAX && !codes.some(t => t.id === choice) && <option value={choice} disabled>Tax code unavailable</option>}
             <option value="exempt">Exempt / not taxable</option>{codes.map(t => <option key={t.id} value={t.id}>{t.name} ({(t.rate_milli_percent / 1000).toFixed(3)}%)</option>)}
           </select></label></div></td>
         <td>{lines.length > 1 && <button type="button" className="btn btn-link" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>Remove</button>}</td>

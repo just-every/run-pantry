@@ -7,7 +7,7 @@ import { date, now, optionalText, requireThat, text, uid, type Data } from '../c
 import { approval, assertOpen, audit, changed, one, periodOpen, q, type Sql } from '../db'
 import { documentSelectionStatements } from '../invoice-documents'
 import { exemptionDay, exemptionFence } from '../exemptions'
-import { addressTaxFence, discountColumns, invoice, issueStatements, lineStatements, nextNumber, parseInvoice } from '../invoices'
+import { activeAddressRatesFence, addressTaxFence, discountColumns, invoice, issueStatements, lineStatements, nextNumber, parseInvoice } from '../invoices'
 import { ADDRESS_TAX } from '../address-tax'
 import { offerRefusal, treatmentFence } from '../early-payment'
 import { entryStatements, parseLines } from '../journal'
@@ -72,7 +72,11 @@ export async function prepareInvoice(c: Context, b: Data): Promise<Prepared> {
       destination_state: p.destination, exemption_evidence: exemptionEvidence,
       lines: p.lines.map(l => ({ account_id: l.accountId, amount_cents: l.amount, description: l.description, tax_code: l.taxCode, tax_cents: l.tax })) }
     const addressLine = p.lines.find(l => l.chosenTaxCode === ADDRESS_TAX && l.taxCode !== 'exempt')
-    statements.push(...addressTaxFence(p.taxAddress, addressLine?.taxCode), approval(who(c.actor), kind, id, revision, 'integration.post', 'approved', 'Owner delegated posting to this scoped credential'), ...treatmentFence(p.offer), ...(await issueStatements(c.db, current, who(c.actor), c.actor.email, p)).statements)
+    const manualRates = kind === 'invoice'
+      ? [...new Set<string>(p.lines.flatMap(l => l.jurisdictions && l.taxCode && l.chosenTaxCode !== ADDRESS_TAX ? [l.taxCode] : []))] : []
+    statements.push(...addressTaxFence(p.taxAddress, addressLine?.taxCode), ...activeAddressRatesFence(manualRates),
+      approval(who(c.actor), kind, id, revision, 'integration.post', 'approved', 'Owner delegated posting to this scoped credential'),
+      ...treatmentFence(p.offer), ...(await issueStatements(c.db, current, who(c.actor), c.actor.email, p)).statements)
   } else statements.push(audit(who(c.actor), `${kind}.draft`, kind, id, { number, total: p.total }))
   return { id, kind: 'invoice', statements }
 }
