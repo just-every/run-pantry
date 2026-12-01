@@ -100,6 +100,10 @@ async function snapshot(context, origin, docName) {
   const reports = (await get('custom-reports')).reports, packages = (await get('management-packages')).packages
   const definitions = rows => rows.map(({ id, name, definition, shared_roles, created_by }) => ({ id, name, definition, shared_roles, created_by })).sort((a, b) => a.id.localeCompare(b.id))
   const doc = documents.find(d => d.name === docName)
+  const payroll = (await get('close/2026-09')).payrollTieOut
+  assert.ok(payroll.evidence?.documentId, 'quarter has a retained payroll source')
+  const payrollSource = await context.request.get(`${origin}/api/pantry/documents/${payroll.evidence.documentId}`)
+  assert.equal(payrollSource.status(), 200)
   return {
     view: {
       business: state.settings.entity.legal_name, accounts: state.accounts.map(a => [a.code, a.name, a.subtype]), contacts: state.contacts.map(c => c.name).sort(),
@@ -112,6 +116,7 @@ async function snapshot(context, origin, docName) {
       pl: (await get('reports/profit-and-loss?from=2026-09-01&to=2026-09-30&basis=cash')).netIncome,
       lines: (await get('bank/lines')).lines.map(l => [l.posted_date, l.description, l.amount_cents]).sort(),
       documents: documents.map(d => [d.name, d.sha256]).sort(),
+      payroll, payrollSource: await payrollSource.body(),
       captureProvenance: (await get('receipts')).review.filter(r=>r.capture).map(r=>({id:r.id,documentId:r.document_id,capture:r.capture})).sort((a,b)=>a.id.localeCompare(b.id)),
       customReports: definitions(reports), managementPackages: definitions(packages),
       customReportValues: await Promise.all(reports.map(async r => (await get(`custom-reports/${r.id}/render`)).report)),
@@ -137,6 +142,16 @@ async function archivedBooks(t) {
   const bill = (await (await context.request.get(`${server.origin}/api/pantry/sales`)).json()).bills.find(b => b.reference === 'A-778')
   assert.equal((await context.request.post(`${server.origin}/api/pantry/command/document.upload`, { headers: { origin: server.origin }, data: { name: 'acme-a-778.pdf', mediaType: 'application/pdf', base64: pdf.toString('base64'), linkedKind: 'bill', linkedId: bill.id } })).status(), 200)
   const command = async (op, data) => { const r = await context.request.post(`${server.origin}/api/pantry/command/${op}`, { headers: { origin: server.origin }, data }); assert.equal(r.status(), 200, await r.text()); return r.json() }
+  await command('account.save', { code: '6666', name: 'Payroll wages', type: 'expense' })
+  await command('account.save', { code: '6667', name: 'Payroll taxes', type: 'expense' })
+  const payrollCsv = '\uFEFF' + [
+    'kind,state,account_codes,amount',
+    '941-wages,,6666,425.50',
+    '941-taxes,,6667,0.00',
+    'suta-wages,NY,6666,425.50',
+    'suta-taxes,NY,6667,0.00',
+  ].join('\r\n')
+  await command('payroll.evidence-upload', { period: '2026-09', fileName: 'payroll-2026-q3.csv', content: payrollCsv })
   // The fixture books are dated September 2026. The daily checks run on the real clock, so as those dates age past a
   // check's default limit a restored install flags them and its books no longer equal the saved ones: widen the limits.
   const checks = (await (await context.request.get(`${server.origin}/api/pantry/continuous-checks`)).json()).settings
@@ -202,6 +217,8 @@ async function archivedBooks(t) {
   const mailStop = await command('autopay.policy', { customerId: customer.id, mailControl: { recipient: mailBefore.noticeRecipients[0].recipient, revision: null, timeZone: 'UTC', suppression: 'complained', reason: 'synthetic-pantry-909 observed complaint' } })
   const before = await snapshot(context, server.origin, 'acme-a-778.pdf')
   assert.deepEqual(before.bytes, pdf)
+  assert.deepEqual(before.view.payrollSource, Buffer.from(payrollCsv))
+  assert.equal(before.view.payroll.totals[0].differenceCents, -42550)
   await context.close(); await server.stop()
   // The hosted backup uses Cloudflare's SQL snapshot, then the same archive
   // policy as local export. Exercise its public command, not a fabricated file.
