@@ -161,9 +161,9 @@ holds it and gives that exact command with a free port.
 
 Heavy work (install, setup, build, verify) waits in a machine-wide gate in
 `~/.rer/jobs` when the configured job slots are full or available memory is
-at or below 2 GiB. The default is three slots. A fleet can set a different
-limit in `~/.rer/jobs/config.json`. Available memory is what the OS can
-reclaim (macOS: free, inactive, speculative and purgeable pages from
+at or below 2 GiB. The runner defaults to one to three slots based on CPU and
+memory. A fleet can set the limit in `~/.rer/jobs/config.json`. Available
+memory is what the OS can reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
 the available memory against the floor. Change the floor with
