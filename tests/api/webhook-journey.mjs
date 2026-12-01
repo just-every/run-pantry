@@ -81,7 +81,13 @@ export async function webhookLifecycle(t) {
 
 export async function webhookRetries(t) {
   const received=[];let responseStatus=302
+  let slowReceiver=false,completed=false
   const h=await harness({outbound:async request=>{
+    if (slowReceiver) {
+      await new Promise(resolve => setTimeout(resolve, 11_000))
+      completed = true
+      return new Response('unread receiver data', { status: 200 })
+    }
     received.push({body:await request.text(),timestamp:request.headers.get('pantry-timestamp'),signature:request.headers.get('pantry-signature')})
     return new Response('private receiver response',{status:responseStatus,headers:{location:'http://127.0.0.1/private','x-private':'private-header'}})
   }});t.after(h.close);await books(h)
@@ -135,17 +141,12 @@ export async function webhookRetries(t) {
   await h.command('webhook.delete',{id:sub.id,revision:sub.revision})
   assert.equal((await h.view('webhooks')).subscriptions.length,0)
   const deletedCount=received.length;await h.cron(Date.now()+96*3600000);assert.equal(received.length,deletedCount)
-}
 
-
-export async function webhookTimeout(t) {
-  let completed=false
-  const h=await harness({outbound:async()=>{await new Promise(r=>setTimeout(r,11_000));completed=true;return new Response('unread receiver data',{status:200})}})
-  t.after(h.close);await books(h)
+  slowReceiver = true
   await h.command('webhook.create',{destination:endpoint,events:['created']})
   const customer=await lead(h,7)
-  const rows=await waitFor(()=>history(h),rows=>rows.some(r=>r.record.id===customer.id))
-  const attempt=rows.find(r=>r.record.id===customer.id)
+  rows=await waitFor(()=>history(h),rows=>rows.some(r=>r.record.id===customer.id))
+  attempt=rows.find(r=>r.record.id===customer.id)
   assert.equal(attempt.errorClass,'timeout');assert.equal(attempt.statusCode,null)
   assert.equal(completed,false,'bounded transport stops waiting before the slow receiver answers')
 }

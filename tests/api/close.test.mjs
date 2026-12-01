@@ -176,9 +176,9 @@ const recurringMonth = (day, n) => { const [y, m] = day.split('-').map(Number); 
 const journalTemplate = async (h, id) => at((await h.view('recurring-journals')).templates, x => x.id === id)
 const recurringLines = (expense, loan, amount = '500.00') => [{ accountId: expense, debit: amount, memo: 'Owner-loan interest' }, { accountId: loan, credit: amount, memo: 'Accrued interest payable' }]
 
-test('CLOSE-001 recurring journals post three approved months once, edits wait for approval, and locked dates remain actionable exceptions', async t => {
+test('CLOSE-001 recurring journals preserve their cadence, require approval and expose failed or locked occurrences for retry', async t => {
   const h = await harness(); t.after(() => h.close())
-  await books(h)
+  const { acct } = await books(h)
   const expense = await h.command('account.save', { code: '6910', name: 'Owner-loan interest', type: 'expense' })
   const loan = await h.command('account.save', { code: '2510', name: 'Owner loan and accrued interest', type: 'liability' })
   const preparer = await h.member('journal-preparer@example.test', 'accountant', { canPost: true })
@@ -252,13 +252,10 @@ test('CLOSE-001 recurring journals post three approved months once, edits wait f
   failed = at((await journalTemplate(h, locked.id)).runs_list, r => r.occurrence === start)
   assert.equal(failed.status, 'posted'); assert.equal((await h.view(`reports/record/entry/${failed.journal_id}`)).total, 50000)
   await h.command('recurring-journal.retry', { id: locked.id, revision: locked.revision, occurrence: start }, preparer, 409)
+  await draftSchedules(h, acct, day, preparer, approver)
 })
 
-test('CLOSE-001 draft schedules preserve month anchors and failed preparation waits for an explicit retry without granting posting authority', async t => {
-  const h = await harness(); t.after(() => h.close())
-  const { acct } = await books(h), day = recurringToday()
-  const preparer = await h.member('draft-preparer@example.test', 'accountant', { canPost: true })
-  const reviewer = await h.member('draft-reviewer@example.test', 'accountant', { canPost: true })
+async function draftSchedules(h, acct, day, preparer, reviewer) {
   let expense = await h.command('account.save', { code: '6920', name: 'Scheduled adjustment', type: 'expense' })
   const values = { name: 'Review each adjustment', memo: 'Scheduled adjustment for review', startDate: day, endDate: day, every: 1, mode: 'draft', lines: recurringLines(expense.id, acct['3000'], '25.00') }
   let saved = await h.command('recurring-journal.save', values, preparer)
@@ -324,7 +321,7 @@ test('CLOSE-001 draft schedules preserve month anchors and failed preparation wa
   assert.equal(caught.runs_list.length, 14)
   assert.equal(new Set(caught.runs_list.map(r => r.occurrence)).size, 14)
   assert.equal(caught.status, 'ended')
-})
+}
 
 test('CLOSE-005 fiscal year closes by calculation with two exact-revision accountant adjustments, readiness reviews and twelve locked months', async t => {
   const h = await harness(); t.after(() => h.close())

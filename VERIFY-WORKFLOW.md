@@ -34,10 +34,15 @@ Pantry partitions verification in `scripts/verify.mjs`: source checks, five API
 file groups and eight browser jobs. The long move-in and report suites each get
 their own API job; the remaining API files divide across three more jobs. Browser jobs 1–5 divide the literal top-level
 journeys in `tests/app/app.test.mjs`; jobs 6–8 divide every other browser test
-file. New registrations and matching files are included automatically, exactly
-once. Each browser job builds the real Worker before its journeys. The
+file. Branch pushes are the only automatic trigger for Verify. A manual run is
+available through `workflow_dispatch`. New registrations and matching files
+are included automatically, exactly once. Browser jobs use the Worker build from the source job. The
 15-minute job limit and final requirement that every shard and restore succeeds
 remain unchanged. Refresh the edition lock after an intentional plan change.
+
+`node scripts/test-budget.mjs` counts top-level `node:test` registrations in the
+API, browser and restore files selected by `rer-project.json`, including skipped
+cases. Local and CI source verification enforce the cap in `test-budget.json`.
 
 Browser partitions app-3 and app-4 run in separate jobs: their combined successful journeys exhausted the 15-minute job limit during completion. All eight browser partitions and the final requirement that every job succeeds remain unchanged.
 
@@ -45,4 +50,4 @@ Files within each API/browser file group run sequentially. This prevents concurr
 
 The shared API and provider-backed browser harnesses bind Miniflare to port 0 and keep that socket while setting AUTH_ORIGIN to its assigned origin. They no longer release a reserved port before Worker startup. Startup failure still fails the test without retrying assertions.
 
-Restore runs in two independent jobs: the documented backup/fresh-restore/start-over journey and the erasure-fence journey. Each creates its own full source books and archive, and the erasure journey starts from restored source books and resets a populated destination. All original restore assertions and the 15-minute limit remain; the required `verify` job waits for both partitions. `pnpm test:restore` runs both locally. Lifecycle timing lines report command names and elapsed time without sign-in links or command output.
+Restore files are distributed across two independent jobs. The backup/fresh-restore/start-over and erasure-fence journeys each create their own full source books and archive. The erasure journey starts from restored source books and resets a populated destination. The required `verify` job waits for both partitions. `pnpm test:restore` runs both locally. Lifecycle timing lines report command names and elapsed time without sign-in links or command output.
