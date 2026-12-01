@@ -10,7 +10,8 @@ them again. Keep secrets and archives out of Git.
 ## Rehearse the source merge
 
 Start from a clean business branch and fetch the source you originally adapted.
-Add this remote once if `origin` points at your business copy:
+If `origin` points at your business copy, add the original Pantry repo as
+`upstream` once and fetch its tags.
 
 ```sh
 git remote add upstream https://github.com/just-every/run-pantry.git
@@ -18,8 +19,8 @@ git fetch upstream --tags
 ```
 
 Choose the published release and review the commits and file changes since the
-last Pantry revision you adopted. These commands use `v0.3.0` and `v0.3.1`
-as an example:
+last Pantry revision you adopted. The example below goes from `v0.3.0` to
+`v0.3.1`.
 
 ```sh
 git log --oneline v0.3.0..v0.3.1
@@ -32,7 +33,7 @@ git merge --no-commit --no-ff v0.3.1
 Business files in a separate directory normally merge without changes. Where
 both copies edited a file, use `git diff --cc` and `git status` to review the
 conflicts. Resolve dependency choices in `package.json` and regenerate the
-package lock with the selected pnpm version. Keep existing applied migrations
+package lock with `pnpm install --lockfile-only` using the selected pnpm version. Keep existing applied migrations
 byte-for-byte. If two new migrations collide, rename your **unapplied**
 migration and check the application order. If both conflicting migrations have
 already been applied to different books, stop and plan the data migration before
@@ -53,9 +54,9 @@ same line. The setup branding file avoided that source edit.
 
 ## Rehearse the books upgrade
 
-The seed has an automated in-place migration check for a representative book:
-`pnpm run verify:release --from v0.3.0`. This applies current migrations to a
-book made by the old tag. Also rehearse with a copy of your own archived books.
+Run `pnpm run verify:release --from v0.3.0` to apply current migrations to
+a sample book made by the old tag. Also rehearse with a copy of your own
+archived books.
 
 
 1. Stop writes and [export from the working installation](backup.md#export).
@@ -77,5 +78,4 @@ book made by the old tag. Also rehearse with a copy of your own archived books.
 If the upgrade fails after migrations, leave the upgraded files and database
 available for diagnosis. Recover in a fresh checkout of the recorded
 pre-upgrade revision using its pre-upgrade archive and private settings. Test
-sign-in and the books before switching people back. Checking out old code over
-already-migrated books is not a data rollback.
+sign-in and the books before switching people back. Switching to old source leaves the migrated database in place.

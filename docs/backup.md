@@ -29,6 +29,15 @@ rer dev --stop
 rer export --output exports/pantry-books.rer
 ```
 
+On a Linux container with a read-only home, if Wrangler reports `EROFS`
+writing its logs, retry with a writable config directory for the local
+commands. Run these from the checkout root.
+
+```sh
+mkdir -p .cache/pantry-config
+export XDG_CONFIG_HOME="$PWD/.cache/pantry-config"
+```
+
 The archive is saved in the `exports` folder, with its checksums inside it: `rer import` checks them before restoring. Copy it somewhere safe, away from this computer. Sign-ins are not part of it: after a restore you set up the owner again. Keys Pantry keeps sealed with this installation's own secret (Stripe, the AI key, Gusto and bank feed connections) only open in this installation, so after a restore into a fresh install, connect them again in Settings and Bank.
 
 ## Back up a hosted Pantry
@@ -96,7 +105,18 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Import before setup: `rer import` installs what Pantry needs by itself. Pantry checks the archive before restoring it and refuses one whose posted entries do not balance. People keep their roles. In **Settings → People and permissions**, choose **Send sign-in invitation** for people marked **Needs invitation**. On a local install this makes the person available under **Switch person**. On a hosted install it sends a new link once mail is configured. Verify a restored member’s access before handing the books back. Check a trial balance, saved invoice data and the hash of at least one downloaded original against the source. If using an older snapshot, pass the latest matching archive with `--journal` so the restore can enforce later erasures.
+Import before setup. `rer import` installs what Pantry needs by itself.
+Pantry checks the archive before restoring it and requires balanced posted
+entries. When using an older snapshot, pass the latest matching archive with
+`--journal` so the restore can enforce later erasures.
+
+In **Settings → People and permissions**, choose **Send sign-in invitation**
+for people marked **Needs invitation**. People keep their roles. On a local
+install this makes the person available under **Switch person**. On a hosted
+install it sends a new link once mail is configured. Verify a restored
+member’s access before handing the books back. Check a trial balance, saved
+invoice data and the hash of at least one downloaded original against the
+source.
 
 ## Start over in this folder
 

@@ -2,7 +2,7 @@
 
 Two bakers and a dispatch coordinator run an independent St Johns bakery. They
 supply 40 Auckland cafés from three morning routes. A café receives one invoice
-for the week; dispatch checks the quantities against delivery dockets and the
+for the week. Dispatch checks the quantities against delivery dockets and the
 owner approves it. Use a test book for this example. Pantry's accounting remains
 USD with US entity and tax rules. These settings change the wholesale workflow
 and presentation, while live New Zealand books would require NZD and GST
@@ -11,7 +11,7 @@ support.
 ## Set up the example
 
 From a fresh checkout, copy the public sample answers into an ignored private
-file and then start locally:
+file and then start locally.
 
 ```sh
 install -m 600 examples/kettle-and-crumb/setup.json .env.kettle-setup.json
@@ -19,8 +19,11 @@ rer setup --answers .env.kettle-setup.json --non-interactive
 rer dev
 ```
 
-Finish setup with the owner, then set the business name to **Kettle & Crumb**
-and start the chart in Overview. For an already configured test installation,
+Finish setup with the owner. In Overview, set the business name to **Kettle &
+Crumb**. For the synthetic ledger, use a New York single-member LLC, USD,
+accrual accounting, a January fiscal year start and books starting 1 December
+2026. Start the chart before creating the customer. For an already configured
+test installation,
 use its saved owner email in the private answers file. Setup writes the app
 brand to `src/branding.json`. Keep the answer inputs alongside the adaptation
 so they can be reapplied in an empty restore checkout.
@@ -54,7 +57,8 @@ approves it. Direct requests to banking and template settings should return
 To list, search or export delivery runs, open `/api/pantry/sales` on the same
 installation in your signed-in browser. Save its JSON response to
 `exports/sales.json`, keeping it private. The report runs entirely on the
-snapshot and includes drafts and issued invoices with a delivery run. The native sales view is limited to the most recent 500 invoice and credit rows:
+snapshot and includes drafts and issued invoices with a delivery run. The
+native sales view is limited to the most recent 500 invoice and credit rows.
 
 ```sh
 node examples/kettle-and-crumb/delivery-runs.mjs < exports/sales.json

@@ -144,7 +144,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "b53d35184df9a3c026d702b6f3586a3d1f740a78249a91dd82aad391bd31aa96",
+      "sha256": "06044d39a51002cf0d5e66202f16cd713eb64436692c58079240e4414b83611f",
       "executable": false
     },
     "docs/bank-feeds-and-rules.md": {
@@ -240,7 +240,7 @@
       "executable": false
     },
     "docs/upgrading.md": {
-      "sha256": "8e9a50db730c9fe64a06f2e3ad3d1c5d02fe7a6c172d2fafc9a8c57f899f2938",
+      "sha256": "e429cbea8fc6deaf17ba245b66b41aafbd8c64df082426950a8b2f0a4dea6ee9",
       "executable": false
     },
     "edition.json": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "examples/kettle-and-crumb/README.md": {
-      "sha256": "00a61a540bec8ff2a0f335fb58d1181a399b8961827bb5cf41d556c17c43f90e",
+      "sha256": "549b0c20649a6242e901ed41bf8419f3729dcb92e1f82b69df3fe0d166034c74",
       "executable": false
     },
     "examples/kettle-and-crumb/setup.json": {
