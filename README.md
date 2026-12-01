@@ -46,6 +46,8 @@ Pantry stores uploaded document and receipt bytes in D1, including ordered parts
 
 ## For developers
 
+- Follow [Upgrade an adapted copy](docs/upgrading.md) to merge a seed release and rehearse a books restore before updating the working installation.
+
 - What Pantry does and the rules it keeps: [CONTRACT.md](CONTRACT.md); proof of each clause: [ACCEPTANCE.md](ACCEPTANCE.md).
 - HTTP and agent commands: [API.md](API.md) and `node scripts/pantry-agent.mjs`. Moving in from QuickBooks Online or Xero: [MOVE-IN.md](MOVE-IN.md). Synthetic example files: [fixtures/](fixtures/README.md).
 - Every `rer` command, local data custody, ports and personas: [RUN-LOCALLY.md](RUN-LOCALLY.md). Deployment and operations: [OPERATIONS.md](OPERATIONS.md).

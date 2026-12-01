@@ -135,6 +135,11 @@ their maintenance.
 Pinned reference: https://github.com/runeditrun/base/blob/79f61faef682f9d6cdb64e843cfbd3cf02887982/TANSTACK-START-MIGRATION.md
 Native-session/runtime evidence: https://github.com/runeditrun/base/tree/79f61faef682f9d6cdb64e843cfbd3cf02887982/default-seed
 
+## Upgrade an existing business copy
+
+Use [the upgrade playbook](docs/upgrading.md) to reconcile upstream changes and
+test a books archive in a separate checkout.
+
 ## Lander-Regenerate
 
 `CONTRACT.md` owns acceptance text, status, evidence and gaps. After changing it,

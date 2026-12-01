@@ -100,7 +100,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "fe06f1e805b9979ed73bcdce2fe4bf9179fdbb5f6ceeceb4cf9d25ac2665f7db",
+      "sha256": "c893c054bbba34bdbe35c5bc737e05fb86b523101c34fab6e8508ad6361607f1",
       "executable": false
     },
     "API.md": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "dd1dc5c1f5b117a0b1c504ee3ff68a4ea0e59490ca4abcab10e5ea44990afd0f",
+      "sha256": "5b5922618f149ab58bad9d90f6a53e43f6d87d0a584e2ba38d329c789db2ce4a",
       "executable": false
     },
     "docs/bank-feeds-and-rules.md": {
@@ -237,6 +237,10 @@
     },
     "docs/stripe-and-gusto.md": {
       "sha256": "6c77cf3ccc775d747f3d2b91a0c9ec4fafee707c194c56f74f69b4caf2be485f",
+      "executable": false
+    },
+    "docs/upgrading.md": {
+      "sha256": "a40d963aa71d551ff34f6a6d44341f067d80f2bf10718d4df07a6a0d029d2a24",
       "executable": false
     },
     "edition.json": {
@@ -1192,7 +1196,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0637d79f3f999f3fb87bf48d6fceafc06558e37d27955c12ae54341626da53d0",
+      "sha256": "9a1a23e3c5fa70d66ed6cf82c17983c868be7ab9198d11814f35cc6f8b114fb3",
       "executable": false
     },
     "release-assets/pantry-home.webp": {

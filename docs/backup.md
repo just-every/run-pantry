@@ -1,5 +1,23 @@
 Your books live in the folder where you run Pantry. An export is one archive holding the whole book: the ledger, documents byte for byte, reconciliations, close state, approvals and the move-in journal. A hosted Pantry keeps its own books on your Cloudflare account; back those up as in [Back up a hosted Pantry](#back-up-a-hosted-pantry).
 
+Keep the exact business source revision and setup inputs with your recovery
+records. The archive carries the business profile, invoice templates, saved
+invoice values and invited members' roles. Setup branding in
+`src/branding.json`, custom code, sign-in sessions and private runtime settings
+live outside the books. Save private settings separately on encrypted storage
+and recreate provider connections after recovery.
+
+## Move to another accounting system
+
+Use **Tools → Move in from QuickBooks or Xero → Export to QuickBooks Online or
+Xero** for provider-specific files. The owner or an accountant with full
+unmasked financial access can export a closed fiscal year. The package includes
+CSV files, source JSON, original documents linked to posted entries, and a
+manifest that identifies unmapped records. Read the manifest and compare the
+destination's trial balance and open items before going live. Keep a `.rer`
+archive as well for open periods, drafts and originals outside the destination
+package's scope.
+
 ## Export
 
 Stop Pantry so nothing can change during the backup, then export:
@@ -63,11 +81,12 @@ Compare the restored report snapshots, document inventory and original bytes wit
 
 ## Restore into a fresh install
 
-A restore goes into an installation with no books yet. On the new computer (or in a new folder), get Pantry, put the archive in its `exports` folder, import it, then set up the owner:
+A restore goes into an installation with no books yet. On the new computer (or in a new folder), check out the recorded business revision from your own repository. Put the archive in its `exports` folder, import it, then set up the owner. The clone below is for the unmodified seed. Set `PANTRY_REVISION` to the release or commit recorded with the backup.
 
 ```sh
 git clone https://github.com/just-every/run-pantry.git
 cd run-pantry
+git switch --detach "$PANTRY_REVISION"
 mkdir -p exports
 cp /path/to/pantry-books.rer exports/
 rer import --input exports/pantry-books.rer --yes
@@ -75,7 +94,7 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Import before setup: `rer import` installs what Pantry needs by itself. Pantry checks the archive before restoring it and refuses one whose posted entries do not balance. People you invited keep their roles; they sign in again by email.
+Import before setup: `rer import` installs what Pantry needs by itself. Pantry checks the archive before restoring it and refuses one whose posted entries do not balance. People you invited keep their roles; try signing in as one before handing the books back. Check a trial balance, saved invoice data and the hash of at least one downloaded original against the source. If using an older snapshot, pass the latest matching archive with `--journal` so the restore can enforce later erasures.
 
 ## Start over in this folder
 
