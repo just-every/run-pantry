@@ -22,6 +22,8 @@ const sources = {
 export async function destinationPackage(c: Context, options: ExportOptions) {
   const s = await readSnapshot(c, options), destination = options.destination
   const plan = destination === 'qbo' ? qboPlan(s) : xeroPlan(s)
+  if (s.salesReceipts.length) block(plan, 'Sales receipts', 'Source JSON retains receipt numbers, payment methods and references, item quantities, prices and tax. The destination plan carries their ledger postings where supported. Creating native sales receipts requires explicit mapping to avoid posting the sale twice.')
+  if (s.salesDeposits.length) block(plan, 'Sales receipt deposits', 'Source JSON retains the original deposits and their receipt membership. Recreating that membership and the bank statement matches requires a separate destination mapping.')
   const keys = new Set(plan.operations.map(op => op.key)), mappingKeys = new Set(plan.mappings.map(m => m.key))
   const operations = plan.operations.map(op => ({ ...op, dependsOn: requiredReferences(op) }))
   for (const op of operations) for (const key of op.dependsOn) if (!keys.has(key) && !mappingKeys.has(key)) block(plan, op.source, `Required source resource ${key} has no supported create operation or explicit destination mapping.`)

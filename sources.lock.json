@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e7a4eeec5d1d41fea24b508e3d949ccf016fe5962f3690c002795316f8195bd9",
+      "sha256": "d3492f44b76b54ee95c3f11d2c824c6aa266a15af1a5da36b102b3ead4fc3959",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "c7629bca64cc35ef7512e7f55e1627e183c466bb7c4f698529c3e0f49247032c",
+      "sha256": "aadda5fb54dde4372271db9303b6bf3ce1585b97a679c4ce82f66a6c9a2b6d6c",
       "executable": false
     },
     "DEMO.md": {
@@ -5292,7 +5292,7 @@
       "executable": false
     },
     "src/pantry/journal.ts": {
-      "sha256": "92f68b1d88e4f70dfdcfa2dc0fe090c613671981d8cb6f4903cb9a88120a0f15",
+      "sha256": "490b75159795f142ad3ad3e40782c20416790e0363a43282d5bc5ee57b4ea80b",
       "executable": false
     },
     "src/pantry/late-discount.ts": {
@@ -5384,7 +5384,7 @@
       "executable": false
     },
     "src/pantry/portability/files.ts": {
-      "sha256": "4be5626bbb5a88d954cac430655850a8c7e5362520f9f5196508b826273d7b33",
+      "sha256": "361304e505ae508f4fbd90f68f475038f83740fde8e0f18622dbd9e6858adfc4",
       "executable": false
     },
     "src/pantry/portability/format.ts": {
@@ -5392,7 +5392,7 @@
       "executable": false
     },
     "src/pantry/portability/index.ts": {
-      "sha256": "03c89717447c406b726b8fb1d8606d848dbb2ac556f2112aaeee9305d60554b0",
+      "sha256": "04ca960a0069912a9c529d12be485e98219721ee6dc8822bc3eda7c804f352e1",
       "executable": false
     },
     "src/pantry/portability/qbo.ts": {
@@ -5400,7 +5400,7 @@
       "executable": false
     },
     "src/pantry/portability/read.ts": {
-      "sha256": "793bf8677b83100597113e5aa1418e9e58053f918d60143fa5e6ffce0247bdf4",
+      "sha256": "3802ee934255ca8e15a4e08e6faa9cb595cceb2a766dabfee7f618ee51563ad5",
       "executable": false
     },
     "src/pantry/portability/transport.ts": {
@@ -5408,7 +5408,7 @@
       "executable": false
     },
     "src/pantry/portability/types.ts": {
-      "sha256": "e1fa9f1e089772c5a9926dfbb3c81200a8cf3ec4925a02238f441b88ac27c4f5",
+      "sha256": "ae6315da7b90cd33fb1e7118e6a372ca11b62c784934cc4c17d9f09fe4a8c14d",
       "executable": false
     },
     "src/pantry/portability/xero.ts": {
@@ -7224,7 +7224,7 @@
       "executable": false
     },
     "tests/api/portability-journey.mjs": {
-      "sha256": "f81492ad75ca27a575045d433588c33a78ffaf85069992d31548d5fbbb5f7312",
+      "sha256": "4518db7103e8c0eb5376a9f593b43a1d2baafeae8e59d8a78550514d573815d0",
       "executable": false
     },
     "tests/api/qbo-journey.mjs": {
@@ -7556,7 +7556,7 @@
       "executable": false
     },
     "tests/app/sales-receipts.test.mjs": {
-      "sha256": "05c63a52a85b8dabf5bcdcf593c095ac10d6fe96b6230fb5d737551db4901c84",
+      "sha256": "43b04342b1e636182916826a47a602a0ca14dc20604a5a9573639e8b34b9b4fc",
       "executable": false
     },
     "tests/app/search-journey.mjs": {

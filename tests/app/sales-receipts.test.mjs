@@ -108,6 +108,7 @@ test('SALES-001 records cash and check sales, prints receipts and matches their 
   assert.ok(aging.agrees)
   for (const basis of ['accrual', 'cash']) {
     const range = `from=2026-10-01&to=2026-10-31&basis=${basis}`
+    assert.equal((await view(`reports/profit-and-loss?${range}`)).totalIncome, 19500)
     const itemSales = await view(`reports/sales-by-item?${range}`)
     assert.deepEqual(Object.fromEntries(itemSales.rows.map(r => [r.id, r.amount])), { [service.id]: 15000, [goods.id]: 4500 })
     const customerSales = await view(`reports/sales-by-customer?${range}`)
@@ -160,6 +161,7 @@ test('SALES-001 records cash and check sales, prints receipts and matches their 
   await command('journal.reverse', { id: deposit.journal_id, date: '2026-10-08' })
   assert.ok((await view('sales-receipts')).receipts.every(r => r.status === 'undeposited'))
   await command('sales-receipt.deposit', { date: '2026-10-07', bankAccountId: bank.id, receiptIds: [cash.id, check.id] }, 409)
+  await command('journal.reverse', { id: sale(check.id).id, date: '2026-10-07' }, 409)
   await command('journal.reverse', { id: sale(check.id).id, date: '2026-10-09' })
   assert.deepEqual(await (await owner.request.get(app.origin + pdfHref)).body(), pdfBytes, 'a journal reversal leaves the issued receipt intact')
   for (const basis of ['accrual', 'cash']) {

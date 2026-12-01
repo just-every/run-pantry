@@ -14,7 +14,7 @@ function storedFiles(bytes) {
 }
 
 /** Shared API and browser fixture: all records and the close use actual public commands. */
-export async function destinationBooks(command,view) {
+export async function destinationBooks(command,view,{withSalesReceipts=false}={}) {
   const h={command,view}
   await h.command('entity.save',{legalName:'Synthetic destination business',entityType:'single-member-llc',state:'NY',fiscalYearStart:1,taxMethod:'accrual',booksStart:'2026-12-01'})
   await h.command('chart.start',{})
@@ -32,16 +32,35 @@ export async function destinationBooks(command,view) {
   const bytes=Buffer.from('Synthetic original\n\u0000Exact bytes\n')
   await h.command('document.upload',{name:'source-original.txt',mediaType:'text/plain',base64:bytes.toString('base64'),linkedKind:'journal',linkedId:journal.id})
   const pending=await h.command('journal.save-draft',{date:'2027-01-02',memo:'Draft must stay out of export',lines:[{accountId:account('6200'),debit:'9.99'},{accountId:account('3000'),credit:'9.99'}]})
+  let sale, deposit, futureSale
+  if (withSalesReceipts) {
+    const bank = await h.command('bank-account.save', { name: 'Counter checking', institution: 'Fixture Bank', accountId: account('1000'), numberLast4: '1573', openingDate: '2026-12-01', openingBalance: '0' })
+    const input = { date: '2026-12-07', customerId: customer.id, method: 'check', reference: '0042', lines: [{ itemId: item.id, quantity: '1.25' }] }
+    sale = await h.command('sales-receipt.record', { ...input, requestId: crypto.randomUUID() })
+    deposit = await h.command('sales-receipt.deposit', { date: '2026-12-08', bankAccountId: bank.id, receiptIds: [sale.id] })
+    const statement = await h.command('statement.import', { bankAccountId: bank.id, fileName: 'counter.csv',
+      content: 'Posting Date,Description,Amount\n12/08/2026,COUNTER DEPOSIT,124.99\n',
+      opening: '0', closing: '124.99', start: '2026-12-01', end: '2026-12-31', confirmLast4: '1573' })
+    const posting = (await h.view('sales-receipts')).deposits.find(d => d.id === deposit.id).posting_id
+    const line = (await h.view('bank/lines')).lines.find(l => l.bank_account_id === bank.id)
+    await h.command('match.approve', { bankLineIds: [line.id], journalLineIds: [posting] })
+    await h.command('reconciliation.complete', { statementId: statement.statement.id })
+    futureSale = await h.command('sales-receipt.record', { ...input, date: '2027-01-07', requestId: crypto.randomUUID() })
+  }
   await h.command('close.tasks',{period:'2026-12'})
   for(const task of (await h.view('close/2026-12')).tasks)await h.command('close.task',{id:task.id,revision:task.revision,done:true,note:'Reviewed actual fixture records'})
   await h.command('period.lock',{period:'2026-12'})
-  return {customer,vendor,item,invoice,bill,journal,bytes,pending}
+  return {customer,vendor,item,invoice,bill,journal,bytes,pending,sale,deposit,futureSale}
 }
 
 /** Fold into an existing public-package test; intentionally adds no test registration. */
 export async function destinationPortability(t) {
   const h=await harness();t.after(h.close)
-  const {customer,invoice,bill,bytes,pending}=await destinationBooks(h.command,h.view)
+  const {customer,item,invoice,bill,bytes,pending,sale,deposit,futureSale}=await destinationBooks(h.command,h.view,{withSalesReceipts:true})
+  const locked = await h.command('sales-receipt.record', {
+    requestId: crypto.randomUUID(), date: '2026-12-10', method: 'cash', lines: [{ itemId: item.id, quantity: '1' }],
+  }, h.owner, 409)
+  assert.match(locked.error, /locked period/)
   const endpoint=destination=>`/api/pantry/portability/export?destination=${destination}&year=2026`
   await h.view('portability/export?destination=qbo&year=2027&format=json',h.owner,409)
   const viewer=await h.member('synthetic-destination-viewer@example.test','viewer'),accountant=await h.member('synthetic-destination-accountant@example.test','accountant')
@@ -58,11 +77,15 @@ export async function destinationPortability(t) {
     assert.ok(p.operations.some(op=>op.key===`Invoice:${invoice.id}`))
     assert.ok(p.operations.some(op=>op.key===`Bill:${bill.id}`))
     assert.ok(!p.operations.some(op=>op.journalIds.includes(pending.id)))
-    assert.equal(m.documents[0].sha256,createHash('sha256').update(bytes).digest('hex'))
+    const original = m.documents.find(d => d.name === 'source-original.txt')
+    assert.equal(original.sha256,createHash('sha256').update(bytes).digest('hex'))
+    assert.equal(m.status, 'blocked')
+    assert.ok(m.blockers.some(b => b.source === 'Sales receipts' && b.reason.includes('explicit mapping')))
+    assert.ok(m.blockers.some(b => b.source === 'Sales receipt deposits' && b.reason.includes('bank statement matches')))
     const response=await fetch(h.origin+endpoint(destination)+'&format=zip',{headers:{cookie:h.owner}})
     assert.equal(response.status,200)
     const files=storedFiles(Buffer.from(await response.arrayBuffer()))
-    assert.deepEqual(files.get(m.documents[0].file),bytes,'Original binary document survives the actual ZIP response')
+    assert.deepEqual(files.get(original.file),bytes,'Original binary document survives the actual ZIP response')
     const manifest=JSON.parse(files.get('manifest.json'))
     for(const f of manifest.files)assert.equal(createHash('sha256').update(files.get(f.name)).digest('hex'),f.sha256,`${f.name} matches its manifest hash`)
     const contacts=files.get(destination==='qbo'?'qbo/customers.csv':'xero/contacts.csv').toString()
@@ -71,5 +94,14 @@ export async function destinationPortability(t) {
     assert.equal(source.find(c=>c.id===customer.id).name,customer.name,'Exact original text remains in source JSON')
     const entries=JSON.parse(files.get('source/postedEntries.json'))
     assert.ok(!entries.some(e=>e.id===pending.id))
+    const receipts = JSON.parse(files.get('source/salesReceipts.json'))
+    assert.deepEqual(receipts.map(r => [r.id, r.method, r.reference, r.total_cents]), [[sale.id, 'check', '0042', 12499]])
+    assert.ok(!receipts.some(r => r.id === futureSale.id))
+    const receiptLines = JSON.parse(files.get('source/salesReceiptLines.json'))
+    assert.deepEqual(receiptLines.map(l => [l.receipt_id, l.item_id, l.quantity_milli, l.rate_cents]), [[sale.id, item.id, 1250, 9999]])
+    assert.deepEqual(JSON.parse(files.get('source/salesDeposits.json')).map(d => d.id), [deposit.id])
+    assert.deepEqual(JSON.parse(files.get('source/salesDepositReceipts.json')), [{ deposit_id: deposit.id, receipt_id: sale.id }])
+    const receiptDocument = m.documents.find(d => d.id === entries.find(e => e.id === receipts[0].journal_id).document_id)
+    assert.ok(files.get(receiptDocument.file).includes(Buffer.from(sale.number)))
   }
 }

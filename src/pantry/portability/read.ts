@@ -38,7 +38,8 @@ export async function readSnapshot(c: Context, options: ExportOptions): Promise<
     const next = new Date(`${month}-01T00:00:00Z`); next.setUTCMonth(next.getUTCMonth() + 1); month = next.toISOString().slice(0, 7)
   }
   const db = c.db, end = bounds.end
-  const [accounts, contacts, items, entries, lines, invoices, invoiceLines, bills, billLines, payments, vendorCredits, banks, links, receivables, payables, opening, closing, arAllocations, apAllocations] = await Promise.all([
+  const [accounts, contacts, items, entries, lines, invoices, invoiceLines, bills, billLines, payments, vendorCredits, banks, links, receivables, payables, opening, closing, arAllocations, apAllocations,
+    salesReceipts, salesReceiptLines, salesDeposits, salesDepositReceipts] = await Promise.all([
     all(db, 'SELECT * FROM pt_accounts ORDER BY code, id'),
     // Explicit allowlist: tax identities, bank credentials and invoice-link tokens never leave here.
     all(db, "SELECT id, kind, name, email, phone, address, billing_address, service_address, CASE WHEN kind='customer' THEN billing_address ELSE address END AS export_address, terms_days, external_ref, active, revision FROM pt_contacts ORDER BY kind, name, id"),
@@ -54,6 +55,14 @@ export async function readSnapshot(c: Context, options: ExportOptions): Promise<
     all(db, 'SELECT id,name,account_id,opening_date FROM pt_bank_accounts ORDER BY id'),
     entryDocuments(db), ageing(db, 'receivable', end), ageing(db, 'payable', end),
     trialBalance(db, prevDay(bounds.start)), trialBalance(db, end), appliedAsOf(db, 'receivable', end), appliedAsOf(db, 'payable', end),
+    all(db, `SELECT r.id, r.number, r.sale_date, r.customer_id, r.method, r.reference, r.business_name, r.clearing_account_id,
+      r.subtotal_cents, r.tax_cents, r.total_cents, r.journal_id FROM pt_sales_receipts r
+      WHERE r.sale_date <= ? ORDER BY r.number`, end),
+    all(db, `SELECT l.* FROM pt_sales_receipt_lines l JOIN pt_sales_receipts r ON r.id = l.receipt_id
+      WHERE r.sale_date <= ? ORDER BY r.number, l.line_no`, end),
+    all(db, 'SELECT * FROM pt_sales_deposits WHERE deposit_date <= ? ORDER BY deposit_date, id', end),
+    all(db, `SELECT dr.* FROM pt_sales_deposit_receipts dr JOIN pt_sales_deposits d ON d.id = dr.deposit_id
+      WHERE d.deposit_date <= ? ORDER BY d.deposit_date, dr.deposit_id, dr.receipt_id`, end),
   ])
   requireThat(closing.balanced && opening.balanced, 'Posted trial balance does not balance', 409)
   for (const e of entries) {
@@ -63,5 +72,7 @@ export async function readSnapshot(c: Context, options: ExportOptions): Promise<
   const ids = new Set(entries.flatMap(e => (links[e.id] ?? []).map(d => d.id)))
   const documents = (await all(db, 'SELECT id,name,media_type,size,sha256,linked_kind,linked_id,erased_at FROM pt_documents ORDER BY id')).filter(d => ids.has(d.id))
   const allocations: Data[] = [...arAllocations.map(a => ({ ...a, target_kind: 'invoice' })), ...apAllocations.map(a => ({ ...a, target_kind: 'bill' }))]
-  return { entity, year: bounds.year, start: bounds.start, end, periods, accounts, contacts, items, entries, lines, invoices, invoiceLines, bills, billLines, payments, vendorCredits, banks, documents, entryDocuments: links, receivables, payables, opening, closing, allocations }
+  return { entity, year: bounds.year, start: bounds.start, end, periods, accounts, contacts, items, entries, lines, invoices, invoiceLines, bills, billLines,
+    payments, vendorCredits, banks, documents, entryDocuments: links, receivables, payables, opening, closing, allocations,
+    salesReceipts, salesReceiptLines, salesDeposits, salesDepositReceipts }
 }
