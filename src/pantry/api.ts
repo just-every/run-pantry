@@ -7,6 +7,7 @@ import { compareStripeEvents,stripeEventsView } from './stripe-events'
 import { invoiceVoidCommands } from './invoice-void'
 import { refundCommands } from './refunds/commands'
 import { refundsView } from './refunds/store'
+import { invoiceRefundCommands, invoiceRefundsView } from './refunds/invoice-refunds'
 import { customerCreditCommands } from './customer-credits'
 import { lateDiscountCommands } from './late-discount'
 import { approvedWriteOffCommands } from './approved-write-offs'
@@ -144,6 +145,7 @@ import { statementCommands } from './statements/commands'
 import { statement } from './statements/store'
 
 const commands: Record<string, Command> = {
+  ...invoiceRefundCommands,
   ...autopayCommands, ...textingCommands, ...statementCommands,
   ...taxReminderCommands,...taxReadinessCommands,...w9Commands, ...currencyCommands,...archiveCommands,...collectionCommands, ...standingCommands, ...learningCommands, ...assetCommands, ...dimensionCommands, ...siblingCommands,
   'stripe.events-compare': { need:'owner', async run(c) { await run(c.db,[authority(c.actor,'owner')]); return compareStripeEvents(c.env,c.db,true) } }, ...paymentNoticeCommands, ...invoiceVoidCommands, ...refundCommands, ...customerCreditCommands, ...lateDiscountCommands, ...approvedWriteOffCommands, ...lateFeeCommands, ...estimateCommands, ...customerDepositCommands, ...accessPolicyCommands, ...timeCommands, ...webhookCommands, ...erasureCommands, ...issuingLimitCommands, ...invoiceDocumentCommands, ...discountCommands, ...earlyPaymentCommands, ...billLifecycleCommands, ...recurringBillCommands, ...customReportCommands, ...itemCommands, ...checkCommands, ...budgetCommands, ...recognitionCommands, ...recurringJournalCommands, ...transferCommands, ...billApprovalCommands, ...exemptionCommands, ...nexusCommands, ...reviewCommands, ...writeOffCommands, ...settingsCommands, ...accountCommands, ...cashFlowCommands, ...contactCommands, ...journalCommands, ...invoiceCommands, ...billableExpenseCommands, ...payableCommands, ...vendorCreditCommands,
@@ -254,7 +256,7 @@ view('recurring-journals', async ctx => recurringJournalsView(ctx.db))
 view('journal', async ctx => ({ entries: await journalView(ctx.db) }))
 view('review', async ctx => reviewView(ctx.db, ctx.actor.email))
 view('write-offs/candidates', async (ctx, c) => ({ items: await smallBalances(ctx.db, c.req.query('kind') === 'bill' ? 'bill' : 'invoice', cents(c.req.query('ceiling'), 'Write off balances up to')) }))
-view('sales', async ctx => ({ refunds: await refundsView(ctx.db), paymentNotices: await paymentNoticesView(ctx.db), capturedBills: await capturedBillInbox(ctx.db), recurringBills: await recurringBillsView(ctx.db), approvalRules: await all(ctx.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY minimum_cents'), vendorCredits: await vendorCreditsView(ctx.db), invoices: await invoicesView(ctx.db), bills: await billsView(ctx.db), payments: await paymentsView(ctx.db), deliveries: await deliveriesView(ctx.db), reminders: await reminderPlans(ctx.db), recurring: await recurringView(ctx.db), onlinePayments: await all(ctx.db, 'SELECT id, invoice_id, method, amount_cents, status, fee_cents, created_at, updated_at, refunded_cents, disputed_cents, evidence_due_by, return_entry_id, return_code, return_reason FROM pt_stripe_payments ORDER BY created_at DESC LIMIT 500') }))
+view('sales', async ctx => ({ refunds: await refundsView(ctx.db), invoiceRefunds: await invoiceRefundsView(ctx.db), paymentNotices: await paymentNoticesView(ctx.db), capturedBills: await capturedBillInbox(ctx.db), recurringBills: await recurringBillsView(ctx.db), approvalRules: await all(ctx.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY minimum_cents'), vendorCredits: await vendorCreditsView(ctx.db), invoices: await invoicesView(ctx.db), bills: await billsView(ctx.db), payments: await paymentsView(ctx.db), deliveries: await deliveriesView(ctx.db), reminders: await reminderPlans(ctx.db), recurring: await recurringView(ctx.db), onlinePayments: await all(ctx.db, 'SELECT id, invoice_id, method, amount_cents, status, fee_cents, created_at, updated_at, refunded_cents, disputed_cents, evidence_due_by, return_entry_id, return_code, return_reason FROM pt_stripe_payments ORDER BY created_at DESC LIMIT 500') }))
 view('invoicing', async ctx => ({ sending: await sendingView(ctx.env, ctx.db), stripe: await stripeView(ctx.env, ctx.db), discounts: { settings: await discountSettings(ctx.db), accounts: await discountAccounts(ctx.db) }, earlyPayment: await treatmentsView(ctx.db) }))
 view('stripe/events', async ctx => { must(ctx.actor,'owner'); return stripeEventsView(ctx.db) })
 view('stripe/clearing', async ctx => clearingState(ctx.db))

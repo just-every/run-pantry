@@ -11,6 +11,7 @@ import { stripeCall, unseal } from './stripe-api'
 
 const unsettled = `NOT EXISTS(SELECT 1 FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id
  WHERE a.target_kind='invoice' AND a.target_id=? AND a.voided_on IS NULL AND (a.source_kind='credit' OR p.reversal_id IS NULL))`
+const noItemRefund = "NOT EXISTS (SELECT 1 FROM pt_invoice_refunds WHERE invoice_id = ? AND status = 'recorded')"
 
 export const voidInvoice: Command = { need: 'owner', async run(c, b) {
   must(c.actor, 'owner')
@@ -18,6 +19,7 @@ export const voidInvoice: Command = { need: 'owner', async run(c, b) {
   requireThat(inv.kind==='invoice' && inv.status==='issued' && !inv.void_date && !inv.opening,'Only an issued non-opening invoice can be voided',409)
   requireThat(inv.revision===b.revision,'Invoice changed; reload before voiding',409)
   requireThat(await one(c.db,`SELECT 1 WHERE ${unsettled}`,inv.id),'Undo payments and credit applications before voiding this invoice',409)
+  requireThat(await one(c.db,`SELECT 1 WHERE ${noItemRefund}`,inv.id),'This invoice has a recorded item refund and cannot be voided',409)
   const latest=await one(c.db,`SELECT MAX(COALESCE(a.voided_on,r.entry_date)) AS day FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id LEFT JOIN pt_journal_entries r ON r.id=p.reversal_id WHERE a.target_kind='invoice' AND a.target_id=?`,inv.id)
   requireThat(!latest?.day || day>=latest.day,'Void on or after the settlement corrections',409)
   requireThat(!await one(c.db,`SELECT 1 FROM pt_reclassifications r JOIN pt_journal_lines l ON l.id=r.document_line_id WHERE l.entry_id=?`,inv.journal_id),'Undo document dimension corrections before voiding this invoice',409)
@@ -43,6 +45,7 @@ export const voidInvoice: Command = { need: 'owner', async run(c, b) {
   await run(c.db,[authority(c.actor,'owner'),periodOpen(day),
     guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND revision=? AND status='issued' AND void_date IS NULL AND opening=0)",inv.id,b.revision),
     guard(unsettled,inv.id),
+    guard(noItemRefund,inv.id),
     guard(`NOT EXISTS(SELECT 1 FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id LEFT JOIN pt_journal_entries r ON r.id=p.reversal_id WHERE a.target_kind='invoice' AND a.target_id=? AND COALESCE(a.voided_on,r.entry_date)>?)`,inv.id,day),
     guard("NOT EXISTS(SELECT 1 FROM pt_match_postings m JOIN pt_journal_lines l ON l.id=m.journal_line_id WHERE l.entry_id=? AND m.active=1)",original.id),
     guard("NOT EXISTS(SELECT 1 FROM pt_reclassifications r JOIN pt_journal_lines l ON l.id=r.document_line_id WHERE l.entry_id=?)",original.id),

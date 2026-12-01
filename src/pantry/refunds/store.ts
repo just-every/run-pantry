@@ -19,7 +19,10 @@ export async function refundSource(db: D1Database, kind: string, id: string) {
   let available = row.total_cents - used - await refunded(db, kind, id)
   if (kind === 'credit') {
     const paid = Number((await one(db, "SELECT COALESCE(SUM(a.amount_cents),0) AS n FROM pt_allocations a JOIN pt_payments p ON p.id=a.source_id WHERE a.source_kind='payment' AND a.target_kind='invoice' AND a.target_id=? AND a.voided_by IS NULL AND p.reversal_id IS NULL", row.credit_for))?.n ?? 0)
-    const returned = Number((await one(db, `SELECT COALESCE(SUM(r.amount_cents),0) AS n FROM pt_customer_refunds r JOIN pt_invoices i ON i.id=r.source_id AND r.source_kind='credit' WHERE i.credit_for=? AND r.status IN ${RESERVED}`, row.credit_for))?.n ?? 0)
+    const returned = Number((await one(db, `SELECT
+      (SELECT COALESCE(SUM(r.amount_cents), 0) FROM pt_customer_refunds r JOIN pt_invoices i ON i.id = r.source_id
+        WHERE r.source_kind = 'credit' AND i.credit_for = ?1 AND r.status IN ${RESERVED}) +
+      (SELECT COALESCE(SUM(amount_cents), 0) FROM pt_invoice_refunds WHERE invoice_id = ?1 AND status IN ('approved', 'recorded')) AS n`, row.credit_for))?.n ?? 0)
     available = Math.min(available, paid - returned)
   }
   return { row, available }

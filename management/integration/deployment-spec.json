@@ -785,6 +785,12 @@
     },
     {
       "binding": "DB",
+      "name": "0126_invoice_refunds.sql",
+      "sha256": "e8b9afd3547cde981f756dcc7b439ee09214f8afb2ca6b861ed225b7bf1cc017",
+      "sql": "CREATE TABLE pt_invoice_refunds (\n id TEXT PRIMARY KEY,\n sequence INTEGER UNIQUE,\n invoice_id TEXT NOT NULL REFERENCES pt_invoices(id),\n discount_credit_id TEXT REFERENCES pt_invoices(id),\n refund_date TEXT NOT NULL,\n cash_account_id TEXT NOT NULL REFERENCES pt_accounts(id),\n lines TEXT NOT NULL CHECK (json_valid(lines) AND json_array_length(lines) > 0),\n amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),\n status TEXT NOT NULL CHECK (status IN ('draft', 'approved', 'recorded', 'canceled')),\n prepared_by TEXT NOT NULL,\n approved_by TEXT,\n journal_id TEXT UNIQUE REFERENCES pt_journal_entries(id),\n revision TEXT NOT NULL,\n created_at TEXT NOT NULL,\n CHECK ((status = 'recorded') = (sequence IS NOT NULL AND journal_id IS NOT NULL)),\n CHECK (status NOT IN ('approved', 'recorded') OR approved_by IS NOT NULL)\n);\nCREATE INDEX pt_invoice_refunds_source ON pt_invoice_refunds(invoice_id, status, id);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0126_payroll_tie_out.sql",
       "sha256": "518d1f0f3ae8cf13cfb3f59b377317563a59e19295ce67b78d5019c02b186562",
       "sql": "-- One company per Pantry installation. Keep the aggregate provider evidence\n-- with its books, independently of the payroll provider connection.\nCREATE TABLE pt_payroll_evidence (\n  period TEXT PRIMARY KEY,\n  totals TEXT NOT NULL CHECK (json_valid(totals)),\n  file_name TEXT NOT NULL,\n  file_sha256 TEXT NOT NULL,\n  uploaded_by TEXT NOT NULL,\n  uploaded_at TEXT NOT NULL,\n  revision TEXT NOT NULL\n);\n"
@@ -800,6 +806,12 @@
       "name": "0127_billable_bank_expense_coding.sql",
       "sha256": "36db036de3adff32eff2cbfc8d8e9d7e1c943575fe87f42a556f02ab35a02b25",
       "sql": "-- A bank line is billed for its entire outflow. Do not offer it when any\n-- part of the match was filed outside expense or its separate tax account.\nCREATE VIEW pt_billable_bank_expenses AS\nSELECT s.*\nFROM pt_billable_bank_sources s\nJOIN pt_bank_accounts b ON b.id = s.bank_account_id\nWHERE NOT EXISTS (\n  SELECT 1 FROM pt_match_postings mp\n  JOIN pt_journal_lines bank_line ON bank_line.id = mp.journal_line_id\n  JOIN pt_journal_lines category_line ON category_line.entry_id = bank_line.entry_id\n  JOIN pt_accounts a ON a.id = category_line.account_id\n  WHERE mp.match_id = s.match_id AND mp.active = 1\n    AND a.id <> b.account_id\n    AND (category_line.credit_cents > 0 OR (a.type <> 'expense' AND a.subtype <> 'tax'))\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0127_invoice_refund_credit_cap.sql",
+      "sha256": "e9f1fc06c590eda85add5ecfb31c9238f88e06c90ea7180296af5fa163ff4ebd",
+      "sql": "-- Credit refunds and item receipts draw on the same original payment.\nDROP TRIGGER pt_refund_credit_cash_cap;\nCREATE TRIGGER pt_refund_credit_cash_cap BEFORE UPDATE OF status ON pt_customer_refunds\nWHEN NEW.source_kind = 'credit' AND NEW.status IN ('approved', 'pending', 'succeeded')\nBEGIN\n SELECT CASE WHEN NEW.amount_cents +\n   (SELECT COALESCE(SUM(r.amount_cents), 0) FROM pt_customer_refunds r\n     JOIN pt_invoices c ON c.id = r.source_id\n     WHERE r.id <> NEW.id AND r.source_kind = 'credit' AND r.status IN ('approved', 'pending', 'succeeded')\n       AND c.credit_for = (SELECT credit_for FROM pt_invoices WHERE id = NEW.source_id)) +\n   (SELECT COALESCE(SUM(r.amount_cents), 0) FROM pt_invoice_refunds r\n     WHERE r.invoice_id = (SELECT credit_for FROM pt_invoices WHERE id = NEW.source_id) AND r.status IN ('approved', 'recorded'))\n   > (SELECT COALESCE(SUM(a.amount_cents), 0) FROM pt_allocations a JOIN pt_payments p ON p.id = a.source_id\n     WHERE a.source_kind = 'payment' AND a.target_kind = 'invoice' AND a.voided_by IS NULL AND p.reversal_id IS NULL\n       AND a.target_id = (SELECT credit_for FROM pt_invoices WHERE id = NEW.source_id))\n THEN RAISE(ABORT, 'PANTRY_REFUND_AVAILABLE') END;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

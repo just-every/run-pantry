@@ -8,10 +8,10 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 116 | 18 | 156 |
+| Core | 22 | 117 | 17 | 156 |
 | Agent surface | 0 | 0 | 5 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 22 | 116 | 23 | 161 |
+| Full target | 22 | 117 | 22 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -823,7 +823,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 #### SALES-002 — Refund receipts
 
-Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8
+Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 **Requirement.** A refund receipt reverses a sale, in whole or by item. It names the customer, the sales receipt or invoice it refunds (if any), the items and quantities returned with their tax, and how the money goes back: from a bank account, from cash, or through Stripe to the original card or bank account. Recording posts one balanced entry reversing income and tax and crediting the paying account. A Stripe refund is sent with an idempotency key, its outcome (succeeded, pending or failed) comes back to the record, and PROC-001 nets it in the payout. Refunding items from a paid invoice reverses income and tax without reopening the invoice or touching the receivables aging; INVOICE-008 still covers overpayments and credit balances. A refund larger than what was sold, or one taxed at a different rate from the sale, is refused. Each refund receipt is numbered (RR-), emailed, and reported in its own period as a negative sale by customer, item and jurisdiction.
 
@@ -837,8 +837,8 @@ Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 7. refunds of an invoice line that had an INVOICE-012 early-payment discount are capped at nᵢ − dᵢ and its tax at tᵢ − rᵢ.
 8. refunds default to second-person approval; ACCESS-003 permits self-approval under the credit limit, with the posting grant and self-correction rule.
 
-**Evidence.** None.
-**Gap.** No implementation; credits apply to issued invoices only (PAN-04).
+**Evidence.** `tests/api/invoice-refunds.test.mjs`, `tests/app/invoice-refunds.test.mjs`
+**Gap.** Paid invoices can issue numbered itemized cash refund receipts through second-person approval or atomic credit-limit self-approval. Recording reverses original net sales and tax, caps cumulative quantities and discounted amounts, and leaves the invoice paid and aging intact. The reversal appears in the refund period in the sales tax report on both bases. Remaining: sales-receipt and bank or Stripe refund paths, Stripe payout netting, emailed receipts, document settings and retained PDFs, and negative sales reporting by customer and item.
 
 #### SALES-003 — In-person card acceptance and instant payouts
 

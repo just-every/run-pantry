@@ -1,6 +1,7 @@
 import { ProviderPaymentStatus } from './provider-payment-status'
 import { PaymentNoticeHistory,SendPaymentReceipt } from './payment-notices'
 import { RefundCustomerBalance } from './customer-refunds'
+import { InvoiceRefunds } from './invoice-refunds'
 // Sales & bills: invoices and credits (sent, viewed, reminded, paid online),
 // recurring invoices, bills with their evidence, payments recorded from outside
 // Pantry, every delivery, and the customers and vendors behind them.
@@ -55,6 +56,7 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
       {i.status === 'approved' && state.actor.can.record && (!(i.write_off || i.early_detail?.honoredAfterWindow) || state.actor.can.post) && <Action tone="primary" run={async () => { await command('invoice.issue', { id: i.id }); await onChange() }}>Issue</Action>}
       {i.kind === 'invoice' && i.status === 'issued' && !i.opening && state.actor.can.record && <button type="button" className="btn btn-secondary" onClick={onCredit}>Issue a credit</button>}
     </div>
+    {i.kind === 'invoice' && <InvoiceRefunds invoice={i} receipts={data.invoiceRefunds.filter((r: D) => r.invoice_id === i.id)} onDone={onChange} />}
     {i.kind === 'invoice' && <ProviderPaymentStatus payments={data.onlinePayments.filter((p:D)=>p.invoice_id===i.id)} />}
     {i.kind === 'invoice' && i.status === 'issued' && state.actor.can.record && <details className="details"><summary>Payment receipts and notices</summary><PaymentNoticeHistory notices={(data.paymentNotices??[]).filter((n:D)=>n.invoice_id===i.id)} />{data.payments.filter((p:D)=>!p.reversal_id&&p.direction==='received'&&p.allocations.some((a:D)=>a.target_id===i.id&&!a.voided_by)).map((p:D)=><SendPaymentReceipt key={p.id} paymentId={p.id} invoiceId={i.id} onChange={onChange} />)}</details>}
     {i.kind === 'invoice' && i.status === 'issued' && <SendPanel i={i} data={data} onChange={onChange} />}
