@@ -17,7 +17,7 @@ export async function bankLinesView(db: D1Database): Promise<Data> {
       e.bank_match_id IS m.id AND e.cost_cents = -l.amount_cents AS expense_current
     FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id
     LEFT JOIN pt_match_bank_lines mb ON mb.bank_line_id = l.id AND mb.active = 1 LEFT JOIN pt_matches m ON m.id = mb.match_id
-    LEFT JOIN pt_billable_bank_sources s ON s.id = l.id
+    LEFT JOIN pt_billable_bank_expenses s ON s.id = l.id
     LEFT JOIN pt_billable_expenses e ON e.bank_line_id = l.id
     LEFT JOIN pt_invoice_lines il ON il.billable_expense_id = e.id
     WHERE l.removed_at IS NULL OR mb.match_id IS NOT NULL

@@ -111,7 +111,7 @@ export async function projectAccess(c: Context, value: unknown, path = new URL(c
   if (door === 'sales' && Array.isArray(out.bills)) out = { ...out, bills: out.bills.map((b: Data) => { const ownerApprovalRequired = actor.policy?.billLimit != null && b.total_cents > actor.policy.billLimit; return { ...b, ownerApprovalRequired, lifecycle: ownerApprovalRequired && b.status === 'draft' ? { ...b.lifecycle, nextActor: 'Owner' } : b.lifecycle } }) }
   if (/^(estimates(\/|$)|customers\/|command\/estimate\.)/.test(door)) out = estimateAccess(out, actor)
   if (actor.role === 'payables-clerk') {
-    if (door === 'sales') out = { ...out, bills: out.bills.map(payablesBill) }
+    if (door === 'sales' && Array.isArray(out.bills)) out = { ...out, bills: out.bills.map(payablesBill) }
     if (door.startsWith('command/bill.') && Array.isArray(out.lines)) out = payablesBill(out)
   }
   return redact(out, actor)

@@ -13,7 +13,7 @@ const activeCustomer = "kind = 'customer' AND active = 1 AND erased_at IS NULL"
 function sourceFence(source: Data) {
   if (source.bill_line_id) return guard(
     'EXISTS (SELECT 1 FROM pt_billable_bill_sources WHERE id = ? AND cost_cents = ?)', source.bill_line_id, source.cost_cents)
-  return guard('EXISTS (SELECT 1 FROM pt_billable_bank_sources WHERE id = ? AND match_id = ? AND cost_cents = ?)',
+  return guard('EXISTS (SELECT 1 FROM pt_billable_bank_expenses WHERE id = ? AND match_id = ? AND cost_cents = ?)',
     source.bank_line_id, source.bank_match_id, source.cost_cents)
 }
 
@@ -23,7 +23,7 @@ function mark(bank: boolean): Command {
     const sourceId = text(b.id, bank ? 'Bank line' : 'Bill line')
     const key = bank ? 'bank_line_id' : 'bill_line_id'
     const source = await one(c.db, bank
-      ? 'SELECT s.*, l.posted_date AS source_date FROM pt_billable_bank_sources s JOIN pt_bank_lines l ON l.id = s.id WHERE s.id = ?'
+      ? 'SELECT s.*, l.posted_date AS source_date FROM pt_billable_bank_expenses s JOIN pt_bank_lines l ON l.id = s.id WHERE s.id = ?'
       : `SELECT s.*, b.bill_date AS source_date FROM pt_billable_bill_sources s
         JOIN pt_bill_lines l ON l.id = s.id JOIN pt_bills b ON b.id = l.bill_id WHERE s.id = ?`, sourceId)
     requireThat(source, bank ? 'File this bank outflow to an expense category first' : 'Record the bill before marking its line billable', 409)
@@ -76,7 +76,7 @@ const expenseDetails = `SELECT e.*, ${projectDimension} AS project_dimension, s.
   FROM pt_billable_expenses e LEFT JOIN pt_time_projects p ON p.id = e.project_id
   LEFT JOIN pt_invoice_lines l ON l.billable_expense_id = e.id
   LEFT JOIN pt_billable_bill_sources b ON b.id = e.bill_line_id AND b.cost_cents = e.cost_cents
-  LEFT JOIN pt_billable_bank_sources s ON s.id = e.bank_line_id AND s.match_id = e.bank_match_id AND s.cost_cents = e.cost_cents`
+  LEFT JOIN pt_billable_bank_expenses s ON s.id = e.bank_line_id AND s.match_id = e.bank_match_id AND s.cost_cents = e.cost_cents`
 
 export async function billableExpensesView(c: Context, customerId?: string) {
   requireThat(canUseExpenseSources(c), 'Expense sources are outside your role', 403)
@@ -87,7 +87,7 @@ export async function billableExpensesView(c: Context, customerId?: string) {
     ${projectDimension} AS project_dimension
     FROM pt_billable_expenses e LEFT JOIN pt_time_projects p ON p.id = e.project_id
     LEFT JOIN pt_billable_bill_sources b ON b.id = e.bill_line_id AND b.cost_cents = e.cost_cents
-    LEFT JOIN pt_billable_bank_sources s ON s.id = e.bank_line_id AND s.match_id = e.bank_match_id AND s.cost_cents = e.cost_cents
+    LEFT JOIN pt_billable_bank_expenses s ON s.id = e.bank_line_id AND s.match_id = e.bank_match_id AND s.cost_cents = e.cost_cents
     WHERE e.customer_id = ? AND e.customer_id IN (SELECT id FROM pt_contacts WHERE ${activeCustomer})
       AND NOT EXISTS (SELECT 1 FROM pt_invoice_lines WHERE billable_expense_id = e.id)
       AND (b.id IS NOT NULL OR (s.id IS NOT NULL AND (? IS NULL OR s.bank_account_id IN (SELECT value FROM json_each(?)))))

@@ -7,10 +7,11 @@ export function BillableExpense({ source, bank = false, reload }: { source: D; b
   const { data, error } = useView(editing ? 'billable-expenses' : null)
   const canMark = state.actor.can.record && ['owner', 'bookkeeper', 'accountant'].includes(state.actor.role)
   if (source.expense_invoice_id) return <small className="sub block">On invoice · {usd(source.expense_charge_cents)}</small>
-  const marked = source.expense_revision && (!bank || source.expense_current && source.expense_eligible)
+  const marked = source.expense_revision && source.expense_eligible && (!bank || source.expense_current)
   return <>
     {marked && <small className="sub block">Waiting for invoice · {usd(source.expense_charge_cents)}</small>}
-    {canMark && (!bank || source.expense_eligible) && (editing
+    {source.expense_revision && !marked && <small className="sub block">Expense posting changed. Review the source before billing.</small>}
+    {canMark && !!source.expense_eligible && (editing
       ? <Form label="Save billable expense" submit={fields => command(bank ? 'bank-line.mark-billable' : 'bill.mark-line-billable', {
           ...fields, id: source.id, revision: source.expense_revision,
         })} onDone={async () => { setEditing(false); await reload() }}>

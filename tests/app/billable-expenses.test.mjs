@@ -4,7 +4,7 @@ import { chromium } from '@playwright/test'
 import { books } from './books.mjs'
 import { worker, TOKEN } from './worker.mjs'
 
-test('INVOICE-007 mark both expenses in the books and add them from the invoice editor', async t => {
+test('INVOICE-007 mark both expenses in the books and invoice them with recorded hours', async t => {
   const app = await worker(); t.after(() => app.close())
   const browser = await chromium.launch({ headless: true }); t.after(() => browser.close())
   const context = await browser.newContext()
@@ -30,6 +30,8 @@ test('INVOICE-007 mark both expenses in the books and add them from the invoice 
   const expenseAccount = state.accounts.find(a => a.code === '6000').id
   const incomeAccount = state.accounts.find(a => a.code === '4000').id
   const project = await command('time-project.save', { customerId: customer.id, name: 'Brand refresh' })
+  const service = await command('item.save', { name: 'Brand design', kind: 'service', rate: '100',
+    accountId: incomeAccount, taxCategory: 'non-taxable' })
   await command('bill.save', { vendorId: vendor.id, reference: 'MATERIALS', billDate: '2026-09-18', post: true,
     lines: [{ description: 'Design materials', accountId: expenseAccount, amount: '400' }] })
   const bankLine = (await read('bank/lines')).lines.find(l => l.description.includes('ADOBE'))
@@ -55,6 +57,15 @@ test('INVOICE-007 mark both expenses in the books and add them from the invoice 
   await click('Save billable expense', bankRow)
   await bankRow.getByText('Waiting for invoice · $59.99', { exact: true }).waitFor()
 
+  await page.goto(origin + '/app/time')
+  await page.getByLabel('Work date', { exact: true }).fill('2026-09-20')
+  await page.getByLabel('Customer', { exact: true }).first().selectOption(customer.id)
+  await page.getByLabel('Project', { exact: true }).selectOption(project.id)
+  await page.getByLabel('Service item', { exact: true }).selectOption(service.id)
+  await page.getByLabel('Hours', { exact: true }).fill('6.5')
+  await click('Record hours')
+  await page.getByRole('row').filter({ hasText: 'Brand design' }).getByText('Waiting for invoice', { exact: true }).waitFor()
+
   await page.goto(origin + '/app/sales')
   await click('Create invoice')
   await page.getByLabel('Customer', { exact: true }).selectOption(customer.id)
@@ -72,8 +83,10 @@ test('INVOICE-007 mark both expenses in the books and add them from the invoice 
   await click('Save draft')
   await page.getByRole('row').filter({ hasText: 'Design materials' }).getByText('$440.00', { exact: true }).waitFor()
   const draft = (await read('sales')).invoices.find(i => i.status === 'draft')
-  assert.deepEqual(draft.lines.map(l => l.amount_cents), [44000, 5999])
-  assert.ok(draft.lines.every(l => l.billable_expense_id))
+  assert.deepEqual(draft.lines.map(l => l.amount_cents), [44000, 5999, 65000])
+  assert.ok(draft.lines.slice(0, 2).every(l => l.billable_expense_id))
+  assert.deepEqual([draft.lines[2].item_id, draft.lines[2].quantity_milli], [service.id, 6500])
+  assert.equal((await read('time')).entries.find(entry => entry.item_id === service.id).invoiced, 1)
   assert.deepEqual((await read('billable-expenses?customerId=' + customer.id)).expenses, [])
   assert.deepEqual(errors, [])
 })

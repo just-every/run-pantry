@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "379d4e5dc5a6084a4b8f650a0c5113f5429eef987a6e7736c63262d3e52856d5",
+      "sha256": "6a542d0d17f2195d0365d3aab7c0d61e756beaf2ad2693f5625fde7aa5dc5c1d",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "658c6128ee721b482ff07c6a9b37657c6a2522ff0797cb0c14eabdd89b09f9b2",
+      "sha256": "b304e0c561c5cb66f6404581875be5c394f9ae8139fc5ee4cbc04d26436839a1",
       "executable": false
     },
     "DEMO.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "3b6d61208d6b90c025ef59f74c716d3278ff30d6c790cd22b4108e767f5d8a2e",
+      "sha256": "bb8ad27556b67b0907a40f1ae0cf620e87df1558a3b80090b913d538a42acac0",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -933,6 +933,10 @@
     },
     "migrations/core/0126_billable_expenses.sql": {
       "sha256": "8cebdf4e389262be7a497d03f7528411602a618997b137519c5c8f2d4c4cc0cb",
+      "executable": false
+    },
+    "migrations/core/0127_billable_bank_expense_coding.sql": {
+      "sha256": "36db036de3adff32eff2cbfc8d8e9d7e1c943575fe87f42a556f02ab35a02b25",
       "executable": false
     },
     "migrations/rewrites.json": {
@@ -4416,7 +4420,7 @@
       "executable": false
     },
     "src/pantry/access-policy/doors.ts": {
-      "sha256": "c9f751e42ac7ccfee8fb49b0408e1a430098b6fe6fa64be1c7f62d54cdea98b0",
+      "sha256": "44d9d4f3b7fa9bcd40a03c991a0c7d63b01a41221f2cbf6595dd82d08e61e99e",
       "executable": false
     },
     "src/pantry/access-policy/settings.ts": {
@@ -4512,7 +4516,7 @@
       "executable": false
     },
     "src/pantry/bank-lines.ts": {
-      "sha256": "52d9eeb7f5019ef962fc25f980dd6fa5cec3242b6f2eb9fd36ee26b2fe733590",
+      "sha256": "aa19551d9d1a518a6bbde0696f8babc54e00a8d5b19a5d87d3ecdbaa11a80682",
       "executable": false
     },
     "src/pantry/bank-queue.ts": {
@@ -4536,7 +4540,7 @@
       "executable": false
     },
     "src/pantry/billable-expenses.ts": {
-      "sha256": "22c6d62440d0ceeb38fe01e9483d040a15d95f350d8230919728efdf18b7dca4",
+      "sha256": "d7bf2d30b4edaf8aa0ae8131ada68969ec26125e004d72b3454c7d47d14cff27",
       "executable": false
     },
     "src/pantry/budgets/commands.ts": {
@@ -6484,7 +6488,7 @@
       "executable": false
     },
     "src/ui/bank-lines.tsx": {
-      "sha256": "db5146792cb84ef7ca6d05d6ad81ebd07e5edc683f643da3cd5bc8fce51651d2",
+      "sha256": "4da9bfb7f849e0fc207c49b43a97379d6d3a959608e773ec2a8fe1f28be6b922",
       "executable": false
     },
     "src/ui/bank-opening.tsx": {
@@ -6504,11 +6508,11 @@
       "executable": false
     },
     "src/ui/billable-expense.tsx": {
-      "sha256": "9d9002559e5e5b09e2ac5c7e24e03469a725374619417987f51d66d48fd81235",
+      "sha256": "4563e0e8caaf4a172930f71b9bb267d0082c6f89bffb32bd563601fc83581f4b",
       "executable": false
     },
     "src/ui/bills.tsx": {
-      "sha256": "56f7e50dda2e4917a0e12bfdd40fb8f3a78b1c3aef632da8e594c2d40b31e662",
+      "sha256": "d858ffe8018949002c4ebd8c35c18818c09d266825c6616ef08ddfc8bd0d5f06",
       "executable": false
     },
     "src/ui/books.tsx": {
@@ -7156,7 +7160,7 @@
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
-      "sha256": "d7a539545a5e48640d2e21634b12227066b050866c575c0a33e42a5bd2814926",
+      "sha256": "49f7a5ede96cbb7bc09879457277515abf5e70f0026ffd7f3efb95b32dc0cc3c",
       "executable": false
     },
     "tests/api/hosted-restore-journey.mjs": {
@@ -7308,7 +7312,7 @@
       "executable": false
     },
     "tests/api/subledgers.test.mjs": {
-      "sha256": "c8022c4d5c0eaa9c0b554cbc58de85abd3beb3219d96ff08b85bc4ab15febe44",
+      "sha256": "9c314e7af2cd7b21783e27a6a06cf637f9c634d8eee5b0893c9aee17ed209adc",
       "executable": false
     },
     "tests/api/tax-reminder-journey.mjs": {
@@ -7384,7 +7388,7 @@
       "executable": false
     },
     "tests/app/billable-expenses.test.mjs": {
-      "sha256": "4fd52e711662bcbf0d1469928c132518d4c83d7f24c3ebf6ee961e5d92124458",
+      "sha256": "1aa8e5cb5b8b17294293acf5795a96da49b077218bc66d3a298f8a4151de089f",
       "executable": false
     },
     "tests/app/books.mjs": {

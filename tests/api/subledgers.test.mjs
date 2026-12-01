@@ -381,15 +381,23 @@ test('INVOICE-007 a marked bill line and categorized bank expense wait for their
   const bill = await h.command('bill.save', { vendorId: vendor.id, reference: 'FIT-OUT', billDate: '2026-09-02',
     lines: [{ description: 'Installation materials', accountId: acct['6200'], amount: '400' }], post: true }, bookkeeper)
   await h.command('statement.import', { bankAccountId: bank.id, fileName: 'checking.csv',
-    content: 'Posting Date,Description,Amount\n09/03/2026,Local delivery,-400.00\n09/03/2026,Other delivery,-25.00\n',
-    opening: '0', closing: '-425', start: '2026-09-01', end: '2026-09-30', confirmLast4: '4821' })
-  const deliveries = (await h.view('bank/lines')).lines
+    content: 'Posting Date,Description,Amount\n09/03/2026,Local delivery,-400.00\n09/03/2026,Other delivery,-25.00\n09/03/2026,Mixed purchase,-25.00\n',
+    opening: '0', closing: '-450', start: '2026-09-01', end: '2026-09-30', confirmLast4: '4821' })
+  const bankLines = (await h.view('bank/lines')).lines
+  const deliveries = bankLines.filter(l => l.description.endsWith('delivery'))
   const bankLine = at(deliveries, l => l.description === 'Local delivery')
+  const mixed = at(bankLines, l => l.description === 'Mixed purchase')
   const markBank = { id: bankLine.id, projectId: project.id, description: 'Local delivery' }
   await h.command('bank-line.mark-billable', markBank, bookkeeper, 409)
   const categorize = () => h.command('match.approve', { bankLineIds: deliveries.map(l => l.id),
     create: [{ type: 'fee', accountId: acct['6200'], amount: '425', direction: 'out' }] }, bookkeeper)
   const match = await categorize()
+  await h.command('bank-rule.save', { name: 'Mixed expense and equipment', descriptionContains: 'Mixed purchase',
+    direction: 'out', fileExisting: true, splits: [{ accountId: acct['6200'], percent: '80' }, { accountId: acct['1500'], percent: '20' }] })
+  const mixedFiled = at((await h.view('bank/lines')).lines, l => l.id === mixed.id)
+  assert.ok(mixedFiled.match_id, 'the mixed outflow has a real category posting')
+  assert.equal(mixedFiled.expense_eligible, 0)
+  await h.command('bank-line.mark-billable', { ...markBank, id: mixed.id }, bookkeeper, 409)
 
   const markBill = { id: bill.lines[0].id, customerId: customer.id, markup: '10', description: 'Installation materials' }
   assert.equal((await h.send('/api/pantry/billable-expenses?customerId=' + customer.id)).status, 401)
