@@ -12,11 +12,16 @@ import { discountSettings, milliPercent } from '../discounts'
 import { customerDeposit } from '../customer-deposits/store'
 import { estimate, estimateRaw } from './store'
 import { documentSelectionStatements } from '../invoice-documents'
+import type { JurisdictionTax } from '../address-tax'
 
 function slicePricing(p:Data,before:number,after:number):Data{
   const share=(v:number)=>scale(v,after,p.total)-scale(v,before,p.total)
   const full=before===0&&after===p.total
-  const lines=p.lines.map((l:Data)=>({...l,qty:full?l.qty:1000,unit:full?l.unit:share(l.amount),amount:share(l.amount),discount:share(l.discount),tax:share(l.tax)}))
+  const lines=p.lines.map((l:Data)=>{
+    const jurisdictions = (l.jurisdictions as JurisdictionTax[] | undefined)?.map(part => ({ ...part, taxCents: share(part.taxCents) }))
+    const tax = jurisdictions ? jurisdictions.reduce((sum, part) => sum + part.taxCents, 0) : share(l.tax)
+    return {...l,qty:full?l.qty:1000,unit:full?l.unit:share(l.amount),amount:share(l.amount),discount:share(l.discount),tax,jurisdictions}
+  })
   const subtotal=lines.reduce((s:number,l:Data)=>s+l.amount,0),discount=lines.reduce((s:number,l:Data)=>s+l.discount,0),tax=lines.reduce((s:number,l:Data)=>s+l.tax,0)
   const afterTax=share(p.afterTax),target=after-before,diff=target-(subtotal-discount+tax-afterTax)
   // Rounding belongs to an actual sale line, never an invented balancing entry.

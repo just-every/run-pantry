@@ -17,10 +17,11 @@ import { suggestionFor, SUGGESTIONS, TREATMENT_TABLE_NOTE, TREATMENT_TABLE_VERSI
 import type { Command } from './context'
 import { invoice, issueStatements, nextNumber } from './invoices'
 import { entry, reversalStatements } from './journal'
+import { jurisdictionAmounts, type JurisdictionTax } from './address-tax'
 
 export type Terms = { percentMilli: number; days: number }
 type CodeSnapshot = { id: string; name: string; state: string; rate: number; treatment: string; revision: string | null; source: Data | null }
-export type OfferLine = { lineNo: number; net: number; tax: number; discount: number; reduction: number; code: CodeSnapshot | null }
+export type OfferLine = { lineNo: number; net: number; tax: number; discount: number; reduction: number; code: CodeSnapshot | null; jurisdictions?: JurisdictionTax[] }
 export type Offer = { percentMilli: number; days: number; windowEnd: string; base: number; discount: number; reduction: number; total: number; settle: number; deposit: number; payBy: number; accountId: string | null; lines: OfferLine[] }
 
 /** The term as entered: p more than 0% and less than 100% (three decimals); k whole days from 1 to the days until the due date. */
@@ -34,7 +35,7 @@ export function parseTerms(raw: unknown, issueDate: string, dueDate: string, kin
   return { percentMilli, days }
 }
 
-type Priced = { amount: number; discount: number; tax: number; taxCode: string | null }
+type Priced = { amount: number; discount: number; tax: number; taxCode: string | null; jurisdictions?: JurisdictionTax[] | null }
 
 /** R3: B is the lines' pre-tax net; D = B × p half up, spread by largest remainder; reduce lines give back tᵢ − tax(nᵢ − dᵢ). */
 export async function computeOffer(db: D1Database, terms: Terms, issueDate: string, lines: Priced[], total: number, deposit: number, accountId: string | null): Promise<Offer> {
@@ -44,9 +45,14 @@ export async function computeOffer(db: D1Database, terms: Terms, issueDate: stri
   const shares = spreadByWeight(nets, discount)
   const offerLines = lines.map((l, i) => {
     const c = l.taxCode && l.taxCode !== 'exempt' ? codes.get(l.taxCode) : null
-    const code: CodeSnapshot | null = c ? { id: c.id, name: c.name, state: c.state, rate: c.rate_milli_percent, treatment: c.early_treatment, revision: c.early_treatment_revision, source: c.early_treatment_source ? JSON.parse(c.early_treatment_source) : null } : null
-    const reduction = c && c.early_treatment === 'reduce' ? l.tax - scale(nets[i] - shares[i], c.rate_milli_percent, 100000) : 0
-    return { lineNo: i + 1, net: nets[i], tax: l.tax, discount: shares[i], reduction, code }
+    const code: CodeSnapshot | null = c ? { id: c.id, name: c.retired_name ?? c.name, state: c.state, rate: c.rate_milli_percent, treatment: c.early_treatment, revision: c.early_treatment_revision, source: c.early_treatment_source ? JSON.parse(c.early_treatment_source) : null } : null
+    // A progress invoice can carry a rounding cent even on a line with no discount.
+    const reduce = c?.early_treatment === 'reduce' && shares[i] > 0
+    const discounted = l.jurisdictions && jurisdictionAmounts(nets[i] - shares[i], l.jurisdictions)
+    const jurisdictions = discounted?.map((part, j) => ({ ...part, taxCents: reduce ? Math.max(0, l.jurisdictions![j].taxCents - part.taxCents) : 0 }))
+    const reduction = jurisdictions ? jurisdictions.reduce((sum, part) => sum + part.taxCents, 0)
+      : reduce ? l.tax - scale(nets[i] - shares[i], c!.rate_milli_percent, 100000) : 0
+    return { lineNo: i + 1, net: nets[i], tax: l.tax, discount: shares[i], reduction, code, ...(jurisdictions ? { jurisdictions } : {}) }
   })
   const reduction = offerLines.reduce((s, l) => s + l.reduction, 0), settle = total - discount - reduction
   return { percentMilli: terms.percentMilli, days: terms.days, windowEnd: addDays(issueDate, terms.days), base, discount, reduction, total, settle, deposit, payBy: settle - deposit, accountId, lines: offerLines }
@@ -132,7 +138,7 @@ export async function takeEarlyDiscounts(db: D1Database, actor: AuditActor, list
     const originals = full.lines as Data[]
     const lines = offer!.lines.filter(l => l.discount > 0).map(l => {
       const original = originals.find(o => o.line_no === l.lineNo)!
-      return { ...dimensionTags(original),id: uid(), ref: original.id, account_id: offer!.accountId!, amount_cents: l.discount, description: `Early-payment discount ${percentLabel(offer!.percentMilli)} · ${original.description}`, tax_code: original.tax_code as string | null, tax_cents: l.reduction, treatment: l.code ? l.code.treatment : 'exempt' }
+      return { ...dimensionTags(original),id: uid(), ref: original.id, account_id: offer!.accountId!, amount_cents: l.discount, description: `Early-payment discount ${percentLabel(offer!.percentMilli)} · ${original.description}`, tax_code: original.tax_code as string | null, tax_cents: l.reduction, treatment: l.code ? l.code.treatment : 'exempt', jurisdictions: l.jurisdictions }
     })
     const id = uid(), revision = uid(), number = await nextNumber(db, 'credit')
     const approvalId = (await one(db, "SELECT id FROM pt_approvals WHERE subject_kind = 'invoice' AND subject_id = ? AND decision = 'approved' ORDER BY at DESC, rowid DESC LIMIT 1", full.id))?.id ?? null
@@ -145,8 +151,8 @@ export async function takeEarlyDiscounts(db: D1Database, actor: AuditActor, list
       guard("EXISTS (SELECT 1 FROM pt_invoices WHERE id = ? AND revision = ? AND status = 'issued' AND early_withdrawn_by IS NULL)", full.id, full.revision),
       q("INSERT INTO pt_invoices (id, kind, number, customer_id, destination_state, issue_date, due_date, status, memo, credit_for, subtotal_cents, tax_cents, total_cents, opening, prepared_by, approved_by, approved_revision, revision, created_at, early_discount, early_detail) VALUES (?, 'credit', ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 1, ?)",
         id, number, full.customer_id, full.destination_state ?? '', day, day, `Early-payment discount on ${full.number}, taken on ${longDay(day)} (window ended ${longDay(offer!.windowEnd)})`, full.id, offer!.discount, offer!.reduction, credited, actor.email, full.approved_by, revision, revision, now(), JSON.stringify(detail)),
-      ...lines.map((l, i) => q("INSERT INTO pt_invoice_lines (id, invoice_id, line_no, description, quantity_milli, unit_cents, amount_cents, account_id, tax_code, tax_cents, chosen_tax_code, line_kind, discount_cents, early_treatment, early_line_ref, class_name, location_name, project_name) VALUES (?, ?, ?, ?, 1000, ?, ?, ?, ?, ?, ?, 'item', 0, ?, ?, ?, ?, ?)",
-        l.id, id, i + 1, l.description, l.amount_cents, l.amount_cents, l.account_id, l.tax_code, l.tax_cents, l.tax_code, l.treatment, l.ref,...dimensionValues(l))))
+      ...lines.map((l, i) => q("INSERT INTO pt_invoice_lines (id, invoice_id, line_no, description, quantity_milli, unit_cents, amount_cents, account_id, tax_code, tax_cents, chosen_tax_code, line_kind, discount_cents, early_treatment, early_line_ref, class_name, location_name, project_name, tax_jurisdictions) VALUES (?, ?, ?, ?, 1000, ?, ?, ?, ?, ?, ?, 'item', 0, ?, ?, ?, ?, ?, ?)",
+        l.id, id, i + 1, l.description, l.amount_cents, l.amount_cents, l.account_id, l.tax_code, l.tax_cents, l.tax_code, l.treatment, l.ref, ...dimensionValues(l), l.jurisdictions ? JSON.stringify(l.jurisdictions) : null)))
     const issued = await issueStatements(db, { id, kind: 'credit', number, customer_id: full.customer_id, customer_name: full.customer_name, issue_date: day, total_cents: credited, credit_for: full.id, revision,
       destination_state: full.destination_state, early_for_number: full.number, lines }, actor)
     before.push(...issued.statements, audit(actor, 'invoice.early-discount', 'invoice', full.id, { credit: number, ...detail }))
@@ -191,6 +197,7 @@ export async function withdrawalStatements(db: D1Database, actor: AuditActor, ta
 const decide: Command = { need: 'post', async run(c, b) {
   const code = await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', text(b.id, 'Tax code'))
   requireThat(code, 'Tax code not found', 404)
+  requireThat(!code.retired_name, 'Choose a current address tax code', 409)
   requireThat(code.revision === b.revision, 'Tax code changed; reload', 409)
   const treatment = text(b.treatment, 'Early-payment treatment')
   requireThat(treatment === 'retain' || treatment === 'reduce', 'The early-payment treatment is retain or reduce')
@@ -230,6 +237,6 @@ export async function taxCodeTreatment(db: D1Database, id: string) {
 }
 
 export async function treatmentsView(db: D1Database) {
-  const codes = await all(db, 'SELECT id FROM pt_tax_codes ORDER BY state, name')
+  const codes = await all(db, 'SELECT id FROM pt_tax_codes WHERE retired_name IS NULL ORDER BY state, name')
   return { version: TREATMENT_TABLE_VERSION, note: TREATMENT_TABLE_NOTE, suggestions: SUGGESTIONS, codes: await Promise.all(codes.map(c => taxCodeTreatment(db, c.id))) }
 }

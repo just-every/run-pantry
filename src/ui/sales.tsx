@@ -24,6 +24,7 @@ import { Estimates } from './estimates'
 import { CustomerDeposits } from './customer-deposits'
 import { SalesReceipts } from './sales-receipts'
 import { mayRecordDeposits } from './estimate-economics'
+import type { JurisdictionTax } from '../pantry/address-tax'
 
 function invoiceStatus(i: D): [string, 'good' | 'warn' | 'info' | 'neutral'] {
   if (i.status === 'void') return ['Voided','neutral']
@@ -45,9 +46,13 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
     <p>{i.kind === 'credit' ? 'Credit' : 'Invoice'} for {usd(i.total_cents)}{i.kind === 'invoice' && ['issued','void'].includes(i.status) ? `, ${usd(i.open_cents)} open, due ` : ', due '}{day(i.due_date)}.</p>
     {i.estimate_id && <div className="callout"><strong><a href={`/app/sales?tab=estimates&estimate=${encodeURIComponent(i.estimate_id)}`}>View accepted estimate</a></strong><span>Previously billed: {usd(i.estimate_billed_before_cents)} · This invoice: {usd(i.total_cents)} · Remaining: {usd(i.estimate_remaining_cents)}</span><span>This invoice keeps the accepted estimate's pricing.</span></div>}
     <ExemptionCitation invoice={i} />
+    {i.tax_address && <p className="hint">{i.tax_address.source === 'service' ? 'Service address for tax' : 'Ship-to address for tax'} · {i.tax_address.street}, {i.tax_address.city}, {i.tax_address.state} {i.tax_address.postalCode}</p>}
     {!!i.write_off && <p>Bad-debt write-off · {i.memo}</p>}
     {untaxed > 0 && <div className="callout callout-warn"><strong>Tax treatment needed before approval</strong><span>{untaxed} line{untaxed === 1 ? '' : 's'} without a sales tax code.</span></div>}
-    {i.lines.length > 0 && <Table heads={['Description', 'Quantity', 'Amount', 'Tax']} figures={[1, 2, 3]}>{i.lines.map((l: D) => <tr key={l.id}><td>{l.description}</td><td className="fig">{l.quantity_milli / 1000}</td><td className="fig">{usd(l.amount_cents)}</td><td className="fig">{l.tax_code === 'exempt' ? 'Exempt' : l.tax_code ? usd(l.tax_cents) : 'Needed'}</td></tr>)}</Table>}
+    {i.lines.length > 0 && <Table heads={['Description', 'Quantity', 'Amount', 'Tax']} figures={[1, 2, 3]}>{i.lines.map((l: D) => <tr key={l.id}><td>{l.description}</td><td className="fig">{l.quantity_milli / 1000}</td><td className="fig">{usd(l.amount_cents)}</td><td className="fig">
+      {l.tax_code === 'exempt' ? 'Exempt' : l.tax_code ? usd(l.tax_cents) : 'Needed'}
+      {l.tax_jurisdictions?.map((part: JurisdictionTax) => <small className="sub" key={part.kind}>{part.name} · {(part.rateMilliPercent / 1000).toFixed(3)}% · {usd(part.taxCents)}</small>)}
+    </td></tr>)}</Table>}
     <div className="row-actions">
       {['draft','approved'].includes(i.status) && !i.estimate_id && !i.write_off && !i.early_detail?.honoredAfterWindow && state.actor.can.record && <button type="button" className="btn btn-secondary" onClick={onEdit}>Edit</button>}
       {i.status === 'draft' && i.estimate_id && (i.early_terms || i.early_offer) && state.actor.can.record && <Action run={async () => { await command('estimate.refresh-invoice', { id: i.estimate_id, invoiceId: i.id, revision: i.revision }); await onChange() }}>Refresh early-payment treatment</Action>}

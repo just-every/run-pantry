@@ -91,7 +91,7 @@ async function recordData(db: D1Database, kind: string, id: string) {
   const ref = (k: RecordRef['kind'], i: string, note = ''): Data => ({ kind: k, id: i, label: labels.label(k, i), note })
   if (kind === 'invoice') {
     const i = await invoice(db, id)
-    const taxNames = new Map((await all(db, 'SELECT id, name, state FROM pt_tax_codes')).map(t => [t.id, `${t.name}${t.state ? ` (${t.state})` : ''}`]))
+    const taxNames = new Map((await all(db, 'SELECT id, COALESCE(retired_name, name) AS name, state FROM pt_tax_codes')).map(t => [t.id, `${t.name}${t.state ? ` (${t.state})` : ''}`]))
     const applied = await all(db, `SELECT a.*, p.payment_date, p.reversal_id FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id
       WHERE (a.target_kind = 'invoice' AND a.target_id = ?) OR (a.source_kind = 'credit' AND a.source_id = ?) ORDER BY a.allocation_date, a.created_at`, id, id)
     const links = applied.map(a => a.source_id === id ? ref('invoice', a.target_id, `${(a.amount_cents / 100).toFixed(2)} applied ${a.allocation_date}`)

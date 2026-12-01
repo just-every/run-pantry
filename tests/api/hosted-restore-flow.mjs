@@ -114,6 +114,23 @@ export async function hostedRestoreFlow(t) {
   })
   const filingPeriods = (await active.view(calendarPath)).periods
   assert.equal(filingPeriods.find(row => row.id === filed.id).remittance_id, remittance.id)
+  const rowsBeforeAddressInvoice = (await restoredSnapshot(active, document.id)).ledger.accounts.flatMap(account => account.rows).length
+  const addressRule = { name: 'Albany service rate', state: 'NY', accountId: acct['2200'],
+    addressRule: { city: 'Albany', postalCode: '12207' },
+    jurisdictions: [{ kind: 'state', rate: '4' }, { kind: 'county', name: 'Albany County', rate: '1.25' }] }
+  const rate = await active.command('tax-code.save', addressRule)
+  const addressCustomer = await active.command('contact.save', { kind: 'customer', name: 'Synthetic Albany customer' })
+  const invoiceInput = { customerId: addressCustomer.id, issueDate: '2026-09-30',
+    taxAddress: { source: 'service', street: '10 Example Avenue', city: 'Albany', state: 'NY', postalCode: '12207' },
+    lines: [{ description: 'Design work', accountId: acct['4000'], rate: '10.20' }] }
+  const typed = await active.command('invoice.save-draft', invoiceInput)
+  await active.command('invoice.approve', { id: typed.id, revision: typed.revision })
+  const issued = await active.command('invoice.issue', { id: typed.id })
+  assert.equal(issued.tax_cents, 54)
+  const replacement = await active.command('tax-code.save', { ...addressRule, id: rate.id, revision: rate.revision,
+    jurisdictions: [{ kind: 'state', rate: '5' }, addressRule.jurisdictions[1]] })
+  const taxRows = async h => (await h.db.prepare('SELECT * FROM pt_tax_codes WHERE id IN (?, ?) ORDER BY id').bind(rate.id, replacement.id).all()).results
+  const expectedRates = await taxRows(active)
   const expected = await restoredSnapshot(active, document.id)
   const expectedExpenses = await expenseRows(active.db)
   assert.deepEqual(expectedExpenses.expenses.map(row => row.charge_cents).sort((a, b) => a - b), [2563, 44000])
@@ -123,6 +140,9 @@ export async function hostedRestoreFlow(t) {
   const csv = await active.send(csvPath, undefined, { cookie: active.owner })
   assert.equal(csv.status, 200)
   assert.equal(filing.miscForms[0].amount, 65000)
+  assert.equal(expected.bytes, binary.toString('hex'))
+  assert.equal(expected.report.balanced, true)
+  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, rowsBeforeAddressInvoice + 3)
   await saveHostedArchive(active.db, archive, await active.bucket('PANTRY_DOCUMENTS'))
   const preview = await active.command('erasure.preview', { kind: 'contact', id: lead.id })
   await active.command('erasure.execute', {
@@ -140,6 +160,7 @@ export async function hostedRestoreFlow(t) {
   const pdfPath = '/api/pantry/documents/' + filed.document_id
   assert.deepEqual((await active.view(calendarPath)).periods, [])
   assert.equal((await active.send(pdfPath, undefined, { cookie: active.owner })).status, 404)
+  assert.deepEqual(await taxRows(active), [], 'a separate company starts without the source company’s rates')
   const edge = cloudflareEdge(active.db,await active.bucket('PANTRY_DOCUMENTS'))
   const options = { env: restoreEnvironment, fetch: edge.fetch }
   const args = ['--input', archive, '--environment', 'ops-i987', '--yes']
@@ -172,6 +193,12 @@ export async function hostedRestoreFlow(t) {
   const originalReturn = await fetch(active.origin + pdfPath, { headers: { cookie: active.owner } })
   assert.equal(originalReturn.status, 200)
   assert.deepEqual(Buffer.from(await originalReturn.arrayBuffer()), pdf)
+  assert.deepEqual(await taxRows(active), expectedRates, 'all active and historical tax code columns survive restore')
+  const restoredInvoice = (await active.view('sales')).invoices.find(invoice => invoice.id === issued.id)
+  assert.deepEqual(restoredInvoice.tax_address, issued.tax_address)
+  assert.deepEqual(restoredInvoice.lines, issued.lines)
+  const restoredDraft = await active.command('invoice.save-draft', invoiceInput)
+  assert.deepEqual([restoredDraft.lines[0].tax_code, restoredDraft.tax_cents], [replacement.id, 64])
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

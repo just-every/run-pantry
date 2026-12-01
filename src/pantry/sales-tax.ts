@@ -132,7 +132,7 @@ export async function salesTax(db: D1Database, from: string, to: string, basis: 
   const row = (key: string): Row => ({ taxable: value(key, 'taxable'), charged: value(key, 'charged'), collected: value(key, 'collected'), owed: value(key, 'owed') })
   const earlyOf = (key: string): Early => ({ reduced: value(key, 'reduced'), taxReduced: value(key, 'taxReduced'), kept: value(key, 'kept'), exempt: value(key, 'exempt') })
   const byCode = new Map<string, Row>([['exempt', row('exempt')], ...codes.map(c => [c.id, row(c.id)] as [string, Row])])
-  const codeRows = codes.map(c => ({ id: c.id, name: c.name, state: c.state, rate: c.rate_milli_percent, accountId: c.account_id, ...byCode.get(c.id)!,
+  const codeRows = codes.map(c => ({ id: c.id, name: c.retired_name ?? c.name, state: c.state, rate: c.rate_milli_percent, accountId: c.account_id, ...byCode.get(c.id)!,
     early: earlyOf(c.id), treatment: c.early_treatment, againstSuggestion: !!suggestionFor(c.state) && c.early_treatment !== 'undecided' && suggestionFor(c.state)!.suggested !== c.early_treatment }))
   const states = [...new Set(codes.map(c => c.state))].map(state => {
     const rows = codeRows.filter(r => r.state === state), total = zero(), early = noEarly()
@@ -183,7 +183,7 @@ export async function salesTaxFilingLiabilities(db: D1Database, periods: FilingR
 
 /** Each early-payment discount line taken in the range; a sale invoiced before the range is flagged as an earlier-period sale. */
 async function earlyItems(db: D1Database, from: string, to: string, dimension?: DimensionScope) {
-  const rows = await all(db, `SELECT cr.number AS credit, cr.issue_date AS taken_on, cr.early_reversal_id, inv.number AS invoice, inv.issue_date AS invoice_date, l.class_name,l.location_name,l.project_name,l.tax_code, t.name AS code_name, t.state, l.amount_cents, l.tax_cents, l.early_treatment
+  const rows = await all(db, `SELECT cr.number AS credit, cr.issue_date AS taken_on, cr.early_reversal_id, inv.number AS invoice, inv.issue_date AS invoice_date, l.class_name,l.location_name,l.project_name,l.tax_code, COALESCE(t.retired_name, t.name) AS code_name, t.state, l.amount_cents, l.tax_cents, l.early_treatment
     FROM pt_invoices cr JOIN pt_invoices inv ON inv.id = cr.credit_for JOIN pt_invoice_lines l ON l.invoice_id = cr.id LEFT JOIN pt_tax_codes t ON t.id = l.tax_code
     WHERE cr.early_discount = 1 AND cr.status = 'issued' AND cr.issue_date BETWEEN ? AND ? ORDER BY cr.issue_date, cr.number, l.line_no`, from, to)
   return rows.filter(r=>inDimension(r,dimension)).map(r => ({ credit: r.credit, invoice: r.invoice, invoiceDate: r.invoice_date, takenOn: r.taken_on, state: r.state ?? '', code: r.code_name ?? 'Exempt', treatment: r.early_treatment,
