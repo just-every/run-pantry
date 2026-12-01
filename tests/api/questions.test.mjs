@@ -21,7 +21,7 @@ test('emailed financial answers wait for authenticated native confirmation', asy
   let view = await h.view('questions')
   const missing = at(view.open, q => q.kind === 'missing-receipt' && q.subject_id === s.bills.harbor.id)
   const missingMail = h.mail.find(m => m.subject.includes(missing.ref))
-  await h.email(reply('owner@example.test', box, missingMail.subject, '2 lost it'), { from: 'owner@example.test', to: box })
+  await h.email(reply('owner@example.test', box, missingMail.subject.replace(`[Books ${missing.ref}]`, `[Pantry ${missing.ref}]`), '2 lost it'), { from: 'owner@example.test', to: box })
   view = await h.view('questions')
   let pending = at(view.open, q => q.id === missing.id)
   assert.equal(pending.status, 'confirm')
@@ -83,7 +83,7 @@ test('BOOKS-AGENT the agent asks the owner what does not add up, by email first;
   assert.equal(await entries(), posted, 'asking posts nothing')
 
   // By email first: one plain question per email, with a link to the exact record.
-  const sent = h.mail.filter(m => /\[Pantry [A-Z2-9]{10}\]/.test(m.subject))
+  const sent = h.mail.filter(m => /\[Books [A-Z2-9]{10}\]/.test(m.subject))
   assert.equal(sent.length, view.open.length)
   assert.equal(run.emailed, sent.length)
   const asked = sent.find(m => m.subject.includes(stripe.ref))

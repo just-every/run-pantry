@@ -4,6 +4,7 @@
 // install comes back here: a number files that answer, a receipt attached to
 // a receipt question is kept and attached, and other words are read by the
 // install's model into an answer that waits for a "yes".
+import branding from '../../branding.json'
 import { runtimeBindings, type Bindings } from '../../auth.server'
 import { operatorMail, mailOff } from '../../mail.server.mjs'
 // @ts-expect-error Base's inbound MIME parser ships without type declarations.
@@ -27,7 +28,10 @@ export function mailState(env: Bindings): 'ready' | 'local' | 'none' {
 
 export const questionLink = (env: Bindings, id: string) => `${runtimeBindings(env).AUTH_ORIGIN}/app/questions?q=${encodeURIComponent(id)}`
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
-export const subjectRef = (ref: string) => `[Pantry ${ref}]`
+const questionSubject = (qn: Question) => {
+  const summary = (qn.question.length <= 90 ? qn.question : qn.title).slice(0, 90).replace(/\p{Surrogate}$/u, '')
+  return `${branding.name}: ${summary} [Books ${qn.ref}]`
+}
 
 async function sender(db: D1Database, env: Bindings) {
   const e = await one(db, 'SELECT legal_name FROM pt_entity WHERE id = 1')
@@ -78,7 +82,7 @@ export async function emailQuestion(env: Bindings, db: D1Database, qn: Question)
     return 'failed'
   }
   const { text, html } = questionBody(qn, questionLink(env, qn.id), !!await pantryAddress(db, env), s.business)
-  const sent = to ? await deliver(env, db, to, `${qn.question.length <= 90 ? qn.question : qn.title} ${subjectRef(qn.ref)}`, text, html) : { status: 'no-mail' as const, detail: 'The owner has no email address.' }
+  const sent = to ? await deliver(env, db, to, questionSubject(qn), text, html) : { status: 'no-mail' as const, detail: 'The owner has no email address.' }
   await run(db, [q('UPDATE pt_questions SET email_status = ?, emailed_at = ?, emailed_to = ?, email_detail = ? WHERE id = ?', sent.status, sent.status === 'sent' ? now() : null, to || null, sent.detail, qn.id),
     ...(sent.status === 'sent' ? [say(qn.id, AGENT.email, 'agent', `Emailed this question to ${to}.`)] : [])])
   return sent.status
@@ -88,7 +92,7 @@ export async function emailQuestion(env: Bindings, db: D1Database, qn: Question)
 async function emailConfirmation(env: Bindings, db: D1Database, qn: Question, message: string) {
   const to = qn.assignee || await ownerEmail(db, env), link = questionLink(env, qn.id)
   const text = `${message}\n\nEmail replies cannot apply this change. Open it in Pantry to confirm: ${link}\n`
-  await deliver(env, db, to, `Re: ${qn.question.length <= 90 ? qn.question : qn.title} ${subjectRef(qn.ref)}`, text, `<p>${escapeHtml(message)}</p><p>Email replies cannot apply this change.</p><p><a href="${escapeHtml(link)}">Open it in Pantry to confirm</a></p>`)
+  await deliver(env, db, to, `Re: ${questionSubject(qn)}`, text, `<p>${escapeHtml(message)}</p><p>Email replies cannot apply this change.</p><p><a href="${escapeHtml(link)}">Open it in Pantry to confirm</a></p>`)
 }
 
 type Parsed = { from: string | null; subject: string; text: string | null; html: string | null; attachments: { filename: string; contentType: string; content: Uint8Array }[] }
@@ -118,7 +122,8 @@ export async function receiveReply(env: Bindings, raw: Uint8Array): Promise<Repl
   const db = env.DB
   let m: Parsed
   try { m = parseMime(raw, LIMITS) } catch { return { result: 'not-mine' } }
-  const ref = /\[Pantry ([A-Z2-9]{10})\]/.exec(m.subject ?? '')?.[1]
+  // Older messages still use the original reply marker.
+  const ref = /.*\[(?:Books|Pantry) ([A-Z2-9]{10})\]/.exec(m.subject ?? '')?.[1]
   if (!ref) return { result: 'not-mine' }
   const row = await one(db, 'SELECT * FROM pt_questions WHERE ref = ?', ref)
   if (!row) return { result: 'not-mine' }

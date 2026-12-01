@@ -112,7 +112,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "a6dbce811414482bc383773541d84b218af0ddafbc313e44e6d883b9bde26a2f",
+      "sha256": "56f6d5fbec0cb20214cf011aea664517c2519e06e56e3726698702dc26ae616a",
       "executable": false
     },
     "composition.lock.json": {
@@ -956,7 +956,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "d327719fa0f7a3ef625ef1e33590e48f763fd7f5d518c499babc222c5fcf5dc3",
+      "sha256": "54b9926dc7dd5efae7c9b19accd64f80bf28ee17071283d84ad9fe75064ecc39",
       "executable": false
     },
     "packaging.json": {
@@ -1048,7 +1048,7 @@
       "executable": false
     },
     "public/pantry.css": {
-      "sha256": "d310253e3423ae617c9f31812444fb0238a728542c18d61f1dc18d4c75b7ecb6",
+      "sha256": "04d20b23577edcf75492aec778c8552c05f0db47b3ddc92ad84f3c5533ca030d",
       "executable": false
     },
     "public/rer-theme.css": {
@@ -1248,7 +1248,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "8dae0d53320c62f3381b06c2e6c8b23e5d1be36ce1235abb7416177e083c1a80",
+      "sha256": "a9eb697a9fef91ba03250e558dae6d4205f828583bec1300849affb30371c04b",
       "executable": false
     },
     "rer-project.json": {
@@ -2048,7 +2048,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "3905ec7759eacbd6c8c48405da8115515d25c8c1ee24935c19bc38276a3d3483",
+      "sha256": "09cd5872c66eab7ff47766bd34c37d88b98c824083454799c323fe2491645d62",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -5112,7 +5112,7 @@
       "executable": false
     },
     "src/pantry/feeds/notifications.ts": {
-      "sha256": "843891018a1c08a212be7e3270d095a5adf39ce74b681bb4dafea4bf3ec686bb",
+      "sha256": "4552e192ffef7e8c6d2552a5aabd75024156f230ebbb61b2fe639553f946df64",
       "executable": false
     },
     "src/pantry/feeds/plaid.ts": {
@@ -5340,7 +5340,7 @@
       "executable": false
     },
     "src/pantry/nexus.ts": {
-      "sha256": "cdad048f8061f931c54741c6b3a780cb2b1f7d6dff32bfe458c2908fa939eae4",
+      "sha256": "53d0f6f2b48af1b9b7c5850178a1fb18e4acec546e514c743e8eaf676310aff5",
       "executable": false
     },
     "src/pantry/open-items.ts": {
@@ -5444,7 +5444,7 @@
       "executable": false
     },
     "src/pantry/questions/mail.ts": {
-      "sha256": "53aa8e08826b160bf3ded921debf51ee9f8c4bfe88420ae92631de4ba48e19ef",
+      "sha256": "38cabca1dd64ddfe16dea58f48a7c09cf0ed35d961b620c9793f8e0ef2e0f242",
       "executable": false
     },
     "src/pantry/questions/model.ts": {
@@ -5468,7 +5468,7 @@
       "executable": false
     },
     "src/pantry/receipts/approval-reminders.ts": {
-      "sha256": "3fd4de9a4774a6bb5d1a69524eb08c88e2c1f2a5e265e7ffc1c79c5e0bc37d82",
+      "sha256": "cec895dca519bc2aee8c991ca9b75a964730ad14187f17d561c8782eae09607a",
       "executable": false
     },
     "src/pantry/receipts/attachments.ts": {
@@ -6008,7 +6008,7 @@
       "executable": false
     },
     "src/routes/__root.tsx": {
-      "sha256": "ea64a74f358c945d72bd056381c9286f15978613bdb7737b73cc227f77b2b27c",
+      "sha256": "ee8d35b19be2af7fee4663206f4418ca672668e40d1cb5a77cb8aa84527971ec",
       "executable": false
     },
     "src/routes/app.accounts.tsx": {
@@ -6228,7 +6228,7 @@
       "executable": false
     },
     "src/signout.server.ts": {
-      "sha256": "e8cc95fb9dac5547105923505eddbb233f51f9c2845857317c18e374bb606f6a",
+      "sha256": "9d69e973036a083ddd445e3a7ab7442f3d066275bf26b77363e0005367a22233",
       "executable": false
     },
     "src/site/docs/build/manifest.ts": {
@@ -6464,7 +6464,7 @@
       "executable": false
     },
     "src/ui/attention.tsx": {
-      "sha256": "73d5b2e7b0f899e79728ac8558afea1c5e6fa95c69e64af97b97c85d1bc3ffbe",
+      "sha256": "b35bd92515d1fee424487585ca5f412ca1fa36da21c0c02ab8b4bd112008e3bf",
       "executable": false
     },
     "src/ui/autopay-mail-controls.tsx": {
@@ -6776,7 +6776,7 @@
       "executable": false
     },
     "src/ui/overview.tsx": {
-      "sha256": "9770a2d47f07660ef6e0b44e0ceee0052177f3ab4ba931c640de22ca348fb82d",
+      "sha256": "612425dcdb55d8bdebc6cdff86e8f7b4c2e7c89e0df66c4c18ea2b751c8027c0",
       "executable": false
     },
     "src/ui/owner-menu.tsx": {
@@ -6816,7 +6816,7 @@
       "executable": false
     },
     "src/ui/questions.tsx": {
-      "sha256": "705c5169b8b3008995df775d50d2a4d73073682be9359cf11d641e245fe32dc7",
+      "sha256": "14bbc814aacf6a1022342e0ec09ef5656bd8caa24b83e0b5b5879354120267e8",
       "executable": false
     },
     "src/ui/receipt-capture.tsx": {
@@ -6944,15 +6944,15 @@
       "executable": false
     },
     "src/ui/settings-sections.ts": {
-      "sha256": "a60c7c36e4380e20f197805c663c5f35b8ebc1ffbe8748154fa23af898d508fc",
+      "sha256": "606bf19a16e9a7c0915effe4a23eff4492b862b38e5a36f685021d7f845d555c",
       "executable": false
     },
     "src/ui/settings.tsx": {
-      "sha256": "96f9df96c45aa860297d2ad2bb9cd21e4130e14ad31cb31b09371e43d0c8ba2a",
+      "sha256": "8da8cb0df3b56238cc1d4eddd5ce539bdce390921bab97f79a473d9b9fdb3d58",
       "executable": false
     },
     "src/ui/shell.tsx": {
-      "sha256": "b121e49a84daa5d4ab2f9a30e2267943b091dd1ab50787aed3d3529a92038fe0",
+      "sha256": "07bfb9499ce0d1c0861c8030fd50fb540c0afaa894a1263da0a2663c6810c0a0",
       "executable": false
     },
     "src/ui/statement-columns.tsx": {
@@ -7224,7 +7224,7 @@
       "executable": false
     },
     "tests/api/questions.test.mjs": {
-      "sha256": "16fc043103581cf83c19a95edcd22cc4116281129401a2e235a11aad0f8af105",
+      "sha256": "718cfbbab6f844011ffc87742cdbdaff6cb0bdc84247b493c85fc03e0c86c09d",
       "executable": false
     },
     "tests/api/queue-journey.mjs": {
@@ -7377,6 +7377,10 @@
     },
     "tests/app/books.mjs": {
       "sha256": "342dc0ac2d1c8d41085a2ec8e8e52326550e2c2031102cdb9e09f2fb3565080c",
+      "executable": false
+    },
+    "tests/app/branding-journey.mjs": {
+      "sha256": "eaf60ccb429e5e5b6fc14c05f55acc8412d7a05a368c5e0b3384bd0f58b5cce4",
       "executable": false
     },
     "tests/app/budget-journey.mjs": {
@@ -7688,7 +7692,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "d4e487c416edd0aacee472b9317653c05fec8f283ce02cec4697aa768f83934e",
+      "sha256": "f6fbae1b6cf47ec581d845e5c2e5f755898a56d5fc63e04f9f6f5359f1932d33",
       "executable": false
     },
     "tests/siblings/estimates.test.mjs": {

@@ -1,14 +1,8 @@
 {
-  "version": "0.3.1",
-  "publicReleaseNotes": "Pair Pantry to a Business and inspect native setup readiness with its owner-authorized MCP door. Add 0121_business_settings.sql, 0122_business_people.sql, 0123_agent_door.sql, 0124_agent_door_relay_upgrade.sql, 0125_business_retired.sql.",
-  "previousVersion": "0.3.0",
+  "version": "0.3.2",
+  "publicReleaseNotes": "Use the installation name from src/branding.json in the signed-in header, page titles and staff email subjects.",
+  "previousVersion": "0.3.1",
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation, update to the tagged source and apply all new migrations with rer setup or rer deploy. Pair through the Business using the installation owner. Apply setup changes through the existing native screens.",
-  "migrations": [
-    "migrations/core/0121_business_settings.sql",
-    "migrations/core/0122_business_people.sql",
-    "migrations/core/0123_agent_door.sql",
-    "migrations/core/0124_agent_door_relay_upgrade.sql",
-    "migrations/core/0125_business_retired.sql"
-  ]
+  "agentUpdateInstructions": "Back up the installation, preserve its src/branding.json when updating to the tagged source, and rebuild. No database migrations are required.",
+  "migrations": []
 }
