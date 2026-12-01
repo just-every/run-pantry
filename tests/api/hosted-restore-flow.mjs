@@ -14,6 +14,12 @@ export async function hostedRestoreFlow(t) {
   active = await harness()
   await recordHostedMigrations(active.db)
   const { acct } = await books(active)
+  const { agent } = await active.view('questions')
+  const { settings: bankQuestionSchedule } = await active.command('books-agent.save', {
+    ...agent.settings, emailOn: true, followUpOn: true, followUpDays: 2, escalateDays: 6,
+  })
+  const reminderAuthority = db => db.prepare('SELECT follow_up_mail_owner_id FROM pt_books_agent WHERE id = 1').first('follow_up_mail_owner_id')
+  assert.ok(await reminderAuthority(active.db), 'the source owner authorized reminders')
   const draft = await active.command('journal.save-draft', {
     date: '2026-09-30', memo: 'Synthetic hosted recovery purchase',
     lines: [{ accountId: acct['6500'], debit: '12.34' }, { accountId: acct['3000'], credit: '12.34' }],
@@ -49,6 +55,8 @@ export async function hostedRestoreFlow(t) {
   const receipt = await hostedRestoreCommand(args, options)
   assert.equal(receipt.erasureHistory, 'later-journal-not-supplied')
   assert.deepEqual(await restoredSnapshot(active, document.id), expected)
+  assert.deepEqual((await active.view('questions')).agent.settings, bankQuestionSchedule)
+  assert.equal(await reminderAuthority(active.db), null, 'the restored schedule needs fresh email authority')
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')
