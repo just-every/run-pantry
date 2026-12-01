@@ -324,7 +324,7 @@ view('reports/detail', async (ctx, c) => {
 })
 view('reports/record/:kind/:id', async (ctx, c) => recordView(ctx.db, c.req.param('kind')!, c.req.param('id')!))
 // Source details use the same full-book read boundary as report records.
-view('reports/bank-line/:id', async (ctx, c) => bankLineView(ctx.db, c.req.param('id')))
+view('reports/bank-line/:id', async (ctx, c) => bankLineView(ctx.db, c.req.param('id')!))
 api.get('/api/pantry/reports/bank-line/:id/export', async c => {
   const ctx = await reader(c)
   const bankLine = await projectAccess(ctx, await bankLineView(ctx.db, c.req.param('id')))

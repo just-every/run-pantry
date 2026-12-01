@@ -102,7 +102,7 @@ test('REPORT-007 / REPORT-004 run the everyday library, filter journal, open rec
   }
 })
 
-test('REPORT-005 Software figure to approved bill, PDF, payment and bank; source and record exports preserve report context at 1440 and 390', async t => {
+test('REPORT-005 Software figure to approved bill, PDF, payment and exact bank line; source and record exports preserve report context at 1440 and 390', async t => {
   const { mkdir } = await import('node:fs/promises')
   const evidence = process.env.PANTRY_EVIDENCE_DIR || '/tmp/sx-pantry-r16'
   await mkdir(evidence, { recursive: true })
@@ -123,10 +123,16 @@ test('REPORT-005 Software figure to approved bill, PDF, payment and bank; source
   const bill = await command('bill.record', { id: draft.id, revision: draft.revision })
   await command('document.upload', { name: 'brightline-bl-1042.pdf', mediaType: 'application/pdf', base64: Buffer.from('%PDF-1.4 Brightline software seats USD 640.00\n').toString('base64'), linkedKind: 'bill', linkedId: bill.id })
   const payment = await command('payment.record', { direction: 'paid', contactId: vendor.id, bankAccountId: bank.id, date: '2026-10-15', amount: '640', method: 'check', reference: '1001', allocations: [{ targetId: bill.id, amount: '640' }] })
-  const imported = await command('statement.import', { bankAccountId: bank.id, fileName: 'october.csv', content: 'Date,Description,Amount,Reference\n2026-10-16,CHECK 1001 BRIGHTLINE,-640.00,1001\n', start: '2026-10-01', end: '2026-10-31', opening: '0', closing: '-640', confirmLast4: '4821' })
+  const statementCsv = 'Date,Description,Amount,Reference\n2026-10-14,OFFICE RENT,-640.00,998\n2026-10-16,CHECK 1001 BRIGHTLINE,-640.00,1001\n'
+  const imported = await command('statement.import', { bankAccountId: bank.id, fileName: 'october.csv', content: statementCsv, start: '2026-10-01', end: '2026-10-31', opening: '0', closing: '-1280', confirmLast4: '4821' })
   const state = await view(`reconciliation/${imported.statement.id}`)
+  const bankLine = state.lines.find(l => l.description === 'CHECK 1001 BRIGHTLINE')
+  const otherLine = state.lines.find(l => l.description === 'OFFICE RENT')
   const paymentEntry = (await view(`reports/record/payment/${payment.id}`)).entries[0]
-  if (!state.lines[0].match_id) await command('match.approve', { bankLineIds: [state.lines[0].id], journalLineIds: [state.postings.find(p => p.number === paymentEntry.number).id] })
+  const posting = state.postings.find(p => p.number === paymentEntry.number)
+  const matchId = bankLine.match_id ?? (await command('match.approve', { bankLineIds: [bankLine.id], journalLineIds: [posting.id] })).id
+  await command('match.approve', { bankLineIds: [otherLine.id], create: [{ type: 'fee', accountId: acct['6100'], amount: '640.00' }] })
+  const { completed } = await command('reconciliation.complete', { statementId: imported.statement.id })
   // A 1099 vendor, a budget and a taxed open invoice for the 1099, budget, ageing and sales tax doors.
   await command('contractor.save', { contactId: vendor.id, is1099: true })
   await command('budget.save', { name: 'Juniper 2026', startMonth: '2026-01', basis: 'accrual', cells: [{ accountId: acct['6200'], month: '2026-10', amount: '500.00' }] })
@@ -158,7 +164,9 @@ test('REPORT-005 Software figure to approved bill, PDF, payment and bank; source
     await audit.locator('summary').first().waitFor()
     await audit.locator('summary').first().click()
     const pdf = page.getByRole('link', { name: 'brightline-bl-1042.pdf', exact: true })
-    assert.equal((await context.request.get(new URL(await pdf.getAttribute('href'), app.origin).href)).status(), 200)
+    const pdfResponse = await context.request.get(new URL(await pdf.getAttribute('href'), app.origin).href)
+    assert.equal(pdfResponse.status(), 200)
+    assert.equal(await pdfResponse.text(), '%PDF-1.4 Brightline software seats USD 640.00\n')
     const recordHref = new URL(await page.getByRole('link', { name: 'Export record JSON', exact: true }).getAttribute('href'), app.origin)
     const record = await (await context.request.get(recordHref.href)).json()
     assert.equal(record.context.line, acct['6200']); assert.equal(record.context.payee, vendor.id)
@@ -173,6 +181,53 @@ test('REPORT-005 Software figure to approved bill, PDF, payment and bank; source
     await shot('payment')
     await page.getByRole('link', { name: 'Back to the figure', exact: true }).click()
     await page.getByText('Adds up to the report figure', { exact: true }).waitFor()
+    // The bill date is outside this window. Its October 15 payment makes it a cash expense here.
+    const cashScope = { report: 'profit-and-loss', from: '2026-10-10', to: '2026-10-20', basis: 'cash' }
+    await page.goto(`${app.origin}/app/reports?${new URLSearchParams(cashScope)}`)
+    await page.getByRole('link', { name: '6200 · Software and subscriptions', exact: true }).click()
+    await page.locator('.figure-total').getByText('$640.00', { exact: true }).waitFor()
+    await page.getByRole('link', { name: 'Bill BL-1042 · Brightline Software', exact: true }).click()
+    await page.getByRole('heading', { name: 'Bill BL-1042 · Brightline Software', exact: true }).waitFor()
+    await page.getByText('October software seats', { exact: true }).first().waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('record'), `bill:${bill.id}`)
+    await page.getByRole('link', { name: 'Payment to Brightline Software', exact: true }).click()
+    await page.getByRole('heading', { name: 'Payment to Brightline Software', exact: true }).waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('record'), `payment:${payment.id}`)
+    const bankLink = page.getByRole('link', { name: 'Oct 16, 2026 · CHECK 1001 BRIGHTLINE · −$640.00', exact: true })
+    assert.equal(new URL(await bankLink.getAttribute('href'), app.origin).searchParams.get('bankLine'), bankLine.id)
+    await bankLink.click()
+    await page.getByRole('heading', { name: 'CHECK 1001 BRIGHTLINE', exact: true }).waitFor()
+    await page.getByText('Reconciled', { exact: true }).waitFor()
+    const source = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'CHECK 1001 BRIGHTLINE', exact: true }) })
+    for (const value of ['Operating checking', 'Oct 16, 2026', '−$640.00', '1001', 'Imported statement', 'Oct 31, 2026']) {
+      await source.getByText(value, { exact: true }).last().waitFor()
+    }
+    assert.equal(await source.getByText('OFFICE RENT', { exact: true }).count(), 0)
+    const statementHref = await source.getByRole('link', { name: 'october.csv', exact: true }).getAttribute('href')
+    const originalStatement = await context.request.get(new URL(statementHref, app.origin).href)
+    assert.equal(originalStatement.status(), 200)
+    assert.equal(await originalStatement.text(), statementCsv)
+    await page.getByRole('table').getByRole('link', { name: `Journal entry ${paymentEntry.number}`, exact: true }).waitFor()
+    const bankExport = new URL(await page.getByRole('link', { name: 'Export bank line JSON', exact: true }).getAttribute('href'), app.origin)
+    const bankResponse = await context.request.get(bankExport.href)
+    assert.equal(bankResponse.status(), 200)
+    const { bankLine: exported, context: exportedScope } = await bankResponse.json()
+    assert.deepEqual([exported.id, exported.statement.id, exported.match.id, exported.reconciliation.id],
+      [bankLine.id, imported.statement.id, matchId, completed.id])
+    assert.deepEqual(exported.match.postings.map(p => [p.id, p.entryId, p.amount]), [[posting.id, paymentEntry.id, -64000]])
+    assert.deepEqual(exportedScope, { ...cashScope, line: acct['6200'], record: `payment:${payment.id}`, bankLine: bankLine.id })
+    await shot('bank-line')
+    const reportCrumbs = page.getByRole('navigation', { name: 'Report', exact: true })
+    await reportCrumbs.getByRole('link', { name: 'Back to the record', exact: true }).click()
+    await page.getByRole('heading', { name: 'Payment to Brightline Software', exact: true }).waitFor()
+    await bankLink.click()
+    await reportCrumbs.getByRole('link', { name: 'Back to the figure', exact: true }).click()
+    await page.locator('.figure-total').getByText('$640.00', { exact: true }).waitFor()
+    await reportCrumbs.getByRole('link', { name: 'Profit and loss', exact: true }).click()
+    await page.getByRole('heading', { name: 'Profit and loss Cash basis', exact: true }).waitFor()
+    assert.equal(await page.getByLabel('From', { exact: true }).inputValue(), cashScope.from)
+    assert.equal(await page.getByLabel('To', { exact: true }).inputValue(), cashScope.to)
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), cashScope)
     // New native report amounts are links to exactly the displayed read model.
     const money = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
     const openFigure = async selection => {

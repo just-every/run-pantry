@@ -141,7 +141,9 @@ test('REPORT-005 every P&L and balance sheet figure opens to its records, docume
   const statement = 'Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\nDEBIT,10/16/2026,"CHECK 1001 BRIGHTLINE",-640.00,CHECK_PAID,9360.00,1001\nCREDIT,10/21/2026,"DEPOSIT CEDAR STUDIO ACH",500.00,ACH_CREDIT,9860.00,\nDEBIT,10/29/2026,"WIRE FEE",-15.00,FEE_TRANSACTION,9845.00,\n'
   const imported = await h.command('statement.import', { bankAccountId: s.bank.id, fileName: 'checking-2026-10.csv', content: statement, opening: '10000.00', closing: '9845.00', start: '2026-10-01', end: '2026-10-30', confirmLast4: '4821' })
   const r = await h.view(`reconciliation/${imported.statement.id}`)
-  await h.command('match.approve', { bankLineIds: [at(r.lines, l => l.description.includes('BRIGHTLINE')).id], journalLineIds: [at(r.postings, p => p.memo.includes('Payment to Brightline')).id] })
+  const brightline = at(r.lines, l => l.description.includes('BRIGHTLINE'))
+  const posting = at(r.postings, p => p.memo.includes('Payment to Brightline'))
+  const match = await h.command('match.approve', { bankLineIds: [brightline.id], journalLineIds: [posting.id] })
   // A fee filed by hand from its statement line (+ Expense or fee).
   await h.command('match.approve', { bankLineIds: [at(r.lines, l => l.description === 'WIRE FEE').id], journalLineIds: [], create: [{ type: 'fee', accountId: s.acct['6400'], amount: '15.00' }] })
 
@@ -174,6 +176,19 @@ test('REPORT-005 every P&L and balance sheet figure opens to its records, docume
   assert.deepEqual(record.entries[0].lines.map(l => [l.account.slice(0, 4), l.debit, l.credit]), [['6200', 64000, 0], ['2000', 0, 64000]])
   const payment = await h.view(`reports/record/payment/${s.paid.x.id}`)
   assert.deepEqual([payment.method, payment.links[0].id, payment.bank[0].description], ['check', s.bills.x.id, 'CHECK 1001 BRIGHTLINE'])
+  assert.equal(payment.bank[0].id, brightline.id)
+  const bankDoor = `reports/bank-line/${brightline.id}`
+  const bankSource = await h.view(bankDoor)
+  assert.deepEqual([bankSource.id, bankSource.statement.id, bankSource.match.id, bankSource.reconciliation], [brightline.id, imported.statement.id, match.id, null])
+  assert.deepEqual(bankSource.match.postings.map(p => [p.id, p.entryId, p.amount]), [[posting.id, payment.entries[0].id, -64000]])
+  const viewer = await h.member('report-reader@example.test', 'viewer')
+  const restricted = await h.member('restricted-report-reader@example.test', 'bookkeeper', { bankAccounts: [s.bank.id] })
+  assert.deepEqual(await h.view(bankDoor, viewer), bankSource)
+  for (const door of [bankDoor, bankDoor + '/export']) {
+    assert.equal((await h.send(`/api/pantry/${door}`)).status, 401)
+    await h.view(door, restricted, 403)
+  }
+  await h.view('reports/bank-line/missing', h.owner, 404)
   const doc = await h.send(`/api/pantry/documents/${record.documents[0].id}`, undefined, { cookie: h.owner })
   assert.equal(doc.status, 200)
   const approval = at(record.approvals, a => a.subject_id === s.bills.x.id && a.action === 'bill.approve')
