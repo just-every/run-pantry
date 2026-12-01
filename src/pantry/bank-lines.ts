@@ -10,9 +10,16 @@ import { transferState } from './transfers'
 
 export async function bankLinesView(db: D1Database): Promise<Data> {
   const lines = await all(db, `SELECT l.id, l.bank_account_id, l.posted_date, l.amount_cents, l.description, l.payee, l.source, l.statement_id, l.feed_txn_id, l.removed_at, l.rules_off,l.excluded_at,l.excluded_reason,l.excluded_kind,l.excluded_by,l.exclusion_revision,
-      b.name AS bank_name, m.id AS match_id, m.rule_id, m.reconciliation_id, m.approved_by, m.automatic, m.payment_id, m.rule_revision, m.rule_snapshot, json_extract(m.rule_snapshot, '$.name') AS rule_name,(SELECT json_extract(a.permission_snapshot,'$.name') FROM pt_agent_actions a WHERE a.match_id=m.id) AS agent_permission_name
+      b.name AS bank_name, m.id AS match_id, m.rule_id, m.reconciliation_id, m.approved_by, m.automatic, m.payment_id, m.rule_revision, m.rule_snapshot, json_extract(m.rule_snapshot, '$.name') AS rule_name,(SELECT json_extract(a.permission_snapshot,'$.name') FROM pt_agent_actions a WHERE a.match_id=m.id) AS agent_permission_name,
+      s.id IS NOT NULL AS expense_eligible, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
+      e.project_id AS expense_project_id, e.description AS expense_description, e.markup_bps AS expense_markup_bps,
+      e.charge_cents AS expense_charge_cents, il.invoice_id AS expense_invoice_id,
+      e.bank_match_id IS m.id AND e.cost_cents = -l.amount_cents AS expense_current
     FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id
     LEFT JOIN pt_match_bank_lines mb ON mb.bank_line_id = l.id AND mb.active = 1 LEFT JOIN pt_matches m ON m.id = mb.match_id
+    LEFT JOIN pt_billable_bank_expenses s ON s.id = l.id
+    LEFT JOIN pt_billable_expenses e ON e.bank_line_id = l.id
+    LEFT JOIN pt_invoice_lines il ON il.billable_expense_id = e.id
     WHERE l.removed_at IS NULL OR mb.match_id IS NOT NULL
     ORDER BY l.posted_date DESC, l.id`)
   const matches = [...new Set(lines.map(l => l.match_id).filter(Boolean))] as string[]

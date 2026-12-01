@@ -1,3 +1,4 @@
+import { BillableExpense } from './billable-expense'
 import { DimensionFields } from './dimensions'
 import { useRef, useState } from 'react'
 import { Action, Card, Chip, command, contactOptions, Field, Form, Table, accountOptions, day, readFileBase64, today, usd, useShared, type D } from './kit'
@@ -49,7 +50,7 @@ export function Bills({ data, reload, initialBillId }: { data: D; reload: () => 
         <p>{usd(current.total_cents)} due {day(current.due_date)}; {usd(current.open_cents)} open.</p>
         {!!current.received && <p><Chip tone="good">Received</Chip> {current.ready_to_pay ? <Chip tone="good">Ready to pay</Chip> : <Chip>Not ready to pay</Chip>}</p>}
         {current.status === 'draft' && current.capture_receipt_id && <a href={`/app/receipts#receipt-${current.capture_receipt_id}`}>Review and approve document draft</a>}
-        <Table heads={['Description', 'Account', 'Amount']} figures={[2]}>{current.lines.map((l: D) => <tr key={l.id}><td>{l.description}</td><td>{state.accounts.find((a: D) => a.id === l.account_id)?.name}</td><td className="fig">{usd(l.amount_cents)}</td></tr>)}</Table>
+        <Table heads={['Description', 'Account', 'Amount']} figures={[2]}>{current.lines.map((l: D) => <tr key={l.id}><td>{l.description}{(l.expense_eligible || l.expense_revision) && <BillableExpense source={l} reload={reload} />}</td><td>{state.accounts.find((a: D) => a.id === l.account_id)?.name}</td><td className="fig">{usd(l.amount_cents)}</td></tr>)}</Table>
         {current.class_name && <p>Class: {current.class_name}</p>}
         {current.status === 'draft' && !current.capture_receipt_id && <>
           <p>{current.approved_revision === current.revision ? `This revision was approved by ${current.approved_by}.` : current.owner_required ? 'Owner approval required before posting this revision.' : 'No owner-only rule matches this revision.'}</p>

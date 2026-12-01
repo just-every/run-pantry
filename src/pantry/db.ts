@@ -38,6 +38,7 @@ export function faultFrom(error: unknown): Fault | null {
   if (message.includes('CHECK constraint failed: ok = 1')) return new Fault(409, 'The books or your access changed while you worked; reload and try again')
   if (message.includes('pt_match_bank_line_once') || message.includes('pt_match_bank_lines.bank_line_id')) return new Fault(409, 'A statement line is already matched')
   if (message.includes('pt_match_posting_once') || message.includes('pt_match_postings.journal_line_id')) return new Fault(409, 'A ledger posting is already matched')
+  if (message.includes('pt_invoice_lines.billable_expense_id')) return new Fault(409, 'This expense is already on an invoice')
   if (message.includes('UNIQUE constraint failed')) return new Fault(409, 'That record already exists: ' + message.replace(/.*UNIQUE constraint failed: /, '').split(':')[0])
   if (message.includes('FOREIGN KEY constraint failed')) return new Fault(409, 'Another record still refers to this one')
   return null

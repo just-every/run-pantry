@@ -6,6 +6,13 @@ import { harness, books } from './harness.mjs'
 import { hostedRestoreCommand, hostedRestoreFailure } from '../../scripts/hosted-restore.mjs'
 import { cloudflareEdge, domainImage, recordHostedMigrations, restoredSnapshot, restoreEnvironment, saveHostedArchive } from './hosted-restore-journey.mjs'
 
+async function expenseRows(db) {
+  return {
+    expenses: (await db.prepare('SELECT * FROM pt_billable_expenses ORDER BY id').all()).results,
+    claims: (await db.prepare('SELECT * FROM pt_invoice_lines WHERE billable_expense_id IS NOT NULL ORDER BY id').all()).results,
+  }
+}
+
 export async function hostedRestoreFlow(t) {
   const directory = await mkdtemp(join(tmpdir(), 'pantry-hosted-restore-'))
   let active
@@ -25,10 +32,36 @@ export async function hostedRestoreFlow(t) {
     linkedKind: 'journal', linkedId: posted.id,
   })
   const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
+  const original = await restoredSnapshot(active, document.id)
+  assert.equal(original.bytes, binary.toString('hex'))
+  assert.equal(original.report.balanced, true)
+  assert.equal(original.ledger.accounts.flatMap(account => account.rows).length, 2)
+
+  const customer = await active.command('contact.save', { kind: 'customer', name: 'Restored expense customer' })
+  const vendor = await active.command('contact.save', { kind: 'vendor', name: 'Restored expense vendor' })
+  const project = await active.command('time-project.save', { customerId: customer.id, name: 'Restored expense project' })
+  const bill = await active.command('bill.save', { vendorId: vendor.id, reference: 'RESTORE-EXPENSE', billDate: '2026-09-25', post: true,
+    lines: [{ description: 'Archived materials', accountId: acct['6500'], amount: '400' }] })
+  const billExpense = await active.command('bill.mark-line-billable', { id: bill.lines[0].id, projectId: project.id,
+    description: 'Archived materials', markup: '10' })
+  const invoice = await active.command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-09-30', lines: [{
+    billableExpenseId: billExpense.id, expenseRevision: billExpense.revision, accountId: acct['4000'], taxCode: 'exempt',
+  }] })
+  await active.command('invoice.approve', { id: invoice.id, revision: invoice.revision })
+  await active.command('invoice.issue', { id: invoice.id })
+  const bank = await active.command('bank-account.save', { name: 'Restored checking', institution: 'Test bank',
+    accountId: acct['1000'], numberLast4: '4821', openingDate: '2026-08-31', openingBalance: '0' })
+  await active.command('statement.import', { bankAccountId: bank.id, fileName: 'checking.csv',
+    content: 'Posting Date,Description,Amount\n09/29/2026,Archived shipping,-25.00\n',
+    opening: '0', closing: '-25', start: '2026-09-01', end: '2026-09-30', confirmLast4: '4821' })
+  const [line] = (await active.view('bank/lines')).lines
+  await active.command('match.approve', { bankLineIds: [line.id], create: [{ type: 'fee', amount: '25', accountId: acct['6500'] }] })
+  const bankExpense = await active.command('bank-line.mark-billable', { id: line.id, projectId: project.id,
+    description: 'Archived shipping', markup: '2.5' })
   const expected = await restoredSnapshot(active, document.id)
-  assert.equal(expected.bytes, binary.toString('hex'))
-  assert.equal(expected.report.balanced, true)
-  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, 2)
+  const expectedExpenses = await expenseRows(active.db)
+  assert.deepEqual(expectedExpenses.expenses.map(row => row.charge_cents).sort((a, b) => a - b), [2563, 44000])
+  assert.equal(expectedExpenses.claims.length, 1)
   await saveHostedArchive(active.db, archive, await active.bucket('PANTRY_DOCUMENTS'))
   const preview = await active.command('erasure.preview', { kind: 'contact', id: lead.id })
   await active.command('erasure.execute', {
@@ -40,6 +73,8 @@ export async function hostedRestoreFlow(t) {
 
   active = await harness()
   await recordHostedMigrations(active.db)
+  assert.deepEqual((await active.view('billable-expenses?customerId=' + customer.id)).expenses, [])
+  await active.command('bill.mark-line-billable', { id: bill.lines[0].id, customerId: customer.id }, active.owner, 409)
   const edge = cloudflareEdge(active.db,await active.bucket('PANTRY_DOCUMENTS'))
   const options = { env: restoreEnvironment, fetch: edge.fetch }
   const args = ['--input', archive, '--environment', 'ops-i987', '--yes']
@@ -49,6 +84,12 @@ export async function hostedRestoreFlow(t) {
   const receipt = await hostedRestoreCommand(args, options)
   assert.equal(receipt.erasureHistory, 'later-journal-not-supplied')
   assert.deepEqual(await restoredSnapshot(active, document.id), expected)
+  assert.deepEqual(await expenseRows(active.db), expectedExpenses, 'every expense and invoice-line column restored')
+  const waiting = (await active.view('billable-expenses?customerId=' + customer.id)).expenses
+  assert.deepEqual(waiting.map(row => [row.id, row.charge_cents, row.project_name]), [[bankExpense.id, 2563, project.name]])
+  await active.command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-10-01', lines: [{
+    billableExpenseId: billExpense.id, expenseRevision: billExpense.revision, accountId: acct['4000'], taxCode: 'exempt',
+  }] }, active.owner, 409)
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

@@ -46,7 +46,7 @@ export async function assertDoor(c: Context, path: string, body?: Data) {
   if (limitedBanks(actor) && !narrow(actor)) {
     if (!op) {
       // Bank views are filtered below; reconcile is checked against its account.
-      const safe = ['state', 'time', 'sales', 'search', 'bank', 'bank/lines', 'invoice-documents', 'customer-deposits', 'estimates'].includes(door) || /^estimates\//.test(door) || /^reconciliation\//.test(door) || /^(custom-reports|management-packages)(\/|$)/.test(door)
+      const safe = ['state', 'time', 'sales', 'search', 'bank', 'bank/lines', 'invoice-documents', 'billable-expenses', 'customer-deposits', 'estimates'].includes(door) || /^estimates\//.test(door) || /^reconciliation\//.test(door) || /^(custom-reports|management-packages)(\/|$)/.test(door)
       requireThat(safe, 'This screen requires access to all bank accounts', 403)
       if (door.startsWith('reconciliation/')) {
         const statement = await one(c.db, 'SELECT bank_account_id FROM pt_statements WHERE id = ?', door.slice(15))
@@ -55,7 +55,7 @@ export async function assertDoor(c: Context, path: string, body?: Data) {
     } else {
       // A global rule, feed link, ledger or close workflow can change accounts
       // not present in its request. It requires full bank authority.
-      requireThat(/^(invoice\.|estimate\.|customer-deposit\.|bill\.|contact\.save$|payment\.|time\.|time-project\.|statement\.|reconciliation\.)/.test(op), 'This action requires access to all bank accounts', 403)
+      requireThat(/^(invoice\.|estimate\.|customer-deposit\.|bill\.|contact\.save$|payment\.|time\.|time-project\.|statement\.|reconciliation\.|bank-line\.mark-billable$)/.test(op), 'This action requires access to all bank accounts', 403)
     }
   }
   if (actor.policy?.maskTin && /1099|w9|w-9/i.test(door) && !/^(vendor-w9\/|missing-w9$)/.test(door)) requireThat(false, 'Tax identity access is masked for your role', 403)
@@ -110,7 +110,16 @@ export async function projectAccess(c: Context, value: unknown, path = new URL(c
   if (limitedBanks(actor) && door === 'bank/lines') out = { lines: v.lines?.filter((b: Data) => actor.policy!.bankAccounts!.includes(b.bank_account_id)), pending: v.pending?.filter((b: Data) => actor.policy!.bankAccounts!.includes(b.bank_account_id)), suggestions: {}, suggestionRates: [], recordedPayments: [], depositProposals: [] }
   if (door === 'sales' && Array.isArray(out.bills)) out = { ...out, bills: out.bills.map((b: Data) => { const ownerApprovalRequired = actor.policy?.billLimit != null && b.total_cents > actor.policy.billLimit; return { ...b, ownerApprovalRequired, lifecycle: ownerApprovalRequired && b.status === 'draft' ? { ...b.lifecycle, nextActor: 'Owner' } : b.lifecycle } }) }
   if (/^(estimates(\/|$)|customers\/|command\/estimate\.)/.test(door)) out = estimateAccess(out, actor)
+  if (actor.role === 'payables-clerk') {
+    if (door === 'sales' && Array.isArray(out.bills)) out = { ...out, bills: out.bills.map(payablesBill) }
+    if (door.startsWith('command/bill.') && Array.isArray(out.lines)) out = payablesBill(out)
+  }
   return redact(out, actor)
+}
+
+function payablesBill(bill: Data) {
+  return { ...bill, lines: bill.lines.map((line: Data) =>
+    Object.fromEntries(Object.entries(line).filter(([key]) => !key.startsWith('expense_')))) }
 }
 function redact(value: any, actor: Person): any {
   if (Array.isArray(value)) return value.map(v => redact(v, actor))

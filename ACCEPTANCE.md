@@ -8,10 +8,10 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 115 | 19 | 156 |
+| Core | 22 | 116 | 18 | 156 |
 | Agent surface | 0 | 0 | 5 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 22 | 115 | 24 | 161 |
+| Full target | 22 | 116 | 23 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -746,7 +746,7 @@ Core · target · **partial** · From INVOICE-006 · Rules D-1, D-2, D-4, D-5, D
 
 #### INVOICE-007 — Billable time and expenses on invoices
 
-Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8
+Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 **Requirement.** A bill line or feed line marked billable to a customer or project, with optional markup, and a time entry recorded with a timer or by hand (person, service item, hours, rate) both wait on that customer's next invoice. Once invoiced they are marked so they are never billed twice. Time entries from Gauge arrive the same way through INTEG-001, and from Harvest (INTEG-009), QuickBooks Time (INTEG-008), Jobber (INTEG-005) and ServiceTitan (INTEG-007). Staffing, utilization and project margin forecasting are Gauge's.
 
@@ -755,8 +755,8 @@ Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 2. See both on the next invoice at $440 and the hourly rate, marked invoiced, and refused on a second invoice.
 3. Bring in Harvest time entries through INTEG-005 to INTEG-009 and see them wait on that customer's next invoice the same way.
 
-**Evidence.** None.
-**Gap.** No implementation.
+**Evidence.** `src/pantry/billable-expenses.ts`, `src/pantry/invoices.ts`, `src/ui/invoice-editor.tsx`, `tests/api/subledgers.test.mjs`, `tests/app/billable-expenses.test.mjs`, `tests/api/hosted-restore-flow.mjs`
+**Gap.** Posted bill lines and fully expense-coded bank outflows wait for their customer or project. The API journey covers $400 at 10% becoming $440, duplicate claims, locked source periods and changed postings. The browser journey combines both expenses with 6.5 hours entered by hand. The restore journey compares expense and invoice-line fields and rechecks the claim after import. Timer recording and the named provider time-import journeys remain open.
 
 #### INVOICE-008 — Statements, late fees, write-offs and refunds
 

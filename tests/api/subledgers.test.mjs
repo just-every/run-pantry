@@ -370,3 +370,108 @@ test('VENDOR-001 preferences and period purchases preserve whole-history payable
   await h.view(`vendors/${vendor.id}/history?from=2026-10-01&to=2026-09-01`,h.owner,400)
   assert.equal((await h.send(`/api/pantry/vendors/${vendor.id}/history`)).status,401)
 })
+
+test('INVOICE-007 a marked bill line and categorized bank expense wait for their customer and are invoiced once', async t => {
+  const h = await harness(); t.after(() => h.close())
+  const { acct, customer, vendor, bank } = await setup(h)
+  const bookkeeper = await h.member('expenses@example.test', 'bookkeeper')
+  const sales = await h.member('sales@example.test', 'sales')
+  const other = await h.command('contact.save', { kind: 'customer', name: 'Other customer' })
+  const project = await h.command('time-project.save', { customerId: customer.id, name: 'Studio fit-out' })
+  const bill = await h.command('bill.save', { vendorId: vendor.id, reference: 'FIT-OUT', billDate: '2026-09-02',
+    lines: [{ description: 'Installation materials', accountId: acct['6200'], amount: '400' }], post: true }, bookkeeper)
+  await h.command('statement.import', { bankAccountId: bank.id, fileName: 'checking.csv',
+    content: 'Posting Date,Description,Amount\n09/03/2026,Local delivery,-400.00\n09/03/2026,Other delivery,-25.00\n09/03/2026,Mixed purchase,-25.00\n',
+    opening: '0', closing: '-450', start: '2026-09-01', end: '2026-09-30', confirmLast4: '4821' })
+  const bankLines = (await h.view('bank/lines')).lines
+  const deliveries = bankLines.filter(l => l.description.endsWith('delivery'))
+  const bankLine = at(deliveries, l => l.description === 'Local delivery')
+  const mixed = at(bankLines, l => l.description === 'Mixed purchase')
+  const markBank = { id: bankLine.id, projectId: project.id, description: 'Local delivery' }
+  await h.command('bank-line.mark-billable', markBank, bookkeeper, 409)
+  const categorize = () => h.command('match.approve', { bankLineIds: deliveries.map(l => l.id),
+    create: [{ type: 'fee', accountId: acct['6200'], amount: '425', direction: 'out' }] }, bookkeeper)
+  const match = await categorize()
+  await h.command('bank-rule.save', { name: 'Mixed expense and equipment', descriptionContains: 'Mixed purchase',
+    direction: 'out', fileExisting: true, splits: [{ accountId: acct['6200'], percent: '80' }, { accountId: acct['1500'], percent: '20' }] })
+  const mixedFiled = at((await h.view('bank/lines')).lines, l => l.id === mixed.id)
+  assert.ok(mixedFiled.match_id, 'the mixed outflow has a real category posting')
+  assert.equal(mixedFiled.expense_eligible, 0)
+  await h.command('bank-line.mark-billable', { ...markBank, id: mixed.id }, bookkeeper, 409)
+
+  const markBill = { id: bill.lines[0].id, customerId: customer.id, markup: '10', description: 'Installation materials' }
+  assert.equal((await h.send('/api/pantry/billable-expenses?customerId=' + customer.id)).status, 401)
+  assert.equal((await h.send('/api/pantry/command/bill.mark-line-billable', markBill)).status, 401)
+  await h.db.prepare("INSERT INTO pt_periods (id,start_date,end_date,status,revision) VALUES ('2026-09','2026-09-01','2026-09-30','locked','expense-lock')").run()
+  for (const [op, input] of [['bill.mark-line-billable', markBill], ['bank-line.mark-billable', markBank]]) {
+    assert.match((await h.command(op, input, bookkeeper, 409)).error, /September 2026.*locked/)
+  }
+  await h.db.prepare("DELETE FROM pt_periods WHERE revision = 'expense-lock'").run()
+  await h.command('bill.mark-line-billable', { ...markBill, customerId: other.id, projectId: project.id }, bookkeeper, 400)
+  const billExpense = await h.command('bill.mark-line-billable', markBill, bookkeeper)
+  let bankExpense = await h.command('bank-line.mark-billable', markBank, bookkeeper)
+  const waiting = async (id, actor = bookkeeper) => (await h.view('billable-expenses?customerId=' + id, actor)).expenses
+  assert.deepEqual((await waiting(customer.id)).map(e => [e.id, e.cost_cents, e.charge_cents, e.project_name]), [
+    [billExpense.id, 40000, 44000, null], [bankExpense.id, 40000, 40000, project.name],
+  ])
+  assert.deepEqual(await waiting(other.id), [])
+  await h.view('billable-expenses?customerId=' + customer.id, sales, 403)
+  const clerk = await h.member('expense-clerk@example.test', 'payables-clerk')
+  const clerkBill = at((await h.view('sales', clerk)).bills, b => b.id === bill.id)
+  assert.equal(clerkBill.lines[0].expense_customer_id, undefined)
+  await h.command('bill.mark-line-billable', markBill, clerk, 403)
+  const limited = await h.member('limited-expenses@example.test', 'bookkeeper', { bankAccounts: [] })
+  assert.deepEqual((await waiting(customer.id, limited)).map(e => e.id), [billExpense.id])
+
+  const charge = e => ({ billableExpenseId: e.id, expenseRevision: e.revision, accountId: acct['4000'], rate: '0.01', quantity: '2' })
+  const draft = { customerId: customer.id, issueDate: '2026-09-04', lines: [charge(billExpense), { ...charge(bankExpense), taxCode: 'exempt' }] }
+  await h.command('invoice.save-draft', { ...draft, customerId: other.id }, bookkeeper, 409)
+  await h.command('invoice.save-draft', { ...draft, lines: [charge(billExpense), charge(billExpense)] }, bookkeeper, 400)
+  await h.command('invoice.save-draft', { ...draft, lines: [charge(bankExpense)] }, sales, 403)
+  await h.command('invoice.save-draft', { ...draft, lines: [charge(bankExpense)] }, limited, 403)
+  // Two independent drafts try to reserve the same sources at the same time.
+  const attempts = await Promise.all(['REIMBURSE-A', 'REIMBURSE-B'].map(number =>
+    h.send('/api/pantry/command/invoice.save-draft', { ...draft, number }, { cookie: bookkeeper })))
+  assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409])
+  let invoice = attempts.find(r => r.status === 200).value
+  assert.deepEqual(invoice.lines.map(l => [l.billable_expense_id, l.amount_cents, l.quantity_milli]), [
+    [billExpense.id, 44000, 1000], [bankExpense.id, 40000, 1000],
+  ])
+  assert.deepEqual(await waiting(customer.id), [])
+  await h.command('invoice.approve', { id: invoice.id, revision: invoice.revision }, h.owner, 409)
+  const ordinary = { description: 'Service', accountId: acct['4000'], rate: '10', taxCode: 'exempt' }
+  await h.command('invoice.save-draft', { ...draft, id: invoice.id, revision: invoice.revision, lines: [ordinary] }, bookkeeper, 409)
+  invoice = await h.command('invoice.save-draft', { ...draft, id: invoice.id, revision: invoice.revision,
+    lines: draft.lines.map(l => ({ ...l, taxCode: 'exempt' })) }, bookkeeper)
+  invoice = await h.command('invoice.approve', { id: invoice.id, revision: invoice.revision })
+  await h.command('match.undo', { id: match.id, reason: 'Review the expense category' }, bookkeeper)
+  await h.command('invoice.issue', { id: invoice.id }, h.owner, 409)
+  assert.match((await h.command('invoice.save-draft', { ...draft, id: invoice.id, revision: invoice.revision }, bookkeeper, 409)).error, /expense posting changed/i)
+  invoice = await h.command('invoice.save-draft', { ...draft, id: invoice.id, revision: invoice.revision,
+    lines: [{ ...charge(billExpense), taxCode: 'exempt' }], releaseExpenseIds: [bankExpense.id] }, bookkeeper)
+  assert.deepEqual(await waiting(customer.id), [])
+  await categorize()
+  assert.deepEqual(await waiting(customer.id), [], 'a different posting needs its own review')
+  const remarked = await h.command('bank-line.mark-billable', { ...markBank, revision: bankExpense.revision }, bookkeeper)
+  assert.equal(remarked.id, bankExpense.id)
+  await h.command('invoice.save-draft', { ...draft, id: invoice.id, revision: invoice.revision }, bookkeeper, 409)
+  bankExpense = remarked
+  invoice = await h.command('invoice.save-draft', { ...draft, id: invoice.id, revision: invoice.revision,
+    lines: [billExpense, bankExpense].map(e => ({ ...charge(e), taxCode: 'exempt' })) }, bookkeeper)
+  await h.command('invoice.approve', { id: invoice.id, revision: invoice.revision })
+  invoice = await h.command('invoice.issue', { id: invoice.id })
+  assert.equal(invoice.total_cents, 84000)
+  const ledger = await journalOf(h, invoice.journal_id)
+  assert.equal(ledger.lines.filter(l => l.account_id === acct['4000']).reduce((sum, l) => sum + l.credit_cents, 0), 84000)
+  assert.equal(at((await h.view('sales')).bills, b => b.id === bill.id).lines[0].expense_invoice_id, invoice.id)
+  assert.equal(at((await h.view('bank/lines')).lines, l => l.id === bankLine.id).expense_invoice_id, invoice.id)
+
+  await h.command('bill.mark-line-billable', { ...markBill, revision: billExpense.revision }, bookkeeper, 409)
+  await h.command('bank-line.mark-billable', { ...markBank, revision: bankExpense.revision }, bookkeeper, 409)
+  for (const source of [billExpense, bankExpense]) {
+    await h.command('invoice.save-draft', { ...draft, lines: [{ ...charge(source), taxCode: 'exempt' }] }, bookkeeper, 409)
+  }
+  const next = await h.command('invoice.save-draft', { ...draft, lines: [ordinary] }, bookkeeper)
+  assert.equal(next.total_cents, 1000)
+  assert.equal(next.lines[0].billable_expense_id, null)
+})

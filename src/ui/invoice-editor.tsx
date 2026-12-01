@@ -4,9 +4,9 @@ import { DimensionFields } from './dimensions'
 // until every line has one.
 import { useState } from 'react'
 import { InvoiceDocumentPreview } from './invoice-templates'
-import { accountOptions, Card, command, contactOptions, Field, today, usd, useShared, useView, type D } from './kit'
+import { accountOptions, Card, command, contactOptions, Field, Table, today, usd, useShared, useView, type D } from './kit'
 
-export type Line = { description: string; quantity: string; rate: string; accountId: string; taxCode: string; itemId?: string;className?:string;locationName?:string;projectName?:string }
+export type Line = { description: string; quantity: string; rate: string; accountId: string; taxCode: string; itemId?: string; billableExpenseId?: string; expenseRevision?: string; className?:string;locationName?:string;projectName?:string }
 export const blank = (accountId = ''): Line => ({ description: '', quantity: '1', rate: '', accountId, taxCode: '' })
 export const cents = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.replace(/,/g, '').trim()) ? Math.round(Number(v.replace(/,/g, '')) * 100) : 0
 export const qty = (v: string) => /^\d+(\.\d{1,3})?$/.test(v.trim()) ? Number(v) : 0
@@ -30,12 +30,22 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
   const [templateId, setTemplateId] = useState(invoice?.document_template_id ?? ''), [customFields, setCustomFields] = useState<D>(JSON.parse(invoice?.document_values ?? '{}'))
   const income = accountOptions(state.accounts, a => a.type === 'income')
   const source = invoice ?? creditFor
-  const [lines, setLines] = useState<Line[]>(source?.lines?.length ? source.lines.map((l: D) => ({ className:l.class_name,locationName:l.location_name,projectName:l.project_name,...(l.item_id ? { itemId: l.item_id } : {}), description: l.description, quantity: String(l.quantity_milli / 1000), rate: (l.unit_cents / 100).toFixed(2), accountId: l.account_id, taxCode: creditFor ? l.tax_code ?? '' : ('chosen_tax_code' in l ? l.chosen_tax_code : l.tax_code) ?? '' })) : [blank(income[0]?.value)])
+  const [lines, setLines] = useState<Line[]>(source?.lines?.length ? source.lines.map((l: D) => ({ billableExpenseId: creditFor ? undefined : l.billable_expense_id ?? undefined, className:l.class_name,locationName:l.location_name,projectName:l.project_name,...(l.item_id ? { itemId: l.item_id } : {}), description: l.description, quantity: String(l.quantity_milli / 1000), rate: (l.unit_cents / 100).toFixed(2), accountId: l.account_id, taxCode: creditFor ? l.tax_code ?? '' : ('chosen_tax_code' in l ? l.chosen_tax_code : l.tax_code) ?? '' })) : [blank(income[0]?.value)])
   const [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const kind = creditFor || invoice?.kind === 'credit' ? 'credit' : 'invoice'
   // The due date follows the customer's terms from the issue date until the person types one.
   const [customer, setCustomer] = useState<string>(source?.customer_id ?? ''), [issue, setIssue] = useState<string>(invoice?.issue_date ?? today())
   const [destination, setDestination] = useState<string>(source?.destination_state ?? '')
+  const { data: waiting, error: expenseError, reload: reloadExpenses } = useView<D>(
+    kind === 'invoice' && customer && state.actor.role !== 'sales' ? `billable-expenses?customerId=${encodeURIComponent(customer)}` : null)
+  const originalExpenseIds: string[] = (invoice?.lines ?? []).flatMap((l: D) => l.billable_expense_id ? [l.billable_expense_id] : [])
+  const keptExpenseIds = new Set(lines.map(l => l.billableExpenseId))
+  const hasSavedExpense = originalExpenseIds.some(id => keptExpenseIds.has(id))
+  const addExpense = (expense: D) => {
+    const linked: Line = { ...blank(income[0]?.value), description: expense.description, rate: (expense.charge_cents / 100).toFixed(2),
+      billableExpenseId: expense.id, expenseRevision: expense.revision, projectName: expense.project_dimension ?? undefined }
+    setLines(ls => ls.length === 1 && !ls[0].description.trim() && !ls[0].rate.trim() && !ls[0].itemId ? [linked] : [...ls, linked])
+  }
   const { data: exemptions } = useView<D>('exemptions')
   const certificate = kind === 'invoice' && destination ? exemptions?.certificates.filter((e: D) => e.active && e.customer_id === customer && e.states.includes(destination.toUpperCase()) && e.valid_from <= issue && e.valid_from <= exemptions.today && e.expires_on >= issue && e.expires_on >= exemptions.today).sort((a: D, b: D) => b.expires_on.localeCompare(a.expires_on))[0] : null
   const effectiveLines = certificate ? lines.map(l => ({ ...l, taxCode: 'exempt' })) : lines
@@ -49,13 +59,20 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
   return <form className="invoice-editor" onSubmit={async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget))
     setBusy(true); setError('')
-    try { await onDone(await command('invoice.save-draft', { ...f, kind, creditFor: creditFor?.id ?? invoice?.credit_for, id: invoice?.id, revision: invoice?.revision, templateId: effectiveTemplateId, customFields: Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, customFields[f.key] ?? f.defaultValue])), lines })) } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+    try { await onDone(await command('invoice.save-draft', { ...f, customerId: customer, kind, releaseExpenseIds: originalExpenseIds.filter(id => !keptExpenseIds.has(id)), creditFor: creditFor?.id ?? invoice?.credit_for, id: invoice?.id, revision: invoice?.revision, templateId: effectiveTemplateId, customFields: Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, customFields[f.key] ?? f.defaultValue])), lines })) } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }}>
     <div className="split split-wide-left">
       <div className="stack">
         <Card title={kind === 'credit' ? `Credit for ${creditFor?.number ?? ''}` : 'Invoice details'}>
           <div className="grid-form">
-            <Field label="Customer" name="customerId" value={customer} onChange={(e: any) => { setCustomer(e.target.value); setTemplateId(''); setCustomFields({}) }} required options={contactOptions(state.contacts, 'customer')} />
+            <Field label="Customer" name="customerId" value={customer} onChange={(e: any) => {
+              setCustomer(e.target.value); setTemplateId(''); setCustomFields({})
+              setLines(ls => {
+                const remaining = ls.filter(l => !l.billableExpenseId)
+                return remaining.length ? remaining : [blank(income[0]?.value)]
+              })
+            }} required disabled={hasSavedExpense} options={contactOptions(state.contacts, 'customer')}
+              hint={hasSavedExpense ? 'Remove the linked expenses before changing the customer.' : undefined} />
             <Field label={kind === 'credit' ? 'Credit number' : 'Invoice number'} name="number" key={invoice?.id ?? (kind === 'invoice' ? documents?.nextNumber : 'credit')} defaultValue={invoice?.number ?? (kind === 'invoice' ? documents?.nextNumber ?? '' : nextNumber(invoices, kind))} required hint={invoice ? undefined : 'The next number in sequence; change it if you need to'} />
             <Field label="Ship-to / destination state" name="destinationState" value={destination} onChange={(e: any) => setDestination(e.target.value.toUpperCase())} maxLength={2} hint="Two-letter US state code. Required to apply a customer exemption certificate." />
             <Field label="Issue date" name="issueDate" type="date" value={issue} onChange={(e: any) => setIssue(e.target.value)} required />
@@ -70,6 +87,18 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
         {invoice?.id && <InvoiceDocumentPreview invoiceId={invoice.id} />}
         {certificate && <div className="callout" role="status"><strong>{state.actor.role === 'sales' ? 'Customer certificate' : `Certificate ${certificate.certificate_number}`} applies in {destination}</strong><span>Exempt through {certificate.expires_on}. {state.actor.role !== 'sales' && <><a href={`/api/pantry/documents/${certificate.document_id}`}>View certificate</a>. </>}Your line tax choices below are kept for when the certificate no longer applies.</span></div>}
         {invoice?.exemption && !certificate && <div className="callout callout-warn" role="status"><strong>Review tax treatment</strong><span>The earlier certificate no longer applies to these details. Saving uses your original line tax choices.</span></div>}
+        {!!waiting?.expenses.length && <Card title="Billable expenses">
+          <Table heads={['Expense', 'Cost', 'Markup', 'Charge', '']} figures={[1, 2, 3]}>
+            {waiting.expenses.map((expense: D) => <tr key={expense.id}>
+              <td><span>{expense.description}</span>{expense.project_name && <small className="sub block">{expense.project_name}</small>}</td>
+              <td className="fig">{usd(expense.cost_cents)}</td><td className="fig">{expense.markup_bps / 100}%</td>
+              <td className="fig">{usd(expense.charge_cents)}</td>
+              <td><button type="button" className="btn btn-secondary" disabled={keptExpenseIds.has(expense.id)}
+                onClick={() => addExpense(expense)}>{keptExpenseIds.has(expense.id) ? 'Added' : 'Add expense'}</button></td>
+            </tr>)}
+          </Table>
+        </Card>}
+        {expenseError && <p role="alert" className="error">{expenseError} <button type="button" className="btn btn-link" onClick={() => void reloadExpenses()}>Retry loading expenses</button></p>}
         <ServiceLines lines={lines} setLines={setLines} validateTax={!!invoice} taxPrompt="Choose tax code" />
         <Card title="Memo"><Field label="Memo on the invoice" name="memo" type="textarea" defaultValue={invoice?.memo} wide /></Card>
       </div>
@@ -106,12 +135,13 @@ export function ServiceLines({ lines, setLines, validateTax = true, taxPrompt = 
     <div className="table-wrap"><table className="ledger lines-editor service-lines"><thead><tr><th>#</th><th>Item and description</th><th className="fig">Quantity</th><th className="fig">Rate</th><th className="fig">Amount</th><th>Account and tax</th><th /></tr></thead>
       <tbody>{lines.map((l, i) => <tr key={i}>
         <td data-label="#">{i + 1}</td>
-        <td data-label="Item and description"><div className="stack" style={{ gap: 6 }}><select aria-label={`Line ${i + 1} product or service`} value={l.itemId ?? ''} onChange={e => pick(i, e.target.value)}><option value="">No item</option>{items.filter(it => it.active || it.id === l.itemId).map(it => <option key={it.id} value={it.id}>{it.name}{it.sku ? ` · ${it.sku}` : ''}{it.active ? '' : ' (inactive)'}</option>)}</select><input aria-label={`Line ${i + 1} description`} value={l.description} onChange={e => set(i, { description: e.target.value })} required /><DimensionFields line={l} index={i} onChange={patch=>set(i,patch)} /></div></td>
-        <td data-label="Quantity"><input aria-label={`Line ${i + 1} quantity`} className="fig narrow" inputMode="decimal" value={l.quantity} onChange={e => set(i, { quantity: e.target.value })} required /></td>
-        <td data-label="Rate"><input aria-label={`Line ${i + 1} rate`} className="fig narrow" inputMode="decimal" value={l.rate} onChange={e => set(i, { rate: e.target.value })} required /></td>
+        <td data-label="Item and description"><div className="stack" style={{ gap: 6 }}>{l.billableExpenseId ? <small>Billable expense</small> : <select aria-label={`Line ${i + 1} product or service`} value={l.itemId ?? ''} onChange={e => pick(i, e.target.value)}><option value="">No item</option>{items.filter(it => it.active || it.id === l.itemId).map(it => <option key={it.id} value={it.id}>{it.name}{it.sku ? ` · ${it.sku}` : ''}{it.active ? '' : ' (inactive)'}</option>)}</select>}<input aria-label={`Line ${i + 1} description`} value={l.description} readOnly={!!l.billableExpenseId} onChange={e => set(i, { description: e.target.value })} required /><DimensionFields line={l} index={i} onChange={patch=>set(i,patch)} /></div></td>
+        <td data-label="Quantity"><input aria-label={`Line ${i + 1} quantity`} className="fig narrow" inputMode="decimal" value={l.quantity} readOnly={!!l.billableExpenseId} onChange={e => set(i, { quantity: e.target.value })} required /></td>
+        <td data-label="Rate"><input aria-label={`Line ${i + 1} rate`} className="fig narrow" inputMode="decimal" value={l.rate} readOnly={!!l.billableExpenseId} onChange={e => set(i, { rate: e.target.value })} required /></td>
         <td data-label="Amount" className="fig">{usd(amounts[i])}</td>
         <td data-label="Account and tax" className="line-account-tax"><div className="stack" style={{ gap: 6 }}><label className="field"><span>Income account</span><select aria-label={`Line ${i + 1} income account`} disabled={!!l.itemId} value={l.accountId} onChange={e => set(i, { accountId: e.target.value })} required><option value="">Choose…</option>{income.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label><label className="field"><span>Sales tax code</span><select aria-label={`Line ${i + 1} sales tax code`} disabled={items.find(it => it.id === l.itemId)?.tax_category === 'non-taxable'} className={!l.taxCode && (validateTax || l.description.trim() || l.rate.trim() || l.itemId) ? 'needs-decision' : ''} aria-invalid={!l.taxCode && (validateTax || !!l.description.trim() || !!l.rate.trim() || !!l.itemId) || undefined} value={l.taxCode} onChange={e => set(i, { taxCode: e.target.value })}><option value="">{taxPrompt}</option><option value="exempt">Exempt / not taxable</option>{state.taxCodes.map((t: D) => <option key={t.id} value={t.id}>{t.name} ({(t.rate_milli_percent / 1000).toFixed(3)}%)</option>)}</select></label></div></td>
-        <td>{lines.length > 1 && <button type="button" className="btn btn-link" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}>Remove</button>}</td>
+        <td>{(lines.length > 1 || l.billableExpenseId) && <button type="button" className="btn btn-link"
+          onClick={() => setLines(ls => ls.length === 1 ? [blank(income[0]?.value)] : ls.filter((_, j) => j !== i))}>Remove</button>}</td>
       </tr>)}</tbody></table></div>
   </Card>
 }
