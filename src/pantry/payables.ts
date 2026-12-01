@@ -17,6 +17,7 @@ import { billLifecycle } from './bill-lifecycle'
 import { METHODS } from './contractors'
 import { requiresOwner } from './receipts/draft-approval'
 import { billRulePayload, billRules, manualBillPostingApproval } from './bill-approval'
+import { paymentReceivedAlert } from './notifications/delivery'
 import { takeEarlyDiscounts } from './early-payment'
 
 export async function bill(db: D1Database, id: string) {
@@ -149,6 +150,7 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
     q('INSERT INTO pt_payments (id, direction, contact_id, payment_date, amount_cents, bank_account_id, reference, memo, method, card_last4, journal_id, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, direction, who_.id, day, amount, bank.id, optionalText(b.reference, 'Reference', 80), optionalText(b.memo, 'Memo', 500), method, cardLast4, journalId, actor.email, now()),
     ...early.before, ...early.allocations.map(a => allocationInsert(actor, id, received ? 'invoice' : 'bill', a, day)), ...allocated.guards, ...early.after,
+    ...(received ? [paymentReceivedAlert(id)] : []),
     audit(who(actor), 'payment.record', 'payment', id, { ...dimensionTags(b), direction, amount, method, cardLast4, allocations: early.allocations }),
   ]
   return { id, journalId, bankLedgerAccount: bank.account_id, statements, signed: received ? amount : -amount }

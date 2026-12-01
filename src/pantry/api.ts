@@ -57,6 +57,7 @@ import { issuingLimitCommands, selfApprovedDocuments } from './issuing-limits'
 import { discountAccounts, discountCommands, discountSettings } from './discounts'
 import { earlyPaymentCommands, treatmentsView } from './early-payment'
 import { billLifecycleCommands, capturedBillInbox } from './bill-lifecycle'
+import { notificationCommands, notificationPreferences, notificationsView } from './notifications'
 import { recurringBillCommands, recurringBillsView } from './recurring-bills'
 import { payableCommands, billsView, paymentsView } from './payables'
 import { bankCommands, bankView } from './bank'
@@ -143,6 +144,7 @@ import { statementCommands } from './statements/commands'
 import { statement } from './statements/store'
 
 const commands: Record<string, Command> = {
+  ...notificationCommands,
   ...autopayCommands, ...textingCommands, ...statementCommands,
   ...taxReminderCommands,...taxReadinessCommands,...w9Commands, ...currencyCommands,...archiveCommands,...collectionCommands, ...standingCommands, ...learningCommands, ...assetCommands, ...dimensionCommands, ...siblingCommands,
   'stripe.events-compare': { need:'owner', async run(c) { await run(c.db,[authority(c.actor,'owner')]); return compareStripeEvents(c.env,c.db,true) } }, ...paymentNoticeCommands, ...invoiceVoidCommands, ...refundCommands, ...customerCreditCommands, ...lateDiscountCommands, ...approvedWriteOffCommands, ...lateFeeCommands, ...estimateCommands, ...customerDepositCommands, ...accessPolicyCommands, ...timeCommands, ...webhookCommands, ...erasureCommands, ...issuingLimitCommands, ...invoiceDocumentCommands, ...discountCommands, ...earlyPaymentCommands, ...billLifecycleCommands, ...recurringBillCommands, ...customReportCommands, ...itemCommands, ...checkCommands, ...budgetCommands, ...recognitionCommands, ...recurringJournalCommands, ...transferCommands, ...billApprovalCommands, ...exemptionCommands, ...nexusCommands, ...reviewCommands, ...writeOffCommands, ...settingsCommands, ...accountCommands, ...cashFlowCommands, ...contactCommands, ...journalCommands, ...invoiceCommands, ...payableCommands, ...vendorCreditCommands,
@@ -194,6 +196,8 @@ view('tax-readiness/:year/package',async(ctx,c)=>taxYearPackage(ctx,Number(c.req
 view('vendor-w9/:id',async(ctx,c)=>w9Status(ctx.db,c.req.param('id')!))
 view('missing-w9',async(ctx,c)=>({vendors:await missingW9(ctx.db,year(c))}))
 view('currency',async ctx=>currencyView(ctx))
+view('notifications', notificationsView)
+view('notification-preferences', notificationPreferences)
 view('document-archives',async ctx=>archivesView(ctx))
 view('collections',async ctx=>collectionsView(ctx))
 view('agent-permissions',async ctx=>standingView(ctx))

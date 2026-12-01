@@ -9,6 +9,7 @@ const PATHS: Record<string, string> = {
   agent: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z',
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  bell: 'M5 17h14l-2-3v-4a5 5 0 0 0-10 0v4zM10 20a2 2 0 0 0 4 0M12 5V3',
   ok: 'M5 12.5l4.5 4.5L19 7.5',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   building: 'M5 21V5.5L13 3v18M13 9h6v12M3 21h18M8.5 8h1.5M8.5 12h1.5M8.5 16h1.5M16 13h.5M16 17h.5',

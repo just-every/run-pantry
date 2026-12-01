@@ -26,6 +26,7 @@ import { Route as AppCustomersRouteImport } from './routes/app.customers'
 import { Route as AppDocumentsRouteImport } from './routes/app.documents'
 import { Route as AppInvoicesRouteImport } from './routes/app.invoices'
 import { Route as AppMoveInRouteImport } from './routes/app.move-in'
+import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppQuestionsRouteImport } from './routes/app.questions'
 import { Route as AppReceiptsRouteImport } from './routes/app.receipts'
 import { Route as AppReportsRouteImport } from './routes/app.reports'
@@ -44,6 +45,7 @@ import { Route as AppSettingsConnectionsRouteImport } from './routes/app.setting
 import { Route as AppSettingsDimensionsRouteImport } from './routes/app.settings.dimensions'
 import { Route as AppSettingsHostingRouteImport } from './routes/app.settings.hosting'
 import { Route as AppSettingsInvoicesRouteImport } from './routes/app.settings.invoices'
+import { Route as AppSettingsNotificationsRouteImport } from './routes/app.settings.notifications'
 import { Route as AppSettingsPayrollRouteImport } from './routes/app.settings.payroll'
 import { Route as AppSettingsPeopleRouteImport } from './routes/app.settings.people'
 import { Route as AppSettingsPrivacyRouteImport } from './routes/app.settings.privacy'
@@ -146,6 +148,11 @@ const AppMoveInRoute = AppMoveInRouteImport.update({
   path: '/move-in',
   getParentRoute: () => AppRoute,
 } as any)
+const AppNotificationsRoute = AppNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppQuestionsRoute = AppQuestionsRouteImport.update({
   id: '/questions',
   path: '/questions',
@@ -236,6 +243,12 @@ const AppSettingsInvoicesRoute = AppSettingsInvoicesRouteImport.update({
   path: '/invoices',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsNotificationsRoute =
+  AppSettingsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
 const AppSettingsPayrollRoute = AppSettingsPayrollRouteImport.update({
   id: '/payroll',
   path: '/payroll',
@@ -335,6 +348,7 @@ export interface FileRoutesByFullPath {
   '/app/documents': typeof AppDocumentsRoute
   '/app/invoices': typeof AppInvoicesRoute
   '/app/move-in': typeof AppMoveInRoute
+  '/app/notifications': typeof AppNotificationsRoute
   '/app/questions': typeof AppQuestionsRoute
   '/app/receipts': typeof AppReceiptsRoute
   '/app/reports': typeof AppReportsRouteWithChildren
@@ -353,6 +367,7 @@ export interface FileRoutesByFullPath {
   '/app/settings/dimensions': typeof AppSettingsDimensionsRoute
   '/app/settings/hosting': typeof AppSettingsHostingRoute
   '/app/settings/invoices': typeof AppSettingsInvoicesRoute
+  '/app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/app/settings/payroll': typeof AppSettingsPayrollRoute
   '/app/settings/people': typeof AppSettingsPeopleRoute
   '/app/settings/privacy': typeof AppSettingsPrivacyRoute
@@ -387,6 +402,7 @@ export interface FileRoutesByTo {
   '/app/documents': typeof AppDocumentsRoute
   '/app/invoices': typeof AppInvoicesRoute
   '/app/move-in': typeof AppMoveInRoute
+  '/app/notifications': typeof AppNotificationsRoute
   '/app/questions': typeof AppQuestionsRoute
   '/app/receipts': typeof AppReceiptsRoute
   '/app/reports': typeof AppReportsRouteWithChildren
@@ -404,6 +420,7 @@ export interface FileRoutesByTo {
   '/app/settings/dimensions': typeof AppSettingsDimensionsRoute
   '/app/settings/hosting': typeof AppSettingsHostingRoute
   '/app/settings/invoices': typeof AppSettingsInvoicesRoute
+  '/app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/app/settings/payroll': typeof AppSettingsPayrollRoute
   '/app/settings/people': typeof AppSettingsPeopleRoute
   '/app/settings/privacy': typeof AppSettingsPrivacyRoute
@@ -440,6 +457,7 @@ export interface FileRoutesById {
   '/app/documents': typeof AppDocumentsRoute
   '/app/invoices': typeof AppInvoicesRoute
   '/app/move-in': typeof AppMoveInRoute
+  '/app/notifications': typeof AppNotificationsRoute
   '/app/questions': typeof AppQuestionsRoute
   '/app/receipts': typeof AppReceiptsRoute
   '/app/reports': typeof AppReportsRouteWithChildren
@@ -458,6 +476,7 @@ export interface FileRoutesById {
   '/app/settings/dimensions': typeof AppSettingsDimensionsRoute
   '/app/settings/hosting': typeof AppSettingsHostingRoute
   '/app/settings/invoices': typeof AppSettingsInvoicesRoute
+  '/app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/app/settings/payroll': typeof AppSettingsPayrollRoute
   '/app/settings/people': typeof AppSettingsPeopleRoute
   '/app/settings/privacy': typeof AppSettingsPrivacyRoute
@@ -495,6 +514,7 @@ export interface FileRouteTypes {
     | '/app/documents'
     | '/app/invoices'
     | '/app/move-in'
+    | '/app/notifications'
     | '/app/questions'
     | '/app/receipts'
     | '/app/reports'
@@ -513,6 +533,7 @@ export interface FileRouteTypes {
     | '/app/settings/dimensions'
     | '/app/settings/hosting'
     | '/app/settings/invoices'
+    | '/app/settings/notifications'
     | '/app/settings/payroll'
     | '/app/settings/people'
     | '/app/settings/privacy'
@@ -547,6 +568,7 @@ export interface FileRouteTypes {
     | '/app/documents'
     | '/app/invoices'
     | '/app/move-in'
+    | '/app/notifications'
     | '/app/questions'
     | '/app/receipts'
     | '/app/reports'
@@ -564,6 +586,7 @@ export interface FileRouteTypes {
     | '/app/settings/dimensions'
     | '/app/settings/hosting'
     | '/app/settings/invoices'
+    | '/app/settings/notifications'
     | '/app/settings/payroll'
     | '/app/settings/people'
     | '/app/settings/privacy'
@@ -599,6 +622,7 @@ export interface FileRouteTypes {
     | '/app/documents'
     | '/app/invoices'
     | '/app/move-in'
+    | '/app/notifications'
     | '/app/questions'
     | '/app/receipts'
     | '/app/reports'
@@ -617,6 +641,7 @@ export interface FileRouteTypes {
     | '/app/settings/dimensions'
     | '/app/settings/hosting'
     | '/app/settings/invoices'
+    | '/app/settings/notifications'
     | '/app/settings/payroll'
     | '/app/settings/people'
     | '/app/settings/privacy'
@@ -761,6 +786,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMoveInRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/notifications': {
+      id: '/app/notifications'
+      path: '/notifications'
+      fullPath: '/app/notifications'
+      preLoaderRoute: typeof AppNotificationsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/questions': {
       id: '/app/questions'
       path: '/questions'
@@ -885,6 +917,13 @@ declare module '@tanstack/react-router' {
       path: '/invoices'
       fullPath: '/app/settings/invoices'
       preLoaderRoute: typeof AppSettingsInvoicesRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/app/settings/notifications': {
+      id: '/app/settings/notifications'
+      path: '/notifications'
+      fullPath: '/app/settings/notifications'
+      preLoaderRoute: typeof AppSettingsNotificationsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/app/settings/payroll': {
@@ -1069,6 +1108,7 @@ interface AppSettingsRouteChildren {
   AppSettingsDimensionsRoute: typeof AppSettingsDimensionsRoute
   AppSettingsHostingRoute: typeof AppSettingsHostingRoute
   AppSettingsInvoicesRoute: typeof AppSettingsInvoicesRoute
+  AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsPayrollRoute: typeof AppSettingsPayrollRoute
   AppSettingsPeopleRoute: typeof AppSettingsPeopleRoute
   AppSettingsPrivacyRoute: typeof AppSettingsPrivacyRoute
@@ -1086,6 +1126,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsDimensionsRoute: AppSettingsDimensionsRoute,
   AppSettingsHostingRoute: AppSettingsHostingRoute,
   AppSettingsInvoicesRoute: AppSettingsInvoicesRoute,
+  AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsPayrollRoute: AppSettingsPayrollRoute,
   AppSettingsPeopleRoute: AppSettingsPeopleRoute,
   AppSettingsPrivacyRoute: AppSettingsPrivacyRoute,
@@ -1115,6 +1156,7 @@ interface AppRouteChildren {
   AppDocumentsRoute: typeof AppDocumentsRoute
   AppInvoicesRoute: typeof AppInvoicesRoute
   AppMoveInRoute: typeof AppMoveInRoute
+  AppNotificationsRoute: typeof AppNotificationsRoute
   AppQuestionsRoute: typeof AppQuestionsRoute
   AppReceiptsRoute: typeof AppReceiptsRoute
   AppReportsRoute: typeof AppReportsRouteWithChildren
@@ -1144,6 +1186,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppDocumentsRoute: AppDocumentsRoute,
   AppInvoicesRoute: AppInvoicesRoute,
   AppMoveInRoute: AppMoveInRoute,
+  AppNotificationsRoute: AppNotificationsRoute,
   AppQuestionsRoute: AppQuestionsRoute,
   AppReceiptsRoute: AppReceiptsRoute,
   AppReportsRoute: AppReportsRouteWithChildren,
