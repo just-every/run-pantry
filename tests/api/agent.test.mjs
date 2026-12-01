@@ -225,6 +225,52 @@ test('AGENT-008 five collection drafts require exact owner approval, stop at pro
  const viewer=await h.member('synthetic-pantry-20@example.test','viewer');await h.view('collections',viewer,403)
 })
 
+test('AGENT-008 installment proposals require exact owner review of the current balance', async t => {
+  const h = await harness()
+  t.after(h.close)
+  const { collectionsScenario } = await import('./collections-journey.mjs')
+  const { bank, invoices: [invoice, other] } = await collectionsScenario(h)
+  const { today } = await h.view('collections')
+  const dates = [7, 14, 21].map(days => new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10))
+  const read = async () => at((await h.view('collections')).cases, c => c.invoice_id === invoice.id)
+  const preview = 'collections.installments.preview', approve = 'collections.installments.approve'
+  const input = { id: invoice.id, revision: (await read()).revision, dates }
+  const viewer = await h.member('installment-viewer@example.test', 'viewer')
+  await h.command(preview, input, viewer, 403)
+  await h.command(preview, { ...input, dates: [dates[0], dates[0]] }, undefined, 400)
+  await h.command(preview, { ...input, dates: ['2026-01-31', dates[0]] }, undefined, 400)
+  const first = await h.command(preview, input)
+  let proposal = (await read()).installmentPlan.proposal
+  assert.equal(proposal.revision, first.revision)
+  assert.equal(proposal.needsReview, false)
+  assert.deepEqual(proposal.installments, dates.map((dueDate, i) => ({ dueDate, amountCents: [3334, 3333, 3333][i] })))
+  assert.equal(proposal.installments.reduce((sum, p) => sum + p.amountCents, 0), 10000)
+  await h.command(approve, { id: invoice.id, revision: first.revision }, viewer, 403)
+  await h.command(approve, { id: other.id, revision: first.revision }, undefined, 409)
+
+  await h.command('payment.record', { direction: 'received', contactId: invoice.customer_id, date: today,
+    amount: '25.00', bankAccountId: bank.id, allocations: [{ targetId: invoice.id, amount: '25.00' }] })
+  await h.command(approve, { id: invoice.id, revision: first.revision }, undefined, 409)
+  const stale = await read()
+  assert.equal(stale.currentOpen, 7500)
+  assert.equal(stale.installmentPlan.proposal.needsReview, true)
+  assert.equal(stale.installmentPlan.proposal.approvedAt, undefined)
+
+  const before = await h.view('reports/trial-balance?to=' + today + '&basis=accrual')
+  const mailCount = h.mail.length
+  const fresh = await h.command(preview, { ...input, revision: stale.revision })
+  await h.command(approve, { id: invoice.id, revision: first.revision }, undefined, 409)
+  await h.command(approve, { id: invoice.id, revision: fresh.revision })
+  await h.command(approve, { id: invoice.id, revision: fresh.revision }, undefined, 409)
+  proposal = (await read()).installmentPlan.proposal
+  assert.deepEqual(proposal.installments, dates.map(dueDate => ({ dueDate, amountCents: 2500 })))
+  assert.equal(proposal.openCents, 7500)
+  assert.equal(proposal.approvedBy, 'owner@example.test')
+  assert.equal(proposal.needsReview, false)
+  assert.equal(h.mail.length, mailCount)
+  assert.deepEqual(await h.view('reports/trial-balance?to=' + today + '&basis=accrual'), before)
+})
+
 test('AGENT-007 book questions equal posted reports on both bases, explain comparisons and save as custom reports', async t => {
   const h=await harness();t.after(h.close)
   const {acct}=await books(h)

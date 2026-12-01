@@ -7,6 +7,7 @@ import { customerRecipients } from '../customer-profile'
 import { invoice } from '../invoices'
 import { date,now,requireThat,text,uid,type Data } from '../core'
 import { all,audit,changed,guard,one,q,run } from '../db'
+import { installmentCommands, installmentViews } from './installments'
 const owner=(c:Context)=>must(c.actor,'owner')
 async function current(c:Context,id:string){const i=await invoice(c.db,id),row=await one(c.db,'SELECT * FROM pt_collection_cases WHERE invoice_id=?',id);requireThat(row,'Prepare a collection draft first',404);return {i,row}}
 async function allowedNow(c:Context,i:Data,row:Data,today:string){
@@ -19,8 +20,9 @@ async function allowedNow(c:Context,i:Data,row:Data,today:string){
  requireThat(!await one(c.db,"SELECT target_id FROM pt_integration_requests WHERE target_id=? AND target_kind='invoice'",i.id),'App-issued invoice: leave collection to its originating app',409)
 }
 export async function collectionsView(c:Context){owner(c);const rows=await all(c.db,'SELECT c.*,i.number,p.name AS customer FROM pt_collection_cases c JOIN pt_invoices i ON i.id=c.invoice_id JOIN pt_contacts p ON p.id=i.customer_id ORDER BY i.due_date,c.invoice_id')
- for(const row of rows){row.evidence=JSON.parse(row.evidence);const i=await invoice(c.db,row.invoice_id);row.currentOpen=i.open_cents;row.currentStatus=i.open_cents<=0?'paid':row.status;row.sends=await all(c.db,'SELECT s.*,d.status,d.detail FROM pt_collection_sends s JOIN pt_deliveries d ON d.id=s.delivery_id WHERE s.invoice_id=? ORDER BY s.at',row.invoice_id)}
- return {cases:rows,today:businessDay((await sendingSettings(c.db)).time_zone)}
+ const today=businessDay((await sendingSettings(c.db)).time_zone),plans=await installmentViews(c.db,today)
+ for(const row of rows){delete row.installment_proposal;row.installmentPlan=plans.get(row.invoice_id);row.evidence=JSON.parse(row.evidence);const i=await invoice(c.db,row.invoice_id);row.currentOpen=i.open_cents;row.currentStatus=i.open_cents<=0?'paid':row.status;row.sends=await all(c.db,'SELECT s.*,d.status,d.detail FROM pt_collection_sends s JOIN pt_deliveries d ON d.id=s.delivery_id WHERE s.invoice_id=? ORDER BY s.at',row.invoice_id)}
+ return {cases:rows,today}
 }
 const prepare:Command={need:'owner',async run(c){owner(c);const today=businessDay((await sendingSettings(c.db)).time_zone)
  for(const row of await all(c.db,"SELECT id FROM pt_invoices WHERE kind='invoice' AND status='issued' AND void_date IS NULL AND due_date<? ORDER BY due_date,id",today)){
@@ -55,4 +57,4 @@ const hold:Command={need:'owner',async run(c,b){owner(c);const {i,row}=await cur
  requireThat(!promise||promise>=businessDay((await sendingSettings(c.db)).time_zone),'A new promise must be today or later')
  await run(c.db,[authority(c.actor,'owner'),q('UPDATE pt_collection_cases SET status=?,promise_date=?,reply_note=?,approved_by=NULL,approved_revision=NULL,revision=?,updated_at=? WHERE invoice_id=? AND revision=?',b.status,promise,note,uid(),now(),i.id,b.revision),changed(),q('UPDATE pt_invoices SET reminders_paused=1 WHERE id=?',i.id),audit(who(c.actor),'collections.hold','invoice',i.id,{status:b.status,promiseDate:promise,note,ordinaryReminders:'Paused; owner can resume in invoice settings'})]);return collectionsView(c)
 }}
-export const collectionCommands:Record<string,Command>={'collections.prepare':prepare,'collections.save':save,'collections.approve':approve,'collections.send':send,'collections.hold':hold}
+export const collectionCommands:Record<string,Command>={'collections.prepare':prepare,'collections.save':save,'collections.approve':approve,'collections.send':send,'collections.hold':hold,...installmentCommands}

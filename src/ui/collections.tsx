@@ -1,3 +1,4 @@
+import { useState, type ChangeEvent } from 'react'
 import { Card,Field,Form,PageHead,Table,command,day,usd,useView,Loading,type D } from './kit'
 export function Collections(){const {data,error,reload}=useView<D>('collections')
  if(!data)return <Loading error={error} what="collection drafts"/>
@@ -11,6 +12,7 @@ export function Collections(){const {data,error,reload}=useView<D>('collections'
  <Table heads={['Payment date','Reference','Amount']} figures={[2]} empty="No prior payments are recorded for this customer.">{c.evidence.paymentHistory.map((p:D,i:number)=><tr key={i}><td>{day(p.payment_date)}</td><td>{p.reference||'—'}</td><td>{usd(p.amount_cents)}</td></tr>)}</Table>
  <Table heads={['Prior invoice message','Outcome','Date']} empty="No previous invoice correspondence is recorded.">{c.evidence.correspondence.map((d:D)=><tr key={d.id}><td>{d.subject}</td><td>{d.status}</td><td>{day(d.at)}</td></tr>)}</Table>
  </details>
+ {(c.installmentPlan?.maxCount>0||c.installmentPlan?.proposal)&&<InstallmentPlan draft={c} today={data.today} reload={reload}/>}
  {!['paid','disputed','stopped'].includes(c.currentStatus)&&<><Form label="Save collection draft" submit={b=>command('collections.save',{...b,id:c.invoice_id,revision:c.revision})} onDone={reload}>
  <Field label="Collection subject" name="subject" defaultValue={c.subject} required maxLength={200}/><Field label="Collection message" name="body" type="textarea" defaultValue={c.body} required maxLength={4000}/>
  </Form>
@@ -24,4 +26,38 @@ export function Collections(){const {data,error,reload}=useView<D>('collections'
  <Table heads={['Collection send','Outcome','Detail']} empty="No collection messages claimed for this invoice.">{c.sends.map((s:D)=><tr key={s.id}><td>{day(s.at)}</td><td>{s.status}</td><td>{s.detail||'—'}</td></tr>)}</Table>
  </Card>)}
  </>
+}
+
+function InstallmentPlan({ draft, today, reload }: { draft: D; today: string; reload: () => Promise<void> }) {
+ const { maxCount, proposal } = draft.installmentPlan
+ const [count, setCount] = useState<number>(proposal?.installments.length ?? 3)
+ const installments = Math.min(count, maxCount)
+ return <details>
+  <summary>Installment proposal</summary>
+  {maxCount > 0 && <Form label="Preview installments" onDone={reload} submit={fields => command('collections.installments.preview', {
+   id: draft.invoice_id, revision: draft.revision,
+   dates: Array.from({ length: installments }, (_, i) => fields[`dueDate${i}`]),
+  })}>
+   <p>Choose due dates to split the open balance. Approval records the proposed schedule in Pantry.</p>
+   <Field label="Number of installments" name="count" required value={String(installments)}
+    options={Array.from({ length: maxCount - 1 }, (_, i) => ({ value: String(i + 2), label: String(i + 2) }))}
+    onChange={(event: ChangeEvent<HTMLSelectElement>) => setCount(Number(event.target.value) || 3)}/>
+   {Array.from({ length: installments }, (_, i) =>
+    <Field key={i} label={`Installment ${i + 1} due date`} name={`dueDate${i}`} type="date" min={today}
+     defaultValue={proposal?.installments[i]?.dueDate} required/>)}
+  </Form>}
+  {proposal && <>
+   <p>Proposed total {usd(proposal.openCents)}.</p>
+   <Table heads={['Due date','Installment amount']} figures={[1]} caption="Installment proposal">
+    {proposal.installments.map((p: { dueDate: string; amountCents: number }) =>
+     <tr key={p.dueDate}><td>{day(p.dueDate)}</td><td>{usd(p.amountCents)}</td></tr>)}
+   </Table>
+   {proposal.approvedAt && <p>Approved by {proposal.approvedBy} on {day(proposal.approvedAt)}.</p>}
+   {proposal.needsReview && <p>This proposal requires a fresh review.</p>}
+   {!proposal.needsReview && !proposal.approvedAt && <Form key={proposal.revision} label="Approve installment proposal"
+    onDone={reload} submit={() => command('collections.installments.approve', { id: draft.invoice_id, revision: proposal.revision })}>
+    {null}
+   </Form>}
+  </>}
+ </details>
 }

@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1c048aae78966351ec4475400e45421b98ae305508fa41c952b38de547f79069",
+      "sha256": "50b69c27e5a687b3d9b55ec67b66ca8440b8479dd690b17e68139f32e82708ed",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a38c6429d7701ea0b85f2d2174e3a8ffafc152400cae16a54042c8323fe09160",
+      "sha256": "9f36f163cdefa2d838fd2b8318f820a65786bd9103ee5c185f69d39ddde42019",
       "executable": false
     },
     "DEMO.md": {
@@ -929,6 +929,10 @@
     },
     "migrations/core/0125_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0126_collection_installments.sql": {
+      "sha256": "56337c8a7db2f6262da35641019b557bce18fb0ac8e4d981c9558d485b6a0c17",
       "executable": false
     },
     "migrations/rewrites.json": {
@@ -4592,7 +4596,11 @@
       "executable": false
     },
     "src/pantry/collections/index.ts": {
-      "sha256": "ddc04be2ccf34f344ce9fbf60bdb3f521ef68fd687d98038d123674a7af02084",
+      "sha256": "196f82936e64cc2d8b286430688af10c248f05bf9bffa45ada122891e8fb8d5c",
+      "executable": false
+    },
+    "src/pantry/collections/installments.ts": {
+      "sha256": "3f5e4a6354d03e15b86d25c98c9ea09fb88741493a0c752056a4a7358e070a3c",
       "executable": false
     },
     "src/pantry/connected-match.ts": {
@@ -6552,7 +6560,7 @@
       "executable": false
     },
     "src/ui/collections.tsx": {
-      "sha256": "e497b6769686f405ac973f6005c77f6ee4f994d17749393f8f2fbe01eaa455fe",
+      "sha256": "12ce47cd0ae43176e196356ad317ef306b265e07f51ec1299f296e1bf9f83775",
       "executable": false
     },
     "src/ui/connected-settings.tsx": {
@@ -7008,7 +7016,7 @@
       "executable": false
     },
     "tests/api/agent.test.mjs": {
-      "sha256": "d96c0e33582bd31f14bd496e49553b7804cf129b45ebe5c7ad1db8664f8e7d9f",
+      "sha256": "1f8a3d4aefde9eeeb7cff9360db9eb86d5bc0e4f138546e214c956a48a261bc0",
       "executable": false
     },
     "tests/api/approved-write-off-journey.mjs": {
@@ -7412,7 +7420,7 @@
       "executable": false
     },
     "tests/app/collections-journey.mjs": {
-      "sha256": "6c0203c1a2b24f028554343dd41676df4a920e192c58ae106bd669b6c9c05501",
+      "sha256": "bf925075c1c7c4bf18c57623fc593018e5aef5b195162f18b500bed98f07f604",
       "executable": false
     },
     "tests/app/custom-reports.test.mjs": {
