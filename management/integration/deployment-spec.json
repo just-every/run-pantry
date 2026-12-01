@@ -770,6 +770,12 @@
       "name": "0125_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0126_learned_draft_approval.sql",
+      "sha256": "e9a5964b1c65b014460a7c0d1deb91e8df18c0e2e33667d8949a05a6f5ab4a22",
+      "sql": "-- Earlier recommendations approved manual preparation only. A new review\n-- identifies the local approver and the last journal posted before approval.\nALTER TABLE pt_learned_recognition ADD COLUMN draft_approval_operator_id TEXT;\nALTER TABLE pt_learned_recognition ADD COLUMN draft_approval_journal_number INTEGER;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
