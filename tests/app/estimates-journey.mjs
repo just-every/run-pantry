@@ -24,7 +24,12 @@ export async function estimatesJourney(t) {
     const r = await owner.request.post(`${origin}/api/pantry/command/${op}`, { headers: { origin }, data })
     assert.equal(r.status(), 200, `${op}: ${await r.text()}`); return r.json()
   }
-  const view = async path => { const r = await owner.request.get(`${origin}/api/pantry/${path}`); assert.equal(r.status(), 200, await r.text()); return r.json() }
+  const view = async path => {
+    // UI interactions between reads can outlast the local Worker's idle connection.
+    const r = await owner.request.get(`${origin}/api/pantry/${path}`, { headers: { connection: 'close' } })
+    assert.equal(r.status(), 200, await r.text())
+    return r.json()
+  }
   await command('entity.save', { legalName: 'Juniper Studio LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-01-01' })
   await command('chart.start', {})
   const state = await view('state'), accounts = Object.fromEntries(state.accounts.map(a => [a.code, a.id]))
