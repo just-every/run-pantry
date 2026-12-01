@@ -1,4 +1,4 @@
-import { authority, who } from '../access'
+import { who } from '../access'
 import { bankAuthority } from '../access-policy/banks'
 import type { Command, Context } from '../context'
 import { date, Fault, list, now, quantity, requireThat, scale, text, uid, type Data } from '../core'
@@ -23,6 +23,7 @@ const paidInvoice = `SELECT i.id, c.id AS discount_id, c.early_detail AS discoun
     AND c.early_discount = 1 AND c.early_reversal_id IS NULL AND c.void_date IS NULL AND c.status = 'issued'
   WHERE i.id = ?1 AND i.issue_date <= ?2 AND i.kind = 'invoice' AND i.status = 'issued'
     AND i.opening = 0 AND i.void_date IS NULL AND i.journal_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM pt_stripe_payments p WHERE p.invoice_id = i.id AND p.disputed_cents > 0)
     AND NOT EXISTS (SELECT 1 FROM pt_invoices other WHERE other.credit_for = i.id
       AND other.kind = 'credit' AND other.status = 'issued' AND other.void_date IS NULL AND other.early_discount = 0)
     AND i.total_cents > COALESCE(c.total_cents, 0)
@@ -92,6 +93,7 @@ async function quote(db: D1Database, invoiceId: string, day: string, selections:
     const tax = line.tax_cents - (discount?.reduction ?? 0) - (returned?.taxCents ?? 0)
     const taxAccountId = taxAccounts.get(line.tax_code) ?? null
     requireThat(net >= 0 && tax >= 0 && (!tax || taxAccountId), `Review the original discounts and tax for ${line.description}`, 409)
+    // Prorate the remaining cents so returning the final quantity uses up any rounding remainder.
     return {
       lineId: selection.lineId, quantityMilli: selection.quantityMilli, description: line.description,
       netCents: scale(net, selection.quantityMilli, remaining), taxCents: scale(tax, selection.quantityMilli, remaining),

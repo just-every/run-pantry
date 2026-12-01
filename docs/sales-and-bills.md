@@ -9,6 +9,12 @@
 
 An issued invoice never changes. To correct one, choose **Issue a credit**, which is approved and issued the same way and reduces what the customer owes.
 
+### Refund items on a paid invoice
+
+Open the paid invoice and choose **Refund invoice items**. Enter the quantities to return, select your cash-on-hand asset account, and choose **Prepare item refund**. Review the net and tax amounts calculated from the original sale, then approve the refund. For a team member without a self-approval allowance, a second person with the posting grant approves it.
+
+After returning the cash, choose **Record cash refund**. Pantry issues an RR-numbered receipt on the invoice with a link to the journal entry. The invoice stays paid and its receivables aging is unchanged.
+
 ## Send it, and Pantry follows up
 
 Open an issued invoice and choose **Send invoice**. Pantry emails it to the customer's address (or the addresses you type) with the PDF attached and a link to the invoice's own page, where the customer can read it, download the PDF and pay. The panel shows when it was **sent** and when the customer first **viewed** it; opening the link yourself while signed in does not count.

@@ -41,14 +41,14 @@ export function InvoiceRefunds({ invoice, receipts, onDone }: { invoice: D; rece
         <h3>{r.number ? `Refund receipt ${r.number}` : 'Cash refund'} <Chip>{r.status}</Chip></h3>
         <p>{r.customer_name} · {r.invoice_number} · {day(r.refund_date)} · {r.cash_account_name} · {usd(r.amount_cents)}</p>
         <Table heads={['Item', 'Quantity', 'Net', 'Tax']} figures={[1, 2, 3]}>
-          {r.lines.map((line: D) => <tr key={line.lineId}><td>{line.description}</td><td>{line.quantityMilli / 1000}</td><td>{usd(line.netCents)}</td><td>{usd(line.taxCents)}</td></tr>)}
+          {r.lines.map((line: D) => <tr key={line.lineId}><td>{line.description}</td><td className="fig">{line.quantityMilli / 1000}</td><td className="fig">{usd(line.netCents)}</td><td className="fig">{usd(line.taxCents)}</td></tr>)}
         </Table>
         {r.journal_id && <a href={`/app/reports?record=${encodeURIComponent(`entry:${r.journal_id}`)}`}>View refund journal entry</a>}
         {mayManage && actor.can.post && <div className="row-actions">
           {r.status === 'draft' && (mayApprove
             ? <Action run={() => change('approve', r, { limitRevision: state.settings.issuingLimits.effective?.revision })}>Approve item refund</Action>
             : <span className="hint">A second person with the posting grant must approve this refund.</span>)}
-          {r.status === 'approved' && <Action run={() => change('post', r)}>Record cash refund</Action>}
+          {r.status === 'approved' && <><span className="hint">Record the refund after you return the cash.</span><Action run={() => change('post', r)}>Record cash refund</Action></>}
           {['draft', 'approved'].includes(r.status) && <Action run={() => change('cancel', r)}>Cancel item refund</Action>}
         </div>}
       </section>

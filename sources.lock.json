@@ -228,7 +228,7 @@
       "executable": false
     },
     "docs/sales-and-bills.md": {
-      "sha256": "6d14c0384314d80419a10cfe5410a58d9770cabc61c70920467e008079f88cea",
+      "sha256": "68d3a74aad57bd37614a88281e6eff18996c63ca66e5cd595332bd5ba62e01d3",
       "executable": false
     },
     "docs/site.json": {
@@ -5628,7 +5628,7 @@
       "executable": false
     },
     "src/pantry/refunds/invoice-refunds.ts": {
-      "sha256": "e1850a6b32a18baaf51a7715a2c455fc6f17cd2c3e4fdbad05323709dd246e86",
+      "sha256": "d620dfbf27912744b527c33d9675d47e24d4f56b79f65f49273ecdaa7828380f",
       "executable": false
     },
     "src/pantry/refunds/posting.ts": {
@@ -6712,7 +6712,7 @@
       "executable": false
     },
     "src/ui/invoice-refunds.tsx": {
-      "sha256": "93f1b18b670c9c92a89277ee132e66a9f556f6769225951fa076aaa979e28aa9",
+      "sha256": "9bc6ada27077df92f9440a540f5461bfc74ddf5a0908f075e5bed7785e284f00",
       "executable": false
     },
     "src/ui/invoice-template-editor.tsx": {
@@ -7488,7 +7488,7 @@
       "executable": false
     },
     "tests/app/invoice-refunds.test.mjs": {
-      "sha256": "69e05f23c51d42bd1fc507fbd3a97ff42910916c0f87e98d3d00e92a674ec279",
+      "sha256": "c094a6b21e94ec9341432a78f0073473e4d2a2decb60d4be08c88cd2c5e14ef6",
       "executable": false
     },
     "tests/app/late-fee-journey.mjs": {
