@@ -791,6 +791,12 @@
     },
     {
       "binding": "DB",
+      "name": "0126_collection_installments.sql",
+      "sha256": "56337c8a7db2f6262da35641019b557bce18fb0ac8e4d981c9558d485b6a0c17",
+      "sql": "ALTER TABLE pt_collection_cases ADD COLUMN installment_proposal TEXT\n  CHECK (installment_proposal IS NULL OR json_valid(installment_proposal));\n"
+    },
+    {
+      "binding": "DB",
       "name": "0126_invoice_refunds.sql",
       "sha256": "e8b9afd3547cde981f756dcc7b439ee09214f8afb2ca6b861ed225b7bf1cc017",
       "sql": "CREATE TABLE pt_invoice_refunds (\n id TEXT PRIMARY KEY,\n sequence INTEGER UNIQUE,\n invoice_id TEXT NOT NULL REFERENCES pt_invoices(id),\n discount_credit_id TEXT REFERENCES pt_invoices(id),\n refund_date TEXT NOT NULL,\n cash_account_id TEXT NOT NULL REFERENCES pt_accounts(id),\n lines TEXT NOT NULL CHECK (json_valid(lines) AND json_array_length(lines) > 0),\n amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),\n status TEXT NOT NULL CHECK (status IN ('draft', 'approved', 'recorded', 'canceled')),\n prepared_by TEXT NOT NULL,\n approved_by TEXT,\n journal_id TEXT UNIQUE REFERENCES pt_journal_entries(id),\n revision TEXT NOT NULL,\n created_at TEXT NOT NULL,\n CHECK ((status = 'recorded') = (sequence IS NOT NULL AND journal_id IS NOT NULL)),\n CHECK (status NOT IN ('approved', 'recorded') OR approved_by IS NOT NULL)\n);\nCREATE INDEX pt_invoice_refunds_source ON pt_invoice_refunds(invoice_id, status, id);\n"

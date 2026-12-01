@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "81401b540ee71e499992c0126729e60d127decb39a0ee11accfec24e45177079",
+      "sha256": "5b25fe21390c53519dddc990c75f52d8d1c03c8f67d445e7e8998b9b22813234",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5022b4dbbaf577b8b344212010d9a40e84b706e859cf3f882314b2e76177d696",
+      "sha256": "a8689cae152d9be51c15bcf16c31c13f3c6e1a1d17ffe455ac67ad375d6ad751",
       "executable": false
     },
     "DEMO.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "9d606cd2717d6b97ddc47d99d96daacba3ff4d7318605946c3a1cc4739c54267",
+      "sha256": "8cc4a93ca3a9f6ebfc9b8b8aee8ddcd27fa4eac68f7a80bbfb39b560ae2c2c10",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -941,6 +941,10 @@
     },
     "migrations/core/0126_cardholder_receipts.sql": {
       "sha256": "b358b46b8d54d7fd6cfc0fc33f08ad0d2f9b5d776ec4efb1426e37aa0457066d",
+      "executable": false
+    },
+    "migrations/core/0126_collection_installments.sql": {
+      "sha256": "56337c8a7db2f6262da35641019b557bce18fb0ac8e4d981c9558d485b6a0c17",
       "executable": false
     },
     "migrations/core/0126_invoice_refunds.sql": {
@@ -4644,7 +4648,11 @@
       "executable": false
     },
     "src/pantry/collections/index.ts": {
-      "sha256": "ddc04be2ccf34f344ce9fbf60bdb3f521ef68fd687d98038d123674a7af02084",
+      "sha256": "196f82936e64cc2d8b286430688af10c248f05bf9bffa45ada122891e8fb8d5c",
+      "executable": false
+    },
+    "src/pantry/collections/installments.ts": {
+      "sha256": "14b62f32552bb133845202fdd1e22b2766596697a60573aea4dd3a0608729faf",
       "executable": false
     },
     "src/pantry/connected-match.ts": {
@@ -6636,7 +6644,7 @@
       "executable": false
     },
     "src/ui/collections.tsx": {
-      "sha256": "e497b6769686f405ac973f6005c77f6ee4f994d17749393f8f2fbe01eaa455fe",
+      "sha256": "3927d016fa9a2a83ebe466671d73e4b04efab34018df8a13619e50cc7b2cb76d",
       "executable": false
     },
     "src/ui/connected-settings.tsx": {
@@ -7112,7 +7120,7 @@
       "executable": false
     },
     "tests/api/agent.test.mjs": {
-      "sha256": "8bafce1fa48b4ad54c2826a3b1a7afb40bed78d6a46d57c511760b1acda666bc",
+      "sha256": "6d25c435a4a2611fac7df4137b73692d3c01e8de07a43eb8f2f5c5436cd6efde",
       "executable": false
     },
     "tests/api/approved-write-off-journey.mjs": {
@@ -7528,7 +7536,7 @@
       "executable": false
     },
     "tests/app/collections-journey.mjs": {
-      "sha256": "6c0203c1a2b24f028554343dd41676df4a920e192c58ae106bd669b6c9c05501",
+      "sha256": "96d63670e7c9ccbf8222ad5c6e78559c12ea164c6f7f0a0ed446afdf8546e835",
       "executable": false
     },
     "tests/app/custom-reports.test.mjs": {
@@ -7800,7 +7808,7 @@
       "executable": false
     },
     "tests/restore/journey.mjs": {
-      "sha256": "a06a9cc3a323a2b532347e8989ff348716daf869b8fd1e145ce75e319332c38d",
+      "sha256": "0ff64df22b218d88b54a31edb19d95c3185ddd6d98fd05bae6f354dafcb169a2",
       "executable": false
     },
     "tests/restore/restore.test.mjs": {
