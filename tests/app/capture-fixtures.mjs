@@ -1,4 +1,6 @@
-// Synthetic evidence only: two readable receipts on a desk, and a valid three-page PDF.
+import { deflateSync } from 'node:zlib'
+
+// Synthetic evidence only: two readable receipts on a desk, and valid PDFs.
 export async function receiptPhoto(page, number) {
   const bytes = await page.evaluate(number => {
     const canvas = document.createElement('canvas'); canvas.width = 1000; canvas.height = 720
@@ -19,15 +21,22 @@ export async function receiptPhoto(page, number) {
 }
 
 export function threePagePdf(number) {
-  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>']
-  for (let page = 1; page <= 3; page++) {
-    const stream = `BT /F1 20 Tf 60 720 Td (Synthetic Pantry ${number} - page ${page} of 3) Tj 0 -40 Td (Cedar Studio - supporting receipt document) Tj ET\n`
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 9 0 R >> >> /Contents ${page * 2 + 2} 0 R >>`, `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`)
-  }
+  const pages = [1, 2, 3].map(page => [[60, 720, `Synthetic Pantry ${number} - page ${page} of 3`], [60, 680, 'Cedar Studio - supporting receipt document']])
+  return selectablePdf(pages, { width: 612, height: 792, fontSize: 20 })
+}
+
+export function selectablePdf(pages, { width = 320, height = 400, fontSize = 14 } = {}) {
+  const kids = pages.map((_, i) => `${i * 2 + 3} 0 R`).join(' '), font = pages.length * 2 + 3
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`]
+  pages.forEach((runs, i) => {
+    const stream = deflateSync(runs.map(([x, y, text]) => `BT /F1 ${fontSize} Tf ${x} ${y} Td (${text.replace(/[\\()]/g, '\\$&')}) Tj ET`).join('\n'))
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${i * 2 + 4} 0 R >>`,
+      `<< /Length ${stream.length} /Filter /FlateDecode >>\nstream\n${stream.toString('latin1')}\nendstream`)
+  })
   objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
   let pdf = '%PDF-1.4\n', offsets = [0]
-  objects.forEach((object, i) => { offsets.push(Buffer.byteLength(pdf)); pdf += `${i + 1} 0 obj\n${object}\nendobj\n` })
-  const xref = Buffer.byteLength(pdf)
+  objects.forEach((object, i) => { offsets.push(pdf.length); pdf += `${i + 1} 0 obj\n${object}\nendobj\n` })
+  const xref = pdf.length
   pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.slice(1).map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
-  return Buffer.from(pdf)
+  return Buffer.from(pdf, 'latin1')
 }

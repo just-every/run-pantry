@@ -8,8 +8,9 @@ function ReadingCard({ reader, onChange }: { reader: D; onChange: () => Promise<
   const saved = reader.saved, [provider, setProvider] = useState<string>(saved?.provider ?? 'anthropic'), [check, setCheck] = useState<D | null>(null)
   const chip = reader.unavailable ? <Chip>Not available here</Chip> : reader.missing ? <Chip tone="warn">No key</Chip> : <Chip tone="good">Reading receipts</Chip>
   return <section id="ai-reading"><Card title={<><Icon name="agent" /> AI reading</>} actions={chip}>
+    {(reader.unavailable || reader.missing) && <p>Pantry can suggest a vendor, date and total from PDFs with selectable text without an AI key.</p>}
     {reader.unavailable ? <p>{reader.unavailable}</p> : <>
-      <p>{reader.missing ? `${reader.missing} ` : ''}Pantry reads each receipt's vendor, date, total and tax with your own AI provider account, and a person accepts before anything is attached.</p>
+      <p>Connect your own AI provider to read photos, scans and additional receipt fields such as tax.</p>
       <details className="details setup-steps"><summary>Set up AI reading: get a key</summary><ol>
         <li><strong>Anthropic:</strong> open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com → API keys</a>, choose <strong>Create Key</strong>, and copy it. An organization key that is not tied to one workspace also needs that workspace’s ID (Console → Workspaces).</li>
         <li><strong>OpenAI or another OpenAI-compatible provider:</strong> open <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">platform.openai.com → API keys</a>, create a key, and enter a model that reads images and PDFs.</li>

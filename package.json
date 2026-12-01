@@ -45,6 +45,7 @@
     "hono": "4.13.7",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "unpdf": "2.2.3",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {

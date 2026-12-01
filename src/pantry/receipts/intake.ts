@@ -6,6 +6,7 @@ import type { Bindings } from '../../auth.server'
 import { now, uid, type Data } from '../core'
 import { all, audit, one, q, run, type AuditActor, type Sql } from '../db'
 import { documentStatements, type NewDocument } from '../documents'
+import { readPdf, type PdfEvidence } from './pdf-reading'
 import { readReceipt, ReaderError, type Category, type Reading, type ReceiptInput } from './reader'
 import { readerState } from './settings'
 import { flagDuplicate, vendorKey } from './duplicates'
@@ -26,10 +27,22 @@ export async function categories(db: D1Database): Promise<(Category & { id: stri
   return all(db, "SELECT id, code, name FROM pt_accounts WHERE active = 1 AND type = 'expense' ORDER BY code")
 }
 
-export type ReadOutcome = { status: 'read' | 'failed' | 'no-key' | 'unavailable'; note: string; model: string | null; reading: Reading | null }
+export type ReadOutcome = { status: 'read' | 'failed' | 'no-key' | 'unavailable'; note: string; model: string | null; reading: Reading | null; pdf?: PdfEvidence }
 
-export async function readWith(db: D1Database, env: Bindings, input: ReceiptInput | string): Promise<ReadOutcome> {
+export function pdfEvidence(r: Data): PdfEvidence | undefined {
+  return r.read_match_fields ? JSON.parse(r.read_match_fields).pdf : undefined
+}
+
+export async function readWith(db: D1Database, env: Bindings, input: ReceiptInput | string, options: { localPdf?: boolean } = {}): Promise<ReadOutcome> {
   const state = await readerState(db, env)
+  if (options.localPdf && !('config' in state) && typeof input !== 'string' && input.kind === 'pdf') {
+    const local = await readPdf(input.bytes)
+    if (local) {
+      const { evidence, ...fields } = local
+      return { status: 'read', note: '', model: null, pdf: evidence, reading: { ...fields, receipt: true, tax: null, category: null, note: '' } }
+    }
+    return { status: 'failed', note: 'Pantry could not suggest details from the PDF. Enter them from the original.', model: null, reading: null }
+  }
   if ('unavailable' in state) return { status: 'unavailable', note: state.unavailable, model: null, reading: null }
   if ('missing' in state) return { status: 'no-key', note: state.missing, model: null, reading: null }
   if (typeof input === 'string') return { status: 'failed', note: input, model: null, reading: null }
@@ -45,7 +58,7 @@ export async function readWith(db: D1Database, env: Bindings, input: ReceiptInpu
 /** The receipt columns a reading fills. */
 export async function readingColumns(db: D1Database, r: ReadOutcome) {
   const account = r.reading?.category ? await one<{ id: string }>(db, 'SELECT id FROM pt_accounts WHERE code = ?', r.reading.category) : null
-  return { read_match_fields: JSON.stringify({ tip: r.reading?.tip ?? null, chargedUsd: r.reading?.chargedUsd ?? null, cardLast4: r.reading?.cardLast4 ?? null }), ...await vendorReadingColumns(r.reading?.vendorDetails), read_draft_fields: r.reading?.draft ? JSON.stringify(r.reading.draft) : null, read_status: r.status, read_note: r.note, read_model: r.model, read_at: now(), read_vendor: r.reading?.vendor ?? null, read_invoice_number: r.reading?.invoiceNumber ?? null, read_date: r.reading?.date ?? null, read_total_cents: r.reading?.total ?? null, read_tax_cents: r.reading?.tax ?? null, read_currency: r.reading?.currency ?? null, read_account_id: account?.id ?? null }
+  return { read_match_fields: JSON.stringify({ tip: r.reading?.tip ?? null, chargedUsd: r.reading?.chargedUsd ?? null, cardLast4: r.reading?.cardLast4 ?? null, pdf: r.pdf }), ...await vendorReadingColumns(r.reading?.vendorDetails), read_draft_fields: r.reading?.draft ? JSON.stringify(r.reading.draft) : null, read_status: r.status, read_note: r.note, read_model: r.model, read_at: now(), read_vendor: r.reading?.vendor ?? null, read_invoice_number: r.reading?.invoiceNumber ?? null, read_date: r.reading?.date ?? null, read_total_cents: r.reading?.total ?? null, read_tax_cents: r.reading?.tax ?? null, read_currency: r.reading?.currency ?? null, read_account_id: account?.id ?? null }
 }
 
 export type Arrival = {
@@ -56,7 +69,7 @@ export type Arrival = {
 
 /** Store, read and file one receipt for review; returns its id. A reading made elsewhere (the demo's) is passed as `read`. */
 export async function receive(db: D1Database, env: Bindings, a: Arrival, read?: ReadOutcome) {
-  const outcome = read ?? await readWith(db, env, a.read)
+  const outcome = read ?? await readWith(db, env, a.read, { localPdf: (a.file ?? a.original).mediaType === 'application/pdf' })
   const original = await documentStatements(a.by.email, a.original)
   const file = a.file ? await documentStatements(a.by.email, a.file) : null
   const id = uid(), cols = await readingColumns(db, outcome)

@@ -8,7 +8,7 @@ import { assertOpen, audit, changed, guard, one, periodOpen, q, run } from '../d
 import { entry, entryStatements } from '../journal'
 import type { Command } from '../context'
 import { duplicateOf, noDuplicate, vendorKey } from './duplicates'
-import { receipt } from './intake'
+import { pdfEvidence, receipt } from './intake'
 
 const cashDraft: Command = { need: 'record', async run(c, b) {
   const r = await receipt(c.db, text(b.id, 'Receipt'))
@@ -18,7 +18,10 @@ const cashDraft: Command = { need: 'record', async run(c, b) {
 
   const vendor = text(b.vendor, 'Vendor', 200), day = date(b.date, 'Receipt date')
   const total = cents(b.total, 'Receipt total')
-  const currency = optionalText(b.currency, 'Currency', 3).toUpperCase() || 'USD'
+  const enteredCurrency = optionalText(b.currency, 'Currency', 3).toUpperCase()
+  const pdf = pdfEvidence(r)
+  if (pdf?.confirm.includes('currency')) requireThat(enteredCurrency, 'Confirm the currency shown on the PDF')
+  const currency = enteredCurrency || (pdf && (r.currency ?? r.read_currency)) || 'USD'
   requireThat(currency === 'USD', 'Cash receipt drafts currently use USD; confirm the dollar amount first')
   const expense = await account(c.db, text(b.accountId, 'Expense account'))
   requireThat(expense.active && expense.type === 'expense', 'Choose an active expense account')

@@ -464,6 +464,16 @@ ul.plain li:last-child { border-bottom: 0; }
 .file-thumb { flex: none; width: 36px; height: 44px; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 6px; background: var(--row); }
 .receipt-preview img { display: block; width: 100%; max-height: 320px; object-fit: contain; background: var(--row); border: 1px solid var(--line); border-radius: 12px; }
 .receipt-file { display: flex; align-items: center; gap: 10px; padding: 18px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; background: var(--row); color: var(--ink); overflow-wrap: anywhere; }
+.receipt-pdf summary { cursor: pointer; color: var(--green-ink); font-size: 14px; font-weight: 600; }
+.receipt-pdf-page-picker { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 14px; }
+.receipt-pdf-page-picker select { width: auto; }
+.receipt-pdf-figure { margin: 8px 0 0; }
+.receipt-pdf-page { position: relative; overflow: hidden; border-radius: 4px; box-shadow: 0 0 0 1px var(--line); }
+.receipt-pdf-page canvas { display: block; width: 100%; height: auto; }
+.receipt-pdf-highlight { position: absolute; border: 1.5px solid #146348; background: #42b78233; pointer-events: none; }
+.receipt-pdf-highlight.needs-confirmation { border: 1.5px dashed #974a00; background: #f4ad493f; }
+.receipt-pdf-sources { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; overflow-wrap: anywhere; }
+.receipt-pdf-sources li + li { margin-top: 6px; }
 .receipt-fields { min-width: 0; }
 .read-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .match-choices label { align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }

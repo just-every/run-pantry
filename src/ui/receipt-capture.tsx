@@ -34,10 +34,10 @@ export async function sendReceipt(file: File, source: 'camera' | 'upload', targe
   if (response.status === 401) { window.location.assign('/signin?returnTo=' + encodeURIComponent(window.location.pathname)); throw new Error('Sign in required') }
   const value: any = await response.json().catch(() => ({ error: 'The server sent an unreadable answer' }))
   if (!response.ok) throw new Error(value.error || 'Upload failed')
-  return value as { id: string; duplicate: { id: string } | null }
+  return value as { id: string; duplicate: { id: string } | null; needsConfirmation?: boolean }
 }
 
-type Upload = { name: string; status: string; error?: string; duplicate?: string }
+type Upload = { name: string; status: string; error?: string; duplicate?: string; needsConfirmation?: string }
 type Split = { key: number; file: File; source: 'camera' | 'upload'; finish: (message: string) => void }
 
 /** Camera and file selection keep the original; each selected file has its own outcome. */
@@ -62,7 +62,8 @@ export function CaptureButtons({ target, onDone, compact = false }: { target?: {
           } else {
             update(index, { status: source === 'camera' ? 'Reading the photo…' : 'Reading the file…' })
             const result = await sendReceipt(file, source, target)
-            update(index, { status: 'Saved for review', duplicate: result.duplicate ? result.id : undefined })
+            update(index, { status: 'Saved for review', duplicate: result.duplicate ? result.id : undefined,
+              needsConfirmation: target && result.needsConfirmation ? result.id : undefined })
             try { await onDone(result.id) } catch { update(index, { error: 'The receipt was saved. Refresh Receipts to see it.' }) }
           }
         } catch (e) { update(index, { status: 'Failed', error: (e as Error).message }) }
@@ -82,6 +83,7 @@ export function CaptureButtons({ target, onDone, compact = false }: { target?: {
     {uploads.length > 0 && <ul aria-label="File upload progress" style={{ width: '100%', minWidth: 0 }}>{uploads.map((item, index) => <li key={index} style={{ overflowWrap: 'anywhere' }}>
       <span role="status">{item.name}: {item.status}</span>
       {item.duplicate && <span className="hint"> Duplicate receipt; waiting for your choice. <Link to="/app/receipts" hash={`receipt-${item.duplicate}`}>Review duplicate</Link></span>}
+      {item.needsConfirmation && !item.duplicate && <span className="hint"> <Link to="/app/receipts" hash={`receipt-${item.needsConfirmation}`}>Confirm receipt details</Link></span>}
       {item.error && <p role="alert" className="error">{item.error}</p>}
     </li>)}</ul>}
     {split && <SplitCapture key={split.key} file={split.file} source={split.source} onDone={onDone} onClose={split.finish} />}

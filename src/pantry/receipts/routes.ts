@@ -9,7 +9,7 @@ import { MAX_DOCUMENT_BYTES } from '../documents'
 import type { Command, Context } from '../context'
 import { candidates, matchFacts } from './matches'
 import { documentDuplicates } from './document-intake'
-import { categories, readable, receive, receipt } from './intake'
+import { categories, pdfEvidence, readable, receive, receipt } from './intake'
 import { duplicateDetails, duplicateOf, readFingerprint } from './duplicates'
 import { emailReadable, inboxView, mailCommands, MAX_EMAIL_BYTES, tryLocally } from './mail'
 import { applyRules, attachChosen, reviewCommands } from './review'
@@ -42,6 +42,7 @@ export async function receiptsView(c: Context): Promise<Data> {
     FROM pt_receipts r JOIN pt_documents d ON d.id = r.document_id LEFT JOIN pt_documents f ON f.id = r.file_document_id
     WHERE r.status = 'review' ${selected ? 'AND r.id = ?' : ''} ORDER BY r.received_at DESC LIMIT 100`, ...(selected ? [selected] : []))
   for (const r of review) {
+    r.pdfEvidence = pdfEvidence(r)
     const duplicate = await duplicateOf(c.db, r.id, readFingerprint(r))
     r.duplicate_of = duplicate?.receipt_id ?? null
     r.duplicate_document_id = duplicate?.document_id ?? null
@@ -50,12 +51,12 @@ export async function receiptsView(c: Context): Promise<Data> {
     // Identical bytes can reuse the first copy's accepted facts as editable
     // form defaults, even when this installation has no reading provider.
     if (r.duplicate && r.duplicate_basis === 'file') {
-      r.vendor ??= r.read_vendor ?? r.duplicate.saved_vendor
+      r.vendor ??= r.read_vendor ?? (r.pdfEvidence?.confirm.includes('vendor') ? null : r.duplicate.saved_vendor)
       r.invoice_number ??= r.read_invoice_number ?? r.duplicate.invoice_number
-      r.receipt_date ??= r.read_date ?? r.duplicate.receipt_date
-      r.total_cents ??= r.read_total_cents ?? r.duplicate.total_cents
+      r.receipt_date ??= r.read_date ?? (r.pdfEvidence?.confirm.includes('date') ? null : r.duplicate.receipt_date)
+      r.total_cents ??= r.read_total_cents ?? (r.pdfEvidence?.confirm.includes('total') ? null : r.duplicate.total_cents)
       r.tax_cents ??= r.read_tax_cents ?? r.duplicate.tax_cents
-      r.currency ??= r.read_currency ?? r.duplicate.currency
+      r.currency ??= r.read_currency ?? (r.pdfEvidence?.confirm.includes('currency') ? null : r.duplicate.currency)
       r.account_id ??= r.read_account_id ?? r.duplicate.account_id
     }
     r.vendorProposal = await receiptVendorProposal(c.db, r, c.env)
@@ -104,7 +105,8 @@ export function receiptRoutes(api: Hono<{ Bindings: Bindings }>) {
     if (targetKind) await attachChosen(ctx, id, { kind: targetKind as any, id: targetId })
     else await applyRules(c.env.DB, id)
     const captured = (await receipt(c.env.DB, id))!
-    return c.json({ id, duplicate: await duplicateDetails(c.env.DB, captured.duplicate_document_id ?? captured.duplicate_of) })
+    return c.json({ id, duplicate: await duplicateDetails(c.env.DB, captured.duplicate_document_id ?? captured.duplicate_of),
+      needsConfirmation: captured.status === 'review' && !!pdfEvidence(captured)?.confirm.length })
   })
 
   api.get('/api/pantry/receipts', async c => {
@@ -118,13 +120,14 @@ export function receiptRoutes(api: Hono<{ Bindings: Bindings }>) {
     const actor = await person(c.req.raw, c.env)
     must(actor, 'record')
     const q = c.req.query(), total = q.total ? cents(q.total, 'Total') : null
-    const currency = optionalText(q.currency, 'Currency', 3).toUpperCase() || 'USD'
+    const currency = optionalText(q.currency, 'Currency', 3).toUpperCase()
     const facts = { vendor: optionalText(q.vendor, 'Vendor', 200) || null, invoiceNumber: optionalText(q.invoiceNumber, 'Invoice number', 80) || null, date: q.date ? date(q.date, 'Receipt date') : null, total }
     const r = q.id ? await receipt(c.env.DB, optionalText(q.id, 'Receipt', 80)) : null
     const duplicate = r?.status === 'review' ? await duplicateOf(c.env.DB, r.id, facts) : null
     const original = await duplicateDetails(c.env.DB, duplicate?.document_id ?? null)
-    const found = (await candidates(c.env.DB, facts.total, facts.date, facts.vendor, currency, { tip: q.tip ? cents(q.tip, 'Tip', { zero: true }) : null, chargedUsd: q.chargedUsd ? cents(q.chargedUsd, 'USD charge') : null, cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : null })).slice(0, 6)
-    return c.json({ candidates: offerOriginal(found, original, facts), duplicate: original, duplicateBasis: duplicate?.basis ?? null })
+    const waitingForCurrency = r && pdfEvidence(r)?.confirm.includes('currency') && !/^[A-Z]{3}$/.test(currency)
+    const found = waitingForCurrency ? [] : (await candidates(c.env.DB, facts.total, facts.date, facts.vendor, currency || 'USD', { tip: q.tip ? cents(q.tip, 'Tip', { zero: true }) : null, chargedUsd: q.chargedUsd ? cents(q.chargedUsd, 'USD charge') : null, cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : null })).slice(0, 6)
+    return c.json({ candidates: waitingForCurrency ? [] : offerOriginal(found, original, facts), duplicate: original, duplicateBasis: duplicate?.basis ?? null })
   })
 
   api.get('/api/pantry/receipts/settings', async c => {

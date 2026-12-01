@@ -57,7 +57,7 @@ export async function hostedRestoreFlow(t) {
   assert.equal(original.report.balanced, true)
   assert.equal(original.ledger.accounts.flatMap(account => account.rows).length, 2)
   const item = await active.command('item.save', { name: 'Archived counter service', kind: 'service', rate: '25.50', accountId: acct['4000'], taxCategory: 'non-taxable' })
-  const counterAccount = await active.command('account.save', { code: '1015', name: 'Counter cash', type: 'asset' })
+  const counterAccount = await active.command('account.save', { code: '1015', name: 'Counter cash', type: 'asset', subtype: 'bank' })
   const counterBank = await active.command('bank-account.save', { name: 'Counter checking', institution: 'Fixture Bank', accountId: counterAccount.id, numberLast4: '1573', openingDate: '2025-12-31', openingBalance: '0' })
   const sale = await active.command('sales-receipt.record', { requestId: crypto.randomUUID(), date: '2026-09-28',
     method: 'check', reference: '0042', lines: [{ itemId: item.id, quantity: '2' }] })
