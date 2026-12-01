@@ -8,12 +8,28 @@ import { all, audit, guard, one, q, run, assertOpen, type Sql } from './db'
 import type { Command } from './context'
 import { reconciliationHistory, reconciliationUndoPreview, reconciliationUndoCommands } from './reconciliation-undo'
 
+export function reconciliationRecord(db: D1Database, id: string, key: 'id' | 'statement_id' = 'id') {
+  return one(db, `SELECT * FROM pt_reconciliations WHERE ${key} = ?`, id)
+}
+
+/** A match can cover multiple statements, so use the completed proof for the specific line. */
+export function reconciliationForBankLine(db: D1Database, bankId: string, day: string, lineId: string, matchId: string) {
+  return one<{ id: string }>(db, `
+    SELECT r.id FROM pt_reconciliations r JOIN pt_statements s ON s.id = r.statement_id
+    WHERE r.bank_account_id = ? AND ? BETWEEN s.start_date AND r.end_date
+      AND EXISTS (
+        SELECT 1 FROM json_each(r.proof, '$.lines') AS line
+        WHERE json_extract(line.value, '$.id') = ? AND json_extract(line.value, '$.match') = ?
+      )
+    ORDER BY r.end_date DESC, r.id LIMIT 1`, bankId, day, lineId, matchId)
+}
+
 export async function reconciliationState(db: D1Database, statementId: string): Promise<Data> {
   const statement = await one(db, 'SELECT * FROM pt_statements WHERE id = ?', statementId)
   requireThat(statement, 'Statement not found', 404)
   const bank = (await one(db, 'SELECT * FROM pt_bank_accounts WHERE id = ?', statement.bank_account_id))!
   const feedBalances = await all(db, 'SELECT id, name, balance_cents, balance_as_of, balance_observed_at, kind FROM pt_feed_accounts WHERE bank_account_id = ? AND balance_cents IS NOT NULL', bank.id)
-  const done = await one(db, 'SELECT * FROM pt_reconciliations WHERE statement_id = ?', statement.id)
+  const done = await reconciliationRecord(db, statement.id, 'statement_id')
   const previous = await one(db, 'SELECT * FROM pt_reconciliations WHERE bank_account_id = ? AND end_date < ? ORDER BY end_date DESC LIMIT 1', bank.id, statement.end_date)
   const blockers: { kind: string; message: string; amount?: number; ids?: string[] }[] = []
 

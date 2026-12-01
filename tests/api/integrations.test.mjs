@@ -670,6 +670,12 @@ async function apiWebhookTimeoutsDurableRetriesAndSecretRotation(t) {
 }
 
 
-test('API-001 record-type readers expose bounded native records with granular consent and safe projections',async t=>{
- const {journey}=await import('./resources-journey.mjs');await journey(t)
+test('API-001 and SURFACE-004 expose scoped native records and settlement evidence', async t => {
+  const { journey } = await import('./resources-journey.mjs')
+  const { followInvoiceEvidence, followAppliedAdvanceEvidence } = await import('./mcp-invoice-evidence.mjs')
+  await runJourneys(t, [
+    ['Record-type readers expose bounded native records with granular consent and safe projections', journey],
+    ['MCP follows native invoice evidence through a locked period and enforces each read scope', followInvoiceEvidence],
+    ['MCP follows an applied advance and uses each bank line’s own reconciliation proof', followAppliedAdvanceEvidence],
+  ])
 })

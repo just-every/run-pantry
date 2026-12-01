@@ -19,9 +19,14 @@ import type { Command } from './context'
 
 const DEFAULT_TASKS = ['Review the trial balance', 'Review receivables and payables aging', 'Review adjusting entries']
 
-export async function closeState(db: D1Database, id: string): Promise<Data> {
+export async function periodState(db: D1Database, id: string) {
   const { start, end } = monthBounds(id)
-  const p = await one(db, 'SELECT * FROM pt_periods WHERE id = ?', id)
+  const period = await one(db, 'SELECT * FROM pt_periods WHERE id = ?', id)
+  return { id, start, end, status: period?.status ?? 'open', period }
+}
+
+export async function closeState(db: D1Database, id: string): Promise<Data> {
+  const { start, end, status, period: p } = await periodState(db, id)
   const checks: { key: string; title: string; ok: boolean; detail: string; items?: Data[] }[] = []
 
   const banks = await all(db, 'SELECT * FROM pt_bank_accounts ORDER BY name')
@@ -110,7 +115,7 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
   const ready = checks.every(x => x.ok) && tasks.length > 0 && tasks.every(t => t.status === 'done')
   // Every entry keeps its receipt: spending without one is listed here, to add one or say why none is needed.
   const receipts = { missing: await missingReceipts(db, start, end), waived: await all(db, 'SELECT w.*, e.memo, e.entry_date FROM pt_receipt_waivers w JOIN pt_journal_entries e ON e.id = w.entry_id WHERE e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date', start, end) }
-  return { id, start, end, status: p?.status ?? 'open', period: p, checks, tasks, requests, approvals, notes, ready, receipts, questions, payrollTieOut: payroll, assignees: await closeAssignees(db) }
+  return { id, start, end, status, period: p, checks, tasks, requests, approvals, notes, ready, receipts, questions, payrollTieOut: payroll, assignees: await closeAssignees(db) }
 }
 
 const ensureTasks: Command = { need: 'record', async run(c, b) {

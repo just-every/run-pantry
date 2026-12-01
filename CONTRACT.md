@@ -2380,8 +2380,8 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 0 | 20 | 0 | 20 |
-| Target and push further | 22 | 98 | 21 | 141 |
-| All | 22 | 118 | 21 | 161 |
+| Target and push further | 22 | 99 | 20 | 141 |
+| All | 22 | 119 | 20 | 161 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2544,5 +2544,5 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 | `SURFACE-001` | Accounting registry and specialist coverage | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
 | `SURFACE-002` | Accounting content and financial classes | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
 | `SURFACE-003` | Authority, custody and running-service classes | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
-| `SURFACE-004` | Accounting records, changes and handoffs | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
+| `SURFACE-004` | Accounting records, changes and handoffs | target | partial | `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/integrations.test.mjs`, `tests/api/mcp-invoice-evidence.mjs` | A connected MCP bookkeeper can start with the invoice number and follow an applied payment or advance to matched bank lines, each line's completed reconciliation proof and the statement's closing-month lock through separately scoped reads. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved. |
 | `SURFACE-005` | A stranger bookkeeper completes a seeded week | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |

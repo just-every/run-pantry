@@ -7,7 +7,8 @@
     "policy",
     "pause",
     "audit",
-    "idempotency"
+    "idempotency",
+    "resources"
   ],
   "tools": [
     {
@@ -30,7 +31,13 @@
       "reason": "screen"
     }
   ],
-  "resources": [],
+  "resources": [
+    "pantry://invoice/{id}",
+    "pantry://payment/{id}",
+    "pantry://bank-line/{id}",
+    "pantry://reconciliation/{id}",
+    "pantry://period/{id}"
+  ],
   "witness": {
     "tool": "pantry.setup.status",
     "args": {}

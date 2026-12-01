@@ -1,6 +1,6 @@
 {
   "version": "0.3.2",
-  "publicReleaseNotes": "Use the installation name from src/branding.json in the signed-in header, page titles and staff email subjects.",
+  "publicReleaseNotes": "Use the installation name from src/branding.json in the signed-in header, page titles and staff email subjects. Pin rer 0.2.158 for builds in workspace sandboxes.",
   "previousVersion": "0.3.1",
   "breaking": false,
   "agentUpdateInstructions": "Back up the installation, preserve its src/branding.json when updating to the tagged source, and rebuild. No database migrations are required.",

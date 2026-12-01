@@ -9,9 +9,9 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Core | 22 | 118 | 16 | 156 |
-| Agent surface | 0 | 0 | 5 | 5 |
+| Agent surface | 0 | 1 | 4 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 22 | 118 | 21 | 161 |
+| Full target | 22 | 119 | 20 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -2336,7 +2336,7 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-005, BASE
 
 #### SURFACE-004 — Accounting records, changes and handoffs
 
-Agent surface · target · **missing** · From new · Cites BASE-AGENT-003, BASE-AGENT-010, BASE-AGENT-012
+Agent surface · target · **partial** · From new · Cites BASE-AGENT-003, BASE-AGENT-010, BASE-AGENT-012
 
 **Requirement.** The bookkeeper follows accounting record links and typed changes, and uses the same source records to resume close and provider reconciliation.
 
@@ -2345,8 +2345,8 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-003, BASE
 2. Post the captured bill, settle its payment, complete reconciliation and lock the period; the bill, payment, reconciliation and period events identify those exact records and retain the same event identities on the webhook handoff.
 3. A supplier bill can hand off a missing W-9 request to the records clerk; its response attaches evidence to the same vendor and bill without posting a second bill.
 
-**Evidence.** None.
-**Gap.** No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet.
+**Evidence.** `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/integrations.test.mjs`, `tests/api/mcp-invoice-evidence.mjs`
+**Gap.** A connected MCP bookkeeper can start with the invoice number and follow an applied payment or advance to matched bank lines, each line's completed reconciliation proof and the statement's closing-month lock through separately scoped reads. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved.
 
 #### SURFACE-005 — A stranger bookkeeper completes a seeded week
 

@@ -25,6 +25,20 @@ The commands an agent uses are in the repository's `API.md`, and `scripts/pantry
 PANTRY_URL=http://127.0.0.1:8787 PANTRY_AGENT_TOKEN=… node scripts/pantry-agent.mjs context
 ```
 
+## Follow invoice evidence over MCP
+
+Connect an owner-sponsored bookkeeping agent to the installation’s `/mcp` and grant the record scopes it needs. Use `resources/templates/list` to discover the templates available to the agent. Start with `resources/read` on `pantry://invoice/{id}`, using the record ID or the invoice number shown in Sales, such as `pantry://invoice/INV-0001`. URL-encode invoice numbers that contain spaces or punctuation. Each JSON response contains a `record` and `links`. Pass a link’s `uri` to the next `resources/read`.
+
+| Evidence | Scope |
+| --- | --- |
+| Invoice and its outstanding balance | `invoices:read` |
+| Applied payment | `payments:read` |
+| Bank line matched to the payment or the original receipt for an applied advance | `bank-lines:read` |
+| Completed reconciliation whose proof includes the bank line | `reconciliations:read` |
+| Open or locked month containing the statement’s end date | `periods:read` |
+
+Links appear when Pantry has recorded the relationship and the agent has the destination scope. Company policy governs every read as sensitive, and free-text values are untrusted evidence.
+
 ## Ask the books
 
 In **Reports**, use **Ask the books** for contractor spending or net income. For example, ask “what did we spend on contractors in Q3 2026 compared with last year?” or “why is net income down in October 2026?”. Choose cash or accrual. Name one month or quarter; an omitted year means the current UTC year. Contractor spending uses expense accounts whose names contain “contract”, with the selected accounts shown in the answer.

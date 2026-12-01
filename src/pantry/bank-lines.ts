@@ -8,8 +8,9 @@ import { recordedPaymentCandidates } from './recorded-payments'
 import { depositProposals } from './automatch'
 import { transferState } from './transfers'
 
-export async function bankLinesView(db: D1Database): Promise<Data> {
-  const lines = await all(db, `SELECT l.id, l.bank_account_id, l.posted_date, l.amount_cents, l.description, l.payee, l.source, l.statement_id, l.feed_txn_id, l.removed_at, l.rules_off,l.excluded_at,l.excluded_reason,l.excluded_kind,l.excluded_by,l.exclusion_revision,
+export async function bankLineRecords(db: D1Database, bankLineId?: string) {
+  const filter = bankLineId === undefined ? [] : [bankLineId]
+  return all(db, `SELECT l.id, l.bank_account_id, l.posted_date, l.amount_cents, l.description, l.payee, l.source, l.statement_id, l.feed_txn_id, l.removed_at, l.rules_off,l.excluded_at,l.excluded_reason,l.excluded_kind,l.excluded_by,l.exclusion_revision,
       b.name AS bank_name, m.id AS match_id, m.rule_id, m.reconciliation_id, m.approved_by, m.automatic, m.payment_id, m.rule_revision, m.rule_snapshot, json_extract(m.rule_snapshot, '$.name') AS rule_name,(SELECT json_extract(a.permission_snapshot,'$.name') FROM pt_agent_actions a WHERE a.match_id=m.id) AS agent_permission_name,
       s.id IS NOT NULL AS expense_eligible, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
       e.project_id AS expense_project_id, e.description AS expense_description, e.markup_bps AS expense_markup_bps,
@@ -20,8 +21,12 @@ export async function bankLinesView(db: D1Database): Promise<Data> {
     LEFT JOIN pt_billable_bank_expenses s ON s.id = l.id
     LEFT JOIN pt_billable_expenses e ON e.bank_line_id = l.id
     LEFT JOIN pt_invoice_lines il ON il.billable_expense_id = e.id
-    WHERE l.removed_at IS NULL OR mb.match_id IS NOT NULL
-    ORDER BY l.posted_date DESC, l.id`)
+    WHERE (l.removed_at IS NULL OR mb.match_id IS NOT NULL) ${filter.length ? 'AND l.id = ?' : ''}
+    ORDER BY l.posted_date DESC, l.id`, ...filter)
+}
+
+export async function bankLinesView(db: D1Database): Promise<Data> {
+  const lines = await bankLineRecords(db)
   const matches = [...new Set(lines.map(l => l.match_id).filter(Boolean))] as string[]
   const filedTo = new Map<string, string[]>()
   for (let i = 0; i < matches.length; i += 90) {

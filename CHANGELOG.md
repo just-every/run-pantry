@@ -4,6 +4,8 @@
 
 The signed-in header, page titles and staff email subjects use the application name saved during setup. The header makes room for longer names on desktop and mobile.
 
+Pantry pins rer 0.2.158, which fixes process identity checks for builds in workspace sandboxes.
+
 ## 0.3.1 — 2026-11-30
 
 Pair Pantry to a Business and inspect native setup readiness with its owner-authorized MCP door. Add 0121_business_settings.sql, 0122_business_people.sql, 0123_agent_door.sql, 0124_agent_door_relay_upgrade.sql, 0125_business_retired.sql.

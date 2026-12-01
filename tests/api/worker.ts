@@ -1,6 +1,7 @@
 // The production auth and API handlers, without the document renderer.
 import { fixtureTime, fixtureScheduled } from '../clock'
 import { authResponse } from '../../src/auth.server'
+import { agentResponse } from '../../src/pantry/agent-door/index'
 import { api } from '../../src/pantry/api'
 import { emailHandler } from '../../src/pantry/receipts/mail'
 import { runScheduled } from '../../src/pantry/scheduled'
@@ -13,7 +14,7 @@ export default {
       const headers=new Headers(request.headers);headers.delete('cf-connecting-ip');headers.delete('x-synthetic-pantry-peer')
       request=new Request(request,{headers})
     }
-    return fixtureTime(request, async request => (await authResponse(request, env)) ?? await api.fetch(request, env, ctx)) },
+    return fixtureTime(request, async request => (await agentResponse(request, env)) ?? (await authResponse(request, env)) ?? await api.fetch(request, env, ctx)) },
   async scheduled(controller: ScheduledController, env: any) { await fixtureScheduled(controller.scheduledTime, () => runScheduled(controller,env)) },
   async email(message: ForwardableEmailMessage, env: any) { await emailHandler(message, env) },
 }
