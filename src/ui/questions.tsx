@@ -32,7 +32,7 @@ export function Thread({ messages }: { messages: D[] }) {
 export function QuestionCard({ q, onDone, focused = false, compact = false }: { q: D; onDone: () => Promise<void>; focused?: boolean; compact?: boolean }) {
   const { state } = useShared(), can = state.actor.can.record, who = useWho()
   const facts = Object.entries(q.facts as Record<string, string>)
-  const asked = q.email_status === 'sent' ? <>Emailed to {q.emailed_to}, {day(q.emailed_at)}</> : q.email_status === 'local' ? 'Asked here: this computer sends no email' : q.email_status === 'no-mail' ? 'Asked here: no mail provider is set up' : q.email_status === 'failed' ? <>Email failed: {q.email_detail}</> : <>Asked {day(q.asked_at)}</>
+  const asked = q.email_status === 'sent' ? <>{q.receipt_card_revision ? 'Provider accepted email to' : 'Emailed to'} {q.emailed_to}, {day(q.emailed_at)}</> : q.email_status === 'local' ? 'Asked here: this computer sends no email' : q.email_status === 'no-mail' ? 'Asked here: no mail provider is set up' : q.email_status === 'failed' ? <>Email failed: {q.email_detail}</> : q.email_status === 'held' && q.receipt_card_revision ? q.email_detail : <>Asked {day(q.asked_at)}</>
   return <Card className={`question${focused ? ' focused' : ''}`} title={<><Icon name={q.kind === 'accountant' ? 'people' : 'agent'} /> {q.title}</>} actions={<StatusChip status={q.status} />}>
     {focused && <p className="hint"><Icon name="ok" /> Opened this conversation.</p>}
     <p className="ask"><strong>{q.question}</strong></p>

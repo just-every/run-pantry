@@ -9,9 +9,10 @@ import type { Bindings } from '../../auth.server'
 import { longDay, now, uid, type Data } from '../core'
 import { all, one, q, run, type Sql } from '../db'
 import { categoryEffect, findIssues, NetIncome, type Choice, type Issue } from './checks'
-import { emailedToday, emailCardholder, emailQuestion, mailState, waitingForCardholders, waitingForEmail } from './mail'
+import { attemptedToday, emailCardholder, emailQuestion, mailState, waitingForCardholders, waitingForEmail } from './mail'
 import { modelState, suggestCategory } from './model'
 import { AGENT, agentSettings, newRef, OPEN, parse, say, type Question } from './store'
+import { journalReceiptOutstanding } from '../receipts/attachments'
 
 const HOURLY = 55 * 60 * 1000
 
@@ -29,7 +30,12 @@ async function settledBy(db: D1Database, qn: Question): Promise<string> {
     if (qn.subject_kind === 'bill' && (await one(db, 'SELECT evidence_waived FROM pt_bills WHERE id = ?', qn.subject_id))?.evidence_waived) return 'A reason for the missing receipt was recorded on the bill.'
     const waiver = qn.subject_kind === 'journal' ? await one(db, 'SELECT waived_by FROM pt_receipt_waivers WHERE entry_id = ?', qn.subject_id) : null
     if (waiver) return `${waiver.waived_by} recorded that no receipt is needed.`
-    if (qn.subject_kind === 'journal') return 'The receipt is now attached to the entry or its record.'
+    if (qn.subject_kind === 'journal') {
+      const entry = await one(db, 'SELECT status, reversed_by_id, reverses_id FROM pt_journal_entries WHERE id = ?', qn.subject_id)
+      if (!entry || entry.status !== 'posted' || entry.reversed_by_id || entry.reverses_id) return 'The original expense is no longer posted on its own.'
+      return await one(db, `SELECT 1 WHERE ${journalReceiptOutstanding('?')}`, qn.subject_id)
+        ? 'The expense is outside the current receipt check.' : 'The receipt is now attached to the entry or its record.'
+    }
   }
   if (qn.kind === 'balance-mismatch') return 'The bank balance and the books now agree, or a newer statement replaced this one.'
   return 'The books no longer show this.'
@@ -96,17 +102,21 @@ export async function runAgent(env: Bindings, { scheduled = false } = {}): Promi
   // Email the oldest unasked ones, a few a day, by email first.
   let emailed = 0, mail = 'off'
   if (settings.email_on) {
-    let room = Math.max(0, settings.per_day - await emailedToday(db))
+    const budget = { settings, at }
+    let room = Math.max(0, settings.per_day - await attemptedToday(db, at))
     if (room && mailState(env) === 'ready') {
       const due = new Date(Date.parse(at) - settings.receipt_reminder_days * 86_400_000).toISOString()
       for (const qn of (await waitingForCardholders(db, due)).slice(0, room)) {
-        const status = await emailCardholder(env, qn, settings, at)
-        if (status) mail = status
-        if (status === 'sent') { emailed++; room-- }
+        const status = await emailCardholder(env, qn, budget)
+        if (!status) continue
+        mail = status
+        room--
+        if (status === 'sent') emailed++
       }
     }
-    for (const qn of (await waitingForEmail(db)).slice(0, room)) {
-      const status = await emailQuestion(env, db, qn)
+    for (const qn of (await waitingForEmail(db, at)).slice(0, room)) {
+      const status = await emailQuestion(env, db, qn, budget)
+      if (!status) continue
       mail = status
       if (status === 'sent') emailed++
       else break

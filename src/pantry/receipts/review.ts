@@ -134,6 +134,9 @@ const notNeeded: Command = { need: 'post', async run(c, b) {
   await run(c.db, [authority(c.actor, 'post'), guard(journalReceiptOutstanding('?'), entry.id),
     guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date)", entry.entry_date),
     q('INSERT INTO pt_receipt_waivers (entry_id, reason, waived_by, waived_at) VALUES (?, ?, ?, ?)', entry.id, reason, c.actor.email, now()),
+    q(`UPDATE pt_questions SET status = 'filed', answer = ?, answered_by = ?, answered_via = 'app', answered_at = ?,
+      pending = NULL, result_kind = 'journal', result_id = ?, revision = ? WHERE fingerprint = ? AND status IN ('open', 'confirm')`,
+      reason, c.actor.email, now(), entry.id, uid(), `receipt:journal:${entry.id}`),
     audit(who(c.actor), 'receipt.not-needed', 'journal', entry.id, { reason })])
   return { entryId: entry.id }
 } }

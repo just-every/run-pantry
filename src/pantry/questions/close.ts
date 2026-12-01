@@ -2,19 +2,19 @@
 // still open, why it is still open.
 import { longDay } from '../core'
 import { all } from '../db'
-import { journalReceiptOutstanding } from '../receipts/attachments'
+import { expenseReceiptOutstanding } from '../receipts/attachments'
 import { parse, withThreads, type Question } from './store'
 
-/** A receipt uploaded or waived directly from Close settles its exception immediately. */
+/** Close checks the live evidence, waiver and threshold before the next questions run. */
 export const questionsOutstanding = `p.status IN ('open', 'confirm') AND NOT (
-  p.kind = 'missing-receipt' AND p.subject_kind = 'journal' AND NOT ${journalReceiptOutstanding('p.subject_id')})`
+  p.kind = 'missing-receipt' AND p.subject_kind = 'journal' AND NOT ${expenseReceiptOutstanding('p.subject_id')})`
 
 export async function periodThread(db: D1Database, period: string) {
   const rows = await all(db, `SELECT p.*, (${questionsOutstanding}) AS outstanding FROM pt_questions p
     WHERE p.period = ? ORDER BY p.record_date, p.asked_at, p.id`, period)
   return withThreads(db, rows.map(({ outstanding, ...row }) => parse(
     !outstanding && ['open', 'confirm'].includes(row.status)
-      ? { ...row, status: 'resolved', pending: null, answer: 'Receipt evidence resolved in the books.' }
+      ? { ...row, status: 'resolved', pending: null, answer: 'This expense no longer needs a receipt for close.' }
       : row)))
 }
 
@@ -32,6 +32,9 @@ export function openSummary(open: Question[]) {
 /** Why a question is still open, in a few words. */
 export function openReason(q: Question) {
   if (q.status === 'confirm') return 'your answer waits for your yes'
+  if (q.receipt_card_replied_at) return 'cardholder replied; a receipt or waiver is still needed'
+  if (q.receipt_card_revision && q.email_status === 'held') return q.email_detail
+  if (q.receipt_card_revision && q.email_status === 'failed') return `email failed: ${q.email_detail}`
   const asked = longDay(String(q.asked_at).slice(0, 10))
   if (q.email_status === 'sent') return `emailed ${longDay(String(q.emailed_at).slice(0, 10))}, no answer yet`
   if (q.email_status === 'held') return `asked ${asked}; waiting to be emailed`

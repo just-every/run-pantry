@@ -7,7 +7,7 @@
 import type { Bindings } from '../../auth.server'
 import { authority, allowed, who, type Person } from '../access'
 import { date, now, optionalText, requireThat, text, uid, usd, type Data } from '../core'
-import { all, audit, changed, guard, one, q, run, type AuditActor, type Sql } from '../db'
+import { all, audit, changed, guard, one, periodOpen, q, run, type AuditActor, type Sql } from '../db'
 import { documentInsert } from '../contacts'
 import { journalReceiptOutstanding } from '../receipts/attachments'
 import { matchInput, matchPlan } from '../matching'
@@ -148,7 +148,7 @@ export async function attachQuestionReceipt(db: D1Database, qn: Question, file: 
   requireThat(qn.kind === 'missing-receipt' && OPEN.includes(qn.status), 'This question no longer needs a receipt', 409)
   const doc = await documentInsert({ actor: by.audit }, { ...file, linkedKind: qn.subject_kind, linkedId: qn.subject_id, note: `Sent in answer to Pantry's question${by.via === 'email' ? ' by email' : ''}` })
   await run(db, [fence,
-    ...(qn.subject_kind === 'journal' ? [guard(journalReceiptOutstanding('?'), qn.subject_id)] : []),
+    ...(qn.subject_kind === 'journal' ? [guard(journalReceiptOutstanding('?'), qn.subject_id), periodOpen(qn.record_date)] : []),
     ...doc.statements, ...settle(qn, 'filed', by, `Sent the receipt (${file.name})${note ? `: ${note}` : ''}`, { kind: 'document', id: doc.id }),
     say(qn.id, by.audit.email, by.via, `Sent ${file.name}${note ? ` — ${note}` : ''}`),
     say(qn.id, AGENT.email, 'agent', `Attached ${file.name} to the ${qn.subject_kind === 'bill' ? 'bill' : 'entry'}.`),
@@ -191,8 +191,7 @@ export async function answer(env: Bindings, db: D1Database, id: string, a: Answe
       if (qn.subject_kind === 'bill') {
         await run(db, [by.authority('post'), q('UPDATE pt_bills SET evidence_waived = ?, revision = ? WHERE id = ? AND evidence_waived IS NULL', `${note} — ${by.audit.email}`, uid(), qn.subject_id), changed(),
           ...base('filed', { kind: 'bill', id: qn.subject_id }), say(qn.id, AGENT.email, 'agent', 'Recorded your reason on the bill.'), audit(by.audit, 'bill.evidence-waived', 'bill', qn.subject_id, { reason: note, question: qn.id })])
-      } else await run(db, [by.authority('post'), guard(journalReceiptOutstanding('?'), qn.subject_id),
-        guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE id = ? AND status = 'locked')", qn.period),
+      } else await run(db, [by.authority('post'), guard(journalReceiptOutstanding('?'), qn.subject_id), periodOpen(qn.record_date),
         q('INSERT INTO pt_receipt_waivers (entry_id, reason, waived_by, waived_at) VALUES (?, ?, ?, ?)', qn.subject_id, note.slice(0, 300), by.audit.email, now()),
         ...base('filed', { kind: 'journal', id: qn.subject_id }), say(qn.id, AGENT.email, 'agent', 'Recorded your reason on the entry: no receipt needed.'), audit(by.audit, 'receipt.not-needed', 'journal', qn.subject_id, { reason: note, question: qn.id })])
       break

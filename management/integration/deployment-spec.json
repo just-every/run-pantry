@@ -782,6 +782,12 @@
       "name": "0127_cardholder_consent.sql",
       "sha256": "b267e5c4705c78744b92a41e6461f8e89694a96443eaddf02a3f5db65f6fba48",
       "sql": "ALTER TABLE pt_receipt_cardholders ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1));\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0128_question_mail_attempts.sql",
+      "sha256": "7e3935f113a05efef38b0478853e8589bb99735db70e6b78f412ceeafe2b5532",
+      "sql": "CREATE TABLE pt_question_mail_attempts (\n id TEXT PRIMARY KEY,\n question_id TEXT NOT NULL REFERENCES pt_questions(id),\n attempted_at TEXT NOT NULL\n);\nCREATE INDEX pt_question_mail_attempts_day ON pt_question_mail_attempts(attempted_at);\nCREATE INDEX pt_question_mail_attempts_recipient ON pt_question_mail_attempts(question_id, attempted_at);\n\nINSERT INTO pt_question_mail_attempts (id, question_id, attempted_at)\nSELECT id, id, COALESCE(receipt_card_attempted_at, emailed_at) FROM pt_questions\nWHERE COALESCE(receipt_card_attempted_at, emailed_at) IS NOT NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

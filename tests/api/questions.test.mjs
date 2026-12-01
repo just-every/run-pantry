@@ -93,9 +93,17 @@ test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach 
 
   const uploadPath = m => new URL(m.text.match(/^https?:\/\/[^\s]+\/receipt-request\/[^\s]+$/m)[0]).pathname
   assert.equal((await h.send(uploadPath(hotel))).status, 410, 'settling the charge closes its old upload link')
-  assert.match((await h.send(uploadPath(ride))).value, /Choose a photo or PDF/)
+  const uploadPage = await h.send(uploadPath(ride))
+  assert.match(uploadPage.value, /Choose a photo or PDF/)
+  assert.equal(uploadPage.headers.get('cache-control'), 'no-store')
+  const other = await harness(); t.after(() => other.close())
+  assert.equal((await other.send(uploadPath(ride))).status, 404, 'another installation cannot open the request')
   assert.equal((await h.send('/receipt-request/invalid')).status, 404)
   const form = new FormData()
+  form.set('receipt', new Blob(['This is no receipt'], { type: 'application/pdf' }), 'ride.pdf')
+  const refusedUpload = await fetch(h.origin + uploadPath(ride), { method: 'POST', headers: { origin: h.origin }, body: form })
+  assert.equal(refusedUpload.status, 400)
+  assert.deepEqual((await check('card-receipts')).items.map(x => x.id).sort(), [entries.RIDE, entries.SUPPLIES].sort())
   form.set('receipt', new Blob([original], { type: 'application/pdf' }), 'ride.pdf')
   const upload = await fetch(h.origin + uploadPath(ride), { method: 'POST', headers: { origin: h.origin }, body: form })
   assert.equal(upload.status, 200, await upload.text())
@@ -127,9 +135,60 @@ test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach 
   assert.deepEqual(close.receipts.waived.map(w => [w.entry_id, w.reason, w.waived_by]), [[entries.SUPPLIES, waiver.reason, 'jordan@example.test']])
   assert.equal((await check('card-receipts')).ok, true)
   assert.equal((await check('questions')).ok, true, 'direct close waiver takes effect before the next agent pass')
+  assert.equal(at((await h.view('questions')).settled, q => q.subject_id === entries.SUPPLIES).answer, waiver.reason)
   assert.equal((await h.command('period.lock', { period })).status, 'locked')
   await h.cron(days(6))
   assert.equal(requests().length, 5)
+})
+
+test('CAPTURE-008 overlapping checks share the mail limit, failed reminders stay visible and split matches stay private', async t => {
+  const h = await harness({ mailResponse: m => m.subject.startsWith('Reminder: receipt')
+    ? Response.json({ name: 'validation_error', message: 'Refused by provider' }, { status: 422 }) : undefined })
+  t.after(() => h.close())
+  const { acct } = await books(h)
+  const card = await h.command('bank-account.save', { name: 'Travel card', institution: 'Amex', accountId: acct['2100'],
+    numberLast4: '4321', openingDate: '2026-08-31', openingBalance: '0' })
+  const holder = 'cardholder@example.test'
+  await h.command('receipt.cardholder-save', { cardId: card.id, email: holder, consent: true })
+  for (const memo of ['Ferry charge', 'Hotel charge']) {
+    const entry = await h.command('journal.save-draft', { date: '2026-09-04', memo,
+      lines: [{ accountId: acct['6500'], debit: '90.00' }, { accountId: acct['2100'], credit: '90.00' }] })
+    await h.command('journal.post', { id: entry.id, revision: entry.revision })
+  }
+  const imported = await h.command('statement.import', { bankAccountId: card.id, fileName: 'split-card.csv',
+    content: 'Posting Date,Description,Amount\n09/05/2026,SPLIT BOOKING,-170.00', opening: '0', closing: '-170.00',
+    start: '2026-09-01', end: '2026-09-30', confirmLast4: '4321' })
+  const { lines } = await h.view(`reconciliation/${imported.statement.id}`)
+  await h.command('match.approve', { bankLineIds: [lines[0].id], create: ['80.00', '90.00'].map(amount => ({ type: 'fee', amount,
+    accountId: acct['6500'], direction: 'out', memo: 'Split booking' })) })
+
+  const settings = async () => (await h.view('questions')).agent.settings
+  await h.command('books-agent.save', { ...await settings(), emailOn: false, fileDays: 0, perDay: 1, receiptReminderDays: 1 })
+  await h.command('books-agent.run', {})
+  await h.command('books-agent.save', { ...await settings(), emailOn: true })
+  const atTime = Date.parse('2026-12-02T12:00:00Z')
+  const checkNow = at => h.send('/api/pantry/command/books-agent.run', {}, { cookie: h.owner,
+    headers: { 'x-synthetic-pantry-clock': new Date(at).toISOString() } })
+  const checkTwice = async at => {
+    for (const result of await Promise.all([checkNow(at), checkNow(at)])) assert.equal(result.status, 200, result.value?.error)
+  }
+  const messages = () => h.mail.filter(m => /\[Pantry [A-Z2-9]{10}\]/.test(m.subject))
+  await checkTwice(atTime)
+  assert.equal(messages().length, 1, 'concurrent checks consume a single daily slot')
+  await checkTwice(atTime + 86_400_000)
+  assert.equal(messages().length, 2, 'the next day sends the second initial request')
+  await checkTwice(atTime + 2 * 86_400_000)
+  assert.equal(messages().length, 3, 'a failed attempt uses the same daily budget')
+  assert.ok(messages().every(m => [m.to].flat().includes(holder) && !/split booking/i.test(m.text)))
+  assert.match(messages().at(-1).subject.split(' [Receipt ')[0], /^Reminder: receipt/)
+  const open = (await h.view('questions')).open
+  assert.equal(open.filter(q => q.email_status === 'failed' && /rejected/i.test(q.email_detail)).length, 1)
+  const close = await h.view('close/2026-09')
+  assert.equal(at(close.checks, c => c.key === 'card-receipts').items.filter(x => x.label === 'Split booking').length, 2)
+  await h.command('books-agent.save', { ...await settings(), receiptAmount: '100.00' })
+  const afterThresholdChange = await h.view('close/2026-09')
+  assert.equal(at(afterThresholdChange.checks, c => c.key === 'questions').ok, true)
+  assert.equal(at(afterThresholdChange.checks, c => c.key === 'card-receipts').ok, true)
 })
 
 test('emailed financial answers wait for authenticated native confirmation', async t => {

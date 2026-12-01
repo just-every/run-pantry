@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { runtimeBindings, type Bindings } from '../../auth.server'
 import { requireThat, text } from '../core'
-import { attachCardholderReceipt, cardholderUploadRequest, receiptFileLimit, receiptFileType } from './cardholders'
+import { attachCardholderReceipt, cardholderUploadRequest, isCardholderReceipt, receiptFileLimit } from './cardholders'
 
 export const cardholderUpload = new Hono<{ Bindings: Bindings }>()
 cardholderUpload.use('/receipt-request/*', async (c, next) => {
@@ -33,10 +33,12 @@ cardholderUpload.post('/receipt-request/:token',
     requireThat(c.req.header('origin') === runtimeBindings(c.env).AUTH_ORIGIN, 'Invalid origin', 403)
     const { qn, card } = await cardholderUploadRequest(c.env, c.req.param('token'))
     const form = await c.req.formData().catch(() => null), file = form?.get('receipt')
-    requireThat(file instanceof File && receiptFileType.test(file.type), 'Upload a photo or PDF')
+    requireThat(file instanceof File, 'Choose a receipt file')
     requireThat(file.size > 0 && file.size <= receiptFileLimit, 'Choose a file up to 1.5 MB', 413)
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    requireThat(isCardholderReceipt(bytes, file.type), 'Upload a valid photo or PDF')
     await attachCardholderReceipt(c.env.DB, qn, card, {
-      name: text(file.name, 'File name', 200), mediaType: file.type, bytes: new Uint8Array(await file.arrayBuffer()),
+      name: text(file.name, 'File name', 200), mediaType: file.type, bytes,
     }, 'app')
     return c.html(page('Receipt sent', '<p>Pantry attached your receipt to the charge.</p>'))
   })

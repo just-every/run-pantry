@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "0dd6554fbc996177c9db4b69236969d97b7e98f55f3460ced9732a8c4c8b27ad",
+      "sha256": "51d4b84761339bd0a5bf4f2dfb194dcb9a7dc9a825b5503275a5a46f12654c7f",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5c6f9a587c5447882675ec90e8ae20c48bb973cee574624d09c36e899d187094",
+      "sha256": "e1a922009941746c8b7b662625bd1b26f7c7f2662433de6f5c753df776d30d2e",
       "executable": false
     },
     "DEMO.md": {
@@ -156,7 +156,7 @@
       "executable": false
     },
     "docs/close.md": {
-      "sha256": "f747c17e1eb214f7452cafbd410f4cb32e3c5d23d7d5a0f62fff8bb7df606ffc",
+      "sha256": "111e9f1d79dcb99af64a19a4f3465e04e74b72bcf4009c55b93a7c7797e26827",
       "executable": false
     },
     "docs/connections.md": {
@@ -212,7 +212,7 @@
       "executable": false
     },
     "docs/questions.md": {
-      "sha256": "96c690e43f4fcb8f7476588aea04b80d0d5599376a1ccf054a2f0b2bc71d874f",
+      "sha256": "9edd28ad68756d8728957ebc03e5fe196c6ebccf5f29932f980a39b29fcadd43",
       "executable": false
     },
     "docs/receipts.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "4dc54d41c9f39ed5ee3668abe070e9c43a213b42466e624947596740ddc9b576",
+      "sha256": "96e6aa7ed6742adfdfc396575b0af5614d305bf050a8184a33c471dd000b3aac",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -937,6 +937,10 @@
     },
     "migrations/core/0127_cardholder_consent.sql": {
       "sha256": "b267e5c4705c78744b92a41e6461f8e89694a96443eaddf02a3f5db65f6fba48",
+      "executable": false
+    },
+    "migrations/core/0128_question_mail_attempts.sql": {
+      "sha256": "7e3935f113a05efef38b0478853e8589bb99735db70e6b78f412ceeafe2b5532",
       "executable": false
     },
     "migrations/rewrites.json": {
@@ -4824,7 +4828,7 @@
       "executable": false
     },
     "src/pantry/data-services.ts": {
-      "sha256": "ead054c04a177ae2f54c31c0106c115a9d20b317c30ec20d78c4dbb1561bfd53",
+      "sha256": "0c239543b8931a2d2412f12a702f40e6d854a6875899297978225cb348d47af8",
       "executable": false
     },
     "src/pantry/db.ts": {
@@ -5432,15 +5436,15 @@
       "executable": false
     },
     "src/pantry/questions/answer.ts": {
-      "sha256": "60130823991741997e0c41720e2c8a57408ecf7095b36485efe70f2f6f535fb4",
+      "sha256": "02b0bb5db327cd757d5755a1bc3c788db70cd545d783cff895e29bd7185626e4",
       "executable": false
     },
     "src/pantry/questions/cardholder-upload.ts": {
-      "sha256": "59db9a97c4e17d48ae55bb15217c871a14102e4b2fa3e60a000df3245af44301",
+      "sha256": "f2cca63fbb84014b6cc9583753399bd2e4014165297046d556f215f9f34f6dcc",
       "executable": false
     },
     "src/pantry/questions/cardholders.ts": {
-      "sha256": "0958e28edc430b0004789d64230047c2b6e739981841535b4177bd99c65bf4d3",
+      "sha256": "8c2ee8db038ce39d7776eac680a7636ab09efffbbb8cc0e91d18a97f2b9e090f",
       "executable": false
     },
     "src/pantry/questions/checks.ts": {
@@ -5448,7 +5452,7 @@
       "executable": false
     },
     "src/pantry/questions/close.ts": {
-      "sha256": "670eb13296b88afe4300ae50ba30a97cbec16ebce4cda93d76eb30f08ff65d4a",
+      "sha256": "4c9f51b1fc87b0bed5c67054a48dfbb34cacc3c99e91a38a3e5788ca5f0bba4a",
       "executable": false
     },
     "src/pantry/questions/commands.ts": {
@@ -5456,7 +5460,7 @@
       "executable": false
     },
     "src/pantry/questions/mail.ts": {
-      "sha256": "b54e95096e4ba3f525a3afb16935e9e55a20c8009cd0a4a39e4edd9e1b51bc65",
+      "sha256": "4e02a5835bbaa804b1931e99d52053accf71105cee225633643536e1526da1a7",
       "executable": false
     },
     "src/pantry/questions/model.ts": {
@@ -5472,7 +5476,7 @@
       "executable": false
     },
     "src/pantry/questions/run.ts": {
-      "sha256": "9e0f725ae66c9886e76980102cf0aa143f73d81a05ab6d24745320f7dfd547ea",
+      "sha256": "7fdcfcdd449440061c04dbf5a299891204d2464b849e469b5c049b84407ea98c",
       "executable": false
     },
     "src/pantry/questions/store.ts": {
@@ -5484,7 +5488,7 @@
       "executable": false
     },
     "src/pantry/receipts/attachments.ts": {
-      "sha256": "f295f6aa7f9bfd2154e900edd0197558c69f4fb9276393202878f604d508add5",
+      "sha256": "d3c0cb7726a5c860b5d037c8548b86111eef342491a7cb24e18599fb7a586c15",
       "executable": false
     },
     "src/pantry/receipts/captures.ts": {
@@ -5540,7 +5544,7 @@
       "executable": false
     },
     "src/pantry/receipts/review.ts": {
-      "sha256": "5169105b390c29ba81b8f044a00509984df37e522c08935f91342a928cfee270",
+      "sha256": "c0b817b0c2d573fce8da10c981b5058cc1fe3e7038647953196547589ef09456",
       "executable": false
     },
     "src/pantry/receipts/routes.ts": {
@@ -6828,7 +6832,7 @@
       "executable": false
     },
     "src/ui/questions.tsx": {
-      "sha256": "1b1733803d8e88c64f2aae79606fb03a13851b85ab607f2dba9ddaf02db4b9af",
+      "sha256": "025f87e4cec8384779d4bb0ed6b0458702189591967b89f3942c9a75fc31fbd4",
       "executable": false
     },
     "src/ui/receipt-capture.tsx": {
@@ -7156,11 +7160,11 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "13db6378c9e0838082adf289861b96149dd1e5f6b48f104b2569d49037286b19",
+      "sha256": "191cf9a04fb66944f36d6575832617411106e28d1aeb30bdbbed0c6bd0721c96",
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
-      "sha256": "d7a539545a5e48640d2e21634b12227066b050866c575c0a33e42a5bd2814926",
+      "sha256": "b39fef238245d42d2025e69abfc0de421b51bb82552fc6e0707391bc174f7cd0",
       "executable": false
     },
     "tests/api/hosted-restore-journey.mjs": {
@@ -7236,7 +7240,7 @@
       "executable": false
     },
     "tests/api/questions.test.mjs": {
-      "sha256": "6470bf7691bb25c1089a4a1fc71f122ef70ed4eeb33864e857ebf0b3514bd575",
+      "sha256": "acba118fffae6fdde1570d9749b680f0dc1772febdaabca8548492b4f6800422",
       "executable": false
     },
     "tests/api/queue-journey.mjs": {

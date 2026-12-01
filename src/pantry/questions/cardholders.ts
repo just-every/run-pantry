@@ -10,9 +10,22 @@ import { OPEN, question, type Question } from './store'
 
 const PURPOSE = 'cardholder-receipt-request'
 const encoder = new TextEncoder()
+const decoder = new TextDecoder()
 export const receiptFileType = /^(application\/pdf|image\/(png|jpeg|webp|gif))$/
 export const receiptFileLimit = 1_500_000
 export type CardholderCharge = { id: string; email: string; assignment_revision: string; card_name: string; number_last4: string; amount_cents: number }
+
+export function isCardholderReceipt(bytes: Uint8Array, mediaType: string) {
+  if (bytes.length === 0 || bytes.length > receiptFileLimit) return false
+  switch (mediaType) {
+    case 'application/pdf': return decoder.decode(bytes.subarray(0, 5)) === '%PDF-'
+    case 'image/jpeg': return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+    case 'image/png': return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, i) => bytes[i] === byte)
+    case 'image/gif': return /^GIF8[79]a$/.test(decoder.decode(bytes.subarray(0, 6)))
+    case 'image/webp': return decoder.decode(bytes.subarray(0, 4)) === 'RIFF' && decoder.decode(bytes.subarray(8, 12)) === 'WEBP'
+    default: return false
+  }
+}
 
 export async function cardholderAssignments(db: D1Database) {
   return all(db, `SELECT b.id, b.name, b.number_last4, h.email, h.consented_by, h.consented_at, h.revision, h.active
@@ -62,13 +75,13 @@ export async function cardholderReplyKey(env: Bindings, qn: Question, revision: 
 }
 
 export async function cardholderUploadLink(env: Bindings, qn: Question, revision: string) {
-  const expires = Date.now() + 30 * 86_400_000
-  const token = await seal(env.SESSION_SECRET, PURPOSE, JSON.stringify([qn.id, revision, expires]))
-  return `${runtimeBindings(env).AUTH_ORIGIN}/receipt-request/${encodeURIComponent(token)}`
+  const origin = runtimeBindings(env).AUTH_ORIGIN, expires = Date.now() + 30 * 86_400_000
+  const token = await seal(env.SESSION_SECRET, `${PURPOSE}:${origin}`, JSON.stringify([qn.id, revision, expires]))
+  return `${origin}/receipt-request/${encodeURIComponent(token)}`
 }
 
 export async function cardholderUploadRequest(env: Bindings, token: string) {
-  const opened = token.length <= 400 && await unseal(env.SESSION_SECRET, PURPOSE, token)
+  const opened = token.length <= 400 && await unseal(env.SESSION_SECRET, `${PURPOSE}:${runtimeBindings(env).AUTH_ORIGIN}`, token)
   requireThat(opened, 'Receipt request not found', 404)
   const [id, revision, expires] = JSON.parse(opened) as [string, string, number]
   requireThat(Date.now() <= expires, 'This receipt link has expired', 410)

@@ -36,8 +36,10 @@ Backups keep the assignment and consent record. After restoring, the owner
 must confirm consent again to resume cardholder emails.
 
 In **How Pantry asks**, set the threshold, the number of days before the first
-request, and the reminder interval (seven days by default). New requests and
-reminders count toward the daily email limit. A text reply stops reminders for
+request, and the reminder interval (seven days by default). Automatic email
+attempts count toward the daily limit, including requests the provider refuses.
+When a statement charge and posting cannot be matched one to one, the owner
+handles the receipt in Close. A text reply stops reminders for
 that charge. The charge remains an exception in **Close › Receipts** until the
 receipt arrives or someone with the post grant records a waiver and its reason.
 

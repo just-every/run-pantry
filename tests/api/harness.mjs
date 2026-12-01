@@ -18,7 +18,7 @@ const BOOTSTRAP = 'local-test-bootstrap-token-0123456789'
 export const fixture = (path) => readFile(new URL(`../../fixtures/${path}`, import.meta.url), 'utf8')
 
 /** `bindings` extend the Worker's; `outbound` answers any request not bound for the mail provider; `entry` swaps the Worker entry. */
-export async function harness({ bindings = {}, outbound, log, entry = 'tests/api/worker.ts', beforeMigration, clock, sessionClock, r2Buckets = {} } = {}) {
+export async function harness({ bindings = {}, outbound, mailResponse, log, entry = 'tests/api/worker.ts', beforeMigration, clock, sessionClock, r2Buckets = {} } = {}) {
   let mf,origin
   const dir = await mkdtemp(join(tmpdir(), 'pantry-test-'))
   const mail = []
@@ -31,7 +31,7 @@ export async function harness({ bindings = {}, outbound, log, entry = 'tests/api
       if (outbound && new URL(request.url).hostname !== 'api.resend.com') return outbound(request)
       assert.equal(new URL(request.url).href, 'https://api.resend.com/emails', `unexpected outbound ${request.method} ${request.url}`)
       mail.push(await request.json())
-      return Response.json({ id: `test-${mail.length}` })
+      return mailResponse?.(mail.at(-1)) ?? Response.json({ id: `test-${mail.length}` })
     },
   }), resourcePersistencePath: dir })
   try {

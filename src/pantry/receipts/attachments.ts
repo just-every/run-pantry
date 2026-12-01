@@ -28,6 +28,15 @@ const expenseDebit = `EXISTS (SELECT 1 FROM pt_journal_lines x JOIN pt_accounts 
   WHERE x.entry_id = e.id AND x.debit_cents > 0 AND xa.type = 'expense')`
 const billPayment = `EXISTS (SELECT 1 FROM pt_payments p JOIN pt_allocations x
   ON x.source_kind = 'payment' AND x.source_id = p.id AND x.target_kind = 'bill' WHERE p.journal_id = e.id)`
+const outgoingBankLines = `FROM pt_journal_entries e JOIN pt_journal_lines l ON l.entry_id = e.id
+  JOIN pt_accounts a ON a.id = l.account_id AND a.subtype = 'bank'`
+const spendingWithoutReceipt = `${needsReceipt('e')} AND l.credit_cents > 0 AND NOT ${billPayment}
+  AND EXISTS (SELECT 1 FROM pt_journal_lines o JOIN pt_accounts oa ON oa.id = o.account_id WHERE o.entry_id = e.id AND oa.subtype <> 'bank')`
+const receiptThreshold = '(SELECT receipt_cents FROM pt_books_agent WHERE id = 1)'
+
+export const expenseReceiptOutstanding = (id: string) => `EXISTS (SELECT e.id ${outgoingBankLines}
+  WHERE e.id = ${id} AND ${spendingWithoutReceipt} AND ${expenseDebit}
+  GROUP BY e.id HAVING SUM(l.credit_cents) > ${receiptThreshold})`
 
 /** The documents of each entry, by entry id. */
 export async function entryDocuments(db: D1Database) {
@@ -54,11 +63,9 @@ export async function missingReceipts(db: D1Database, start: string, end: string
     LEFT JOIN pt_bank_accounts ba ON ba.id = bl.bank_account_id`
   return all(db, `SELECT e.id, e.number, e.entry_date, e.memo, e.source_kind, SUM(l.credit_cents) AS amount_cents
     ${expensesOnly ? ', bl.description, bl.payee, ba.name AS bank_name' : ''}
-    FROM pt_journal_entries e JOIN pt_journal_lines l ON l.entry_id = e.id JOIN pt_accounts a ON a.id = l.account_id AND a.subtype = 'bank'
+    ${outgoingBankLines}
     ${expensesOnly ? bankDetails : ''}
-    WHERE ${needsReceipt('e')} AND e.entry_date BETWEEN ? AND ? AND l.credit_cents > 0
-      AND EXISTS (SELECT 1 FROM pt_journal_lines o JOIN pt_accounts oa ON oa.id = o.account_id WHERE o.entry_id = e.id AND oa.subtype <> 'bank')
-      AND NOT ${billPayment} ${expensesOnly ? `AND ${expenseDebit}` : ''}
+    WHERE ${spendingWithoutReceipt} AND e.entry_date BETWEEN ? AND ? ${expensesOnly ? `AND ${expenseDebit}` : ''}
     GROUP BY e.id ${expensesOnly ? 'HAVING SUM(l.credit_cents) > ?' : ''}
     ORDER BY e.entry_date, e.number`, start, end, ...(expensesOnly ? [expenseOver] : []))
 }
@@ -70,19 +77,23 @@ export const missingCardCharges = `SELECT e.id, e.entry_date, e.number, e.memo, 
   FROM pt_journal_entries e JOIN pt_journal_lines l ON l.entry_id = e.id
   JOIN pt_bank_accounts b ON b.account_id = l.account_id
   JOIN pt_accounts a ON a.id = l.account_id AND a.type = 'liability' AND a.subtype = 'bank'
-  WHERE ${needsReceipt('e')} AND l.credit_cents > (SELECT receipt_cents FROM pt_books_agent WHERE id = 1)
+  WHERE ${needsReceipt('e')} AND l.credit_cents > ${receiptThreshold}
     AND ${expenseDebit} AND NOT ${billPayment}`
 
-/** An entry with several funding legs or statement charges has no safe recipient. */
+/** A matched charge must identify one live statement line and exactly one posting. */
 export const cardholderCharge = `SELECT charge.*, h.email, h.revision AS assignment_revision
   FROM (${missingCardCharges}) charge JOIN pt_receipt_cardholders h ON h.bank_account_id = charge.card_id
   WHERE h.active = 1 AND NOT EXISTS (SELECT 1 FROM pt_periods p WHERE p.status = 'locked' AND charge.entry_date BETWEEN p.start_date AND p.end_date)
     AND (SELECT COUNT(*) FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id
       WHERE l.entry_id = charge.id AND a.subtype = 'bank' AND l.credit_cents > 0) = 1
-    AND (SELECT COUNT(DISTINCT mb.bank_line_id) FROM pt_journal_lines l
+    AND NOT EXISTS (SELECT 1 FROM pt_journal_lines l
       JOIN pt_match_postings mp ON mp.journal_line_id = l.id AND mp.active = 1
-      JOIN pt_match_bank_lines mb ON mb.match_id = mp.match_id AND mb.active = 1
-      WHERE l.entry_id = charge.id) <= 1`
+      WHERE l.entry_id = charge.id AND (
+        (SELECT COUNT(*) FROM pt_match_postings x WHERE x.match_id = mp.match_id AND x.active = 1) <> 1
+        OR (SELECT COUNT(*) FROM pt_match_bank_lines x WHERE x.match_id = mp.match_id AND x.active = 1) <> 1
+        OR NOT EXISTS (SELECT 1 FROM pt_match_bank_lines mb JOIN pt_bank_lines bl ON bl.id = mb.bank_line_id
+          WHERE mb.match_id = mp.match_id AND mb.active = 1 AND bl.bank_account_id = charge.card_id
+            AND bl.amount_cents = -charge.amount_cents AND bl.removed_at IS NULL AND bl.excluded_at IS NULL)))`
 
 const STOP = new Set(['the', 'inc', 'llc', 'co', 'corp', 'company', 'ltd', 'store', 'shop', 'pos', 'debit', 'purchase', 'card', 'payment', 'online', 'www', 'com'])
 const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w))
