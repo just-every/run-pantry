@@ -1,0 +1,12 @@
+{
+  "name": "Kettle & Crumb Wholesale",
+  "layout": "banner",
+  "accentColor": "#704029",
+  "textColor": "#282119",
+  "termsDays": 30,
+  "address": "St Johns, Auckland, New Zealand",
+  "remitTo": "Kettle & Crumb Wholesale",
+  "message": "Weekly wholesale bake and delivery. Please quote the delivery run when querying this invoice.",
+  "footer": "Baked before dawn in Auckland. Thanks for serving our bread.",
+  "fields": [{ "key": "delivery_run", "label": "Delivery run" }]
+}

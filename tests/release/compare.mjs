@@ -1,7 +1,7 @@
 // This checkout's Worker on an upgraded book's D1, at the address the books were
 // made on (sessions are bound to it), asserting it reads what the previous
-// release showed. `before` is what populate.mjs saved; `persist` is the D1's
-// Miniflare persistence directory (wrangler's <persist-to>/v3).
+// release showed. `before` is what populate.mjs saved; `persist` contains D1
+// and the private document bucket (wrangler's <persist-to>/v3).
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
@@ -30,7 +30,7 @@ export async function readUpgraded(root, persist, before) {
   const bundle = await build({ entryPoints: [join(root, 'tests/api/worker.ts')], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', logLevel: 'error' })
   const mf = new Miniflare({ ...convertV4MiniflareOptions({
     host: '127.0.0.1', port: Number(new URL(origin).port), modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'],
-    d1Databases: { DB: 'pantry' },
+    d1Databases: { DB: 'pantry' }, r2Buckets: { PANTRY_DOCUMENTS: 'pantry-documents' },
     bindings: { AUTH_ORIGIN: origin, AUTH_LOCAL: 'true', OWNER_EMAIL: 'owner@example.test', SESSION_SECRET: 'local-test-secret-not-production-0123456789', SETUP_TOKEN: 'local-test-bootstrap-token-0123456789', MAIL_PROVIDER: 'resend', MAIL_API_KEY: 'test-resend-key', MAIL_FROM: 'Pantry <pantry@example.test>' },
     outboundService: request => { throw new Error(`unexpected outbound ${request.method} ${request.url}`) },
   }), resourcePersistencePath: persist })

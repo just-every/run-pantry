@@ -8,8 +8,8 @@ export function People() {
   const [editing, setEditing] = useState<D | null>(null), [invited, setInvited] = useState<D | null>(null), [added, setAdded] = useState(0)
   return <Card title={<><Icon name="people" /> People</>}>
     <Table heads={['Name', 'Email', 'Role', 'Grants', 'Status', '']} empty="Only the owner so far. Add a bookkeeper or accountant.">
-      {members.map((m: D) => <tr key={m.email}><td>{m.name}</td><td>{m.email}</td><td>{ROLE_LABEL[m.role]}</td><td>{[m.can_post && 'Post', m.can_lock && 'Lock', m.can_reopen && 'Reopen'].filter(Boolean).join(', ') || '—'}</td><td>{m.active ? <Chip tone="good">Active</Chip> : <Chip>Inactive</Chip>}</td>
-        <td><div className="row-actions"><button type="button" className="btn btn-link" onClick={() => setEditing(m)}>Edit</button>{m.active ? <Action run={async () => { setInvited(null); setInvited(await command('member.invite', { email: m.email })) }}>Send sign-in invitation</Action> : null}</div></td></tr>)}
+      {members.map((m: D) => <tr key={m.email}><td>{m.name}</td><td>{m.email}</td><td>{ROLE_LABEL[m.role]}</td><td>{[m.can_post && 'Post', m.can_lock && 'Lock', m.can_reopen && 'Reopen'].filter(Boolean).join(', ') || '—'}</td><td>{!m.active ? <Chip>Inactive</Chip> : m.sign_in_status == null ? <Chip tone="warn">Needs invitation</Chip> : <Chip tone="good">Active</Chip>}</td>
+        <td><div className="row-actions"><button type="button" className="btn btn-link" onClick={() => setEditing(m)}>Edit</button>{m.active ? <Action run={async () => { setInvited(null); setInvited(await command('member.invite', { email: m.email })); await reload() }}>Send sign-in invitation</Action> : null}</div></td></tr>)}
     </Table>
     {invited && (invited.emailed ? <p role="status" className="hint">Sign-in invitation emailed to {invited.invited}.</p>
       : <div role="status" className="callout callout-warn"><strong>{invited.name} can sign in; no email was sent</strong><span>Pantry on this computer sends no email. To work as {invited.name} here, choose <a href="/signout">Sign out or switch person</a> (under your name), then Switch person and Sign in as {invited.name}. Once Pantry is hosted with a mail provider, invitations reach their mailbox.</span>
@@ -33,7 +33,7 @@ export function People() {
       <Field label="Time may be recorded for" name="timePeople" defaultValue={editing?.time_people ? JSON.parse(editing.time_people).join(', ') : ''} hint="The person can always record their own time. Add other people's email addresses, separated by commas." />
       {editing && <Field label="Status" name="active" defaultValue={editing.active ? 'yes' : 'no'} options={[{ value: 'yes', label: 'Active' }, { value: 'no', label: 'Inactive' }]} />}
     </Form>
-    <Help label="How invitations work"><p>Adding someone sends them a one-time sign-in link by email; <strong>Send sign-in invitation</strong> sends a fresh one. Roles take effect on the person's next request.</p></Help>
+    <Help label="How invitations work"><p>Adding someone sends them a one-time sign-in link by email; <strong>Send sign-in invitation</strong> sends a fresh one. After a restore, people marked Needs invitation keep their roles and need a new sign-in invitation. Roles take effect on the person's next request.</p></Help>
   </Card>
 }
 

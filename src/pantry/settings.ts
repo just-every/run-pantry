@@ -174,7 +174,7 @@ export async function settingsView(c: Context): Promise<Data> {
     issuingLimits: await limitsView(c.db, c.actor),
     rolePrivacy: owner ? await privacyView(c.db) : [],
     entity: await entity(c.db),
-    members: owner ? await all(c.db, 'SELECT * FROM pt_members ORDER BY email') : [],
+    members: owner ? await all(c.db, 'SELECT m.*, o.status AS sign_in_status FROM pt_members m LEFT JOIN oa_operators o ON o.email = m.email ORDER BY m.email') : [],
     agents: owner ? await all(c.db, 'SELECT id, name, created_by, created_at, active FROM pt_agents ORDER BY created_at') : [],
     monthCloseSchedules: owner ? await all(c.db, 'SELECT agent_id, period, enabled FROM pt_month_close_schedules ORDER BY period, agent_id') : [],
     choices: { entityTypes: ENTITY_TYPES, states: STATES },

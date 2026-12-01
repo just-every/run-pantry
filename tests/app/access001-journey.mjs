@@ -76,6 +76,10 @@ export async function access001Browser(t) {
       return context
     }
     const sales = await signIn('sales'), salesPage = await sales.newPage()
+    await salesPage.goto(`${origin}/app`)
+    await expect(salesPage).toHaveURL(`${origin}/app/sales`)
+    await expect(salesPage.getByRole('button', { name: 'Create invoice' })).toBeVisible()
+    await expect(salesPage.locator('header .brand')).toHaveAttribute('href', '/app/sales')
     await salesPage.goto(`${origin}/app/bank`)
     await expect(salesPage.getByRole('heading', { name: 'Access restricted', exact: true })).toBeVisible()
     await expect(salesPage.getByRole('navigation', { name: 'Work' }).getByRole('link', { name: 'Bank', exact: true })).toHaveCount(0)

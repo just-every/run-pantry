@@ -2,7 +2,7 @@
 // and at the right search, Tools, Settings and who is signed in. Narrower windows use short
 // labels, then a top bar, a bottom bar of four jobs and a Menu that holds everything.
 import branding from '../branding.json'
-import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Link, Navigate, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { api, Loading, ROLE_LABEL, SharedState, type D } from './kit'
@@ -21,6 +21,7 @@ export function Shell() {
   useEffect(() => { void reload() }, [reload])
   const navigate = useNavigate(), menuButton = useRef<HTMLButtonElement>(null)
   const actor = state?.actor, offer = offered(actor), current = currentEntry(path), queue = state?.overview?.queue
+  const home = offer.jobs[0]?.to ?? '/app'
   const role = actor && actor.name !== ROLE_LABEL[actor.role] ? ROLE_LABEL[actor.role] : undefined
   const allowed = (destination: string) => !state || roleScreen(actor.role, destination, actor.policy?.bankAccounts != null)
   const count = (j: Job) => j.count ? countText(queue?.[j.count]) : null
@@ -42,7 +43,7 @@ export function Shell() {
   const bar = offer.jobs.slice(0, 4), inMenu = !!current && current !== SEARCH && !bar.some(j => j.to === current)
   return <div className="app">
     <HydrationUnit><header className="app-header">
-      <Entry to="/app" className="brand"><img src="/brand/pantry.svg" alt="" width="28" height="28" /><span>{branding.name}</span></Entry>
+      <Entry to={home} className="brand"><img src="/brand/pantry.svg" alt="" width="28" height="28" /><span>{branding.name}</span></Entry>
       <nav className="app-nav" aria-label="Work">{offer.jobs.map(j => <Entry key={j.to} to={j.to} current={current === j.to} className={`nav-link${current === j.to ? ' active' : ''}`} aria-description={waiting(j)}>
         <span className="full-label">{j.tab}</span><span className="short-label">{j.short}</span>{count(j) && <span className="tally" aria-hidden="true">{count(j)}</span>}
       </Entry>)}</nav>
@@ -54,7 +55,7 @@ export function Shell() {
       </div>
     </header></HydrationUnit>
     <main className="workspace">
-      {state ? <SharedState.Provider value={{ state, reload }}><>{allowed(path) ? <Outlet /> : <><h1>Access restricted</h1><p>This screen is not part of your role. Choose an available destination above.</p>{state.actor.role === 'time-only' && <Link to="/app/time">Record time</Link>}</>}</></SharedState.Provider> : <><Loading error={error} what="your books" />{error && <p><a href="/signout">Sign out or switch person</a></p>}</>}
+      {state ? <SharedState.Provider value={{ state, reload }}><>{path === '/app' && home !== path ? <Navigate to={home} replace /> : allowed(path) ? <Outlet /> : <><h1>Access restricted</h1><p>This screen is not part of your role. Choose an available destination above.</p>{state.actor.role === 'time-only' && <Link to="/app/time">Record time</Link>}</>}</></SharedState.Provider> : <><Loading error={error} what="your books" />{error && <p><a href="/signout">Sign out or switch person</a></p>}</>}
     </main>
     {actor && <nav className="tabbar" aria-label="Work">
       {bar.map(j => <Entry key={j.to} to={j.to} current={!menu && current === j.to} className={`tabbar-link${!menu && current === j.to ? ' active' : ''}`} aria-description={waiting(j)}>

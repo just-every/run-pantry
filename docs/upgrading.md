@@ -46,7 +46,17 @@ then stage the regenerated files. Keep both sides of the history in the merge
 commit. Record the upstream release and the business source commit used for
 the rehearsal.
 
+In the Kettle & Crumb rehearsal, the example files and setup branding merged
+from `v0.3.0` to `v0.3.1`. A separate rehearsal that hard-coded the bakery's
+name into the app shell at `v0.3.1` conflicted with the next seed change to that
+same line. The setup branding file avoided that source edit.
+
 ## Rehearse the books upgrade
+
+The seed has an automated in-place migration check for a representative book:
+`pnpm run verify:release --from v0.3.0`. This applies current migrations to a
+book made by the old tag. Also rehearse with a copy of your own archived books.
+
 
 1. Stop writes and [export from the working installation](backup.md#export).
    Record its Git revision, keep its private settings separately, and take note

@@ -53,7 +53,7 @@ test('a book with matched bank lines made on the previous release upgrades in pl
     const before = JSON.parse(await readFile(join(dir, 'before.json'), 'utf8'))
     assert.ok(before.counts.pt_match_bank_lines > 0, 'the previous release book has matched bank lines')
 
-    // The D1 as `rer dev` keeps it: wrangler's local state, its ledger naming every migration the previous release applied.
+    // Preserve the local D1 and private document bucket. Wrangler's ledger records every migration the previous release applied.
     await cp(join(dir, 'persist'), join(state, 'v3'), { recursive: true })
     const config = join(dir, 'wrangler.json')
     await writeFile(config, JSON.stringify({ name: 'pantry-upgrade', compatibility_date: '2026-09-08', d1_databases: [{ binding: 'DB', database_name: 'pantry', database_id: 'pantry', migrations_dir: join(root, 'migrations/core') }] }))

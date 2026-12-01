@@ -9,14 +9,16 @@ and recreate provider connections after recovery.
 
 ## Move to another accounting system
 
-Use **Tools → Move in from QuickBooks or Xero → Export to QuickBooks Online or
-Xero** for provider-specific files. The owner or an accountant with full
+Use **Tools → Move in from QuickBooks or Xero → Export a closed year to another
+accounting system** for provider-specific files. The owner or an accountant with full
 unmasked financial access can export a closed fiscal year. The package includes
 CSV files, source JSON, original documents linked to posted entries, and a
 manifest that identifies unmapped records. Read the manifest and compare the
 destination's trial balance and open items before going live. Keep a `.rer`
 archive as well for open periods, drafts and originals outside the destination
-package's scope.
+package's scope. Saved custom invoice values travel in the package's
+`source/invoices.json` as `document_values`, a JSON-encoded object keyed by
+template field key. Map them separately in the destination.
 
 ## Export
 
@@ -94,7 +96,7 @@ rer setup --owner-email you@example.com
 rer dev
 ```
 
-Import before setup: `rer import` installs what Pantry needs by itself. Pantry checks the archive before restoring it and refuses one whose posted entries do not balance. People you invited keep their roles; try signing in as one before handing the books back. Check a trial balance, saved invoice data and the hash of at least one downloaded original against the source. If using an older snapshot, pass the latest matching archive with `--journal` so the restore can enforce later erasures.
+Import before setup: `rer import` installs what Pantry needs by itself. Pantry checks the archive before restoring it and refuses one whose posted entries do not balance. People keep their roles. In **Settings → People and permissions**, choose **Send sign-in invitation** for people marked **Needs invitation**. On a local install this makes the person available under **Switch person**. On a hosted install it sends a new link once mail is configured. Verify a restored member’s access before handing the books back. Check a trial balance, saved invoice data and the hash of at least one downloaded original against the source. If using an older snapshot, pass the latest matching archive with `--journal` so the restore can enforce later erasures.
 
 ## Start over in this folder
 

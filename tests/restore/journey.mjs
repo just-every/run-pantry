@@ -23,6 +23,7 @@ const source = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const entry = join(source, 'node_modules/@runeditrun/rer/global/rer.mjs')
 const env = { ...process.env, ...(process.env.PANTRY_RER_HOME ? { HOME: process.env.PANTRY_RER_HOME } : {}), WRANGLER_SEND_METRICS: 'false' }
 const roots = [], running = new Set()
+const salesEmail = 'synthetic-restore-sales@example.test'
 
 async function fresh() {
   const root = await mkdtemp(join(tmpdir(), 'pantry-restore-'))
@@ -146,6 +147,7 @@ async function archivedBooks(t) {
     { id: 'gross', kind: 'formula', label: 'Gross profit', expression: 'row("revenue") - row("cost")', unit: 'money' },
   ], notes: ['Definitions travel with the books.'] } })
   await command('management-package.save', { name: 'Restored management package', cover: 'Restored cover', commentary: ['Preserve the accountant review.'], reportIds: [saved.id], sharedRoles: ['accountant'] })
+  await command('member.save', { email: salesEmail, name: 'Restore Dispatch', role: 'sales' })
   // Retained documents, customer defaults and recurring drafts must travel with the books.
   const invoiceState = await (await context.request.get(`${server.origin}/api/pantry/state`)).json()
   const income = invoiceState.accounts.find(a => a.code === '4000').id, rent = invoiceState.accounts.find(a => a.code === '6100').id
@@ -277,6 +279,21 @@ export async function roundTripRestore(t) {
   assert.match(unverified, /erasure history unverified/i)
   await ok(second, ['setup', '--owner-email', 'you@dev.localhost', '--port', String(port2), '--non-interactive'])
   server = await dev(second, port2); context = await signIn(browser, server)
+  const people = await context.newPage()
+  await people.goto(server.origin + '/app/settings/people')
+  const salesRow = people.getByRole('row').filter({ hasText: salesEmail })
+  await salesRow.getByText('Sales', { exact: true }).waitFor()
+  await salesRow.getByText('Needs invitation', { exact: true }).waitFor()
+  await salesRow.getByRole('button', { name: 'Send sign-in invitation' }).click()
+  await salesRow.getByText('Active', { exact: true }).waitFor()
+  await people.goto(server.origin + '/signout')
+  await people.getByRole('link', { name: 'Switch person' }).click()
+  await people.getByRole('link', { name: 'Sign in as Restore Dispatch' }).click()
+  await people.waitForURL(server.origin + '/app/sales')
+  assert.equal((await context.request.get(server.origin + '/api/pantry/bank')).status(), 403)
+  await people.close()
+  await context.close()
+  context = await signIn(browser, server)
   assert.equal((await context.request.get(server.origin+new URL(w9Request.url).pathname)).status(),404,'the restored public W-9 request is closed')
   const restoredReminders=await (await context.request.get(`${server.origin}/api/pantry/tax-reminders`)).json()
   assert.equal(restoredReminders.enabled,false)

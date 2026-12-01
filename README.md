@@ -46,6 +46,7 @@ Pantry stores uploaded document and receipt bytes in D1, including ordered parts
 
 ## For developers
 
+- Try the [Kettle & Crumb wholesale example](examples/kettle-and-crumb/README.md) to see how a business can adapt invoices and work with a restricted Sales role.
 - Follow [Upgrade an adapted copy](docs/upgrading.md) to merge a seed release and rehearse a books restore before updating the working installation.
 
 - What Pantry does and the rules it keeps: [CONTRACT.md](CONTRACT.md); proof of each clause: [ACCEPTANCE.md](ACCEPTANCE.md).
