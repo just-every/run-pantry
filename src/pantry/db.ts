@@ -78,6 +78,7 @@ export function audit(actor: AuditActor, action: string, subjectKind: string, su
 // Unversioned records receive a stored history revision in the same batch.
 const AUDIT_RECORDS: Record<string, [string, string?]> = {
   autopay: ['pt_autopay_policies', 'customer_id'],
+  'invoice-refund': ['pt_invoice_refunds'],
   'customer-refund': ['pt_customer_refunds'], estimate: ['pt_estimates'], 'customer-deposit': ['pt_customer_deposits'], 'close-task': ['pt_close_tasks'], item: ['pt_items'], check: ['pt_checks'], 'check-batch': ['pt_check_batches'], budget: ['pt_budgets'], recognition: ['pt_recognition_schedules'],
   'recurring-journal': ['pt_recurring_journals'], journal: ['pt_journal_entries'], invoice: ['pt_invoices'], credit: ['pt_invoices'], bill: ['pt_bills'], payment: ['pt_payments'],
   account: ['pt_accounts'], customer: ['pt_contacts'], vendor: ['pt_contacts'], proposal: ['pt_proposals'], member: ['pt_members', 'email'],
