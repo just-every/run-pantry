@@ -5,11 +5,38 @@ import { authority } from '../access'
 import { cents, date, requireThat, type Data } from '../core'
 import { all, run } from '../db'
 
-type Source = { kind: string; scope: string; sql: string; nativeTextSql?: string; amounts?: string; accounts?: string; bank?: string; contact?: string }
+type Source = { kind: string; scope: string; sql: string; amounts?: string; accounts?: string; bank?: string; contact?: string }
 const aliases = (contact: string) => `COALESCE((SELECT group_concat(alias,' ') FROM pt_vendor_aliases WHERE vendor_id=${contact}),'')`
-const invoiceSql = (customText = '') => `SELECT r.id,r.kind AS type,r.issue_date AS date,r.number,c.name AS contact,r.total_cents AS amount,r.status,r.memo || ' ' || COALESCE((SELECT group_concat(description,' ') FROM pt_invoice_lines WHERE invoice_id=r.id),'') AS description,r.number || ' ' || c.name${customText} AS words FROM pt_invoices r JOIN pt_contacts c ON c.id=r.customer_id`
+function invoiceSource(actor?: Actor): Source {
+  const fields = ["type='text'"]
+  if (actor?.kind === 'person' && actor.role !== 'owner') {
+    // Match the access projection's redaction rules for template keys, which
+    // are lowercase identifiers. Apply them before any search result is counted.
+    const hidden = ['autopay_*']
+    if (actor.policy?.maskBank) hidden.push('*routing*', 'last4', '*_last4', '*number_last4*', '*account_number*', '*bank_number*')
+    if (actor.policy?.maskTin) {
+      for (const id of ['tin', 'ein', 'ssn']) {
+        fields.push(`('_' || key || '_') NOT GLOB '*_${id}_*'`)
+        hidden.push(`*${id}last4`, `*${id}kind`, `*${id}hash`)
+      }
+      hidden.push('*taxid*', '*tax?id*', '*taxpayer*')
+    }
+    fields.push(...hidden.map(pattern => `key NOT GLOB '${pattern}'`))
+    // The access projection also redacts keys inside text containing JSON.
+    fields.push("NOT (substr(value,1,1) IN ('{','[') AND json_valid(value))")
+  }
+  // Scoped integration reads do not project custom values.
+  const custom = actor?.kind === 'person'
+    ? ` || ' ' || COALESCE((SELECT group_concat(value,' ') FROM json_each(r.document_values) WHERE ${fields.join(' AND ')}),'')`
+    : ''
+  return {
+    kind: 'invoice', scope: 'invoices', contact: 'r.customer_id',
+    sql: `SELECT r.id,r.kind AS type,r.issue_date AS date,r.number,c.name AS contact,r.total_cents AS amount,r.status,r.memo || ' ' || COALESCE((SELECT group_concat(description,' ') FROM pt_invoice_lines WHERE invoice_id=r.id),'') AS description,r.number || ' ' || c.name${custom} AS words FROM pt_invoices r JOIN pt_contacts c ON c.id=r.customer_id`,
+    amounts: 'SELECT amount_cents AS amount FROM pt_invoice_lines WHERE invoice_id=r.id',
+    accounts: 'SELECT account_id FROM pt_invoice_lines WHERE invoice_id=r.id',
+  }
+}
 const sources: Source[] = [
-  { kind: 'invoice', scope: 'invoices', contact: 'r.customer_id', sql: invoiceSql(), nativeTextSql: invoiceSql(" || ' ' || COALESCE((SELECT group_concat(value,' ') FROM json_each(r.document_values) WHERE type='text'),'')"), amounts: 'SELECT amount_cents AS amount FROM pt_invoice_lines WHERE invoice_id=r.id', accounts: 'SELECT account_id FROM pt_invoice_lines WHERE invoice_id=r.id' },
   { kind: 'estimate', scope: 'estimates', sql: `SELECT r.id,'estimate' AS type,r.issue_date AS date,r.number,c.name AS contact,r.total_cents AS amount,r.status,COALESCE(json_extract(r.input,'$.memo'),'') AS description,r.number || ' ' || c.name || ' ' || COALESCE((SELECT group_concat(json_extract(value,'$.description'),' ') FROM json_each(r.input,'$.lines')),'') AS words FROM pt_estimates r JOIN pt_contacts c ON c.id=r.customer_id`, amounts: `SELECT CAST(round(json_extract(value,'$.quantity') * json_extract(value,'$.rate') * 100) AS INTEGER) AS amount FROM json_each(r.input,'$.lines')`, accounts: `SELECT json_extract(value,'$.accountId') AS account_id FROM json_each(r.input,'$.lines')` },
   { kind: 'bill', scope: 'bills', contact: 'r.vendor_id', sql: `SELECT r.id,'bill' AS type,r.bill_date AS date,r.reference AS number,c.name AS contact,r.total_cents AS amount,r.status,r.memo || ' ' || COALESCE((SELECT group_concat(description,' ') FROM pt_bill_lines WHERE bill_id=r.id),'') AS description,r.reference || ' ' || c.name || ' ' || ${aliases('r.vendor_id')} AS words FROM pt_bills r JOIN pt_contacts c ON c.id=r.vendor_id`, amounts: 'SELECT amount_cents AS amount FROM pt_bill_lines WHERE bill_id=r.id', accounts: 'SELECT account_id FROM pt_bill_lines WHERE bill_id=r.id' },
   { kind: 'vendor-credit', scope: 'vendor-credits', sql: `SELECT r.id,'vendor-credit' AS type,r.credit_date AS date,r.reference AS number,c.name AS contact,r.amount_cents AS amount,'recorded' AS status,'' AS description,r.reference || ' ' || c.name || ' ' || ${aliases('r.vendor_id')} AS words FROM pt_vendor_credits r JOIN pt_contacts c ON c.id=r.vendor_id`, accounts: 'SELECT r.account_id AS account_id' },
@@ -21,7 +48,7 @@ const sources: Source[] = [
   { kind: 'document', scope: 'documents', sql: `SELECT r.id,'document' AS type,substr(r.uploaded_at,1,10) AS date,r.name AS number,COALESCE((SELECT sender FROM pt_receipts WHERE document_id=r.id LIMIT 1),'') AS contact,(SELECT COALESCE(total_cents,read_total_cents) FROM pt_receipts WHERE document_id=r.id LIMIT 1) AS amount,CASE WHEN r.linked_id IS NULL THEN 'unlinked' ELSE 'linked' END AS status,r.note AS description,r.name || ' ' || COALESCE((SELECT group_concat(sender || ' ' || subject || ' ' || COALESCE(vendor,read_vendor,''),' ') FROM pt_receipts WHERE document_id=r.id),'') AS words FROM pt_documents r WHERE r.erased_at IS NULL` },
 ]
 
-export function searchScopes() { return [...new Set(sources.map(s => s.scope + ':read'))] }
+export function searchScopes() { return [...new Set([invoiceSource(), ...sources].map(s => s.scope + ':read'))] }
 function visible(source: Source, actor: Actor, scopes: string[]) {
   if (actor.kind === 'agent') return false
   if (actor.kind === 'integration') return scopes.includes(source.scope + ':read') || ['invoices','bills','journals','documents'].includes(source.scope) && scopes.includes(source.scope + ':write')
@@ -48,13 +75,10 @@ export async function search(db: D1Database, actor: Actor, query: URLSearchParam
   requireThat(min === null || max === null || min <= max, 'Minimum must not exceed maximum')
   const amount = /^-?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(q) ? Math.abs(cents(q, 'Amount', { signed: true, zero: true })) : null
   const queries: {sql:string;params:unknown[]}[] = []
-  // Searching arbitrary field text could reveal values through match/no-match
-  // to a reader whose native projection masks bank or tax identity fields.
-  const unmaskedNative = actor.kind === 'person' && (actor.role === 'owner' || (!actor.policy?.maskBank && !actor.policy?.maskTin))
-  for (const source of sources.filter(s => visible(s,actor,scopes))) {
+  for (const source of [invoiceSource(actor), ...sources].filter(s => visible(s,actor,scopes))) {
     if (type && ![source.kind, ...(source.kind === 'invoice' ? ['credit'] : [])].includes(type)) continue
     const params: unknown[] = []
-    let base = q && unmaskedNative ? source.nativeTextSql ?? source.sql : source.sql
+    let base = source.sql
     const clauses: string[] = []
     // Money in/out search ignores sign, while result amounts keep their sign.
     // Numeric text is also a reference (e.g. check 1047), never amount only.

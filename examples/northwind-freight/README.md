@@ -48,3 +48,7 @@ rer build
 pnpm exec playwright install chromium
 node --test --test-name-pattern='^Northwind Freight' tests/app/invoice-documents.test.mjs
 ```
+
+The [business customization guide](../../ADAPTING.md) also works through
+[profile.json](profile.json), which contains the invoice template configuration
+for the same freight business.

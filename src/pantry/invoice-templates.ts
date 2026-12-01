@@ -68,6 +68,7 @@ const saveSettings: Command = { need: 'owner', async run(c, b) {
 const customerDefault: Command = { need: 'record', async run(c, b) {
   const customer = await one(c.db, "SELECT * FROM pt_contacts WHERE id = ? AND kind = 'customer'", text(b.customerId, 'Customer'))
   requireThat(customer && customer.revision === b.revision, 'Customer changed; reload', 409)
+  requireThat(!customer.erased_at, 'This customer was erased', 409)
   const template = b.templateId ? await selectedTemplate(c.db, customer, b.templateId) : null
   await run(c.db, [authority(c.actor, 'record'), q("UPDATE pt_contacts SET invoice_template_id = ?, revision = ? WHERE id = ? AND revision = ? AND kind = 'customer'", template?.id ?? null, uid(), customer.id, customer.revision), changed(), audit(who(c.actor), 'customer.invoice-template', 'customer', customer.id, { templateId: template?.id ?? null })])
   return (await one(c.db, 'SELECT * FROM pt_contacts WHERE id = ?', customer.id))!

@@ -111,6 +111,8 @@ async function snapshot(context, origin, docName) {
       invoices: sales.invoices.map(i => [i.number, i.total_cents, i.open_cents, i.due_date]),
       invoiceFields: sales.invoices.map(i => [i.number, i.document_template_id, i.document_template_revision, JSON.parse(i.document_template), JSON.parse(i.document_values)]),
       bills: sales.bills.map(b => [b.reference, b.open_cents, b.lifecycle, b.scheduled_date, b.scheduled_note]),
+      invoiceRegister: await (await context.request.get(`${origin}/api/pantry/sales/invoices.csv`)).text(),
+      customerInvoiceDefaults: state.contacts.filter(c => c.kind === 'customer').map(c => [c.id, c.invoice_template_id, c.invoice_terms_override, c.terms_days]),
       invoiceTemplates: await get('invoice-documents'),
       invoiceDocuments: await Promise.all(sales.invoices.filter(i => i.status === 'issued').map(i => get(`invoice-documents/${i.id}/preview`))),
       recurringBills: sales.recurringBills,
@@ -276,7 +278,7 @@ async function archivedBooks(t) {
     if(item.table==='pt_receipt_cardholders')archivedCards.push(item.row)
     if(item.table==='pt_tax_reminder_batches')assert.notEqual(item.row.status,'draft','restored batches cannot retain pending approval')
     if(item.table==='pt_w9_requests')assert.equal(item.row.token_hash,null,'restored W-9 requests cannot reuse private links')
-    if(item.table==='pt_estimates')assert.equal(item.row.link_token,null,'restored estimates cannot reuse customer acceptance links')
+    if(item.table==='pt_estimates'||item.table==='pt_invoices')assert.equal(item.row.link_token,null,'customer document links stay in the source installation')
     if(item.table==='pt_integrations')assert.equal(item.row.revoked_at,'restored')
     if(item.table==='pt_webhook_subscriptions')archivedSubscriptions.push(item.row)
     if(item.table==='pt_books_agent')archivedBooksAgent=item.row

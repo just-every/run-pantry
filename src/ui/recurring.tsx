@@ -40,7 +40,7 @@ function Editor({ t, priceOnly = false, onDone, onCancel }: { t?: D; priceOnly?:
             <Field label="Repeats" name="schedule" defaultValue={t ? scheduleKey(t) : 'monthly'} required options={Object.entries(SCHEDULES).map(([value, s]) => ({ value, label: s.label }))} />
             <Field label="First invoice date" name="startDate" type="date" defaultValue={t?.start_date ?? today()} required hint="Later invoices fall on the same day of the period; a month-end date stays at month end" />
             <Field label="Last invoice date (optional)" name="endDate" type="date" defaultValue={t?.end_date ?? ''} hint="Blank repeats until you end it" />
-            <Field label="Payment terms (days)" name="termsDays" type="number" min={0} max={365} defaultValue={t?.terms_days ?? ''} hint="Blank uses the customer’s override or the invoice template’s terms." />
+            <Field label="Payment terms (days)" name="termsDays" type="number" min={0} max={365} defaultValue={t?.terms_days ?? ''} hint="Leave blank to use the customer’s terms or invoice template when saving this schedule." />
             <Field label="Each invoice" name="mode" defaultValue={t?.mode ?? 'draft'} required options={[{ value: 'draft', label: 'Is created as a draft for approval' }, { value: 'send', label: 'Is issued and emailed automatically' }]} hint="Automatic sending starts after approval with the posting grant; the preparer may approve within an owner-set issuing limit" />
           </div>
         </Card>}

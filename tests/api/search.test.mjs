@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { searchHarness,searchScenario } from './search-scenario.mjs'
+import { books, harness } from './harness.mjs'
 
 test('SEARCH-001 amount, range, reference and words find current records without counting inaccessible books', async t=>{
  const h=await searchHarness();t.after(()=>h.close())
@@ -89,4 +90,57 @@ test('saved invoice fields carry through native search and spreadsheet-safe expo
   const otherCsv = await otherInstallation.send(path, undefined, { cookie: otherInstallation.owner })
   assert.equal(otherCsv.status, 200)
   assert.equal(otherCsv.value.includes('customer_ref'), false)
+})
+
+
+test('native invoice custom fields keep historical values and respect search and CSV access', async t => {
+  const h = await harness()
+  t.after(() => h.close())
+  const { acct } = await books(h)
+  const customer = await h.command('contact.save', { kind: 'customer', name: 'Field Trial Customer' })
+  const draft = {
+    customerId: customer.id, issueDate: '2026-03-01',
+    lines: [{ description: 'Service', quantity: '1', rate: '100.00', accountId: acct['4000'], taxCode: 'exempt' }],
+  }
+  const old = await h.command('invoice.save-draft', draft)
+  const template = await h.command('invoice-template.save', {
+    name: 'Field Trial', layout: 'classic', accentColor: '#11645e', textColor: '#202234', termsDays: 15,
+    fields: [{ key: 'job_reference', label: 'Job reference' }, { key: 'tax_id', label: 'Tax reference' }],
+  })
+  const saved = await h.command('invoice.save-draft', {
+    ...draft, templateId: template.id,
+    customFields: { job_reference: '@JOB_1047', tax_id: 'TRIAL-6789' },
+  })
+  await h.command('invoice-template.save', { ...template, fields: [] })
+  const sales = await h.member('field-sales@example.test', 'sales')
+  const queries = async (q, cookie) => (await h.view('search?' + new URLSearchParams({ type: 'invoice', q }), cookie)).groups.flatMap(g => g.records)
+  assert.deepEqual((await queries('@job_1047', sales)).map(r => r.id), [saved.id])
+  assert.equal((await queries('@jobX1047', sales)).length, 0)
+  assert.equal((await queries('TRIAL-6789', sales)).length, 0)
+  const register = await h.send('/api/pantry/sales/invoices.csv', undefined, { cookie: h.owner })
+  assert.equal(register.status, 200)
+  assert.match(register.headers.get('content-disposition'), /attachment; filename="pantry-invoices.csv"/)
+  const [head, ...rows] = register.value.trimEnd().split('\r\n')
+  assert.ok(head.endsWith('"custom:job_reference","custom:tax_id"'))
+  assert.ok(rows.find(row => row.includes(`"${old.number}"`)).endsWith('"",""'))
+  assert.ok(rows.find(row => row.includes(`"${saved.number}"`)).endsWith(`"'@JOB_1047","TRIAL-6789"`), 'spreadsheet formulas stay text')
+  assert.match(await h.view('sales/invoices.csv', sales), /"'@JOB_1047","••••"/)
+  const clerk = await h.member('field-clerk@example.test', 'payables-clerk')
+  await h.view('sales/invoices.csv', clerk, 403)
+  assert.equal((await queries('@job_1047', clerk)).length, 0)
+  await h.view('sales/invoices.csv', '', 401)
+
+  const accountant = await h.member('field-accountant@example.test', 'accountant')
+  const privacy = (await h.view('state')).settings.rolePrivacy.find(r => r.role === 'accountant')
+  await h.command('role-privacy.save', { role: 'accountant', revision: privacy.revision, maskTin: true, maskBank: false })
+  assert.equal((await queries('TRIAL-6789', accountant)).length, 0)
+  assert.deepEqual((await queries('@job_1047', accountant)).map(r => r.id), [saved.id])
+  const masked = await h.view('sales/invoices.csv', accountant)
+  assert.ok(!masked.includes('TRIAL-6789'))
+  assert.ok(masked.includes('@JOB_1047'))
+
+  const integration = await h.command('integration.create', { name: 'Field Trial', scopes: ['invoices:read'] })
+  const scoped = await h.send('/api/pantry/integration/v1/search?q=TRIAL-6789', undefined, { headers: { authorization: `Bearer ${integration.token}` } })
+  assert.equal(scoped.status, 200)
+  assert.deepEqual(scoped.value.groups, [])
 })

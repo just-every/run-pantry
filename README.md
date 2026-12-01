@@ -29,6 +29,10 @@ The first time, confirm the owner on **Finish setup**, and Pantry opens **Overvi
 
 Stop Pantry with `rer dev --stop`. To start it again, run `cd run-pantry && rer dev`. If the first start says it could not find a free port, run `cd run-pantry && rer dev` again.
 
+If you already have a checkout, including a branch you want to adapt, run
+`rer dev` from its root. [Run it locally](RUN-LOCALLY.md) covers installing
+the CLI, recovering pinned tool downloads, and starting with a real owner.
+
 ## Working with others
 
 Add your bookkeeper and accountant in **Settings → People and permissions**, with their role and grants ([People and roles](https://run-pantry.com/docs/people)). Pantry on your own computer sends no email: to work as another person here, add them (adding records their invitation), then **More → Sign out or switch person → Switch person** and **Sign in as** them, or run `rer dev --as their.email@example.com` ([Work as someone else on your own computer](https://run-pantry.com/docs/people#work-as-someone-else-on-your-own-computer)). To let them sign in from anywhere and to email invoices, [put Pantry online](https://run-pantry.com/docs/hosting) on your own Cloudflare account with `rer deploy`.
@@ -44,11 +48,11 @@ rer dev --stop
 rer export --output exports/pantry-books.rer
 ```
 
-Pantry stores uploaded document and receipt bytes in D1, including ordered parts for files up to 25 MB. It does not configure R2. The archive holds the whole book, documents included. Restore it into a fresh clone, or start over in the same folder: [Back up and restore](https://run-pantry.com/docs/backup).
+Pantry stores books in D1 and original document and receipt bytes in its document bucket. The archive includes both. Restore it into a fresh clone, or start over in the same folder. See [Back up and restore](https://run-pantry.com/docs/backup).
 
 ## For developers
 
-- Adapt customer documents, invoice fields and defaults using [the adaptation guide](docs/adapt-pantry.md) and [the Northwind Freight example](examples/northwind-freight/README.md).
+- Adapt a checkout with [the business customization guide](ADAPTING.md). The [Northwind Freight example](examples/northwind-freight/README.md) configures customer invoice branding, a load reference and Net 15 billing.
 - What Pantry does and the rules it keeps: [CONTRACT.md](CONTRACT.md); proof of each clause: [ACCEPTANCE.md](ACCEPTANCE.md).
 - HTTP and agent commands: [API.md](API.md) and `node scripts/pantry-agent.mjs`. Moving in from QuickBooks Online or Xero: [MOVE-IN.md](MOVE-IN.md). Synthetic example files: [fixtures/](fixtures/README.md).
 - Every `rer` command, local data custody, ports and personas: [RUN-LOCALLY.md](RUN-LOCALLY.md). Deployment and operations: [OPERATIONS.md](OPERATIONS.md).

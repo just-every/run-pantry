@@ -49,10 +49,30 @@ Writes: `POST /api/pantry/command/:action` with a JSON object.
 | `move-in.accept` / `move-in.undo` | post | `id, revision` / `jobId` (undo also removes attachments carried from Xero) |
 | `move-in.xero.connect` / `move-in.xero.carry` / `move-in.xero.disconnect` | record | none: connect answers `{url}` to send the person to Xero (back at `/api/pantry/xero/callback`); carry runs one batch and answers the progress (`done`, `wait` seconds when Xero asks) |
 
-`GET /api/pantry/sales/invoices.csv` downloads up to 500 recent invoices and
-credits through the native invoice-list permissions. It includes a
-`custom:<key>` column for each saved field key present in those records. See
-[adapting invoice templates](docs/adapt-pantry.md#owner-api) for a worked example.
+### Invoice templates and register
+
+- `GET /api/pantry/invoice-documents` lists templates, the current settings
+  revision, the business default template ID and the next invoice number.
+- Owner command `invoice-template.save` takes `name, layout, accentColor,
+  textColor, termsDays, address?, remitTo?, paymentInstructions?, message?,
+  footer?, logoBase64?, fields?[{key,label,defaultValue?}]`. Supply the current
+  `id` and `revision` for edits. Layout is `classic` or `banner`, colours are
+  six-digit hex and terms are 0–365 days.
+- Owner command `invoice-document-settings.save` takes `revision,
+  defaultTemplateId, nextInvoice`. Use the numeric part of the `nextNumber`
+  read above to keep the sequence. The `customer.invoice-template` command
+  takes `customerId, revision, templateId?` with the recording grant.
+- `invoice.save-draft` accepts a `customFields` object keyed by the selected
+  template's field keys. An explicit `templateId` takes precedence over the
+  customer template and business default. When due date is omitted, explicit
+  customer terms take precedence over the selected template's terms. Omit
+  `termsDays` when creating an inheriting customer or set it to `""` to clear
+  an existing override.
+- `GET /api/pantry/search?type=invoice&q=REFERENCE` includes retained custom
+  values visible to the native invoice reader's role.
+  `GET /api/pantry/sales/invoices.csv` exports the same latest 500 rows as the
+  native invoice list with columns named `custom:<key>`.
+  `GET /api/pantry/invoice-documents/:id/pdf` returns the customer document.
 
 ## Agents: `/api/pantry/agent/*`
 

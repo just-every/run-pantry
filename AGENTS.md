@@ -17,11 +17,11 @@ rer dev
 - Use `rer dev` for routine review and the documented recovery if it fails.
   The automatic local owner needs no email, port, password or answers file
   from the requester.
-- Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
-  nothing. `RER_OPEN` is a credential: share it only with the owner, in this
-  chat.
+- Give the owner the `RER_READY` address. `RER_OPEN` is a credential for the
+  owner's local browser. Keep it out of shared logs and reports.
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
-  the cause and the next command: run that command.
+  the cause. For pinned Node or pnpm download failures, see
+  [Recover pinned tool downloads](RUN-LOCALLY.md#recover-pinned-tool-downloads).
 
 Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
 or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
@@ -29,7 +29,7 @@ For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installi
 
 ## Run it locally
 
-This guide ships with a composed, runnable foundation edition. To install for a
+This guide ships with a composed, runnable Pantry edition. To install for a
 real owner instead of a review launch, run the verbs yourself from that
 edition's checkout root. `rer` runs each verb with this checkout's own pinned
 published package (`@runeditrun/rer`).
@@ -51,8 +51,8 @@ or acquisition fails, the command reports a repair invocation in this form:
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open that URL on this computer, then confirm the owner at `/setup`.
+Treat the line as a credential.
 `dev --as PERSONA` starts as a persona or signed out. Until first-run
 completion is stored durably, app routes send the signed-in owner to `/setup`;
 signed-out visitors sign in and return there. Once complete, `/setup` opens the
@@ -102,13 +102,12 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before changing product behavior. Pantry
-already has a bookkeeping domain, owner/operator auth, D1, scheduled work and
-suppressed local mail.
-
-For a company adaptation, start with [the settings and owner API guide](docs/adapt-pantry.md).
-Keep company-specific settings in their own example, as in
-[Northwind Freight](examples/northwind-freight/README.md).
+Pantry includes bookkeeping, invoicing and scheduled work on top of
+owner/operator auth and D1. Review the existing settings and product workflows
+before adding functionality. Start with [the business customization guide](ADAPTING.md)
+for invoice branding, fields and defaults. Local runs suppress email.
+See the [owner API adaptation examples](docs/adapt-pantry.md) and
+[Northwind Freight settings](examples/northwind-freight/README.md).
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

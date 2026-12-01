@@ -20,6 +20,10 @@ The foundation edition owns:
   the product presentation for setup surfaces;
 - `src/branding.json`, which stores the app's actual name and color.
 
+For customer-facing invoice branding and terms, use the installed app's
+[business and invoice template settings](ADAPTING.md). The setup branding
+inputs control the installed Lobby and sign-in identity.
+
 The manifest collects application branding, the first owner's email, managed
 installation secrets and optional identity-provider settings. The hosted email
 group offers RER managed mail, Resend, SendGrid and Cloudflare Email Sending.

@@ -28,6 +28,7 @@ const escape = (s: string) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;'
 // In Pantry's look (rer-theme.css tokens): the white card on the lavender paper, tracked-caps heads,
 // green for paid and apricot for what is due, the navy pill to pay.
 const STYLE = '.invoice-pdf{width:100%;height:640px;border:0}' + '.rer-themed main.invoice{max-width:720px}.rer-themed main.invoice h1{text-align:left}'
+  + '.rer-themed main.invoice-branded{border-top:6px solid var(--rer-brand-accent)}'
   + '.invoice .status{display:inline-block;margin:0 0 20px;padding:4px 12px;border-radius:999px;background:var(--row);color:var(--ink);font-size:14px;font-weight:600}'
   + '.invoice .status.paid{background:var(--green-tint);color:var(--green-ink)}.invoice .status.due{background:var(--apricot-tint);color:var(--apricot-text)}'
   + '.invoice table{width:100%;border-collapse:collapse;margin:0 0 16px}.invoice th,.invoice td{padding:10px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;color:var(--ink)}'

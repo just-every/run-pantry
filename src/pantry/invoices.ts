@@ -345,8 +345,12 @@ export const invoiceCommands: Record<string, Command> = {
   'invoice.issue': issue,
 }
 
+export function invoiceListRows(db: D1Database, columns = 'i.*, c.name AS customer_name, c.email AS customer_email') {
+  return all(db, `SELECT ${columns} FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id ORDER BY i.issue_date DESC, i.number DESC, i.id LIMIT 500`)
+}
+
 export async function invoicesView(db: D1Database) {
-  const rows = await all(db, 'SELECT i.*, c.name AS customer_name, c.email AS customer_email FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id ORDER BY i.issue_date DESC, i.number DESC, i.id LIMIT 500')
+  const rows = await invoiceListRows(db)
   const lines = (await all(db, 'SELECT * FROM pt_invoice_lines ORDER BY invoice_id, line_no')).map(invoiceLine)
   for (const r of rows) {
     r.exemption = r.exemption_evidence ? JSON.parse(r.exemption_evidence) : null

@@ -136,6 +136,27 @@ export async function hostedRestoreFlow(t) {
     jurisdictions: [{ kind: 'state', rate: '5' }, addressRule.jurisdictions[1]] })
   const taxRows = async h => (await h.db.prepare('SELECT * FROM pt_tax_codes WHERE id IN (?, ?) ORDER BY id').bind(rate.id, replacement.id).all()).results
   const expectedRates = await taxRows(active)
+
+  const template = await active.command('invoice-template.save', {
+    name: 'Archived freight', layout: 'banner', accentColor: '#11645e', textColor: '#202234', termsDays: 15,
+    fields: [{ key: 'load_reference', label: 'Load reference' }],
+  })
+  const freightCustomer = await active.command('contact.save', {
+    kind: 'customer', name: 'Synthetic invoice customer', email: 'recovery-ap@example.test', invoiceTemplateId: template.id,
+  })
+  const freightInvoice = await active.command('invoice.save-draft', {
+    customerId: freightCustomer.id, issueDate: '2026-09-15', customFields: { load_reference: 'RESTORE-1047' },
+    lines: [{ description: 'Freight', quantity: '1', rate: '100.00', taxCode: 'exempt', accountId: acct['4000'] }],
+  })
+  assert.equal(freightInvoice.due_date, '2026-09-30')
+  await active.command('invoice.approve', { id: freightInvoice.id, revision: freightInvoice.revision })
+  await active.command('invoice.issue', { id: freightInvoice.id })
+  const sent = await active.command('invoice.send', { id: freightInvoice.id })
+  const publicPath = '/i/' + sent.invoice.link_token
+  assert.equal((await active.send(publicPath)).status, 200)
+  const retained = await active.view(`invoice-documents/${freightInvoice.id}/preview`)
+  const expectedRegister = await active.view('sales/invoices.csv')
+  assert.match(expectedRegister, /RESTORE-1047/)
   const expected = await restoredSnapshot(active, document.id)
   const expectedExpenses = await expenseRows(active.db)
   assert.deepEqual(expectedExpenses.expenses.map(row => row.charge_cents).sort((a, b) => a - b), [2563, 44000])
@@ -155,7 +176,7 @@ export async function hostedRestoreFlow(t) {
   const expectedTax = await active.view(taxPath)
   assert.equal(expected.bytes, binary.toString('hex'))
   assert.equal(expected.report.balanced, true)
-  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, rowsBeforeAddressInvoice + 3)
+  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, rowsBeforeAddressInvoice + 5)
   await saveHostedArchive(active.db, archive, await active.bucket('PANTRY_DOCUMENTS'))
   const preview = await active.command('erasure.preview', { kind: 'contact', id: lead.id })
   await active.command('erasure.execute', {
@@ -213,6 +234,11 @@ export async function hostedRestoreFlow(t) {
   const restoredDraft = await active.command('invoice.save-draft', invoiceInput)
   assert.deepEqual([restoredDraft.lines[0].tax_code, restoredDraft.tax_cents], [replacement.id, 64])
   assert.deepEqual(await active.view(taxPath), expectedTax, 'restore preserves fiscal dates, mapping and account revisions')
+  const restoredCustomer = (await active.view('state')).contacts.find(c => c.id === freightCustomer.id)
+  assert.deepEqual([restoredCustomer.invoice_terms_override, restoredCustomer.invoice_template_id], [0, template.id])
+  assert.equal(await active.view('sales/invoices.csv'), expectedRegister)
+  assert.deepEqual(await active.view(`invoice-documents/${freightInvoice.id}/preview`), retained)
+  assert.equal((await active.send(publicPath)).status, 404, 'the source customer link grants no access in the restored installation')
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')
