@@ -1,14 +1,38 @@
-// Keep the OS-assigned listening socket. Reserving an ephemeral port, closing
-// it and later starting workerd left a window for another proxy to take it.
-// Set the exact auth origin only after binding; this changes no test request,
-// host/origin check, assertion, retry policy or provider response.
-import {Miniflare} from 'miniflare'
-export async function startWorker(optionsFor){
- const mf=new Miniflare({...optionsFor('http://127.0.0.1:0'),host:'127.0.0.1',port:0})
- try{
-  const origin=(await mf.ready).origin
-  await mf.setOptions({...optionsFor(origin),host:'127.0.0.1',port:0})
-  if((await mf.ready).origin!==origin)throw new Error('Worker changed its bound port while setting its authentication origin')
-  return {mf,origin}
- }catch(error){await mf.dispose();throw error}
+import { once } from 'node:events'
+import { connect, createServer } from 'node:net'
+import { Miniflare } from 'miniflare'
+
+const host = '127.0.0.1'
+
+export async function startWorker(optionsFor) {
+  // Hold the public test address before starting the real Worker. Changing
+  // its bindings with setOptions would release and then rebind the port.
+  const connections = new Set()
+  let workerPort, mf
+  const listener = createServer(socket => {
+    if (!workerPort) return socket.destroy()
+    const upstream = connect(workerPort, host)
+    connections.add(socket)
+    socket.on('close', () => { connections.delete(socket); upstream.destroy() })
+    socket.on('error', () => upstream.destroy())
+    upstream.on('close', () => socket.destroy())
+    upstream.on('error', () => socket.destroy())
+    socket.pipe(upstream).pipe(socket)
+  })
+  listener.listen(0, host)
+  await once(listener, 'listening')
+
+  const close = async () => {
+    for (const socket of connections) socket.destroy()
+    await Promise.all([new Promise(resolve => listener.close(resolve)), mf?.dispose()])
+  }
+  try {
+    const origin = `http://${host}:${listener.address().port}`
+    mf = new Miniflare({ ...optionsFor(origin), host, port: 0 })
+    workerPort = Number((await mf.ready).port)
+    return { mf, origin, close }
+  } catch (error) {
+    await close()
+    throw error
+  }
 }

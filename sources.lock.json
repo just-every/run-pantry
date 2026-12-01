@@ -7381,7 +7381,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "191cf9a04fb66944f36d6575832617411106e28d1aeb30bdbbed0c6bd0721c96",
+      "sha256": "40a095639622e3f23f9ce2e3b698defdbb8d3e40379ae145c20b73bc80fb5cb9",
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
@@ -7781,7 +7781,7 @@
       "executable": false
     },
     "tests/app/provider-worker.mjs": {
-      "sha256": "04822abd192c446eab7000304faa4bf2cccf8c2ed48228184fbb5f89a0a20f1a",
+      "sha256": "781447f2aa509c913538eee58b83d2c46a3f8fb7f28da67578ab84e0f0e75dac",
       "executable": false
     },
     "tests/app/queue-journey.mjs": {
@@ -7985,7 +7985,7 @@
       "executable": false
     },
     "tests/start-worker.mjs": {
-      "sha256": "d4c046d6425efd742737eda2c9fc8f40c5d45c746f7d0fe72a31631fc5a5ea9c",
+      "sha256": "bbc26aa66542a6dfdc0e254dbaf17a29a34bc38a2c3e30c03ef1d2effadf5fe5",
       "executable": false
     },
     "tests/xlsx.mjs": {
