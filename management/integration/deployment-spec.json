@@ -803,6 +803,12 @@
     },
     {
       "binding": "DB",
+      "name": "0126_first_check_holds.sql",
+      "sha256": "3a4038a9a9992ef9a28fcd79409659d705e8b759760478fafc52eebf4e5f53cc",
+      "sql": "CREATE TABLE pt_first_check_settings (\n id INTEGER PRIMARY KEY CHECK (id = 1),\n threshold_cents INTEGER CHECK (threshold_cents >= 0),\n revision TEXT NOT NULL\n);\n\nCREATE TABLE pt_first_check_holds (\n id TEXT PRIMARY KEY,\n vendor_id TEXT NOT NULL REFERENCES pt_contacts(id) ON DELETE CASCADE,\n bank_account_id TEXT NOT NULL REFERENCES pt_bank_accounts(id),\n check_date TEXT NOT NULL,\n amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),\n threshold_cents INTEGER NOT NULL CHECK (threshold_cents >= 0),\n payload TEXT CHECK (json_valid(payload)),\n phone_hash TEXT,\n requested_by TEXT NOT NULL,\n requested_at TEXT NOT NULL,\n callback_by TEXT,\n callback_at TEXT,\n status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'released', 'cancelled')),\n check_id TEXT UNIQUE REFERENCES pt_checks(id),\n CHECK ((status = 'pending') = (payload IS NOT NULL)),\n CHECK ((status = 'released') = (check_id IS NOT NULL)),\n CHECK ((callback_by IS NULL) = (callback_at IS NULL))\n);\nCREATE UNIQUE INDEX pt_first_check_pending ON pt_first_check_holds(vendor_id) WHERE status = 'pending';\nCREATE INDEX pt_active_vendor_payments ON pt_payments(contact_id) WHERE direction = 'paid' AND reversal_id IS NULL;\n"
+    },
+    {
+      "binding": "DB",
       "name": "0126_invoice_refunds.sql",
       "sha256": "e8b9afd3547cde981f756dcc7b439ee09214f8afb2ca6b861ed225b7bf1cc017",
       "sql": "CREATE TABLE pt_invoice_refunds (\n id TEXT PRIMARY KEY,\n sequence INTEGER UNIQUE,\n invoice_id TEXT NOT NULL REFERENCES pt_invoices(id),\n discount_credit_id TEXT REFERENCES pt_invoices(id),\n refund_date TEXT NOT NULL,\n cash_account_id TEXT NOT NULL REFERENCES pt_accounts(id),\n lines TEXT NOT NULL CHECK (json_valid(lines) AND json_array_length(lines) > 0),\n amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),\n status TEXT NOT NULL CHECK (status IN ('draft', 'approved', 'recorded', 'canceled')),\n prepared_by TEXT NOT NULL,\n approved_by TEXT,\n journal_id TEXT UNIQUE REFERENCES pt_journal_entries(id),\n revision TEXT NOT NULL,\n created_at TEXT NOT NULL,\n CHECK ((status = 'recorded') = (sequence IS NOT NULL AND journal_id IS NOT NULL)),\n CHECK (status NOT IN ('approved', 'recorded') OR approved_by IS NOT NULL)\n);\nCREATE INDEX pt_invoice_refunds_source ON pt_invoice_refunds(invoice_id, status, id);\n"

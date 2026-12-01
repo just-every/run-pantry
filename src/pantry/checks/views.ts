@@ -1,6 +1,7 @@
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
 import { billsView } from '../payables'
+import { checkHoldsView, firstCheckSettings } from './holds'
 import { profiles } from './settings'
 
 export async function batchView(db: D1Database, id: string) {
@@ -17,5 +18,6 @@ export async function batchView(db: D1Database, id: string) {
 
 export async function checksView(db: D1Database) {
   const batches = await all(db, 'SELECT id FROM pt_check_batches ORDER BY created_at DESC, rowid DESC LIMIT 100')
-  return { profiles: await profiles(db), batches: await Promise.all(batches.map(b => batchView(db, b.id))), bills: (await billsView(db)).filter(b => b.status === 'posted' && b.open_cents > 0) }
+  return { profiles: await profiles(db), batches: await Promise.all(batches.map(b => batchView(db, b.id))), bills: (await billsView(db)).filter(b => b.status === 'posted' && b.open_cents > 0),
+    firstPayment: await firstCheckSettings(db), holds: await checkHoldsView(db) }
 }
