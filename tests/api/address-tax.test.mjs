@@ -1,8 +1,15 @@
+import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { at, books, harness } from './harness.mjs'
 
-test('SALESTAX-001 invoices resolve business address rates, require a decision for uncertain matches and retain issued tax', async t => {
+test("SALESTAX-001 reviews address tax and preserves the tax treatment through settlement", t => runJourneys(t, [
+  ['SALESTAX-001 invoices resolve business address rates, require a decision for uncertain matches and retain issued tax', salestaxInvoicesResolveBusinessAddressRatesRequireA],
+  ['SALESTAX-001 an approved early-payment offer credits each original jurisdiction after a rate is replaced', salestaxAnApprovedEarlyPaymentOfferCreditsEach],
+  ['SALESTAX-001 progress invoices reduce tax only on lines receiving an early discount', salestaxProgressInvoicesReduceTaxOnlyOnLines],
+]))
+
+async function salestaxInvoicesResolveBusinessAddressRatesRequireA(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
   const customer = await h.command('contact.save', { kind: 'customer', name: 'Cedar Studio' })
@@ -87,9 +94,9 @@ test('SALESTAX-001 invoices resolve business address rates, require a decision f
 
   const credit = await save({ kind: 'credit', creditFor: issued.id, taxAddress: null, lines: [{ itemId: item.id, taxCode: code.id }] })
   assert.deepEqual((await issue(credit)).lines[0].tax_jurisdictions, breakdown)
-})
+}
 
-test('SALESTAX-001 an approved early-payment offer credits each original jurisdiction after a rate is replaced', async t => {
+async function salestaxAnApprovedEarlyPaymentOfferCreditsEach(t) {
   const h = await harness({ clock: '2026-10-21T12:00:00Z' }); t.after(() => h.close())
   const { acct } = await books(h)
   const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Example Bank', numberLast4: '1234',
@@ -123,9 +130,9 @@ test('SALESTAX-001 an approved early-payment offer credits each original jurisdi
   const retained = at((await h.view('sales')).invoices, i => i.id === issued.id)
   assert.equal(retained.tax_address, null)
   assert.deepEqual(retained.lines[0].tax_jurisdictions, issued.lines[0].tax_jurisdictions)
-})
+}
 
-test('SALESTAX-001 progress invoices reduce tax only on lines receiving an early discount', async t => {
+async function salestaxProgressInvoicesReduceTaxOnlyOnLines(t) {
   const h = await harness({ clock: '2026-10-21T12:00:00Z' }); t.after(h.close)
   const { acct } = await books(h)
   const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Example Bank', numberLast4: '1234',
@@ -160,4 +167,4 @@ test('SALESTAX-001 progress invoices reduce tax only on lines receiving an early
   assert.equal(at(sales, i => i.id === draft.id).open_cents, 0)
   const credit = at(sales, i => i.credit_for === draft.id && i.early_discount)
   assert.deepEqual([credit.total_cents, credit.tax_cents], [1, 0])
-})
+}

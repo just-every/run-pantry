@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import { captureSplitJourney } from './capture-split-journey.mjs'
 import { captureSizeJourney } from './capture-size-journey.mjs'
 import test from 'node:test'
@@ -220,7 +221,12 @@ function email({ to, from = 'billing@brightline.example', subject = 'Your Bright
 // The envelope sender is the provider's bounce address, as with real mail; the message's From is the vendor.
 const deliver = (h, to, raw) => fetch(`${h.origin}/cdn-cgi/local/email?from=bounces%2B42%40em.brightline.example&to=${encodeURIComponent(to)}`, { method: 'POST', body: raw })
 
-test('CAPTURE-003 local PDF evidence refers to a stored PDF, including forwarded attachments', async t => {
+test("CAPTURE-002 / CAPTURE-003 retains and reads forwarded PDF receipts with source evidence", t => runJourneys(t, [
+  ['CAPTURE-003 local PDF evidence refers to a stored PDF, including forwarded attachments', captureLocalPdfEvidenceRefersToAStored],
+  ['Receipts: an email forwarded to the private Pantry address is kept whole, read from its PDF, and a rule the owner set attaches it', receiptsAnEmailForwardedToThePrivatePantry],
+]))
+
+async function captureLocalPdfEvidenceRefersToAStored(t) {
   const h = await harness(); t.after(() => h.close())
   const { address } = await h.command('receipt-address.create', { mailbox: 'receipts@books.example.test' })
   const attachment = selectablePdf([[[24, 350, 'Vendor: Brightline'], [24, 320, 'Date: 2026-09-08'],
@@ -243,9 +249,9 @@ test('CAPTURE-003 local PDF evidence refers to a stored PDF, including forwarded
   const original = await fetch(`${h.origin}/api/pantry/documents/${forwarded.file_document_id}`, { headers: { cookie: h.owner } })
   assert.equal(original.status, 200)
   assert.deepEqual(Buffer.from(await original.arrayBuffer()), attachment)
-})
+}
 
-test('Receipts: an email forwarded to the private Pantry address is kept whole, read from its PDF, and a rule the owner set attaches it', async t => {
+async function receiptsAnEmailForwardedToThePrivatePantry(t) {
   const { model, seen } = fakeModel(file => {
     assert.equal(file.type, 'document')
     return { receipt: true, vendor: 'Brightline Software', date: '2026-09-08', total: '640.00', tax: null, currency: 'USD', category: '6200', note: '' }
@@ -286,10 +292,15 @@ test('Receipts: an email forwarded to the private Pantry address is kept whole, 
   const view = await h.view('receipts')
   assert.equal(at(view.attached, x => x.id === r.id).linked_label.includes('Brightline Software'), true)
   assert.equal(view.inbox.address, settings.address); assert.ok(view.inbox.lastReceivedAt)
-})
+}
 
 
-test('CAPTURE-005: duplicate email attachments, invoice numbers and normalized receipt facts wait for Skip or a reasoned Keep both, including rule and chosen-target captures', async t => {
+test("CAPTURE-005 requires duplicate review across uploads and forwarded email", t => runJourneys(t, [
+  ['CAPTURE-005: duplicate email attachments, invoice numbers and normalized receipt facts wait for Skip or a reasoned Keep both, including rule and chosen-target captures', captureDuplicateEmailAttachmentsInvoiceNumbersAndNormalized],
+  ['CAPTURE-005: duplicate bytes need no reader key, and typed facts cannot bypass duplicate review', captureDuplicateBytesNeedNoReaderKeyAnd],
+]))
+
+async function captureDuplicateEmailAttachmentsInvoiceNumbersAndNormalized(t) {
   let reading = { receipt: true, invoiceNumber: 'BL-3391', vendor: 'Brightline Software', date: '2026-09-08', total: '640.00', tax: null, currency: 'USD', category: '6200', note: '' }
   const { model } = fakeModel(() => reading)
   const h = await harness({ outbound: model }); t.after(() => h.close())
@@ -387,9 +398,9 @@ test('CAPTURE-005: duplicate email attachments, invoice numbers and normalized r
   assert.equal(overridden.linked_id, bill.id)
   assert.equal(overridden.duplicate_document_id, billDocument.id)
   assert.equal((await h.view('sales')).bills.length, 1)
-})
+}
 
-test('CAPTURE-005: duplicate bytes need no reader key, and typed facts cannot bypass duplicate review', async t => {
+async function captureDuplicateBytesNeedNoReaderKeyAnd(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
   const { depot } = await cardWithCharges(h, acct)
@@ -458,7 +469,7 @@ test('CAPTURE-005: duplicate bytes need no reader key, and typed facts cannot by
   assert.equal(skippedDocument.linked_kind, null)
   const documentSkipAudit = at((await h.view('activity')).audit, a => a.action === 'document.duplicate-skip' && a.subject_id === skipDocument.id)
   assert.equal(JSON.parse(documentSkipAudit.detail).reason, 'Already archived')
-})
+}
 
 test('CAPTURE-007 captured bills and paid receipts become approved revision-specific drafts with source evidence through posting and close', async t => {
   let reading = { receipt: true, vendor: 'Valley Electric LLC', invoiceNumber: 'VE-2041', vendorDetails: null, date: '2026-09-15', total: '1850.00', tax: '100.00', currency: 'USD', category: '6000', note: '', draft: { kind: 'bill', dueDate: null, termsDays: null, lines: [{ description: 'Electrical repairs', amount: '1400.00', accountCode: '6000' }, { description: 'Parts', amount: '350.00', accountCode: '6300' }] } }
@@ -644,6 +655,7 @@ test('CAPTURE-004 delayed receipt matching, vendor/card identity, tip and FX bou
   assert.ok((await h.view('reports/trial-balance?to=2026-09-30&basis=accrual')).balanced)
 })
 
-test('CAPTURE-001 native multipart keeps a 25 MB original and its 4 MB reading copy byte for byte', captureSizeJourney)
-
-test('CAPTURE-001 / ERASURE-001 split captures preserve provenance, scoped custody and shared-source retention', captureSplitJourney)
+test("CAPTURE-001 / ERASURE-001 preserves original bytes and enforces split-copy custody", t => runJourneys(t, [
+  ['CAPTURE-001 native multipart keeps a 25 MB original and its 4 MB reading copy byte for byte', captureSizeJourney],
+  ['CAPTURE-001 / ERASURE-001 split captures preserve provenance, scoped custody and shared-source retention', captureSplitJourney],
+]))

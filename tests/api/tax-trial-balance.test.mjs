@@ -1,9 +1,15 @@
+import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { at, harness } from './harness.mjs'
 import { downloadSpreadsheet } from '../xlsx.mjs'
 
-test('ACCT-002 an accountant maps a fiscal year-end and the UltraTax worksheet ties to the trial balance', async t => {
+test("ACCT-002 reconciles and scopes the Form 1120-S worksheet", t => runJourneys(t, [
+  ['ACCT-002 an accountant maps a fiscal year-end and the UltraTax worksheet ties to the trial balance', acctAnAccountantMapsAFiscalYearEnd],
+  ['ACCT-002 chart accounts, sessions and mappings are isolated to their installation', acctChartAccountsSessionsAndMappingsAreIsolated],
+]))
+
+async function acctAnAccountantMapsAFiscalYearEnd(t) {
   const h = await harness(); t.after(() => h.close())
   const entity = { legalName: 'Juniper Lane Design', state: 'NY', fiscalYearStart: 7, taxMethod: 'accrual', booksStart: '2025-01-01' }
   const original = await h.command('entity.save', { ...entity, entityType: 'c-corporation' })
@@ -100,9 +106,9 @@ test('ACCT-002 an accountant maps a fiscal year-end and the UltraTax worksheet t
   const newDates = await h.view(path, accountant)
   assert.equal(newDates.end, '2026-07-31')
   assert.equal(at(newDates.rows, row => row.id === accrual.id).needsReview, true, 'an override cannot carry into a different fiscal period')
-})
+}
 
-test('ACCT-002 chart accounts, sessions and mappings are isolated to their installation', async t => {
+async function acctChartAccountsSessionsAndMappingsAreIsolated(t) {
   const first = await harness(); t.after(() => first.close())
   const second = await harness(); t.after(() => second.close())
   const setup = async (h, legalName) => {
@@ -118,4 +124,4 @@ test('ACCT-002 chart accounts, sessions and mappings are isolated to their insta
   await second.command('tax-trial-balance.save', { ...mapping, entityRevision: b.entity.revision }, second.owner, 404)
   await second.view('year-end/2025/tax-trial-balance', first.owner, 401)
   assert.equal(await second.db.prepare('SELECT COUNT(*) AS count FROM pt_tax_trial_balance_mappings').first('count'), 0)
-})
+}

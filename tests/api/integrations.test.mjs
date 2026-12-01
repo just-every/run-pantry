@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { books, harness } from './harness.mjs'
@@ -410,7 +411,13 @@ test('API-001 / REPORT-002 scoped financial reports read native nonzero books, b
 })
 
 
-test('API-001 / INVOICE-010 / INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-016 scoped issuance counts the deposit toward the frozen early-payment offer and settles once like native invoices', async t => {
+test("API-001 scoped invoice issuance preserves native tax, discount and delivery decisions", t => runJourneys(t, [
+  ['API-001 / INVOICE-010 / INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-016 scoped issuance counts the deposit toward the frozen early-payment offer and settles once like native invoices', apiInvoiceInvoiceInvoiceInvoiceInvoiceScopedIssuance],
+  ['API-001 scoped drafts and issued invoices retain the same destination and certificate snapshot as native invoices', apiScopedDraftsAndIssuedInvoicesRetainThe],
+  ['API-001 / INVOICE-010 / INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-016 scoped discount, delivery, deposit and early-term refusals match native doors without reserving failed keys', apiInvoiceInvoiceInvoiceInvoiceInvoiceScopedDiscount],
+]))
+
+async function apiInvoiceInvoiceInvoiceInvoiceInvoiceScopedIssuance(t) {
   const h = await harness(); t.after(h.close)
   const { acct } = await books(h)
   const ds=(await h.view('dimensions')).settings
@@ -465,9 +472,9 @@ test('API-001 / INVOICE-010 / INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-
     const report = await h.view(`reports/sales-tax?from=2026-10-01&to=2026-10-31&basis=${basis}`)
     assert.equal(report.ledger.ties, true, `${basis} sales-tax ledger tie`)
   }
-})
+}
 
-test('API-001 scoped drafts and issued invoices retain the same destination and certificate snapshot as native invoices', async t => {
+async function apiScopedDraftsAndIssuedInvoicesRetainThe(t) {
   const h = await harness(); t.after(h.close)
   const { acct } = await books(h)
   const customer = await h.command('contact.save', { kind: 'customer', name: 'Resale Workshop' })
@@ -499,10 +506,10 @@ test('API-001 scoped drafts and issued invoices retain the same destination and 
   assert.equal(after.value.tax_cents, nativeAfter.tax_cents)
   await h.command('invoice.approve', { id: native.id, revision: native.revision }, h.owner, 409)
   await h.command('invoice.approve', { id: scopedDraft.id, revision: scopedDraft.revision }, h.owner, 409)
-})
+}
 
 
-test('API-001 / INVOICE-010 / INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-016 scoped discount, delivery, deposit and early-term refusals match native doors without reserving failed keys', async t => {
+async function apiInvoiceInvoiceInvoiceInvoiceInvoiceScopedDiscount(t) {
   const h = await harness(); t.after(h.close)
   const { acct } = await books(h)
   const customer = await h.command('contact.save', { kind: 'customer', name: 'Cedar Consulting' })
@@ -562,7 +569,7 @@ test('API-001 / INVOICE-010 / INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-
   assert.equal(recovered.value.status, 'issued', 'a failed create did not reserve the idempotency key')
   const changed = await send({ ...failedBody, memo: 'different request' }, 'repair-discount-account')
   assert.equal(changed.status, 409)
-})
+}
 
 test('scoped vendor credits share native posting and allocation rules, replay once and preserve balances on refusals', async t => {
   const h = await harness(); t.after(h.close)
@@ -650,12 +657,17 @@ test('scoped vendor credits share native posting and allocation rules, replay on
 })
 
 
-test('API-003 owner-only webhook consent emits atomic thin signed approval, posting, payment, match and lock events',async t=>{
+test("API-003 signs, delivers and retires webhook subscriptions and their events", t => runJourneys(t, [
+  ['API-003 owner-only webhook consent emits atomic thin signed approval, posting, payment, match and lock events', apiOwnerOnlyWebhookConsentEmitsAtomicThin],
+  ['API-003 webhook timeouts, durable retries and secret rotation respect disable, delete and erasure', apiWebhookTimeoutsDurableRetriesAndSecretRotation],
+]))
+
+async function apiOwnerOnlyWebhookConsentEmitsAtomicThin(t) {
   const {webhookLifecycle}=await import('./webhook-journey.mjs');await webhookLifecycle(t)
-})
-test('API-003 webhook timeouts, durable retries and secret rotation respect disable, delete and erasure',async t=>{
+}
+async function apiWebhookTimeoutsDurableRetriesAndSecretRotation(t) {
   const {webhookRetries}=await import('./webhook-journey.mjs');await webhookRetries(t)
-})
+}
 
 
 test('API-001 record-type readers expose bounded native records with granular consent and safe projections',async t=>{

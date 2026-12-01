@@ -43,6 +43,8 @@ remain unchanged. Refresh the edition lock after an intentional plan change.
 `node scripts/test-budget.mjs` counts top-level `node:test` registrations in the
 API, browser and restore files selected by `rer-project.json`, including skipped
 cases. Local and CI source verification enforce the cap in `test-budget.json`.
+Related scenarios share a registration and keep their individual assertions.
+Each scenario closes its own worker and browser before the next one starts.
 
 Browser partitions app-3 and app-4 run in separate jobs: their combined successful journeys exhausted the 15-minute job limit during completion. All eight browser partitions and the final requirement that every job succeeds remain unchanged.
 

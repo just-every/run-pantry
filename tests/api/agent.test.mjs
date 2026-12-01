@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import { monthCloseJourney } from './month-close-journey.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -200,7 +201,12 @@ test('AGENT-001 100 lines obey exact standing scope, retain labels and undo, sam
  await h.command('agent-permission.grant',{name:'synthetic-pantry-7',ruleId:rule.id,ruleRevision:rule.revision,bankAccountId:bank.id,payee:'Synthetic permitted',maxAmount:'15',confirm:true},viewer,403)
 })
 
-test('AGENT-008 five collection drafts require exact owner approval, stop at promises/payment/dispute and share the reminder-day fence',async t=>{
+test("AGENT-008 binds collection drafts and installment proposals to owner review", t => runJourneys(t, [
+  ['AGENT-008 five collection drafts require exact owner approval, stop at promises/payment/dispute and share the reminder-day fence', agentFiveCollectionDraftsRequireExactOwnerApproval],
+  ['AGENT-008 installment proposals require exact owner review of the current balance', agentInstallmentProposalsRequireExactOwnerReviewOf],
+]))
+
+async function agentFiveCollectionDraftsRequireExactOwnerApproval(t) {
  const h=await harness();t.after(()=>h.close());const {collectionsScenario}=await import('./collections-journey.mjs'),{bank,invoices,customers}=await collectionsScenario(h)
  const rows=()=>h.view('collections'),before=await h.view('reports/trial-balance?to=2026-12-31&basis=accrual'),mailCount=h.mail.length
  let cases=(await rows()).cases;const firstSentId=cases[0].invoice_id;assert.equal(cases.length,5);assert.ok(cases.every(c=>c.status==='draft'&&c.evidence.invoiceId===c.invoice_id&&Array.isArray(c.evidence.paymentHistory)&&Array.isArray(c.evidence.correspondence)))
@@ -223,9 +229,9 @@ test('AGENT-008 five collection drafts require exact owner approval, stop at pro
  await h.command('collections.approve',{id:again.invoice_id,revision:again.revision});await h.command('collections.send',{id:again.invoice_id,revision:again.revision},undefined,409)
  assert.equal(h.mail.length,mailCount+2)
  const viewer=await h.member('synthetic-pantry-20@example.test','viewer');await h.view('collections',viewer,403)
-})
+}
 
-test('AGENT-008 installment proposals require exact owner review of the current balance', async t => {
+async function agentInstallmentProposalsRequireExactOwnerReviewOf(t) {
   const h = await harness({ clock: '2026-10-01T12:00:00Z' })
   t.after(h.close)
   const { collectionsScenario } = await import('./collections-journey.mjs')
@@ -291,7 +297,7 @@ test('AGENT-008 installment proposals require exact owner review of the current 
   assert.match((await h.command(approve, { id: other.id, revision: pending.revision }, undefined, 409)).error, /locked/)
   assert.match((await h.command(preview, otherInput, undefined, 409)).error, /locked/)
   assert.equal((await otherCase()).installmentPlan.proposal.approvedAt, undefined)
-})
+}
 
 test('AGENT-007 book questions respect financial authority and save answers tied to posted reports on both bases', async t => {
   const h=await harness();t.after(h.close)

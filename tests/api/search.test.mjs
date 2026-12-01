@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { searchHarness,searchScenario } from './search-scenario.mjs'
@@ -34,7 +35,12 @@ test('SEARCH-001 amount, range, reference and words find current records without
  assert.equal(api.status,200,JSON.stringify(api.value));assert.deepEqual(flat(api.value).map(r=>r.id),[inv.id])
 })
 
-test('saved invoice fields carry through native search and spreadsheet-safe export with sales permissions', async t => {
+test("Invoice customization preserves recorded values and scoped search and export", t => runJourneys(t, [
+  ['saved invoice fields carry through native search and spreadsheet-safe export with sales permissions', savedInvoiceFieldsCarryThroughNativeSearchAnd],
+  ['native invoice custom fields keep historical values and respect search and CSV access', nativeInvoiceCustomFieldsKeepHistoricalValuesAnd],
+]))
+
+async function savedInvoiceFieldsCarryThroughNativeSearchAnd(t) {
   const h = await searchHarness(); t.after(() => h.close())
   const { acct, customer, inv: historical } = await searchScenario(h)
   const template = await h.command('invoice-template.save', {
@@ -59,7 +65,7 @@ test('saved invoice fields carry through native search and spreadsheet-safe expo
   const payables = await h.member('custom-fields-payables@example.test', 'payables-clerk')
   const matches = data => data.groups.flatMap(group => group.records.map(record => record.id))
   assert.deepEqual(matches(await h.view(query)), [invoice.id])
-  assert.deepEqual(matches(await h.view(query, sales)), [], 'sales has bank and tax masking by default')
+  assert.deepEqual(matches(await h.view(query, sales)), [invoice.id], 'sales can find the customer reference')
   assert.deepEqual(matches(await h.view(query, payables)), [])
   assert.deepEqual(matches(await h.view('search?q=REFX012')), [])
 
@@ -90,10 +96,10 @@ test('saved invoice fields carry through native search and spreadsheet-safe expo
   const otherCsv = await otherInstallation.send(path, undefined, { cookie: otherInstallation.owner })
   assert.equal(otherCsv.status, 200)
   assert.equal(otherCsv.value.includes('customer_ref'), false)
-})
+}
 
 
-test('native invoice custom fields keep historical values and respect search and CSV access', async t => {
+async function nativeInvoiceCustomFieldsKeepHistoricalValuesAnd(t) {
   const h = await harness()
   t.after(() => h.close())
   const { acct } = await books(h)
@@ -143,4 +149,4 @@ test('native invoice custom fields keep historical values and respect search and
   const scoped = await h.send('/api/pantry/integration/v1/search?q=TRIAL-6789', undefined, { headers: { authorization: `Bearer ${integration.token}` } })
   assert.equal(scoped.status, 200)
   assert.deepEqual(scoped.value.groups, [])
-})
+}

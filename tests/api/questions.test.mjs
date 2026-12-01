@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { at, books, fixture, harness } from './harness.mjs'
@@ -15,7 +16,12 @@ function receiptReply(from, to, subject, pdf) {
     'Content-Transfer-Encoding: base64', '', pdf.toString('base64'), '--receipt-test--', ''].join('\r\n')
 }
 
-test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach receipts by reply or upload, and a post-grant waiver clears close', async t => {
+test("CAPTURE-008 requests, receives and closes out cardholder receipts within the send limit", t => runJourneys(t, [
+  ['CAPTURE-008 cardholders receive requests and unanswered reminders, attach receipts by reply or upload, and a post-grant waiver clears close', captureCardholdersReceiveRequestsAndUnansweredRemindersAttach],
+  ['CAPTURE-008 overlapping checks share the mail limit, failed reminders stay visible and split matches stay private', captureOverlappingChecksShareTheMailLimitFailed],
+]))
+
+async function captureCardholdersReceiveRequestsAndUnansweredRemindersAttach(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
   const secondLedger = await h.command('account.save', { code: '2110', name: 'Second credit card', type: 'liability', subtype: 'bank' })
@@ -139,9 +145,9 @@ test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach 
   assert.equal((await h.command('period.lock', { period })).status, 'locked')
   await h.cron(days(6))
   assert.equal(requests().length, 5)
-})
+}
 
-test('CAPTURE-008 overlapping checks share the mail limit, failed reminders stay visible and split matches stay private', async t => {
+async function captureOverlappingChecksShareTheMailLimitFailed(t) {
   const h = await harness({ mailResponse: m => m.subject.startsWith('Reminder: receipt')
     ? Response.json({ name: 'validation_error', message: 'Refused by provider' }, { status: 422 }) : undefined })
   t.after(() => h.close())
@@ -189,9 +195,14 @@ test('CAPTURE-008 overlapping checks share the mail limit, failed reminders stay
   const afterThresholdChange = await h.view('close/2026-09')
   assert.equal(at(afterThresholdChange.checks, c => c.key === 'questions').ok, true)
   assert.equal(at(afterThresholdChange.checks, c => c.key === 'card-receipts').ok, true)
-})
+}
 
-test('AGENT-002 scheduled bank question reminders and owner escalations happen once and stop after an answer', async t => {
+test("AGENT-002 keeps bank questions and follow-up emails bound to the recorded answer", t => runJourneys(t, [
+  ['AGENT-002 scheduled bank question reminders and owner escalations happen once and stop after an answer', agentScheduledBankQuestionRemindersAndOwnerEscalations],
+  ['BOOKS-AGENT the agent asks the owner what does not add up, by email first; the answer files it and the agent learns the rule only when told', booksAgentTheAgentAsksTheOwnerWhat],
+]))
+
+async function agentScheduledBankQuestionRemindersAndOwnerEscalations(t) {
   const clock = '2026-11-10T12:00:00.000Z', hour = 3_600_000
   const h = await harness({ clock }); t.after(() => h.close())
   const tick = (days, hours = 0) => h.cron(Date.parse(clock) + (days * 24 + hours) * hour)
@@ -290,7 +301,7 @@ test('AGENT-002 scheduled bank question reminders and owner escalations happen o
   assert.deepEqual(await ledger(), afterAnswer)
   const attempts = (await h.view('activity')).audit.filter(event => event.action === 'question.reminder-email')
   assert.deepEqual(attempts.map(event => event.subject_id).sort(), [deposit.id, transfer.id].sort())
-})
+}
 
 test('emailed financial answers wait for authenticated native confirmation', async t => {
   const h = await harness(); t.after(() => h.close())
@@ -330,7 +341,7 @@ test('emailed financial answers wait for authenticated native confirmation', asy
   assert.equal((await h.view('journal')).entries.filter(e => e.status === 'posted').length, posted + 1)
 })
 
-test('BOOKS-AGENT the agent asks the owner what does not add up, by email first; the answer files it and the agent learns the rule only when told', async t => {
+async function booksAgentTheAgentAsksTheOwnerWhat(t) {
   const model = []
   // The install's AI model at its network edge: it reads the owner's words into one of the offered answers.
   const h = await harness({ async outbound(request) {
@@ -445,7 +456,7 @@ test('BOOKS-AGENT the agent asks the owner what does not add up, by email first;
   const thread = at(close.questions, x => x.id === stripe.id).messages.map(m => m.via)
   assert.deepEqual(thread.slice(0, 2), ['agent', 'agent'])
   assert.ok(thread.filter(v => v === 'email').length >= 3)
-})
+}
 
 test('REPORT-005 / CLOSE-003 / ACCOUNTANT questions carry their entry or report, can be answered at close or by the invited recipient’s email, and survive agent checks', async t => {
   const h = await harness(); t.after(() => h.close())

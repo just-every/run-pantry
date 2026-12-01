@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import { terminalJourney, terminalVoidJourney, terminalErasureJourney } from './terminal-journey.mjs'
 // Connected: a Stripe payout split into gross sales, Stripe fees and refunds
 // and matched to its bank deposit; a Gusto payroll posted as one balanced entry
@@ -17,9 +18,10 @@ const net = (tb, name) => tb.rows.find(r => r.name === name)?.net ?? 0
 const entriesFor = async (h, sourceId) => (await h.view('journal')).entries.filter(e => e.source_id === sourceId && e.status === 'posted')
 const lines = e => e.lines.map(l => [l.account_name, l.debit_cents, l.credit_cents]).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1] || a[2] - b[2])
 
-test('Terminal collection refuses invoice voids without changing the reader or books', terminalVoidJourney)
-test('Terminal erasure removes personal receipt copies and keeps financial records', terminalErasureJourney)
-
+test("Terminal receipts preserve void refusals, erasure and financial evidence", t => runJourneys(t, [
+  ['Terminal collection refuses invoice voids without changing the reader or books', terminalVoidJourney],
+  ['Terminal erasure removes personal receipt copies and keeps financial records', terminalErasureJourney],
+]))
 test('REPORT-005 / PROC-003 / PAYOUT-001 Stripe activity posts gross sales, fees and refunds through clearing, transfers the payout, matches the deposit and never books twice', async t => {
   await terminalJourney()
   for (const invoiceFirst of [true, false]) {
@@ -149,7 +151,12 @@ test('REPORT-005 / PROC-003 / PAYOUT-001 Stripe activity posts gross sales, fees
   }
 })
 
-test('REPORT-005 / CLOSE-005 / CLOSE-004 / PAYROLL-001 a Gusto payroll posts as one balanced entry (wages, employer taxes, withholdings, net pay) matched to its bank debits, once', async t => {
+test("PAYROLL-001 / PAYROLL-002 posts provider payroll and reconciles quarterly payroll liabilities", t => runJourneys(t, [
+  ['REPORT-005 / CLOSE-005 / CLOSE-004 / PAYROLL-001 a Gusto payroll posts as one balanced entry (wages, employer taxes, withholdings, net pay) matched to its bank debits, once', reportCloseClosePayrollAGustoPayrollPosts],
+  ['PAYROLL-002 three pay runs tie to quarterly provider evidence and a correcting journal releases close', payrollThreePayRunsTieToQuarterlyProvider],
+]))
+
+async function reportCloseClosePayrollAGustoPayrollPosts(t) {
   const [token, info, company, payrolls] = await Promise.all(['gusto/oauth-token.json', 'gusto/token-info.json', 'gusto/company.json', 'gusto/payrolls.json'].map(json))
   const GUSTO = { GUSTO_CLIENT_ID: 'demo-client-id', GUSTO_CLIENT_SECRET: 'demo-client-secret', GUSTO_ENV: 'demo' }
   const refreshes = [], live = new Set([token.access_token])
@@ -264,10 +271,10 @@ test('REPORT-005 / CLOSE-005 / CLOSE-004 / PAYROLL-001 a Gusto payroll posts as 
   const mg = (await m.view('connected')).gusto
   assert.equal(mg.availability.available, false); assert.match(mg.availability.reason, /not available yet on RER Managed/)
   await m.command('gusto.connect', {}, m.owner, 503)
-})
+}
 
 
-test('PAYROLL-002 three pay runs tie to quarterly provider evidence and a correcting journal releases close', async t => {
+async function payrollThreePayRunsTieToQuarterlyProvider(t) {
   const [token, info, company, fixturePayrolls] = await Promise.all(['gusto/oauth-token.json', 'gusto/token-info.json', 'gusto/company.json', 'gusto/payrolls.json'].map(json))
   const period = '2026-09', end = '2026-09-30'
   const payDays = ['2026-09-11', '2026-09-23', end]
@@ -405,9 +412,15 @@ test('PAYROLL-002 three pay runs tie to quarterly provider evidence and a correc
   assert.equal(JSON.parse(recorded.detail).sha256, clean.evidence.sha256)
   assert.equal((await h.command('period.lock', { period }, accountant)).status, 'locked')
   await upload(content(), clean.evidence.revision, accountant, 409)
-})
+}
 
-test('PROC-003 / CLOSE-004 omitted refund remains a named dashboard and close exception until event sync is repaired, without a balancing adjustment', async t => {
+test("PROC-003 names Stripe clearing exceptions across replay, lock and activity start", t => runJourneys(t, [
+  ['PROC-003 / CLOSE-004 omitted refund remains a named dashboard and close exception until event sync is repaired, without a balancing adjustment', procCloseOmittedRefundRemainsANamedDashboard],
+  ['PROC-003 a locked event and an incomplete Stripe inventory stay named and never claim a clearing tie', procALockedEventAndAnIncompleteStripe],
+  ['PROC-003 the owner activity start holds unowned historical events without inventing opening sales or an adjustment', procTheOwnerActivityStartHoldsUnownedHistorical],
+]))
+
+async function procCloseOmittedRefundRemainsANamedDashboard(t) {
   const provider=clearingProvider(), h=await harness({outbound:provider.outbound});t.after(()=>h.close())
   const {acct}=await books(h)
   const bank=await h.command('bank-account.save',{name:'Operating checking',institution:'Chase',accountId:acct['1000'],numberLast4:'4821',openingDate:'2026-01-01',openingBalance:'0.00'})
@@ -448,9 +461,9 @@ test('PROC-003 / CLOSE-004 omitted refund remains a named dashboard and close ex
   // A correcting reversal changes the live comparison; no stale stored pass can hide it.
   await h.command('journal.reverse',{id:entry.id,date:'2026-09-20'})
   assert.equal((await h.view('stripe/clearing')).ok,false)
-})
+}
 
-test('PROC-003 a locked event and an incomplete Stripe inventory stay named and never claim a clearing tie',async t=>{
+async function procALockedEventAndAnIncompleteStripe(t) {
   const provider=clearingProvider({missingRefund:false})
   let incomplete=false
   const h=await harness({outbound:request=>{
@@ -480,9 +493,9 @@ test('PROC-003 a locked event and an incomplete Stripe inventory stay named and 
   state=await h.view('stripe/clearing');assert.equal(state.ok,false);assert.equal(state.complete,false)
   assert.match(state.reason,/incomplete|pagination/i)
   assert.equal(at((await h.view('close/2026-09')).checks,c=>c.key==='stripe-clearing').ok,false)
-})
+}
 
-test('PROC-003 the owner activity start holds unowned historical events without inventing opening sales or an adjustment',async t=>{
+async function procTheOwnerActivityStartHoldsUnownedHistorical(t) {
   const provider=clearingProvider({missingRefund:false}),h=await harness({outbound:provider.outbound});t.after(()=>h.close())
   const {acct}=await books(h)
   const bank=await h.command('bank-account.save',{name:'Operating checking',institution:'Chase',accountId:acct['1000'],numberLast4:'4821',openingDate:'2026-01-01',openingBalance:'0.00'})
@@ -498,7 +511,7 @@ test('PROC-003 the owner activity start holds unowned historical events without 
   await h.command('stripe.payouts',{bankAccountId:bank.id,salesAccountId:acct['4000'],from:'2026-09-01'})
   const included=await h.view('stripe/clearing');assert.equal(included.ok,true);assert.equal(included.differenceCents,0)
   assert.equal((await h.view('journal')).entries.filter(e=>e.status==='posted').length,4,'only the two authorized source events were added')
-})
+}
 
 test('DIM-001 processor dimension requirements hold named provider events until owner coding is supplied, without duplicate or partial postings',async t=>{
  const provider=clearingProvider({missingRefund:false}),h=await harness({outbound:provider.outbound});t.after(()=>h.close())

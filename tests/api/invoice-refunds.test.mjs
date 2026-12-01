@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -34,7 +35,15 @@ async function setup(t) {
   return { h, bank, customer, item, issue, pay, selection, tax }
 }
 
-test('SALES-002 records an approved itemized cash refund without changing the paid invoice or aging', async t => {
+test("SALES-002 approves, reconciles and restores itemized cash refunds", t => runJourneys(t, [
+  ['SALES-002 records an approved itemized cash refund without changing the paid invoice or aging', salesRecordsAnApprovedItemizedCashRefundWithout],
+  ['SALES-002 checks native bank scope, payment ceilings and the live credit limit at atomic self-approval', salesChecksNativeBankScopePaymentCeilingsAnd],
+  ['SALES-002 reserves quantities atomically and caps fractional refunds at discounted net and tax', salesReservesQuantitiesAtomicallyAndCapsFractionalRefunds],
+  ['SALES-002 keeps the original taxable base when a discount changes only the refund price', salesKeepsTheOriginalTaxableBaseWhenA],
+  ['SALES-002 restores every saved receipt field and journal into a separate installation', salesRestoresEverySavedReceiptFieldAndJournal],
+]))
+
+async function salesRecordsAnApprovedItemizedCashRefundWithout(t) {
   const { h, bank, customer, item, issue, pay, selection } = await setup(t)
   const invoice = await issue([item('Studio lamps', '2', '100'), item('Shade', '1', '30', 'exempt')])
   const unpaid = await issue([item('Another order', '1', '30', 'exempt')])
@@ -100,9 +109,9 @@ test('SALES-002 records an approved itemized cash refund without changing the pa
   await h.command('customer-refund.prepare', { ...cashCredit, amount: '140.01' }, h.owner, 409)
   const creditDraft = await h.command('customer-refund.prepare', { ...cashCredit, amount: '140' })
   await h.command('customer-refund.approve', { id: creditDraft.id, revision: creditDraft.revision })
-})
+}
 
-test('SALES-002 checks native bank scope, payment ceilings and the live credit limit at atomic self-approval', async t => {
+async function salesChecksNativeBankScopePaymentCeilingsAnd(t) {
   const { h, bank, customer, item, issue, pay, selection } = await setup(t)
   const invoice = await issue([item('Private order', '2', '100', 'exempt')])
   await pay(invoice, '200')
@@ -139,9 +148,9 @@ test('SALES-002 checks native bank scope, payment ceilings and the live credit l
   const next = await h.command('invoice-refund.prepare', request, preparer)
   const preview = await h.command('erasure.preview', { kind: 'contact', id: customer.id })
   assert.equal(at(preview.blockers, b => b.id === next.id).kind, 'invoice-refund')
-})
+}
 
-test('SALES-002 reserves quantities atomically and caps fractional refunds at discounted net and tax', async t => {
+async function salesReservesQuantitiesAtomicallyAndCapsFractionalRefunds(t) {
   const { h, tax, item, issue, pay, selection } = await setup(t)
   const discount = await h.command('account.save', { code: '4950', name: 'Sales discounts', type: 'income' })
   await h.command('discount-settings.save', { discountAccountId: discount.id })
@@ -161,9 +170,9 @@ test('SALES-002 reserves quantities atomically and caps fractional refunds at di
   assert.deepEqual(two.lines.map(l => [l.netCents, l.taxCents, l.taxableCents]), [[2252, 225, 2252]])
   assert.equal(one.amount_cents + two.amount_cents, 2973)
   await h.command('invoice-refund.prepare', selection(invoice, '0.001'), h.owner, 409)
-})
+}
 
-test('SALES-002 keeps the original taxable base when a discount changes only the refund price', async t => {
+async function salesKeepsTheOriginalTaxableBaseWhenA(t) {
   const { h, item, issue, pay, selection } = await setup(t)
   const discount = await h.command('account.save', { code: '4950', name: 'Sales discounts', type: 'income' })
   await h.command('discount-settings.save', { discountAccountId: discount.id })
@@ -175,9 +184,9 @@ test('SALES-002 keeps the original taxable base when a discount changes only the
   const approved = await h.command('invoice-refund.approve', { id: draft.id, revision: draft.revision })
   const receipt = await h.command('invoice-refund.post', { id: approved.id, revision: approved.revision })
   assert.deepEqual(receipt.lines.map(l => [l.netCents, l.taxCents, l.taxableCents]), [[9000, 1000, 10000]])
-})
+}
 
-test('SALES-002 restores every saved receipt field and journal into a separate installation', async t => {
+async function salesRestoresEverySavedReceiptFieldAndJournal(t) {
   const { h, item, issue, pay, selection } = await setup(t)
   const invoice = await issue([item('Archived lamp', '2', '100')])
   await pay(invoice, '220')
@@ -211,4 +220,4 @@ test('SALES-002 restores every saved receipt field and journal into a separate i
   assert.deepEqual((await destination.view('sales')).invoiceRefunds, [receipt])
   const journal = async h => at((await h.view('journal')).entries, e => e.id === receipt.journal_id)
   assert.deepEqual(await journal(destination), await journal(h))
-})
+}

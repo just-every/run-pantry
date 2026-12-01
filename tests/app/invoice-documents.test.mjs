@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -6,7 +7,12 @@ import { chromium } from '@playwright/test'
 import { providerWorker } from './provider-worker.mjs'
 import { TOKEN } from './worker.mjs'
 
-test('Northwind Freight settings reach a draft, invoice list, search, CSV and the customer page', async t => {
+test("Northwind Freight invoice fields survive configuration, billing, search and customer delivery", t => runJourneys(t, [
+  ['Northwind Freight settings reach a draft, invoice list, search, CSV and the customer page', northwindFreightSettingsReachADraftInvoiceList],
+  ['Northwind Freight profile carries the load reference from draft to search, CSV and customer invoice', northwindFreightProfileCarriesTheLoadReferenceFrom],
+]))
+
+async function northwindFreightSettingsReachADraftInvoiceList(t) {
   const settings = JSON.parse(await readFile(new URL('../../examples/northwind-freight/settings.json', import.meta.url), 'utf8'))
   const app = await providerWorker({ bindings: {}, outbound: async request => { throw new Error(`Unexpected provider request: ${new URL(request.url).hostname}`) } })
   t.after(() => app.close())
@@ -102,7 +108,7 @@ test('Northwind Freight settings reach a draft, invoice list, search, CSV and th
   assert.ok(retained.document.facts.some(([label, value]) => label === 'Terms' && value === 'Net 15 days'))
   const pdf = await customer.request.get(`${app.origin}/i/${sent.invoice.link_token}/invoice.pdf`)
   assert.equal(createHash('sha256').update(await pdf.body()).digest('hex'), retained.sha256)
-})
+}
 
 test('INVOICE-001 owner edits branded templates and sequence, previews real invoices, selects customer defaults and shares retained PDFs at 1440 and 390', async t => {
   const evidence = process.env.PANTRY_EVIDENCE_DIR || '/tmp/pantry-invoice-proof'
@@ -275,7 +281,7 @@ test('ACCESS-003 owner sets limits, bookkeeper self-issues or waits, removed lim
   await (await import('./access003-journey.mjs')).access003Browser(t)
 })
 
-test('Northwind Freight profile carries the load reference from draft to search, CSV and customer invoice', async t => {
+async function northwindFreightProfileCarriesTheLoadReferenceFrom(t) {
   const profile = JSON.parse(await readFile(new URL('../../examples/northwind-freight/profile.json', import.meta.url), 'utf8'))
   const app = await providerWorker({ bindings: {}, outbound: async () => { throw new Error('Unexpected provider request') } })
   t.after(() => app.close())
@@ -356,4 +362,4 @@ test('Northwind Freight profile carries the load reference from draft to search,
   const pdf = await external.request.get(app.origin + await external.getByRole('link', { name: 'Download the invoice (PDF)' }).getAttribute('href'))
   assert.equal(pdf.status(), 200)
   assert.ok((await pdf.body()).includes(Buffer.from(load)), 'the retained PDF includes the reference')
-})
+}

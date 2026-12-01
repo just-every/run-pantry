@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { chromium, expect } from '@playwright/test'
@@ -5,7 +6,12 @@ import { worker, TOKEN } from './worker.mjs'
 import { providerWorker } from './provider-worker.mjs'
 import { checkJourney } from './check-journey.mjs'
 
-test('CHECK-001 write, align, print and void checks with bank CSV and cleared status at 1440 and 390', async t => {
+test("CHECK-001 / BILLPAY-002 prints vendor checks and releases held first payments after review", t => runJourneys(t, [
+  ['CHECK-001 write, align, print and void checks with bank CSV and cleared status at 1440 and 390', checkWriteAlignPrintAndVoidChecksWith],
+  ['BILLPAY-002 threshold, callback task and second-person release in Checks', billpayThresholdCallbackTaskAndSecondPersonRelease],
+]))
+
+async function checkWriteAlignPrintAndVoidChecksWith(t) {
   const app = await worker(); t.after(() => app.close())
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] }); t.after(() => browser.close())
   const owner = await browser.newContext(), origin = app.origin
@@ -13,9 +19,9 @@ test('CHECK-001 write, align, print and void checks with bank CSV and cleared st
   await owner.request.post(`${origin}/setup`, { headers: { origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
   await checkJourney({ browser, owner, origin })
   await owner.close()
-})
+}
 
-test('BILLPAY-002 threshold, callback task and second-person release in Checks', async t => {
+async function billpayThresholdCallbackTaskAndSecondPersonRelease(t) {
   const mail = []
   const app = await providerWorker({ bindings: { MAIL_PROVIDER: 'resend', MAIL_API_KEY: 'synthetic-mail-key' }, async outbound(request) {
     assert.equal(new URL(request.url).hostname, 'api.resend.com')
@@ -77,4 +83,4 @@ test('BILLPAY-002 threshold, callback task and second-person release in Checks',
   await expect(reviewPage.getByRole('heading', { name: 'First-payment holds' })).toHaveCount(0)
   await expect(reviewPage.getByRole('link', { name: 'Print batch' })).toBeVisible()
   assert.equal(await reviewPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-})
+}

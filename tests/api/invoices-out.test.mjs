@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import { paymentEventsJourney } from './payment-events-journey.mjs'
 import { paymentNoticesJourney } from './payment-notices-journey.mjs'
 import { voidJourney,erasedVoidJourney } from './void-journey.mjs'
@@ -107,7 +108,12 @@ test('INVOICE-009 the private customer record preserves preferences and follows 
   assert.deepEqual([cleared.contacts, cleared.pay_methods, cleared.internal_notes, cleared.default_recipients], [[], null, '', ['ap@cedar.example']])
 })
 
-test('INVOICE-002 / INVOICE-003 / INVOICE-004 an issued invoice is emailed with its PDF and customer link; the first customer view is recorded; reminders follow the schedule once and stop when paid', async t => {
+test("INVOICE-002 / INVOICE-003 / INVOICE-004 sends a customer invoice and retires its settled link", t => runJourneys(t, [
+  ['INVOICE-002 / INVOICE-003 / INVOICE-004 an issued invoice is emailed with its PDF and customer link; the first customer view is recorded; reminders follow the schedule once and stop when paid', invoiceInvoiceInvoiceAnIssuedInvoiceIsEmailed],
+  ['INVOICE-003 customer links show payment history, expire after settlement, and revoke every public door', invoiceCustomerLinksShowPaymentHistoryExpireAfter],
+]))
+
+async function invoiceInvoiceInvoiceAnIssuedInvoiceIsEmailed(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct, bank, c, issue } = await setup(h), day = today()
   const { sending } = await h.view('invoicing')
@@ -163,9 +169,9 @@ test('INVOICE-002 / INVOICE-003 / INVOICE-004 an issued invoice is emailed with 
   await voidJourney(h, {acct,bank})
   await erasedVoidJourney(h,{acct,bank})
   await remindersJourney(t)
-})
+}
 
-test('INVOICE-003 customer links show payment history, expire after settlement, and revoke every public door', async t => {
+async function invoiceCustomerLinksShowPaymentHistoryExpireAfter(t) {
   const h = await harness(); t.after(() => h.close())
   const { bank, c, issue } = await setup(h), day = today()
   const inv = await issue('Cedar Studio', day, addDays(day, 30), '2400.00')
@@ -201,9 +207,15 @@ test('INVOICE-003 customer links show payment history, expire after settlement, 
   await h.send(fresh)
   assert.equal((await invoiceOf(h, inv.id)).viewed_at, saved.viewed_at)
   for (const suffix of ['', '/invoice.pdf', '/pay']) assert.equal((await h.send('/i/' + 'z'.repeat(32) + suffix, suffix === '/pay' ? { method: 'card' } : undefined)).status, 404)
-})
+}
 
-test('recurring drafts inherit the current invoice template terms and retain the saved schedule terms', async t => {
+test("INVOICE-005 recurring invoices honor document terms and approved scheduling authority", t => runJourneys(t, [
+  ['recurring drafts inherit the current invoice template terms and retain the saved schedule terms', recurringDraftsInheritTheCurrentInvoiceTemplateTerms],
+  ['INVOICE-005 recurring schedules save customer or current template terms', invoiceRecurringSchedulesSaveCustomerOrCurrentTemplate],
+  ['INVOICE-005 a recurring invoice creates drafts for approval, or once a second person approves it issues and sends each one on its own, once per occurrence', invoiceARecurringInvoiceCreatesDraftsForApproval],
+]))
+
+async function recurringDraftsInheritTheCurrentInvoiceTemplateTerms(t) {
   const h = await harness({ clock: '2026-10-20T12:00:00Z' }); t.after(() => h.close())
   const { acct } = await books(h)
   const customer = await h.command('contact.save', { kind: 'customer', name: 'Template terms customer' })
@@ -222,10 +234,10 @@ test('recurring drafts inherit the current invoice template terms and retain the
   const { invoices } = await h.view('sales')
   assert.equal(invoices.find(invoice => invoice.lines[0].description === 'Freight service')?.due_date, '2026-11-04')
   assert.equal(invoices.find(invoice => invoice.lines[0].description === 'Freight surcharge')?.due_date, '2026-10-20')
-})
+}
 
 
-test('INVOICE-005 recurring schedules save customer or current template terms', async t => {
+async function invoiceRecurringSchedulesSaveCustomerOrCurrentTemplate(t) {
   const h = await harness()
   t.after(() => h.close())
   const { acct } = await setup(h)
@@ -251,9 +263,9 @@ test('INVOICE-005 recurring schedules save customer or current template terms', 
   assert.equal((await h.command('recurring.save', schedule)).terms_days, 0)
   await h.command('contact.save', { id: explicit.id, revision: explicit.revision, kind: 'customer', termsDays: '' })
   assert.equal((await h.command('recurring.save', schedule)).terms_days, 20)
-})
+}
 
-test('INVOICE-005 a recurring invoice creates drafts for approval, or once a second person approves it issues and sends each one on its own, once per occurrence', async t => {
+async function invoiceARecurringInvoiceCreatesDraftsForApproval(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct, c } = await setup(h), day = today()
   const bea = await h.member('bea@example.test', 'bookkeeper'), ann = await h.member('ann@example.test', 'accountant', { canPost: true })
@@ -303,7 +315,7 @@ test('INVOICE-005 a recurring invoice creates drafts for approval, or once a sec
   await h.command('invoice.approve', { id: draft.id, revision: draft.revision }, bea, 403)
   await h.command('invoice.approve', { id: draft.id, revision: draft.revision }, ann)
   assert.equal(at((await h.view('sales')).recurring, r => r.id === drafts.id).next_date, addMonths(day, 3))
-})
+}
 
 test('PAY-004 invoice-named deposits clear automatically, amount-only wires await confirmation, and both undo without duplicates', async t => {
   const plaid = await fakePlaid()
@@ -856,13 +868,16 @@ test('INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-015 / INVOICE-016 early-
   assert.equal(run.status, 'drafted'); assert.match(run.detail, /early-payment treatment changed/)
 })
 
-test('INVOICE-006 / INVOICE-017 estimates accept exact revisions, reserve progress once and apply advance liabilities without receiving cash twice',async t=>{
+test("INVOICE-006 / INVOICE-017 reviews source documents and reserves accepted estimate progress", t => runJourneys(t, [
+  ['INVOICE-006 / INVOICE-017 estimates accept exact revisions, reserve progress once and apply advance liabilities without receiving cash twice', invoiceInvoiceEstimatesAcceptExactRevisionsReserveProgress],
+  ['INVOICE-006 / INVOICE-017 owner reviews exact Inkwell and Platter records, retains verified proof and refuses mismatches without financial side effects', estimateSiblingsJourney],
+]))
+
+async function invoiceInvoiceEstimatesAcceptExactRevisionsReserveProgress(t) {
  const h=await harness();t.after(()=>h.close())
  const {estimatesJourney,estimateInheritedJourney,estimateErasureJourney,estimateExpiryJourney}=await import('./estimates-journey.mjs')
  const x=await estimatesJourney(h),archive=await harness();t.after(()=>archive.close())
  await Promise.all([estimateInheritedJourney(h,x),estimateErasureJourney(archive)])
  await estimateExpiryJourney(h,x)
-})
+}
 import { estimateSiblingsJourney } from './estimate-siblings.mjs'
-
-test('INVOICE-006 / INVOICE-017 owner reviews exact Inkwell and Platter records, retains verified proof and refuses mismatches without financial side effects', estimateSiblingsJourney)

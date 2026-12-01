@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import { downloadSpreadsheet } from '../xlsx.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -339,7 +340,12 @@ test('SALESTAX-004 economic nexus: a year of New Jersey invoices alerts owner an
   assert.equal((await h.view('sales-tax/nexus')).states.find(s => s.state === 'NJ').decision.decision, 'register')
 })
 
-test('CLOSE-005 / TAXFORM-002 1099 contractors: cash payments per calendar year by the IRS rules Pantry can apply, flagged at the threshold, forms and CSV in January', async t => {
+test("TAXFORM-002 ties calendar-year NEC and MISC forms to payments, filing and close", t => runJourneys(t, [
+  ['CLOSE-005 / TAXFORM-002 1099 contractors: cash payments per calendar year by the IRS rules Pantry can apply, flagged at the threshold, forms and CSV in January', closeTaxformContractorsCashPaymentsPerCalendarYear],
+  ['TAXFORM-002 puts payments in 1099-MISC boxes and uses the same figures and readiness for the CSV and year-end close', taxformPutsPaymentsInMiscBoxesAndUses],
+]))
+
+async function closeTaxformContractorsCashPaymentsPerCalendarYear(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
   const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Chase', accountId: acct['1000'], numberLast4: '4821', openingDate: '2024-12-31', openingBalance: '0.00' })
@@ -391,9 +397,9 @@ test('CLOSE-005 / TAXFORM-002 1099 contractors: cash payments per calendar year 
   assert.deepEqual(y26.contractors.map(x => [x.name, x.box1, x.overThreshold]), [['Ada Okafor', 210000, true], ['Ben Ruiz Design', 0, false]])
   assert.equal((await h.view('year-end/2026')).checks.find(c => c.key === 'year-end-1099').ok, true, 'recording the method resolves readiness')
   assert.equal((await h.send('/api/pantry/reports/contractors/2026/1099-nec.csv', undefined, { cookie: h.owner })).status, 409)
-})
+}
 
-test('TAXFORM-002 puts payments in 1099-MISC boxes and uses the same figures and readiness for the CSV and year-end close', async t => {
+async function taxformPutsPaymentsInMiscBoxesAndUses(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
   const bank = await h.command('bank-account.save', { name: 'Synthetic checking', institution: 'Example Bank', accountId: acct['1000'], numberLast4: '0123', openingDate: '2024-12-31', openingBalance: '0' })
@@ -497,7 +503,7 @@ test('TAXFORM-002 puts payments in 1099-MISC boxes and uses the same figures and
   const otherCsv = await other.send(path, undefined, { cookie: other.owner })
   assert.equal(otherCsv.status, 200)
   assert.equal(otherCsv.value, header.join(',') + '\r\n')
-})
+}
 
 test('REPORT-003 / REPORT-005 indirect cash flow: activity, noncash adjustments, arbitrary periods, source entries and exports tie to cash', async t => {
   const h = await harness(); t.after(() => h.close())
@@ -849,7 +855,12 @@ test('REPORT-007 / REPORT-004 everyday library: every current report ties to its
 })
 
 
-test('REPORT-005 trial-balance balances/totals and every general-ledger cell trace native signed sources, retain filters and export on each basis', async t => {
+test("REPORT-005 drills from financial and library figures to scoped underlying records", t => runJourneys(t, [
+  ['REPORT-005 trial-balance balances/totals and every general-ledger cell trace native signed sources, retain filters and export on each basis', reportTrialBalanceBalancesTotalsAndEveryGeneral],
+  ['REPORT-005 grouped sales/spend, comparison and customer columns, the cash bridge, budget and 1099 figures open to native sources and export with their filters', reportGroupedSalesSpendComparisonAndCustomerColumns],
+]))
+
+async function reportTrialBalanceBalancesTotalsAndEveryGeneral(t) {
   const h = await harness(); t.after(() => h.close())
   const s = await october(h, true)
   // Multiple same-day rows, including a cash settlement, require the native
@@ -924,7 +935,7 @@ test('REPORT-005 trial-balance balances/totals and every general-ledger cell tra
   await invalid('general-ledger', JSON.stringify([s.acct['6200'], 'closing']), `&account=${s.acct['1000']}`)
   await invalid('general-ledger', JSON.stringify([s.acct['6200'], 'arbitrary']))
   assert.deepEqual((await h.db.prepare('SELECT * FROM pt_journal_entries ORDER BY id').all()).results, before, 'tracing and exports do not alter the ledger')
-})
+}
 
 // Opens a report figure through the public door as a viewer and asserts it ties: its rows add up to it (or, for a derived
 // percentage, its operands open to their own values), each record opens once, and its export carries the figure's address.
@@ -957,7 +968,7 @@ function figureOpener(h, viewer) {
   return open
 }
 
-test('REPORT-005 grouped sales/spend, comparison and customer columns, the cash bridge, budget and 1099 figures open to native sources and export with their filters', async t => {
+async function reportGroupedSalesSpendComparisonAndCustomerColumns(t) {
   const h = await harness(); t.after(() => h.close())
   const s = await october(h, true)
   await h.command('contractor.save', { contactId: s.c['Brightline Software'].id, is1099: true })
@@ -1010,7 +1021,7 @@ test('REPORT-005 grouped sales/spend, comparison and customer columns, the cash 
   await invalid({ report: 'contractors', line: JSON.stringify(['nobody', 'box1']), year: '2026' })
   await invalid({ report: 'profit-and-loss', line: 'bridge:recorded' })
   assert.deepEqual((await h.db.prepare('SELECT * FROM pt_journal_entries ORDER BY id').all()).results, before, 'tracing and exports do not alter the ledger')
-})
+}
 
 test('REPORT-005 ageing and everyday-library figures open to their open items, applications, payments and ledger lines with their filters and exports', async t => {
   const h = await harness(); t.after(() => h.close())
@@ -1087,29 +1098,31 @@ async function assertSalesTaxSources(h, s) {
 }
 
 import {dimensionBudgets} from './dimension-extensions.mjs'
-test('DIM-001 class and location budgets import and split to tied actual, plan, variance and source figures',dimensionBudgets)
+test("DIM-001 budgets, cash flow and sales tax tie to scoped source figures", t => runJourneys(t, [
+  ['DIM-001 class and location budgets import and split to tied actual, plan, variance and source figures', dimensionBudgets],
+  ['DIM-001 cash-flow and sales-tax dimension filters keep dated contributions, liability ties, source figures and exports', dimensionTaxAndCash],
+]))
 
 import {dimensionTaxAndCash} from './dimension-extensions.mjs'
-test('DIM-001 cash-flow and sales-tax dimension filters keep dated contributions, liability ties, source figures and exports',dimensionTaxAndCash)
-
 import {dimensionAgeing} from './dimension-extensions.mjs'
-test('DIM-001 ageing and open-item library dimensions retain mixed-line shares, unapplied credits, dated reversals and source exports',dimensionAgeing)
+test("DIM-001 open items, payments and reconciliation retain dimension boundaries and evidence", t => runJourneys(t, [
+  ['DIM-001 ageing and open-item library dimensions retain mixed-line shares, unapplied credits, dated reversals and source exports', dimensionAgeing],
+  ['DIM-001 recorded and scoped payment coding preserves bank-side deposits, checks, contractor summaries and replay', dimensionPaymentReports],
+  ['DIM-001 reconciliation dimension contributions retain statement boundaries, saved proof and source exports', dimensionReconciliationReports],
+]))
 
 import {dimensionPaymentReports,dimensionReconciliationReports} from './dimension-extensions.mjs'
-test('DIM-001 recorded and scoped payment coding preserves bank-side deposits, checks, contractor summaries and replay',dimensionPaymentReports)
-
-test('DIM-001 reconciliation dimension contributions retain statement boundaries, saved proof and source exports',dimensionReconciliationReports)
-
 import {dimensionReportSplits} from './dimension-splits.mjs'
 test('DIM-001 every native and scoped report splits existing filtered values, exports and frozen audit memberships',dimensionReportSplits)
 
 import {reportDeliveryMonthLock,reportDeliveryCalendar,reportDeliverySuppression,reportDeliveryUncertain,reportDeliveryRevokedOwner} from './report-delivery-journey.mjs'
-test('REPORT-007 a lender package follows each new month lock once with frozen bytes, live consent and recorded outcomes',reportDeliveryMonthLock)
-test('REPORT-007 weekly and monthly calendar deliveries retain formats, actual dates, basis and concurrent revision refusal',reportDeliveryCalendar)
+test("REPORT-007 scheduled delivery uses consent, frozen bytes and the selected calendar", t => runJourneys(t, [
+  ['REPORT-007 a lender package follows each new month lock once with frozen bytes, live consent and recorded outcomes', reportDeliveryMonthLock],
+  ['REPORT-007 weekly and monthly calendar deliveries retain formats, actual dates, basis and concurrent revision refusal', reportDeliveryCalendar],
+  ['REPORT-007 scheduled read authority stops when its creating owner identity is revoked', reportDeliveryRevokedOwner],
+]))
 test('REPORT-007 development report mail remains visibly suppressed',reportDeliverySuppression)
 test('REPORT-007 uncertain provider outcomes and removed outside recipients never resend automatically',reportDeliveryUncertain)
-test('REPORT-007 scheduled read authority stops when its creating owner identity is revoked',reportDeliveryRevokedOwner)
-
 import {reportExportParity} from './report-export-parity.mjs'
 test('REPORT-007 dedicated reports, close packages and audited filing data export tied PDF CSV and Excel values',reportExportParity)
 

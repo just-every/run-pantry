@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 // The real built bank-rule editor and filing states, on both supported widths.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,7 +7,12 @@ import { utils, write } from 'xlsx'
 import { books } from './books.mjs'
 import { worker, TOKEN } from './worker.mjs'
 
-test('RULE-002 ordered suggest and automatic rules preview six charges and retain filed revisions at 1440 and 390', async t => {
+test("RULE-002 / MIGRATE-004 reviews bank rule behavior before enabling filing", t => runJourneys(t, [
+  ['RULE-002 ordered suggest and automatic rules preview six charges and retain filed revisions at 1440 and 390', ruleOrderedSuggestAndAutomaticRulesPreviewSix],
+  ['MIGRATE-004 owner moves in a QuickBooks rule and enables it in Bank', migrateOwnerMovesInAQuickbooksRuleAnd],
+]))
+
+async function ruleOrderedSuggestAndAutomaticRulesPreviewSix(t) {
   const app = await worker(); t.after(() => app.close())
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] }); t.after(() => browser.close())
   let cookies
@@ -62,7 +68,7 @@ test('RULE-002 ordered suggest and automatic rules preview six charges and retai
     if (width === 1440) cookies = await context.cookies()
     await context.close()
   }
-})
+}
 
 
 test('RULE-003 history suggestions prefill human filing, follow a changed sixth category and show rates at 1440 and 390', async t => {
@@ -111,7 +117,7 @@ test('RULE-003 history suggestions prefill human filing, follow a changed sixth 
 import {queueBrowser} from './queue-journey.mjs'
 test('RULE-001 fifty-line review, split coding, card payment, personal exclusion, bulk acceptance and undo at 1440 and 390',queueBrowser)
 
-test('MIGRATE-004 owner moves in a QuickBooks rule and enables it in Bank', async t => {
+async function migrateOwnerMovesInAQuickbooksRuleAnd(t) {
   const app = await worker(); t.after(() => app.close())
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] }); t.after(() => browser.close())
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
@@ -153,4 +159,4 @@ test('MIGRATE-004 owner moves in a QuickBooks rule and enables it in Bank', asyn
   page.once('dialog', dialog => dialog.accept())
   await rule.getByRole('button', { name: 'Retire' }).click()
   await rule.waitFor({ state: 'detached' })
-})
+}

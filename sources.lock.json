@@ -5404,10 +5404,6 @@
       "sha256": "a03a8f78622ed5bbdb8a8023937ba9607dffc05df1bb520a20c27fadbf9814e5",
       "executable": false
     },
-    "src/pantry/invoice-register.ts": {
-      "sha256": "ab8ff9e9bdcb1426c36efc8b400dafb4191842455161d2439aed26788c365aa9",
-      "executable": false
-    },
     "src/pantry/invoice-templates.ts": {
       "sha256": "a69a4618aa9b21bc14122a10d255d68aa0fe76712d17dfa66b7569352ccd2f2e",
       "executable": false
@@ -7241,11 +7237,11 @@
       "executable": false
     },
     "tests/api/address-tax.test.mjs": {
-      "sha256": "97832bc1b726f0f70fdba64df8342eee5e0056243e891a32c4e54191dfc640ec",
+      "sha256": "06180cc05f5613291ff988bc0df8029f1995af9b08ee330301149d2690121df4",
       "executable": false
     },
     "tests/api/agent.test.mjs": {
-      "sha256": "6d25c435a4a2611fac7df4137b73692d3c01e8de07a43eb8f2f5c5436cd6efde",
+      "sha256": "ef0d015660aa18ce5b51534425a15cd319a2d7c44a96e05a7a7d513f9a3653fd",
       "executable": false
     },
     "tests/api/approved-write-off-journey.mjs": {
@@ -7289,7 +7285,7 @@
       "executable": false
     },
     "tests/api/check-holds.test.mjs": {
-      "sha256": "cccd7b7b440b79cb1f811145ff59054b6cd05383f6772e06bb1f62be6ab73430",
+      "sha256": "e4f4dbc2523e0d97ed288c9167b8b3b83d1a5fcbe6d8c5fcfb164d143c91b52e",
       "executable": false
     },
     "tests/api/close-checks.test.mjs": {
@@ -7305,7 +7301,7 @@
       "executable": false
     },
     "tests/api/connected.test.mjs": {
-      "sha256": "8b2945541ac10192a47be05ee79eb65ca56dbd70ccb191b23e944cb39bcec3e7",
+      "sha256": "0ea536886ef180271d136a4e1d36ba407187fe85379889a5aa634257ea743b2a",
       "executable": false
     },
     "tests/api/currency-journey.mjs": {
@@ -7385,7 +7381,7 @@
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
-      "sha256": "5db65623e56292d9a782394c654161b9edb72ea9b04f291e168bca67daab00cb",
+      "sha256": "c6c73082edd03c5ee8aa86cd9ba187b080785a8a5a9be24d59a840fdfb1530c1",
       "executable": false
     },
     "tests/api/hosted-restore-journey.mjs": {
@@ -7393,15 +7389,15 @@
       "executable": false
     },
     "tests/api/integrations.test.mjs": {
-      "sha256": "02512c3cdcff2e1212acf9edee5ccdae1d92779058d9ed167aaf32b96c66551c",
+      "sha256": "9f57af89c299403366b8f385c6bdd1c059d87e93217456bb16e66864b9bb8d85",
       "executable": false
     },
     "tests/api/invoice-refunds.test.mjs": {
-      "sha256": "365284c217c73bead98ed0409a60fd1c2bba124a641094d29d2bfe2995282b98",
+      "sha256": "bfd6a2a6c71c12735f182a6c3fc331edf46f617194fbe8e0af3adeeb2608afe5",
       "executable": false
     },
     "tests/api/invoices-out.test.mjs": {
-      "sha256": "c5fa981975b9a0e3802b7170a67db14d04680fb59c9d934c3b2a6508db9023d7",
+      "sha256": "5c15fbf9e00217ad200b377804c742971cef7c4f793528cb6c2505fde2b9270d",
       "executable": false
     },
     "tests/api/late-discount-journey.mjs": {
@@ -7429,7 +7425,7 @@
       "executable": false
     },
     "tests/api/move-in.test.mjs": {
-      "sha256": "d3c368e60505e821c6638a6873cef5aa1bdb3239ea087be0419f6cc11750f545",
+      "sha256": "59330a6d45dc626c4b96b7f616be71908b8e698254f188877ec1859b271af238",
       "executable": false
     },
     "tests/api/oauth-return.test.mjs": {
@@ -7465,7 +7461,7 @@
       "executable": false
     },
     "tests/api/questions.test.mjs": {
-      "sha256": "566c1a4505bbab241ec94a43c44e23af006d5d81f544521d98ca225532f5d2c1",
+      "sha256": "896e04faf9630b9be6ad52a8c24c1791fdc144ebddece7d5fa041f6050958ef6",
       "executable": false
     },
     "tests/api/queue-journey.mjs": {
@@ -7473,7 +7469,7 @@
       "executable": false
     },
     "tests/api/receipts.test.mjs": {
-      "sha256": "40651f9febe103a71e3ff2de38728dea904780ff8c22bbb482b0a8aacf4009f4",
+      "sha256": "b05b7d6b34d5f0d8dd25116c5eb85c7c5a53d4a4b518b2ce5fa6d8cb5d8b2f74",
       "executable": false
     },
     "tests/api/recognition-scenario.mjs": {
@@ -7497,7 +7493,7 @@
       "executable": false
     },
     "tests/api/reports.test.mjs": {
-      "sha256": "23f418f0fbab05e53eaf97a41d794f3a3af51acdc87d246cbde08653dbffd4e3",
+      "sha256": "912ebca9cb702d075f3b18f307b4544e883f768f6dbb7a28313e44c00c0fbaa4",
       "executable": false
     },
     "tests/api/resources-journey.mjs": {
@@ -7521,7 +7517,7 @@
       "executable": false
     },
     "tests/api/search.test.mjs": {
-      "sha256": "f1bddddc47e2558578d14ac084fa874ab58155baf5041d38324b09754f656672",
+      "sha256": "f1e9a410342a01425bef925dc218f22f7eb73ec0d9641873d966e7d136cbc029",
       "executable": false
     },
     "tests/api/security.test.mjs": {
@@ -7549,7 +7545,7 @@
       "executable": false
     },
     "tests/api/tax-trial-balance.test.mjs": {
-      "sha256": "bd75ad0e970b813e131591e8e74ca26ab88a3c139dcf903168cff9945d734781",
+      "sha256": "b2fbd380d289547da03f4f09c9dfe74db23c4f62faafaab43715554855f58e5e",
       "executable": false
     },
     "tests/api/terminal-journey.mjs": {
@@ -7621,7 +7617,7 @@
       "executable": false
     },
     "tests/app/bank-rules.test.mjs": {
-      "sha256": "82b371c82c8cc6924f0ac3b64b3dae2679aa7b06f2eacd3a8b6e90e54c1dfc1d",
+      "sha256": "6abfd8fa2c437e6d89797249829729f5d04bb68ee5e85a310132e2985338d4c5",
       "executable": false
     },
     "tests/app/bill-lifecycle.test.mjs": {
@@ -7669,7 +7665,7 @@
       "executable": false
     },
     "tests/app/checks.test.mjs": {
-      "sha256": "f66168d0d7b0d0567dc8ef0650e8135ef73a625d3868fbe42df5f9239fec96c9",
+      "sha256": "ccd230c6bc31507cd2d4121cd6bb017de99087ff3a0297f6fef2604aafe36502",
       "executable": false
     },
     "tests/app/close-opening-journey.mjs": {
@@ -7733,7 +7729,7 @@
       "executable": false
     },
     "tests/app/invoice-documents.test.mjs": {
-      "sha256": "35ed1254f1956e549c2d76e7c65b8b7968db5e70d2e3ba25f179747ca78dd0bd",
+      "sha256": "57616fe1aab99e38622e10fdb89edf435abb077b75966938b6eca8dcaea3455b",
       "executable": false
     },
     "tests/app/invoice-refunds.test.mjs": {
@@ -7873,7 +7869,7 @@
       "executable": false
     },
     "tests/app/year-end.test.mjs": {
-      "sha256": "0d2aa42f90c57f400481b3f7a1827b848bbea57eecc7fe1afe80fe0ddfe8d498",
+      "sha256": "b2718d13866bc55ffd5d66319ae74eaf720f8283dca6d54f496c4c7477eb622f",
       "executable": false
     },
     "tests/browser-home.mjs": {
@@ -7922,6 +7918,10 @@
     },
     "tests/providers/texting.mjs": {
       "sha256": "1fc33d4c2012102215f48e0135d94393301f75590074dc4123b51ff79b0b42c1",
+      "executable": false
+    },
+    "tests/related-journeys.mjs": {
+      "sha256": "22b15269583c9764ae08ac104aa04c3cf8e750451d1b0a1325f59f9e9a6d8fe4",
       "executable": false
     },
     "tests/release/compare.mjs": {
@@ -7993,7 +7993,7 @@
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "9899547fcbe3bc8d0721036065651ce063b0c922227dd33be7f7c2d7e7fafcc0",
+      "sha256": "04d2d3a7447d52aa47fd7c3da26a10bd186aed52860b4dd69801c61c291c3a96",
       "executable": false
     },
     "vite.config.ts": {

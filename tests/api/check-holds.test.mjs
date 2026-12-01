@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -18,7 +19,13 @@ async function checkAccount(h, accountId) {
   return { bank, profile }
 }
 
-test('BILLPAY-002 holds a first vendor check without posting, then issues it once after an on-file callback and a second approval', async t => {
+test("BILLPAY-002 / ERASURE-001 verifies check holds from approval through restore and erasure", t => runJourneys(t, [
+  ['BILLPAY-002 holds a first vendor check without posting, then issues it once after an on-file callback and a second approval', billpayHoldsAFirstVendorCheckWithoutPosting],
+  ['BILLPAY-002 archive restores check settings, pending and released holds, and their audit evidence', billpayArchiveRestoresCheckSettingsPendingAndReleased],
+  ['ERASURE-001 a vendor erasure removes unposted check holds and clears pending drafts for vendors with posted books', erasureAVendorErasureRemovesUnpostedCheckHolds],
+]))
+
+async function billpayHoldsAFirstVendorCheckWithoutPosting(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
   const { bank } = await checkAccount(h, acct['1000'])
@@ -110,9 +117,9 @@ test('BILLPAY-002 holds a first vendor check without posting, then issues it onc
   await h.command('check.first-payment-settings', { threshold: '100.00', revision: current.revision })
   const regular = await h.command('check.issue', await issue([expense(vendor.id, '120.00'), expense(other.id, '100.00')]))
   assert.deepEqual(regular.checks.map(c => c.number), [3502, 3503], 'prior payment and a first payment exactly at the threshold issue normally')
-})
+}
 
-test('BILLPAY-002 archive restores check settings, pending and released holds, and their audit evidence', async t => {
+async function billpayArchiveRestoresCheckSettingsPendingAndReleased(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
   const { bank } = await checkAccount(h, acct['1000'])
@@ -153,9 +160,9 @@ test('BILLPAY-002 archive restores check settings, pending and released holds, a
   const newReviewer = await restored.member('restored-reviewer@example.test', 'accountant', { canPost: true })
   const next = await restored.command('check.approve-hold', { id: pending }, newReviewer)
   assert.deepEqual(next.checks.map(check => [check.number, check.payee]), [[3502, 'Pending Vendor']])
-})
+}
 
-test('ERASURE-001 a vendor erasure removes unposted check holds and clears pending drafts for vendors with posted books', async t => {
+async function erasureAVendorErasureRemovesUnpostedCheckHolds(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
   const { bank, profile } = await checkAccount(h, acct['1000'])
@@ -180,4 +187,4 @@ test('ERASURE-001 a vendor erasure removes unposted check holds and clears pendi
   }
   await eraseVendor('Unposted Vendor', false)
   await eraseVendor('Posted Vendor', true)
-})
+}

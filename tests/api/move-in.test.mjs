@@ -1,3 +1,4 @@
+import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -14,7 +15,12 @@ async function cutoverPackage(overrides = {}) {
 }
 const count = async (h, table) => Number((await h.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n)
 
-test('PAN-16 a QuickBooks Online cutover is previewed, imported as staged records, undone or signed off by the accountant', async t => {
+test("PAN-16 / MIGRATE-004 reviews and imports QuickBooks books and bank rules", t => runJourneys(t, [
+  ['PAN-16 a QuickBooks Online cutover is previewed, imported as staged records, undone or signed off by the accountant', panAQuickbooksOnlineCutoverIsPreviewedImported],
+  ['MIGRATE-004 previews QuickBooks bank rules, imports once disabled, and files only after owner enablement', migratePreviewsQuickbooksBankRulesImportsOnceDisabled],
+]))
+
+async function panAQuickbooksOnlineCutoverIsPreviewedImported(t) {
   await (await import('./qbo-journey.mjs')).qboApiJourney(t)
   const h = await harness(); t.after(() => h.close())
   await h.command('entity.save', { legalName: 'Juniper Lane Design LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2026-09-01' })
@@ -80,10 +86,10 @@ test('PAN-16 a QuickBooks Online cutover is previewed, imported as staged record
   assert.ok(!(await h.view('state')).contacts.some(c=>c.id===lead.id))
   assert.deepEqual(await h.view('reports/trial-balance?to=2026-08-31&basis=accrual'),tb)
   assert.ok(!JSON.stringify((await h.db.prepare('SELECT plan_json FROM ik_jobs').all()).results).includes(lead.email),'the archive cannot carry an erased source email through a saved import plan')
-})
+}
 
 
-test('MIGRATE-004 previews QuickBooks bank rules, imports once disabled, and files only after owner enablement', async t => {
+async function migratePreviewsQuickbooksBankRulesImportsOnceDisabled(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct, state } = await books(h)
   const bank = await h.command('bank-account.save', {
@@ -228,7 +234,7 @@ test('MIGRATE-004 previews QuickBooks bank rules, imports once disabled, and fil
   await other.command(commitOp, commit, other.owner, 409)
   await other.command('bank-rule.enable', { id: automatic.id, revision: automatic.revision }, other.owner, 404)
   assert.deepEqual((await other.view('bank/rules')).rules, [])
-})
+}
 
 test('XERO-001 Xero exports are previewed, imported, carry their attachments over, undone, and sign off to Xero\'s trial balance to the cent', async t => {
   const xero = await fakeXero()
@@ -311,7 +317,12 @@ async function undoSpreadsheet(h, jobId, cookie) {
   assert.equal(result.job.state, 'undone')
 }
 
-test('MIGRATE-007 spreadsheet import of lists and open items', async t => {
+test("MIGRATE-007 / DIM-001 maps, reviews and stages spreadsheet opening books", t => runJourneys(t, [
+  ['MIGRATE-007 spreadsheet import of lists and open items', migrateSpreadsheetImportOfListsAndOpenItems],
+  ['DIM-001 staged spreadsheet opening dimensions validate, sign off and split without losing account tie-outs', dimensionOpening],
+]))
+
+async function migrateSpreadsheetImportOfListsAndOpenItems(t) {
   const h = await harness(); t.after(() => h.close())
   await h.command('entity.save', { legalName: 'Synthetic Pantry', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-09-01' })
   const bea = await h.member('spreadsheet-bookkeeper@example.test', 'bookkeeper'), ann = await h.member('spreadsheet-accountant@example.test', 'accountant', { canPost: true })
@@ -400,11 +411,9 @@ test('MIGRATE-007 spreadsheet import of lists and open items', async t => {
   const tb = await h.view('reports/trial-balance?to=2026-08-31&basis=accrual'), ar = await h.view('reports/receivables?to=2026-08-31'), ap = await h.view('reports/payables?to=2026-08-31')
   assert.deepEqual([tb.balanced, tb.debit, tb.credit, ar.itemsTotal, ar.agrees, ap.itemsTotal, ap.agrees], [true, 250000, 250000, 250000, true, 100000, true])
   await h.command('move-in.undo', { jobId: renamedJob.id }, ann, 409)
-})
+}
 
 import {dimensionOpening} from './dimension-opening.mjs'
-test('DIM-001 staged spreadsheet opening dimensions validate, sign off and split without losing account tie-outs',dimensionOpening)
-
 test('MIGRATE-005 reviewed archive originals retain exact bytes, source-ID mappings, unlinked placement and journal hashes',async t=>{
  await (await import('./archive-erasure.mjs')).archiveErasureJourney(t)
  const h=await harness();t.after(()=>h.close());const {archiveScenario,archiveFormatsJourney,hash}=await import('./archive-journey.mjs'),scenario=await archiveScenario(h),{invoice,bill,batch,file}=scenario
