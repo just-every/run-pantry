@@ -33,15 +33,32 @@ const save: Command = { need: 'record', async run(c, b) {
   const project = await one(c.db, 'SELECT * FROM pt_time_projects WHERE id = ? AND customer_id = ? AND active = 1', projectId, customerId)
   const item = await one(c.db, "SELECT id, revision FROM pt_items WHERE id = ? AND kind = 'service' AND active = 1", itemId)
   requireThat(project && item, 'Choose a project of this customer and an active service item')
-  const hours = String(b.hours ?? '')
-  requireThat(/^\d+(\.\d{1,2})?$/.test(hours) && Number(hours) > 0 && Number(hours) <= 24, 'Hours must be greater than zero and no more than 24')
-  const minutes = Math.round(Number(hours) * 60)
-  requireThat(minutes > 0, 'Record at least one minute')
-  const id = b.id ? text(b.id, 'Time entry') : uid(), revision = uid(), workDate = date(b.date, 'Work date'), note = optionalText(b.note, 'Note', 500)
+  let minutes: number, id: string
+  if (b.timerId !== undefined || b.elapsedMinutes !== undefined) {
+    requireThat(b.id === undefined && b.hours === undefined && typeof b.timerId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(b.timerId), 'Choose a valid timer')
+    requireThat(Number.isInteger(b.elapsedMinutes) && b.elapsedMinutes >= 1 && b.elapsedMinutes <= 1440, 'A timer entry must contain 1 to 1,440 whole minutes')
+    minutes = b.elapsedMinutes
+    id = `timer-${b.timerId}`
+  } else {
+    const hours = String(b.hours ?? '')
+    requireThat(/^\d+(\.\d{1,2})?$/.test(hours) && Number(hours) > 0 && Number(hours) <= 24, 'Hours must be greater than zero and no more than 24')
+    minutes = Math.round(Number(hours) * 60)
+    id = b.id ? text(b.id, 'Time entry') : uid()
+  }
+  const workDate = date(b.date, 'Work date'), note = optionalText(b.note, 'Note', 500)
   const before = b.id ? await one(c.db, 'SELECT * FROM pt_time_entries WHERE id = ?', id) : null
   if (b.id) requireThat(before && people.some(p => p.email === before.person_email) && before.revision === b.revision && !before.invoice_id, 'Time changed or is already on an invoice; reload', 409)
-  const after = { person_email: person, customer_id: customerId, project_id: projectId, item_id: itemId, work_date: workDate, minutes, note, revision }
-  await run(c.db, [authority(c.actor, 'record'), guard('EXISTS (SELECT 1 FROM pt_time_projects WHERE id = ? AND revision = ? AND active = 1)', project.id, project.revision), guard('EXISTS (SELECT 1 FROM pt_items WHERE id = ? AND revision = ? AND active = 1)', item.id, item.revision),
+  const fields = { person_email: person, customer_id: customerId, project_id: projectId, item_id: itemId, work_date: workDate, minutes, note }
+  // A reload or lost response can replay the same stop, even after invoicing.
+  if (b.timerId !== undefined) {
+    const recorded = await one(c.db, 'SELECT * FROM pt_time_entries WHERE id = ?', id)
+    if (recorded) {
+      requireThat(recorded.recorded_by === c.actor.email && Object.entries(fields).every(([key, value]) => recorded[key] === value), 'This timer has already been saved', 409)
+      return { id, ...fields, revision: recorded.revision }
+    }
+  }
+  const revision = uid(), after = { ...fields, revision }
+  await run(c.db, [authority(c.actor, 'record'), guard("EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND kind = 'customer' AND active = 1 AND erased_at IS NULL)", customerId), guard('EXISTS (SELECT 1 FROM pt_time_projects WHERE id = ? AND revision = ? AND active = 1)', project.id, project.revision), guard('EXISTS (SELECT 1 FROM pt_items WHERE id = ? AND revision = ? AND active = 1)', item.id, item.revision),
     ...(before ? [q('UPDATE pt_time_entries SET person_email = ?, customer_id = ?, project_id = ?, item_id = ?, work_date = ?, minutes = ?, note = ?, revision = ? WHERE id = ? AND revision = ? AND invoice_id IS NULL', person, customerId, projectId, itemId, workDate, minutes, note, revision, id, before.revision), changed()] : [q('INSERT INTO pt_time_entries(id,person_email,recorded_by,customer_id,project_id,item_id,work_date,minutes,note,revision,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', id, person, c.actor.email, customerId, projectId, itemId, workDate, minutes, note, revision, now())]),
     audit(who(c.actor), before ? 'time.edit' : 'time.record', 'time', id, { before, after })])
   return { id, ...after }
