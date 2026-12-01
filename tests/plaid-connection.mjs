@@ -1,6 +1,6 @@
-export async function confirmPlaid({ view, command }) {
+export async function confirmPlaid({ view, command }, body = {}) {
   const { disclosureVersion } = await view('bank/feeds')
-  return command('feed.link-token', { disclosureVersion })
+  return command('feed.link-token', { ...body, disclosureVersion })
 }
 
 export async function connectPlaid(api, body) {

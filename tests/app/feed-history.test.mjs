@@ -118,7 +118,11 @@ test('BANK-005 typed and Plaid PDF reconciliation preserve matched feed lines an
       await fill('2026-11-01', '2026-11-30', '80', '100')
       // Plaid Link is the provider's browser edge, while the app's command and return flow are real.
       await page.route('https://cdn.plaid.com/link/v2/stable/link-initialize.js', route => route.fulfill({ contentType: 'application/javascript', body: 'window.Plaid = { create(o) { return { open() { o.onSuccess("synthetic-update-success", {}); }, destroy() {} }; } };' }))
-      await card.getByRole('button', { name: 'Enable statement PDFs through Plaid', exact: true }).click()
+      await card.getByText('Set up Plaid statement PDFs', { exact: true }).click()
+      const enable = card.getByRole('button', { name: 'Enable statement PDFs through Plaid', exact: true })
+      assert.equal(await enable.isDisabled(), true)
+      await card.getByRole('checkbox', { name: /reviewed the Plaid connection disclosure and fees/ }).check()
+      await enable.click()
       await card.getByLabel('Statement evidence', { exact: true }).selectOption('statement-november')
       await fill('2026-11-01', '2026-11-30', '80', '100'); await shot('pdf-form')
       await card.getByRole('button', { name: 'Start reconciliation', exact: true }).click()

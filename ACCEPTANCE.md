@@ -1908,8 +1908,8 @@ Core · target · **partial**
 3. Try to connect without confirming and be refused; confirm and see the confirmation in Activity.
 4. Change a broker price in the test broker and see the 30-day notice.
 
-**Evidence.** `src/pantry/data-services.ts`, `src/pantry/feeds/commands.ts`, `src/ui/bank-connect.tsx`, `src/ui/data-flows.tsx`, `tests/api/feeds.test.mjs`, `tests/app/bank-connect.test.mjs`
-**Gap.** The own-account Plaid bank connection shows the same path, dated fee source and biller, data flows, prerequisites, and estimated steps and time as Data & connections. The local Plaid fixture proves that missing or stale confirmation blocks Link token creation and exchange, and the browser journey finds the owner's confirmation in Activity after the bank sign-in return. Equivalent confirmation flows for the other providers, broker and free-path disclosures across the inventory, and 30-day broker price-change notices remain open.
+**Evidence.** `src/pantry/data-services.ts`, `src/pantry/feeds/disclosure.ts`, `src/pantry/feeds/commands.ts`, `src/pantry/feeds/statements.ts`, `src/ui/bank-connect.tsx`, `src/ui/data-flows.tsx`, `tests/api/feeds.test.mjs`, `tests/app/bank-connect.test.mjs`, `tests/app/feed-history.test.mjs`
+**Gap.** Own-account Plaid Link requires the owner to confirm the same dated disclosure as Data & connections before connecting a bank, re-linking, or enabling optional statement PDFs. The disclosure gives the path, fee source and biller, data flows, prerequisites, and steps and time. A local provider fixture proves that missing and outdated confirmation prevents Link token creation and that exchange requires a current, unexpired, single-use confirmation in the same signed-in session. The browser journey confirms the bank sign-in return and Activity. Restore preserves the audited disclosure and leaves pending exchange permission at the source. Equivalent confirmation flows for the other providers, broker and free-path disclosures across the inventory, and 30-day broker price-change notices remain open.
 
 #### CONNECT-005 — Mail without a mail account or domain
 

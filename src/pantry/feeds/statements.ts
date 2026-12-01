@@ -5,6 +5,7 @@ import { cents, date, now, requireThat, text, uid } from '../core'
 import { all, audit, assertOpen, guard, one, q, run } from '../db'
 import { documentStatements } from '../documents'
 import type { Command, Context } from '../context'
+import { recordPlaidDisclosure } from './disclosure'
 import { plaid, PlaidError } from './plaid'
 import { open } from './vault'
 
@@ -22,12 +23,14 @@ async function provider<T>(fn: () => Promise<T>) {
   }
 }
 
-const enable: Command = { need: 'record', async run(c, b) {
+const enable: Command = { need: 'owner', async run(c, b) {
   const { token } = await connected(c, b.feedAccountId)
   const start = date(b.start, 'Statement start'), end = date(b.end, 'Statement end')
   requireThat(start <= end, 'Statement start must precede its end')
-  const link = await provider(() => plaid(c.env).linkToken({ userId: c.actor.id, accessToken: token, redirectUri: c.env.PLAID_REDIRECT_URI || undefined, statements: { start_date: start, end_date: end } }))
-  return { linkToken: link.link_token }
+  const client = plaid(c.env)
+  const confirmation = await recordPlaidDisclosure(c, b.disclosureVersion, client.environment, 'statements')
+  const link = await provider(() => client.linkToken({ userId: c.actor.id, accessToken: token, redirectUri: c.env.PLAID_REDIRECT_URI || undefined, statements: { start_date: start, end_date: end } }))
+  return { linkToken: link.link_token, confirmationId: confirmation.id, confirmationExpiresAt: confirmation.expiresAt }
 } }
 
 const list: Command = { need: 'record', async run(c, b) {

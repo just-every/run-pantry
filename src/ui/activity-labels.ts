@@ -88,6 +88,9 @@ export function detailFacts(detail: string | null | undefined): Record<string, s
   if (d.disclosure?.pricingDate && d.environment) {
     facts['Plaid environment'] = d.environment
     facts['Prices checked'] = d.disclosure.pricingDate
+    if (d.purpose === 'connect') facts['Plaid access'] = 'New connection'
+    if (d.purpose === 'relink') facts['Plaid access'] = 'Re-link an existing connection'
+    if (d.purpose === 'statements') facts['Plaid access'] = 'Enable statement PDFs'
   }
   if (typeof d.limit === 'number') facts['Limit amount (USD)'] = (d.limit / 100).toFixed(2)
   if (Array.isArray(d.added) && d.added.length) facts.Tasks = d.added.join(', ')

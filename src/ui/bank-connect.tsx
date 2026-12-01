@@ -1,11 +1,11 @@
 // Connect a bank or card, start to finish on one page: sign in through Plaid
 // Link, choose which Pantry bank account each of the institution's accounts
 // feeds (an existing one, a new one, or none), then the first transactions arrive.
-import { Link } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { ConnectionDisclosure } from '../pantry/data-services'
 import { Card, Chip, command, Field, Loading, PageHead, accountOptions, today, usd, useShared, useView, type D } from './kit'
-import { openLink, pendingLink } from './plaid-link'
+import { clearPendingLink, openLink, pendingLink } from './plaid-link'
 import { DisclosureFacts } from './connection-disclosure'
 import { SetupSteps } from './provider-guides'
 import { HistoryFields } from './feed-history'
@@ -73,49 +73,53 @@ function Choose({ connection, onDone }: { connection: D; onDone: (r: D) => void 
 
 export function Connect() {
   const feeds = useView<D & { disclosure: ConnectionDisclosure; disclosureVersion: string | null }>('bank/feeds'), shared = useShared()
+  const search = useSearch({ from: '/app/bank_/connect' })
   const [connection, setConnection] = useState<D | null>(null), [result, setResult] = useState<D | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [acceptedVersion, setAcceptedVersion] = useState<string | null>(null), checkedReturn = useRef(false)
   const version = feeds.data?.disclosureVersion
+  const canConfirm = shared.state.actor.can.owner
+  const relink = feeds.data?.connections.find((c: D) => c.id === search.relink)
   const start = async (resume?: NonNullable<ReturnType<typeof pendingLink>>) => {
     setBusy(true); setError('')
     try {
-      if (resume?.purpose.startsWith('statements:')) {
-        if (await openLink(resume.token, resume.purpose, true)) window.location.assign('/app/bank?tab=statements')
-        return
-      }
-      if (resume?.purpose.startsWith('relink:')) {
-        if (await openLink(resume.token, resume.purpose, true)) setResult(await command('feed.relinked', { itemId: resume.purpose.slice(7) }))
-        return
-      }
-      if (!version || (resume ? resume.confirmation?.version !== version : acceptedVersion !== version)) {
+      const saved = resume?.confirmation
+      if (!canConfirm || !version || (resume ? saved?.version !== version || !(saved.expiresAt > Date.now()) : acceptedVersion !== version)) {
         throw new Error('Review and confirm the current Plaid connection disclosure to start again.')
       }
+      setAcceptedVersion(null)
+      const purpose = resume?.purpose ?? (relink ? `relink:${relink.id}` : 'connect')
       const link = resume
-        ? { linkToken: resume.token, confirmationId: resume.confirmation!.id }
-        : await command('feed.link-token', { disclosureVersion: version })
-      const linked = await openLink(link.linkToken, 'connect', !!resume, { id: link.confirmationId, version })
-      if (linked) setConnection(await command('feed.connect', { publicToken: linked.publicToken, institution: linked.institution, confirmationId: link.confirmationId }))
+        ? { linkToken: resume.token, confirmationId: saved!.id, confirmationExpiresAt: saved!.expiresAt }
+        : await command('feed.link-token', { itemId: relink?.id, disclosureVersion: version })
+      const linked = await openLink(link.linkToken, purpose, !!resume, { id: link.confirmationId, version, expiresAt: link.confirmationExpiresAt })
+      if (!linked) return
+      if (purpose.startsWith('statements:')) window.location.assign('/app/bank?tab=statements')
+      else if (purpose.startsWith('relink:')) {
+        await command('feed.relinked', { itemId: purpose.slice(7), confirmationId: link.confirmationId })
+        window.location.assign('/app/bank')
+      } else setConnection(await command('feed.connect', { publicToken: linked.publicToken, institution: linked.institution, confirmationId: link.confirmationId }))
     } catch (e) {
+      clearPendingLink()
       setError((e as Error).message)
       setAcceptedVersion(null)
       await feeds.reload()
     } finally { setBusy(false) }
   }
   useEffect(() => {
-    if (!feeds.data || checkedReturn.current) return
+    if (!feeds.data || !search.oauth_state_id || checkedReturn.current) return
     checkedReturn.current = true
     const resume = pendingLink()
     if (resume) void start(resume)
-  }, [feeds.data])
+    else setError('This bank sign-in has ended. Review and confirm the current Plaid connection disclosure to start again.')
+  }, [feeds.data, search.oauth_state_id])
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('connection')
-    const found = id && feeds.data?.connections.find((c: D) => c.id === id)
+    const found = search.connection && feeds.data?.connections.find((c: D) => c.id === search.connection)
     if (found && !connection) setConnection(found)
   }, [feeds.data])
   if (!feeds.data) return <Loading error={feeds.error} what="bank feeds" />
   const a = feeds.data.availability
   return <>
-    <PageHead title="Connect a bank or card" lead="Sign in to your bank once, through Plaid. Pantry never sees your bank password, and transactions arrive on their own from then on." actions={<Link to="/app/bank" className="btn btn-secondary">Back to Bank</Link>} />
+    <PageHead title={relink ? `Re-link ${relink.institution_name}` : 'Connect a bank or card'} lead="Sign in to your bank through Plaid. Pantry never sees your bank password, and transactions arrive on their own from then on." actions={<Link to="/app/bank" className="btn btn-secondary">Back to Bank</Link>} />
     {!a.available ? <Card title={a.needsKeys ? 'Live bank feeds' : 'Not available on this installation'}><p>{a.reason}</p>
       <Link className="btn btn-primary" to="/app/bank" search={{ tab: 'statements' }}>Import a statement</Link>
       {a.needsKeys && <><SetupSteps provider="plaid" reason="" summary="Set up live bank feeds" owner={shared.state.actor.can.owner} />
@@ -123,9 +127,13 @@ export function Connect() {
       <Card title="1 · Sign in to your bank" actions={connection && <Chip tone="good">{connection.institution_name}</Chip>}>
         {connection ? <p className="hint">Connected to {connection.institution_name} with {connection.accounts.length} account{connection.accounts.length === 1 ? '' : 's'}.</p>
           : <><DisclosureFacts disclosure={feeds.data.disclosure} />
-            <p className="hint">Plaid opens in a window over this page. Choose your bank or card issuer and sign in there.{a.environment === 'sandbox' ? ' This installation uses Plaid’s sandbox: sign in with user_good / pass_good.' : ''}</p>
-            <label><input type="checkbox" disabled={busy} checked={!!version && acceptedVersion === version} onChange={e => setAcceptedVersion(e.target.checked ? version ?? null : null)} /> I’ve reviewed the Plaid connection disclosure and fees.</label>
-            <div className="form-end"><button type="button" className="btn btn-primary" disabled={busy || !version || acceptedVersion !== version} onClick={() => void start()}>{busy ? 'Opening Plaid…' : 'Connect a bank or card'}</button>{error && <p role="alert" className="error">{error}</p>}</div></>}
+            {canConfirm ? <>
+              <p className="hint">Plaid opens in a window over this page. Sign in to your bank or card issuer there.{a.environment === 'sandbox' ? ' This installation uses Plaid’s sandbox: sign in with user_good / pass_good.' : ''}</p>
+              <label><input type="checkbox" disabled={busy} checked={!!version && acceptedVersion === version} onChange={e => setAcceptedVersion(e.target.checked ? version ?? null : null)} /> I’ve reviewed the Plaid connection disclosure and fees.</label>
+              <div className="form-end"><button type="button" className="btn btn-primary" disabled={busy || !version || acceptedVersion !== version || (!!search.relink && !relink)} onClick={() => void start()}>{busy ? 'Opening Plaid…' : relink ? 'Re-link through Plaid' : 'Connect a bank or card'}</button></div>
+              {search.relink && !relink && <p>This bank connection is unavailable. Return to Bank to see current connections.</p>}
+            </> : <p>Ask the owner to confirm and open Plaid Link.</p>}
+            {error && <p role="alert" className="error">{error}</p>}</>}
       </Card>
       {connection && !result && <Choose connection={connection} onDone={setResult} />}
       {result && <Card title="3 · Transactions are coming in">

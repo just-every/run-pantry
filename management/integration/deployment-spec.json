@@ -770,6 +770,12 @@
       "name": "0125_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0126_plaid_link_confirmations.sql",
+      "sha256": "2a6bfd987908342ebe210d1660f04dc8fa64a19b168aff5cb466d6c4f050877f",
+      "sql": "-- Pending Link completion permission is local to the current installation and session.\nCREATE TABLE pt_plaid_link_confirmations (\n id TEXT PRIMARY KEY,\n owner_id TEXT NOT NULL,\n session_id TEXT NOT NULL,\n relink_item_id TEXT NOT NULL,\n disclosure_version TEXT NOT NULL,\n expires_at INTEGER NOT NULL\n);\nCREATE INDEX pt_plaid_link_confirmations_expiry ON pt_plaid_link_confirmations(expires_at);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

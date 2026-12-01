@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createPortability } from '@runeditrun/rer/modules/portability'
+import { importArchive } from '@runeditrun/rer/modules/portability/files'
+import { migrationReplay } from '@runeditrun/rer/modules/portability/migration-history'
+import { appliedMigrations } from '@runeditrun/rer/portability-migrations'
+import { unstable_splitSqlQuery } from 'wrangler'
+import policy from '../../src/pantry/archive-policy.mjs'
 import { at, books, harness } from './harness.mjs'
+import { recordHostedMigrations, saveHostedArchive } from './hosted-restore-journey.mjs'
 import { fakePlaid } from './plaid.mjs'
 import { confirmPlaid, connectPlaid } from '../plaid-connection.mjs'
 
@@ -34,22 +44,63 @@ test('CONNECT-004 new Plaid connections require the current disclosure before to
   assert.equal(entry.subject_id, confirmationId)
   assert.equal(entry.actor_email, 'owner@example.test')
   assert.equal(evidence.environment, 'sandbox')
+  assert.equal(evidence.purpose, 'connect')
   assert.equal(evidence.disclosureVersion, disclosureVersion)
   assert.deepEqual(evidence.disclosure, disclosure)
 
-  // Restore an example of the audit evidence an earlier disclosure would leave.
-  const staleId = '00000000-0000-4000-8000-000000000000'
-  await h.db.prepare(`INSERT INTO pt_audit (id, at, actor_email, actor_kind, action, subject_kind, subject_id, detail)
-    SELECT ?, at, actor_email, actor_kind, action, subject_kind, ?, json_set(detail, '$.disclosureVersion', ?)
-    FROM pt_audit WHERE id = ?`).bind(staleId, staleId, staleVersion, entry.id).run()
-  assert.match((await h.command('feed.connect', { publicToken, confirmationId: staleId }, h.owner, 409)).error, refusal)
+  const stale = await confirmPlaid(h)
+  await h.db.prepare('UPDATE pt_plaid_link_confirmations SET disclosure_version = ? WHERE id = ?').bind(staleVersion, stale.confirmationId).run()
+  assert.match((await h.command('feed.connect', { publicToken, confirmationId: stale.confirmationId }, h.owner, 409)).error, refusal)
+  const expired = await confirmPlaid(h)
+  await h.db.prepare('UPDATE pt_plaid_link_confirmations SET expires_at = 0 WHERE id = ?').bind(expired.confirmationId).run()
+  assert.match((await h.command('feed.connect', { publicToken, confirmationId: expired.confirmationId }, h.owner, 409)).error, refusal)
   await h.command('feed.connect', { publicToken, confirmationId }, keeper, 403)
-  assert.deepEqual(plaid.state.calls.map(c => c.path), ['/link/token/create'])
-  const connection = await h.command('feed.connect', { publicToken, confirmationId })
+  const otherSession = await confirmPlaid(h)
+  await h.db.prepare('UPDATE pt_plaid_link_confirmations SET session_id = ? WHERE id = ?').bind('previous-session', otherSession.confirmationId).run()
+  assert.match((await h.command('feed.connect', { publicToken, confirmationId: otherSession.confirmationId }, h.owner, 409)).error, refusal)
+  assert.ok(plaid.state.calls.every(c => c.path === '/link/token/create'))
+
+  const exchange = () => h.send('/api/pantry/command/feed.connect', { publicToken, confirmationId }, { cookie: h.owner })
+  const results = await Promise.all([exchange(), exchange()])
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409])
+  assert.match(results.find(r => r.status === 409).value.error, refusal)
+  const connection = results.find(r => r.status === 200).value
   assert.ok(connection.accounts.length)
-  assert.deepEqual(plaid.state.calls.map(c => c.path), ['/link/token/create', '/item/public_token/exchange', '/accounts/get'])
   const connected = at((await h.view(`activity?record=${connection.id}`)).audit, e => e.action === 'feed.connect')
   assert.equal(JSON.parse(connected.detail).confirmationId, confirmationId)
+  assert.match((await h.command('feed.connect', { publicToken, confirmationId }, h.owner, 409)).error, refusal)
+  assert.deepEqual(plaid.state.calls.filter(c => c.path !== '/link/token/create').map(c => c.path), ['/item/public_token/exchange', '/accounts/get'])
+})
+
+test('CONNECT-004 a restored company keeps Plaid disclosure history without restoring pending exchange permission', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'pantry-plaid-archive-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const plaid = await fakePlaid()
+  const withPlaid = () => harness({ bindings: plaid.bindings, outbound: plaid.outbound })
+  const source = await withPlaid()
+  t.after(() => source.close())
+  await recordHostedMigrations(source.db)
+  const { confirmationId } = await confirmPlaid(source)
+  const audit = await source.db.prepare("SELECT * FROM pt_audit WHERE subject_id = ? AND action = 'feed.disclosure-confirmed'").bind(confirmationId).first()
+  assert.ok(audit)
+  const archive = join(directory, 'books.rer')
+  const exported = await saveHostedArchive(source.db, archive, await source.bucket('PANTRY_DOCUMENTS'))
+  assert.ok(exported.exclusions.tables.includes('pt_plaid_link_confirmations'))
+
+  const destination = await withPlaid()
+  t.after(() => destination.close())
+  await recordHostedMigrations(destination.db)
+  const plan = await appliedMigrations(process.cwd(), destination.db, 'DB', {}, unstable_splitSqlQuery)
+  const service = await createPortability({
+    db: destination.db, policy, migrations: async () => migrationReplay(plan, policy),
+    buckets: { PANTRY_DOCUMENTS: await destination.bucket('PANTRY_DOCUMENTS') },
+  })
+  await importArchive(service, archive, [])
+  assert.deepEqual(await destination.db.prepare('SELECT * FROM pt_audit WHERE id = ?').bind(audit.id).first(), audit)
+  assert.equal((await destination.db.prepare('SELECT COUNT(*) AS n FROM pt_plaid_link_confirmations').first()).n, 0)
+
+  await destination.command('feed.connect', { publicToken: 'synthetic-public-token', confirmationId }, destination.owner, 409)
+  assert.deepEqual(plaid.state.calls.map(c => c.path), ['/link/token/create'])
 })
 
 test('Bank and card feeds: connect once, choose accounts, and transactions arrive by sync, webhook and schedule exactly once, beside imported files, with re-link', async t => {
@@ -144,10 +195,20 @@ test('Bank and card feeds: connect once, choose accounts, and transactions arriv
   assert.equal(gap.ok, false); assert.ok(gap.items.some(i => i.id === checking.id))
 
   await h.command('feed.sync', { itemId: connection.id }, h.owner, 409)
-  await h.command('feed.link-token', { itemId: connection.id })
+  const relinkCalls = plaid.state.calls.filter(c => c.path === '/link/token/create').length
+  await h.command('feed.link-token', { itemId: connection.id }, h.owner, 409)
+  await h.command('feed.link-token', { itemId: connection.id, disclosureVersion: 'old' }, h.owner, 409)
+  assert.equal(plaid.state.calls.filter(c => c.path === '/link/token/create').length, relinkCalls)
+  const relinkDisclosure = await confirmPlaid(h, { itemId: connection.id })
+  await h.command('feed.connect', { publicToken: 'synthetic-relink-token', confirmationId: relinkDisclosure.confirmationId }, h.owner, 409)
   assert.ok(plaid.state.calls.findLast(c => c.path === '/link/token/create').body.access_token, 'update mode names the connection')
+  const beforeRelink = plaid.state.calls.length
+  await h.command('feed.relinked', { itemId: connection.id }, h.owner, 409)
+  await h.command('feed.relinked', { itemId: connection.id, confirmationId: link.confirmationId }, h.owner, 409)
+  assert.equal(plaid.state.calls.length, beforeRelink)
   plaid.state.loginRequired = false
-  const back = await h.command('feed.relinked', { itemId: connection.id })
+  const finishRelink = ({ confirmationId }) => h.command('feed.relinked', { itemId: connection.id, confirmationId })
+  const back = await finishRelink(relinkDisclosure)
   assert.equal(back.connection.status, 'active'); assert.equal(back.sync.error, undefined)
   assert.equal((await h.view('bank/feeds')).health.length, 0)
   const coveredMonth = new Date(Date.now() - 32 * 86400000).toISOString().slice(0, 7)
@@ -159,7 +220,7 @@ test('Bank and card feeds: connect once, choose accounts, and transactions arriv
   const alertCount = alerts().length
   await h.send('/api/pantry/feeds/plaid/webhook', JSON.parse(expired.body), { headers: { 'plaid-verification': expired.jwt } })
   assert.equal(alerts().length, alertCount, 'a repeated signed webhook does not repeat the owner email')
-  await h.command('feed.relinked', { itemId: connection.id })
+  await finishRelink(await confirmPlaid(h, { itemId: connection.id }))
 
   // US consent warnings leave the live feed running; successful pulls cannot erase consent that the owner has not renewed.
   const warning = await plaid.webhook({ webhook_type: 'ITEM', webhook_code: 'PENDING_DISCONNECT', disconnect_time: new Date(Date.now() + 7 * 86400000).toISOString() })
@@ -169,7 +230,7 @@ test('Bank and card feeds: connect once, choose accounts, and transactions arriv
   assert.ok(alerts().some(m => m.text.includes('consent expires')))
   await h.command('feed.sync', { itemId: connection.id })
   assert.equal((await h.view('bank/feeds')).health[0].kind, 'expiring')
-  await h.command('feed.relinked', { itemId: connection.id })
+  await finishRelink(await confirmPlaid(h, { itemId: connection.id }))
   assert.equal((await h.view('state')).overview.feedHealth.length, 0)
 
   // A scheduler outage is visible even without a provider error. Disconnecting clears the alert and retains received lines.
@@ -446,7 +507,7 @@ test('BANK-004 real Plaid sandbox: login failure and signed consent webhook reac
   assert.equal((await h.view('bank/feeds')).health[0].kind, 'broken')
   assert.ok(h.mail.some(m => m.subject.startsWith('Pantry:') && m.text.includes('sign in again')))
   assert.equal((await h.view('close/2026-10')).checks.find(c => c.key === 'feeds').ok, false)
-  await h.command('feed.link-token', { itemId: connection.id })
+  await confirmPlaid(h, { itemId: connection.id })
 
   t.diagnostic('Real Plaid sandbox: create/exchange/accounts/sync; reset_login -> ITEM_LOGIN_REQUIRED; update-mode Link token; signed PENDING_DISCONNECT delivered and verified with live provider key; owner emails accepted at mail network edge; dashboard/close/replay checks passed. Sandbox Item and disposable receiver removed.')
 })
@@ -639,7 +700,14 @@ test('BANK-005 reconciliation from feeds and statements / REPORT-005 retained Pl
   const proof = JSON.parse(r.completed.proof); assert.equal(proof.lines.length, 2); assert.ok(proof.lines.every(l => l.match))
   await h.command('statement.from-feed', typed, h.owner, 409)
 
-  await h.command('feed.statement-link', { feedAccountId: feed.id, start: '2026-11-01', end: '2026-11-30' })
+  const statementLink = { feedAccountId: feed.id, start: '2026-11-01', end: '2026-11-30' }
+  const { disclosureVersion } = await h.view('bank/feeds')
+  await h.command('feed.statement-link', statementLink, h.owner, 409)
+  await h.command('feed.statement-link', { ...statementLink, disclosureVersion: 'old' }, h.owner, 409)
+  const keeper = await h.member('statement-keeper@example.test', 'bookkeeper')
+  await h.command('feed.statement-link', { ...statementLink, disclosureVersion }, keeper, 403)
+  assert.equal(provider.state.statementLink, undefined)
+  await h.command('feed.statement-link', { ...statementLink, disclosureVersion })
   assert.deepEqual(provider.state.statementLink.products, ['statements']); assert.equal(provider.state.statementLink.statements.start_date, '2026-11-01')
   const available = await h.command('feed.statements', { feedAccountId: feed.id })
   assert.ok(available.statements.some(s => s.statement_id === 'statement-november'))

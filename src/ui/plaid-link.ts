@@ -19,8 +19,12 @@ function load() {
 }
 
 export type LinkResult = { publicToken: string; institution: { institution_id?: string; name?: string } | null }
-type Confirmation = { id: string; version: string }
+type Confirmation = { id: string; version: string; expiresAt: number }
 type PendingLink = { token: string; purpose: string; confirmation?: Confirmation }
+
+export function clearPendingLink() {
+  try { sessionStorage.removeItem(KEY) } catch { /* Storage can be unavailable. */ }
+}
 
 export async function openLink(token: string, purpose: string, resume = false, confirmation?: Confirmation): Promise<LinkResult | null> {
   await load()
@@ -28,8 +32,8 @@ export async function openLink(token: string, purpose: string, resume = false, c
   return new Promise(resolve => {
     const handler = window.Plaid!.create({
       token, ...(resume ? { receivedRedirectUri: window.location.href } : {}),
-      onSuccess: (publicToken: string, metadata: { institution?: LinkResult['institution'] }) => { handler.destroy(); resolve({ publicToken, institution: metadata?.institution ?? null }) },
-      onExit: () => { handler.destroy(); resolve(null) },
+      onSuccess: (publicToken: string, metadata: { institution?: LinkResult['institution'] }) => { clearPendingLink(); handler.destroy(); resolve({ publicToken, institution: metadata?.institution ?? null }) },
+      onExit: () => { clearPendingLink(); handler.destroy(); resolve(null) },
     })
     handler.open()
   })
