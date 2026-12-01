@@ -5,7 +5,7 @@ import { ReceiptVendor } from './receipt-vendor'
 // Receipts: take a photo or forward the email; Pantry reads the vendor, date
 // and total, proposes the transaction, and attaches it when a person accepts.
 import { useEffect, useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { Action, amountText, api, Card, Chip, command, day, Field, FileLink, Form, IMAGE_TYPE as IMAGE, Loading, PageHead, Table, usd, useShared, useView, useWho, type D } from './kit'
 import { CaptureButtons } from './receipt-capture'
 import { Icon } from './icons'
@@ -124,10 +124,12 @@ function Forwarding({ inbox, owner }: { inbox: D; owner: boolean }) {
 
 export function Receipts() {
   const { state, reload: reloadShared } = useShared(), who = useWho()
-  const { data, error, reload } = useView<D>('receipts')
+  const { record } = useSearch({ from: '/app/receipts' })
+  const { data, error, reload } = useView<D>(record ? 'receipts?' + new URLSearchParams({ record }) : 'receipts')
   const refresh = async () => { await reload(); await reloadShared() }
   return <>
-    <PageHead title="Receipts" lead="Take a photo or forward the email. Pantry reads the vendor, date and total and proposes the transaction; nothing is attached or recorded until you accept." />
+    <PageHead title="Receipts" lead="Take a photo or forward the email. Pantry reads the vendor, date and total and proposes the transaction; nothing is attached or recorded until you accept."
+      actions={record && <Link to="/app/receipts" className="btn btn-secondary">All receipts</Link>} />
     {!data ? <Loading error={error} what="receipts" /> : <>
       <Card title="Add a receipt">
         {state.actor.can.record ? <CaptureButtons onDone={refresh} /> : <p className="hint">Viewers see receipts; a bookkeeper, accountant or the owner adds them.</p>}
@@ -136,7 +138,7 @@ export function Receipts() {
       </Card>
       <CaptureApprovalRules rules={data.approvalRules} accounts={data.accounts} onChange={refresh} />
       {data.review.length ? data.review.map((r: D) => <div id={`receipt-${r.id}`} key={r.id + r.revision}><ReceiptCard r={r} data={data} onChange={refresh} /></div>)
-        : <Card title="To review" className="empty-card"><span className="empty-lines" aria-hidden="true" /><p>Nothing waiting. New receipts appear here with what was read and the transaction they belong to.</p></Card>}
+        : <Card title="To review" className="empty-card"><span className="empty-lines" aria-hidden="true" /><p>{record ? 'This receipt is no longer waiting for review.' : 'Nothing waiting. New receipts appear here with what was read and the transaction they belong to.'}</p></Card>}
       {data.duplicateDocuments?.map((d: D) => <div key={d.id} id={`document-${d.id}`}><Card title="Duplicate document" actions={<Chip tone="warn">Duplicate</Chip>}>
         <p><FileLink id={d.id} name={d.name} mediaType={d.media_type} /> · {d.duplicate_basis === 'file' ? 'same file' : d.duplicate_basis === 'vendor-invoice' ? 'same vendor and invoice number' : 'same vendor, date and total'}. Original: <FileLink id={d.duplicate.document_id} name={d.duplicate.file_name} mediaType={d.duplicate.media_type} /></p>
         {state.actor.can.record && <Form label="Keep both" submit={b => command('document.duplicate-decide', { id: d.id, decision: 'keep', reason: b.reason })} onDone={refresh} className="grid-form"

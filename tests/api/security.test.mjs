@@ -186,6 +186,13 @@ test('ERASURE-001 a deactivated member loses identity and sessions while a stabl
   const timeDraft=await h.command('invoice.save-draft',{customerId:timeCustomer.id,issueDate:'2026-09-04',lines:[]})
   await h.command('invoice.approve',{id:timeDraft.id,revision:timeDraft.revision})
   const timeInvoice=await h.command('invoice.issue',{id:timeDraft.id})
+  const vendor = await h.command('contact.save', { kind: 'vendor', name: 'Notification erasure fixture' })
+  const draft = await h.command('bill.save', { vendorId: vendor.id, reference: 'ERASE-INBOX', billDate: '2026-09-04', lines: [{ description: 'Supplies', accountId: acct['6200'], amount: '12.34' }] })
+  await h.command('notification.preferences', { billApproval: true, paymentReceived: false }, cookie)
+  await h.command('bill.submit', { id: draft.id, revision: draft.revision })
+  const [alert] = (await h.view('notifications', cookie)).alerts
+  assert.equal(alert.reference, 'ERASE-INBOX')
+  await h.command('notification.read', { id: alert.id }, cookie)
   const history=(await h.view('activity')).audit,totals=await h.view('reports/trial-balance?to=2026-12-31')
   await h.command('member.save',{email,name:'blair',role:'bookkeeper',active:false})
   const p=await h.command('erasure.preview',{kind:'member',id:email}),receipt=await h.command('erasure.execute',request(p))
@@ -206,6 +213,12 @@ test('ERASURE-001 a deactivated member loses identity and sessions while a stabl
   assert.deepEqual(JSON.parse(people.find(m=>m.email===receipt.marker).time_people),[])
   assert.equal(receipt.counts.pt_time_entries.rowsReplaced,2)
   assert.equal(receipt.counts.pt_members.delegationsRemoved,2)
+  for (const table of ['pt_notifications', 'pt_notification_preferences']) {
+    assert.equal(p.classes.find(item => item.table === table).count, 1)
+    assert.equal(receipt.counts[table].rowsRemoved, 1)
+  }
+  assert.equal(await h.db.prepare('SELECT id FROM pt_notifications WHERE id = ?').bind(alert.id).first(), null)
+  assert.ok((await h.view('notifications')).alerts.some(item => item.reference === 'ERASE-INBOX'), 'Erasure preserves the other recipient’s alert')
   assert.deepEqual((await h.view('sales')).invoices.find(r=>r.id===timeInvoice.id).lines,timeInvoice.lines)
   await h.command('time.save',{...timeBody,personEmail:email},delegate,403)
 

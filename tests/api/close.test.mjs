@@ -103,6 +103,11 @@ test('PAN-14 the accountant package holds the period\'s reports, reconciliations
 
   // The real scheduled door publishes the complete recovery archive to private
   // object storage. Concurrent or repeated ticks never create a second backup.
+  await h.command('notification.preferences', { billApproval: true, paymentReceived: false })
+  const vendor = await h.command('contact.save', { kind: 'vendor', name: 'Notification backup fixture' })
+  const bill = await h.command('bill.save', { vendorId: vendor.id, reference: 'BACKUP-ALERT', billDate: '2026-10-01', lines: [{ description: 'Supplies', accountId: s.acct['6200'], amount: '12.34' }] })
+  await h.command('bill.submit', { id: bill.id, revision: bill.revision })
+  assert.ok((await h.view('notifications')).alerts.some(alert => alert.reference === 'BACKUP-ALERT'))
   const lead=await h.command('contact.save',{kind:'customer',name:'synthetic-pantry-984'})
   await h.cron(Date.parse('2026-10-01T11:59:00Z'),'* * * * *')
   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM pt_hosted_backup_runs').first()).n,0,'Minute delivery and custody ticks do not start large recovery snapshots')
@@ -166,6 +171,11 @@ test('PAN-14 the accountant package holds the period\'s reports, reconciliations
   assert.equal(binary.sha256,document.row.sha256)
   assert.equal(binary.size,document.row.size)
   assert.equal(rows.some(i=>i.table==='pt_hosted_backup_runs'||i.table==='oa_sessions'||i.table==='pt_stripe'),false)
+  assert.ok(rows.some(i => i.table === 'pt_bills' && i.row.id === bill.id), 'The source bill remains portable')
+  for (const table of ['pt_notifications', 'pt_notification_preferences']) {
+    assert.ok(manifest.excludedTables.includes(table))
+    assert.ok(rows.every(i => i.table !== table))
+  }
   await Promise.all([backupTick(),backupTick()])
   assert.deepEqual((await bucket.list()).objects.map(o=>o.key),inventory.objects.map(o=>o.key))
   assert.equal(rows.some(i=>i.table==='pt_contacts'&&i.row.id===lead.id),false,'The replacement archive contains no erased lead')

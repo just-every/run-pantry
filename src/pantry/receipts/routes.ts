@@ -37,8 +37,10 @@ function offerOriginal(list: Data[], original: Data | null, facts: { date: strin
 }
 
 export async function receiptsView(c: Context): Promise<Data> {
+  const selected = new URL(c.request.url).searchParams.get('record')
   const review = await all(c.db, `SELECT r.*, d.name AS file_name, d.media_type, d.size, d.sha256, f.name AS read_file_name, f.media_type AS read_media_type
-    FROM pt_receipts r JOIN pt_documents d ON d.id = r.document_id LEFT JOIN pt_documents f ON f.id = r.file_document_id WHERE r.status = 'review' ORDER BY r.received_at DESC LIMIT 100`)
+    FROM pt_receipts r JOIN pt_documents d ON d.id = r.document_id LEFT JOIN pt_documents f ON f.id = r.file_document_id
+    WHERE r.status = 'review' ${selected ? 'AND r.id = ?' : ''} ORDER BY r.received_at DESC LIMIT 100`, ...(selected ? [selected] : []))
   for (const r of review) {
     const duplicate = await duplicateOf(c.db, r.id, readFingerprint(r))
     r.duplicate_of = duplicate?.receipt_id ?? null

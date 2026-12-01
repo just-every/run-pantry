@@ -1,5 +1,6 @@
 // A captured draft is posted only after approval of the exact revision.
 import { authority, who, type Actor } from '../access'
+import { nativeApprovalAuthority } from '../access-policy/approvals'
 import { cents, now, optionalText, requireThat, text, uid, type Data } from '../core'
 import { all, approval, audit, changed, guard, one, q, run } from '../db'
 import type { Command } from '../context'
@@ -19,7 +20,8 @@ const approve: Command = { need: 'post', async run(c, b) {
   requireThat(d && d.status === 'draft' && d.revision === b.revision, 'Draft changed or already approved; reload', 409)
   const p = JSON.parse(d.payload), rules = await all(c.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY id'), owner = await requiresOwner(c.db, p, rules)
   requireThat(c.actor.kind === 'person' && (c.actor.role === 'owner' || (!owner && c.actor.email !== d.prepared_by)), owner ? 'This draft needs the owner' : 'Someone other than the preparer approves this draft', 403)
-  await run(c.db, [authority(c.actor, 'post'),
+  const approver = d.kind === 'bill' ? nativeApprovalAuthority(c.actor, 'bill', p.total, 'post') : [authority(c.actor, 'post')]
+  await run(c.db, [...approver,
     guard('(SELECT COALESCE(group_concat(revision), \'\') FROM (SELECT revision FROM pt_capture_approval_rules ORDER BY id)) = ?', rules.map(r => r.revision).join(',')),
     q("UPDATE pt_capture_drafts SET status = 'approved', approved_by = ?, approved_revision = revision WHERE id = ? AND status = 'draft' AND revision = ?", c.actor.email, d.id, d.revision), changed(),
     approval(who(c.actor), d.kind, d.bill_id ?? d.id, d.revision, 'approve-document-draft', 'approved', optionalText(b.note, 'Note', 500)),

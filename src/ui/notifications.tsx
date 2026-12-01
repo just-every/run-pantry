@@ -7,10 +7,11 @@ type Alert = {
   kind: 'bill-approval' | 'payment-received'
   reference: string
   contact: string
-  amount: number
+  amount: number | null
   createdAt: string
   readAt: string | null
   pending: boolean
+  superseded: boolean
   href: string
 }
 
@@ -22,7 +23,7 @@ export function Notifications() {
       {error || !data ? <Loading error={error} what="your notifications" /> :
         <Table caption="Notification inbox" heads={['Alert', 'Record', 'Amount', 'Received', 'Status']} figures={[2]} empty="No notifications yet.">
           {data.alerts.map(alert => <tr key={alert.id}>
-            <td>{alert.kind === 'payment-received' ? 'Customer payment received' : alert.pending ? 'Bill awaiting approval' : 'Bill submitted for approval'}</td>
+            <td>{alert.kind === 'payment-received' ? 'Customer payment received' : alert.superseded ? 'Bill approval request superseded' : alert.pending ? 'Bill awaiting approval' : 'Bill submitted for approval'}</td>
             <td><a href={alert.href}>{alert.contact}{alert.reference && ` · ${alert.reference}`}</a></td>
             <td className="fig">{usd(alert.amount)}</td>
             <td>{day(alert.createdAt)}</td>

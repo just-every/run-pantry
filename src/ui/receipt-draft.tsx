@@ -13,15 +13,18 @@ export function ReceiptDraft({ r, accounts, onChange }: { r: D; accounts: D[]; o
   if (!proposed || !r.vendor_id) return <p className="hint">Confirm the vendor to draft this document as a bill or paid expense.</p>
   const options = accounts.map(a => ({ value: a.id, label: `${a.code} · ${a.name}` }))
   const charges = (offers.data?.candidates ?? r.candidates).filter((c: D) => c.kind === 'bankline' && c.record)
+  const actor = state.actor
+  const overBillLimit = saved?.kind === 'bill' && actor.policy?.billLimit != null && p.total > actor.policy.billLimit
+  const canApprove = actor.can.post && (actor.can.owner || (!saved?.ownerRequired && saved?.prepared_by !== actor.email && !overBillLimit))
   return <section aria-label="Document draft">
     <h3>{saved ? `${saved.kind === 'bill' ? 'Bill' : 'Expense'} draft · ${saved.status}` : 'Draft from this document'}</h3>
     {saved && !editing ? <>
       <p>{p.vendor} · {usd(p.total)} · {p.lines.map((l: D) => l.description).join(', ')}. Tax {usd(p.tax)}. {p.termsDays} day terms{p.kind === 'bill' ? `; due ${p.dueDate}` : ''}.{p.className ? ` Class: ${p.className}.` : ''}</p>
-      <p className="hint">{saved.ownerRequired ? 'Owner approval required. ' : ''}The original document stays attached. Review its coding and vendor history before approving this revision. {p.is1099 ? '1099 vendor.' : ''}</p>
+      <p className="hint">{saved.ownerRequired || overBillLimit ? 'Owner approval required. ' : ''}The original document stays attached. Review its coding and vendor history before approving this revision. {p.is1099 ? '1099 vendor.' : ''}</p>
       <VendorHistory key={r.vendor_id + saved.revision} vendorId={r.vendor_id} />
       <div className="row-actions">
         <button type="button" className="btn btn-secondary" onClick={() => setEditing(true)}>Edit document draft</button>
-        {saved.status === 'draft' && state.actor.can.post && <Action run={async () => { await command('capture-draft.approve', { id: saved.id, revision: saved.revision }); await onChange() }}>Approve draft</Action>}
+        {saved.status === 'draft' && canApprove && <Action run={async () => { await command('capture-draft.approve', { id: saved.id, revision: saved.revision }); await onChange() }}>Approve draft</Action>}
         {saved.status === 'approved' && state.actor.can.post && <Action tone="primary" run={async () => { await command('capture-draft.post', { id: saved.id, revision: saved.revision }); await onChange() }}>Post approved draft</Action>}
       </div>
     </> : <Form label="Save document draft" className="grid-form" submit={b => command('receipt.draft-save', { ...b, id: r.id, revision: r.revision, draftRevision: saved?.revision, kind, lines })} onDone={async () => { setEditing(false); await onChange() }}>
