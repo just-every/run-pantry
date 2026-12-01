@@ -3,7 +3,8 @@ import { captureSizeJourney } from './capture-size-journey.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
-import { at, books, fixture, harness } from './harness.mjs'
+import { readFile } from 'node:fs/promises'
+import { at, books, harness } from './harness.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 
@@ -220,10 +221,17 @@ function email({ to, from = 'billing@brightline.example', subject = 'Your Bright
 const deliver = (h, to, raw) => fetch(`${h.origin}/cdn-cgi/local/email?from=bounces%2B42%40em.brightline.example&to=${encodeURIComponent(to)}`, { method: 'POST', body: raw })
 
 test('CAPTURE-002 HTML receipt email keeps a readable PDF and the original through replay', async t => {
-  const h = await harness(); t.after(() => h.close())
+  const receiptLines = ['Harbor Rides & Co.', 'Ride date 2026-09-08', 'Total $42.50']
+  const { model, seen } = fakeModel((file, prompt) => {
+    assert.equal(file, undefined, 'HTML receipt reading sends text to the model')
+    for (const line of receiptLines) assert.ok(prompt.includes(line), prompt)
+    return { receipt: true, vendor: receiptLines[0], date: '2026-09-08', total: '42.50', currency: 'USD' }
+  })
+  const h = await harness({ outbound: model }); t.after(() => h.close())
   const { acct } = await books(h)
   await h.command('receipt-address.create', { mailbox: 'receipts@books.example.test' })
-  const raw = Buffer.from(await fixture('receipts/harbor-ride.eml'))
+  await h.command('reader.save', { provider: 'anthropic', key: 'synthetic-pantry-model' })
+  const raw = await readFile(new URL('../../fixtures/receipts/harbor-ride.eml', import.meta.url))
   const send = async () => {
     const form = new FormData()
     form.set('message', new Blob([raw], { type: 'message/rfc822' }), 'harbor-ride.eml')
@@ -234,6 +242,8 @@ test('CAPTURE-002 HTML receipt email keeps a readable PDF and the original throu
 
   const [received, concurrent] = await Promise.all([send(), send()])
   assert.equal(received.result, 'received')
+  assert.equal(received.read, 'read')
+  assert.equal(concurrent.read, 'read')
   assert.equal(concurrent.receiptId, received.receiptId)
   const { review } = await h.view('receipts')
   assert.equal(review.length, 1)
@@ -250,22 +260,32 @@ test('CAPTURE-002 HTML receipt email keeps a readable PDF and the original throu
   assert.match(preview.headers.get('content-disposition'), /^inline;.*\.pdf"/)
   const contents = Buffer.from(await preview.arrayBuffer()).toString('latin1')
   assert.match(contents, /^%PDF-/)
-  for (const line of ['Harbor Rides & Co.', 'Ride date 2026-09-08', 'Total $42.50']) {
+  for (const line of receiptLines) {
     assert.ok(contents.includes(`(${line}) Tj`), `PDF text is missing: ${line}`)
   }
-  assert.doesNotMatch(contents, /discardScriptContent|logo\.png/)
+  assert.doesNotMatch(contents, /discardScriptContent|discardHiddenPreviewContent|logo\.png/)
   const original = await fetch(originalUrl, { headers })
   assert.equal(original.headers.get('content-type'), 'message/rfc822')
   assert.match(original.headers.get('content-disposition'), /^attachment;.*\.eml"/)
   assert.deepEqual(Buffer.from(await original.arrayBuffer()), raw)
   for (const url of [originalUrl, previewUrl]) assert.equal((await fetch(url)).status, 401)
+  const masked = await h.member('masked-receipts@example.test', 'bookkeeper')
+  const privacy = at((await h.view('state')).settings.rolePrivacy, r => r.role === 'bookkeeper')
+  await h.command('role-privacy.save', { role: 'bookkeeper', revision: privacy.revision, maskTin: true, maskBank: true })
+  for (const url of [originalUrl, previewUrl]) assert.equal((await fetch(url, { headers: { cookie: masked } })).status, 403)
+
+  const reads = seen.length
+  assert.equal((await h.command('receipt.read', { id: receipt.id })).read_status, 'read')
+  assert.equal(seen.length, reads + 1)
 
   const entry = await h.command('journal.save-draft', { date: '2026-09-08', memo: 'Harbor ride', lines: [
     { accountId: acct['6200'], debit: '42.50' }, { accountId: acct['1000'], credit: '42.50' },
   ] })
   await h.command('journal.post', { id: entry.id, revision: entry.revision })
-  await h.command('receipt.attach', { id: receipt.id, revision: receipt.revision, targetKind: 'journal', targetId: entry.id, vendor: 'Harbor Rides & Co.', date: '2026-09-08', total: '42.50' })
+  const reread = at((await h.view('receipts')).review, r => r.id === receipt.id)
+  await h.command('receipt.attach', { id: receipt.id, revision: reread.revision, targetKind: 'journal', targetId: entry.id, vendor: receiptLines[0], date: '2026-09-08', total: '42.50' })
   assert.equal((await send()).receiptId, receipt.id)
+  assert.equal(seen.length, reads + 1, 'replay of a filed email does not call the reader again')
   const after = await h.view('receipts')
   assert.equal(after.review.length, 0)
   assert.deepEqual(after.attached.map(r => [r.id, r.document_id, r.file_document_id, r.email_pdf]), [

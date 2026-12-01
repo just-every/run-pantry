@@ -476,8 +476,8 @@ Core · target · **partial** · Cites BASE-MAIL-001 · Rules D-1, D-2, D-4, D-5
 1. On a fresh installation with no domain of its own, forward from a Gmail account a vendor's PDF bill, an HTML-only ride receipt and a message from an unknown sender to the default Pantry Connect address.
 2. See two documents with their source messages, the unknown sender in quarantine, and after rotation the old address refusing mail.
 
-**Evidence.** `src/pantry/receipts/mail.ts`, `src/pantry/receipts/settings.ts`, `src/ui/receipts.tsx`, `src/ui/receipt-settings.tsx`, `tests/api/receipts.test.mjs`, `tests/app/app.test.mjs`
-**Gap.** A private tagged address on the business's own Cloudflare domain receives forwarded mail through Email Routing and can be replaced. Receipts can open a PDF rendered from an HTML message without attachments and download its byte-for-byte original. Local saved-email tests cover the PDF's vendor, date and total, original download and replay without another filing. The Pantry Connect default address (CONNECT-006), other providers' inbound webhooks, unknown-sender quarantine and retained SPF, DKIM and DMARC results remain open.
+**Evidence.** `src/pantry/receipts/mail.ts`, `src/pantry/receipts/settings.ts`, `src/ui/receipts.tsx`, `src/ui/receipt-settings.tsx`, `tests/api/receipts.test.mjs`, `tests/app/app.test.mjs`, `tests/api/hosted-restore-flow.mjs`
+**Gap.** A private tagged address on the business's own Cloudflare domain receives forwarded mail through Email Routing and can be replaced. Receipts can open a PDF rendered from an HTML message without attachments and download its byte-for-byte original. Local tests cover the PDF's vendor, date and total, original download, replay without another filing, masked access and archive restoration of both files. The Pantry Connect default address (CONNECT-006), other providers' inbound webhooks, unknown-sender quarantine and retained SPF, DKIM and DMARC results remain open.
 
 #### CAPTURE-003 — Reading receipts and bills
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { harness, books } from './harness.mjs'
@@ -24,6 +24,18 @@ export async function hostedRestoreFlow(t) {
     name: 'synthetic-pantry-original.bin', mediaType: 'text/plain', base64: binary.toString('base64'),
     linkedKind: 'journal', linkedId: posted.id,
   })
+  const email = await readFile(new URL('../../fixtures/receipts/harbor-ride.eml', import.meta.url))
+  const inbox = await active.command('receipt-address.create', { mailbox: 'receipts@books.example.test' })
+  const delivered = await active.email(email, { from: 'receipts@harborrides.example', to: inbox.address })
+  assert.equal(delivered.status, 200, delivered.text)
+  const [emailed] = (await active.view('receipts')).review
+  assert.equal(emailed.email_pdf, 1)
+  const originalPath = `/api/pantry/documents/${emailed.document_id}`
+  const pdfPath = `/api/pantry/documents/${emailed.file_document_id}?view=1`
+  const download = path => fetch(active.origin + path, { headers: { cookie: active.owner } })
+  const rendered = Buffer.from(await (await download(pdfPath)).arrayBuffer())
+  assert.match(rendered.toString('latin1'), /^%PDF-/)
+
   const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
   const expected = await restoredSnapshot(active, document.id)
   assert.equal(expected.bytes, binary.toString('hex'))
@@ -40,6 +52,7 @@ export async function hostedRestoreFlow(t) {
 
   active = await harness()
   await recordHostedMigrations(active.db)
+  for (const path of [originalPath, pdfPath]) assert.equal((await download(path)).status, 404)
   const edge = cloudflareEdge(active.db,await active.bucket('PANTRY_DOCUMENTS'))
   const options = { env: restoreEnvironment, fetch: edge.fetch }
   const args = ['--input', archive, '--environment', 'ops-i987', '--yes']
@@ -49,6 +62,13 @@ export async function hostedRestoreFlow(t) {
   const receipt = await hostedRestoreCommand(args, options)
   assert.equal(receipt.erasureHistory, 'later-journal-not-supplied')
   assert.deepEqual(await restoredSnapshot(active, document.id), expected)
+  const [restoredEmail] = (await active.view('receipts')).review
+  for (const field of ['id', 'document_id', 'file_document_id', 'sha256', 'email_pdf', 'sender', 'subject'])
+    assert.equal(restoredEmail[field], emailed[field])
+  const restoredPdf = await download(pdfPath)
+  assert.match(restoredPdf.headers.get('content-disposition'), /^inline;/)
+  assert.deepEqual(Buffer.from(await restoredPdf.arrayBuffer()), rendered)
+  assert.deepEqual(Buffer.from(await (await download(originalPath)).arrayBuffer()), email)
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

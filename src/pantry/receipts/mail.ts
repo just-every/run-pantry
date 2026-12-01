@@ -16,7 +16,7 @@ import { audit, guard, one, q, run } from '../db'
 import { pdfDocument, pdfLiteral, pdfWrap } from '../pdf-document'
 import type { Command, Context } from '../context'
 import { seal, unseal } from '../seal'
-import { MAX_IMAGE_TO_READ, readable, receive } from './intake'
+import { MAX_IMAGE_TO_READ, receive } from './intake'
 import type { ReceiptInput } from './reader'
 import { applyRules } from './review'
 import { managed } from './settings'
@@ -95,13 +95,15 @@ const stripHtml = (html: string) => html.replace(/<(style|script)[\s\S]*?<\/\1>/
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#36;|&dollar;/g, '$').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
   .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim()
 
-// Flatten email layout tables to rows. Read visible text without loading remote
-// resources or carrying links, markup or scripts into the PDF.
+// Flatten email layout tables to rows and retain image descriptions without
+// loading remote resources or putting image URLs into the PDF.
 const receiptHtmlText = compile({
   wordwrap: false,
   selectors: [
     { selector: 'a', options: { ignoreHref: true } },
-    ...['img', 'head', 'script', 'style', 'template', '[hidden]'].map(selector => ({ selector, format: 'skip' })),
+    { selector: 'img', options: { pathRewrite: () => '' } },
+    ...['head', 'script', 'style', 'template', '[hidden]', '[style*="display:none" i]', '[style*="display: none" i]']
+      .map(selector => ({ selector, format: 'skip' })),
     ...['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map(selector => ({ selector, options: { uppercase: false } })),
     { selector: 'tr', format: 'block', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
     { selector: 'td', format: 'cell' },
@@ -119,17 +121,14 @@ function receiptAttachment(m: Parsed) {
 }
 
 /** The message as a person reads it: the HTML version carries the receipt when the plain part is only a note. */
-function emailText(m: Parsed) {
-  const html = m.html ? stripHtml(m.html) : '', text = m.text?.trim() ?? ''
+function emailText(m: Parsed, html = m.html ? receiptHtmlText(m.html).trim() : '') {
+  const text = m.text?.trim() ?? ''
   // Usually the two parts say the same thing; send one. A long note beside a short HTML part keeps both.
   const body = !html ? text : html.length >= text.length * 0.6 ? html : `${text}\n\n${html}`
   return `From: ${m.from ?? ''}\nSubject: ${m.subject ?? ''}\n\n${body}`
 }
 
-function emailPdf(message: Parsed, originalName: string) {
-  if (!message.html || message.attachments.length) return null
-  const body = receiptHtmlText(message.html)
-  if (!body.trim()) return null
+function emailPdf(message: Parsed, originalName: string, body: string) {
   const lines = pdfWrap(`From: ${message.from ?? ''}\nSubject: ${message.subject}\n\n${body}`, 516, 11)
   const pages = []
   for (let i = 0; i < lines.length; i += 47) {
@@ -141,9 +140,9 @@ function emailPdf(message: Parsed, originalName: string) {
 const UNREADABLE = 'Pantry could not read this email’s format; it is kept as received.'
 
 /** What the model reads from an email: its PDF or photo, else its text. */
-function readFrom(m: Parsed, name: string): ReceiptInput {
+function readFrom(m: Parsed, name: string, html?: string): ReceiptInput {
   const a = receiptAttachment(m)
-  if (!a) return { kind: 'text', text: emailText(m), name }
+  if (!a) return { kind: 'text', text: emailText(m, html), name }
   return { kind: a.contentType === 'application/pdf' ? 'pdf' : 'image', mediaType: a.contentType, bytes: a.content, name: a.filename || name }
 }
 
@@ -200,7 +199,8 @@ export async function receiveMail(env: Bindings, recipients: string[], raw: Uint
   const prior = hash && await replay(db, hash)
   if (prior) return prior
   const attachment = parsed ? receiptAttachment(parsed) : null
-  const pdf = parsed && emailPdf(parsed, name)
+  const html = hash && parsed?.html ? receiptHtmlText(parsed.html).trim() : undefined
+  const pdf = parsed && html ? emailPdf(parsed, name, html) : null
   const file = pdf ?? (attachment ? {
     name: attachment.filename || (attachment.contentType === 'application/pdf' ? 'receipt.pdf' : 'receipt-photo'),
     mediaType: attachment.contentType, bytes: attachment.content, note: `Attachment of ${name}`,
@@ -209,7 +209,7 @@ export async function receiveMail(env: Bindings, recipients: string[], raw: Uint
   const filing = await receive(db, env, {
     by, source: 'email', sender, subject, file,
     original: { name, mediaType: 'message/rfc822', bytes: raw, note: `Emailed to the Pantry address by ${sender || 'an unknown sender'}` },
-    read: pdf ? readable(pdf) : parsed ? readFrom(parsed, name) : UNREADABLE,
+    read: parsed ? readFrom(parsed, name, html) : UNREADABLE,
     // Check again in the atomic filing batch, before either document is written.
     guards: hash ? [guard(`NOT EXISTS (${filedEmail})`, hash)] : [],
   }).catch(async error => {

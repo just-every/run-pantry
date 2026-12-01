@@ -10,8 +10,8 @@ Content-Type: text/html; charset=utf-8
 <html>
   <head><title>Harbor Rides email template</title></head>
   <body>
-    <img src="https://harborrides.example/logo.png" alt="Harbor Rides logo">
-    <h1>Harbor Rides &amp; Co.</h1>
+    <h1><img src="https://harborrides.example/logo.png" alt="Harbor Rides &amp; Co."></h1>
+    <div style="DISPLAY: none">discardHiddenPreviewContent</div>
     <table>
       <tr><th>Ride date</th><td>2026-09-08</td></tr>
       <tr><th>Total</th><td>&dollar;42.50</td></tr>

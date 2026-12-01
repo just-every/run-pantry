@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "8a2acc89ab2510701916c4ca556a74d2bd74e64a7c8e43b30103aa024e343cb8",
+      "sha256": "72832d8db9e39f97119ca7fae9969ace198b61d312ede6321feb70e885db66af",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "8da5646f3e48433aebbea3783c014e928d249611ecb6e5b548e6147fbd451c77",
+      "sha256": "7c921168f973ebd77cd578a0bd6f1caae43fb37520b2b207ad610e1705242dba",
       "executable": false
     },
     "DEMO.md": {
@@ -352,7 +352,7 @@
       "executable": false
     },
     "fixtures/receipts/harbor-ride.eml": {
-      "sha256": "5ae0767747ab68976097127d641304bc6e193065daf2dbc754d670f710be3601",
+      "sha256": "e4146f6341caf8e33bab76c97fc047ff265c2c481407f89940e56d149660c567",
       "executable": false
     },
     "fixtures/stripe/balance-transactions-po_1TestAutomatic.json": {
@@ -5516,7 +5516,7 @@
       "executable": false
     },
     "src/pantry/receipts/mail.ts": {
-      "sha256": "b6d6db28bd2eb8621f631d3cca2fc57391424c169b1013f753bb8bcdc8707d23",
+      "sha256": "0802c0ad6a0e22ea318d8571680a9017668691eddbe47d527d0a110a67739fdb",
       "executable": false
     },
     "src/pantry/receipts/matches.ts": {
@@ -5528,11 +5528,11 @@
       "executable": false
     },
     "src/pantry/receipts/review.ts": {
-      "sha256": "244f9f2b06c531c73e8964714e52b567eb687f188cc0626de8a1f2893afb2d71",
+      "sha256": "1cae1974f87982988c691a4bd272eca32030c15f917f24e5dc70ca3a1f62a72a",
       "executable": false
     },
     "src/pantry/receipts/routes.ts": {
-      "sha256": "7c1dc16e48de6680f34a040c7608a8b78d64c7f7adace1b0ed49a7a4388f74b9",
+      "sha256": "144836bdeab4fd7945d44111029b19733ed3d44ef27e377ae0236f31629de093",
       "executable": false
     },
     "src/pantry/receipts/settings.ts": {
@@ -7148,7 +7148,7 @@
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
-      "sha256": "d7a539545a5e48640d2e21634b12227066b050866c575c0a33e42a5bd2814926",
+      "sha256": "58023fae97a687636bdc90329705e841c61299707dd3ca2dac2634c0763ab36c",
       "executable": false
     },
     "tests/api/hosted-restore-journey.mjs": {
@@ -7232,7 +7232,7 @@
       "executable": false
     },
     "tests/api/receipts.test.mjs": {
-      "sha256": "4bb290795c4470f322180198396375018399e47f996e133b47cf4226384260be",
+      "sha256": "b895a8481086857b86bdfdde5169ea49f47b39eb5ff6f273bf6b0cd6879adcc5",
       "executable": false
     },
     "tests/api/recognition-scenario.mjs": {

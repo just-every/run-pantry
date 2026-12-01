@@ -12,7 +12,7 @@ import type { Command, Context } from '../context'
 import { vendorLikeness } from './attachments'
 import { candidates, matchFacts, type Candidate } from './matches'
 import { readable, readingColumns, readWith, receipt } from './intake'
-import { emailReadable } from './mail'
+import { EMAIL_PDF_NOTE, emailReadable } from './mail'
 import { flagDuplicate, noDuplicate, readFingerprint, vendorKey, type Duplicate } from './duplicates'
 
 export type Fields = { vendor: string | null; invoiceNumber?: string | null; date: string | null; total: number | null; tax: number | null; currency: string | null; accountId: string | null }
@@ -115,7 +115,11 @@ const dismiss: Command = { need: 'record', async run(c, b) {
 const readAgain: Command = { need: 'record', async run(c, b) {
   const r = await receipt(c.db, text(b.id, 'Receipt'))
   requireThat(r && r.status === 'review', 'Receipt not found or already decided', 404)
-  const file = await documentFile(c.db, r.file_document_id ?? r.document_id, c.env.PANTRY_DOCUMENTS)
+  // The generated PDF is for people. Use the email text again so models
+  // configured for text can read it, just as they can on first delivery.
+  const rendered = r.source === 'email' && r.file_document_id && await one(c.db,
+    "SELECT 1 FROM pt_documents WHERE id = ? AND media_type = 'application/pdf' AND note = ?", r.file_document_id, EMAIL_PDF_NOTE)
+  const file = await documentFile(c.db, rendered ? r.document_id : r.file_document_id ?? r.document_id, c.env.PANTRY_DOCUMENTS)
   requireThat(file, 'Document not found', 404)
   const input = file.mediaType === 'message/rfc822' ? emailReadable(file.bytes, file.name) : readable({ name: file.name, mediaType: file.mediaType, bytes: file.bytes })
   const cols = await readingColumns(c.db, await readWith(c.db, c.env, input))
