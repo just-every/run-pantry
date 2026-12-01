@@ -48,9 +48,11 @@ export async function taxformJourney({ page, context, app, command, vendor, widt
     if (format === 'xlsx') assert.equal(spreadsheet(bytes).find(row => row[5] === `Cedar Studio Services ${width}`)[12], 700)
   }
   const misc = page.locator('section.card').filter({ has: page.getByRole('heading', { name: '1099-MISC forms for 2025', exact: true }) })
-  await misc.getByRole('columnheader', { name: 'Box 3 other income', exact: true }).waitFor()
-  const cells = misc.getByRole('row', { name: new RegExp(awardName) }).getByRole('cell')
+  const awardRow = misc.locator('tr').filter({ hasText: awardName })
+  await awardRow.getByRole('link', { name: '$675.00', exact: true }).waitFor()
+  const cells = awardRow.locator('td')
   assert.deepEqual(await cells.allTextContents(), [awardName, '••-•••0123', '—', '$675.00', '—', 'Ready'])
+  assert.equal(await cells.nth(3).getAttribute('data-label'), 'Box 3 other income')
   const miscFile = await downloadedBytes(page, misc.getByRole('link', { name: 'Download the 2025 1099-MISC CSV', exact: true }))
   assert.equal(miscFile.filename, 'pantry-1099-misc-2025.csv')
   const miscContents = miscFile.bytes.toString('utf8')
