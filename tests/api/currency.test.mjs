@@ -16,3 +16,61 @@ test('CURRENCY-001 source-attested rates, exact home totals and retained nonpost
  const reader=await h.member('synthetic-pantry-6@example.test','viewer');await h.view('currency',reader,403);await h.command('currency.rate',{currency:'CAD'},reader,403)
  const accountant=await h.member('synthetic-pantry-7@example.test','accountant');assert.equal((await h.view('currency',accountant)).documents.length,2)
 })
+
+test('CURRENCY-001 accountant approves a month-end bill loss and its one linked reversal', async t => {
+ const h = await harness()
+ t.after(() => h.close())
+ const { acct, bill, rates } = await currencyScenario(h)
+ const fx = await h.command('account.save', { code: '6900', name: 'Unrealized exchange gain or loss', type: 'expense' })
+ const { documents: [worksheet] } = await h.command('currency.link', {
+  kind: 'bill', targetId: bill.id, revision: bill.revision, rateId: rates[2].id, amount: '1000.00', confirm: true,
+ })
+ const accountant = await h.member('closing@example.test', 'accountant', { canPost: true, canReopen: true })
+ const reader = await h.member('review@example.test', 'accountant')
+ const body = { id: worksheet.id, rateId: rates[3].id, accountId: fx.id }
+ const monthEnd = 'reports/trial-balance?to=2026-09-30&basis=accrual'
+ const before = await h.view(monthEnd)
+ const reviewed = await h.command('currency.revaluation-review', body, accountant)
+ const approve = { ...body, revision: reviewed.revision }
+ assert.deepEqual([reviewed.carryingCents, reviewed.revaluedCents, reviewed.loss, reviewed.gain], [110000, 112000, 2000, 0])
+ assert.deepEqual([reviewed.date, reviewed.reversalDate, reviewed.canApprove], ['2026-09-30', '2026-10-01', true])
+ assert.deepEqual(await h.view(monthEnd), before)
+ assert.equal((await h.command('currency.revaluation-review', body, reader)).canApprove, false)
+ await h.command('currency.revaluation-approve', approve, reader, 403)
+ await h.command('currency.revaluation-approve', { ...approve, revision: 'stale' }, accountant, 409)
+ await h.command('currency.revaluation-review', { ...body, rateId: rates[2].id }, accountant, 400)
+
+ const { tasks } = await h.command('close.tasks', { period: '2026-10' })
+ for (const task of tasks) await h.command('close.task', { id: task.id, revision: task.revision, done: true })
+ await h.command('period.lock', { period: '2026-10' })
+ const blocked = await h.command('currency.revaluation-approve', approve, accountant, 409)
+ assert.match(blocked.error, /October 2026.*locked/)
+ assert.deepEqual(await h.view(monthEnd), before)
+ assert.deepEqual((await h.view('currency', accountant)).documents[0].revaluations, [])
+ const requested = await h.command('period.request-reopen', { period: '2026-10', reason: 'Post the dated FX reversal' })
+ await h.command('period.decide-reopen', { id: requested.requests[0].id, decision: 'approve' }, accountant)
+
+ const attempts = await Promise.all([1, 2].map(() => h.send('/api/pantry/command/currency.revaluation-approve', approve, { cookie: accountant })))
+ assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409])
+ const { journalId, reversalId } = attempts.find(r => r.status === 200).value
+ const { entries } = await h.view('journal')
+ const postings = entries.filter(e => e.memo.includes('FX revaluation'))
+ assert.equal(postings.length, 2)
+ const [adjustment, reversal] = [journalId, reversalId].map(id => postings.find(e => e.id === id))
+ assert.equal(adjustment.reversed_by_id, reversal.id)
+ assert.equal(reversal.reverses_id, adjustment.id)
+ assert.deepEqual([adjustment.entry_date, reversal.entry_date], ['2026-09-30', '2026-10-01'])
+ const lines = entry => entry.lines.map(l => [l.account_id, l.debit_cents, l.credit_cents])
+ assert.deepEqual(lines(adjustment), [[acct['2000'], 0, 2000], [fx.id, 2000, 0]])
+ assert.deepEqual(lines(reversal), [[acct['2000'], 2000, 0], [fx.id, 0, 2000]])
+ const september = await h.view(monthEnd)
+ assert.equal(september.balanced, true)
+ assert.equal(september.rows.find(r => r.code === '2000').net, -112000)
+ assert.equal(september.rows.find(r => r.code === '6900').net, 2000)
+ const october = await h.view('reports/trial-balance?to=2026-10-01&basis=accrual')
+ assert.equal(october.rows.find(r => r.code === '2000').net, -110000)
+ assert.equal(october.rows.find(r => r.code === '6900')?.net ?? 0, 0)
+ const posted = (await h.view('currency', accountant)).documents[0].revaluations
+ assert.deepEqual(posted.map(r => [r.journal_id, r.reversal_id]), [[journalId, reversalId]])
+ await h.command('currency.revaluation-approve', approve, accountant, 409)
+})
