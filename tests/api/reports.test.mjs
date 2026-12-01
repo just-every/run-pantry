@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fakePlaid } from './plaid.mjs'
 import { at, books, harness } from './harness.mjs'
+import { connectPlaid } from '../plaid-connection.mjs'
 
 // Juniper Lane Design's October 2026, the worked example in docs/REPORTS.md:
 // INV-0001 $1,053.25 (600.00 design + 8.875% NYC tax, 400.00 workshop) half paid in
@@ -403,7 +404,7 @@ test('REPORT-008 dashboard figures tie to reports, waiting work has destinations
   await h.command('bill.save', { vendorId: s.c['Brightline Software'].id, reference: 'OVERDUE', billDate: '2026-10-01', dueDate: '2026-10-05', lines: [{ description: 'Support', accountId: s.acct['6200'], amount: '75.00' }], post: true })
   await h.command('capture-approval-rule.save', { minimum: '2500.00' })
   await h.command('bill.save', { vendorId: s.c['Brightline Software'].id, reference: 'REVIEW', billDate: '2026-10-02', lines: [{ description: 'Annual plan', accountId: s.acct['6200'], amount: '3100.00' }] })
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { name: 'First Platypus Bank' } })
+  const connection = await connectPlaid(h, { publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { name: 'First Platypus Bank' } })
   await h.command('feed.map', { itemId: connection.id, accounts: [{ id: at(connection.accounts, a => a.mask === '0000').id, bankAccountId: s.bank.id }] })
   await h.command('books-agent.run', {})
   const queue = (await h.view('state')).overview.queue

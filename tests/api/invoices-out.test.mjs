@@ -10,6 +10,7 @@ import { fakePlaid } from './plaid.mjs'
 // HTTP edge; everything else is the real Worker, D1 and public routes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { connectPlaid } from '../plaid-connection.mjs'
 import { at, books, harness } from './harness.mjs'
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -280,7 +281,7 @@ test('PAY-004 invoice-named deposits clear automatically, amount-only wires awai
     { ...template, account_id: account.account_id, transaction_id: 'outside-mobile', date: '2026-10-07', name: 'MOBILE DEPOSIT', merchant_name: null, amount: -1200, pending: false, pending_transaction_id: null },
     { ...template, account_id: account.account_id, transaction_id: 'outside-reference', date: '2026-10-08', name: 'ZELLE CEDAR STUDIO', merchant_name: null, amount: -375, pending: false, pending_transaction_id: null }]
   next.added = []; next.modified = []; next.removed = []
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { name: 'First Platypus Bank' } })
+  const connection = await connectPlaid(h, { publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { name: 'First Platypus Bank' } })
   await h.command('feed.map', { itemId: connection.id, accounts: [{ id: at(connection.accounts, a => a.mask === '0000').id, bankAccountId: bank.id }] })
   const queue = await h.view('bank/lines')
   const zelle = at(queue.lines, l => l.description === `ZELLE ${cedar.number}`), wire = at(queue.lines, l => l.description === 'WIRE'), mobile = at(queue.lines, l => l.description === 'MOBILE DEPOSIT')

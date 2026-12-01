@@ -19,10 +19,12 @@ function load() {
 }
 
 export type LinkResult = { publicToken: string; institution: { institution_id?: string; name?: string } | null }
+type Confirmation = { id: string; version: string }
+type PendingLink = { token: string; purpose: string; confirmation?: Confirmation }
 
-export async function openLink(token: string, purpose: string, resume = false): Promise<LinkResult | null> {
+export async function openLink(token: string, purpose: string, resume = false, confirmation?: Confirmation): Promise<LinkResult | null> {
   await load()
-  try { sessionStorage.setItem(KEY, JSON.stringify({ token, purpose })) } catch { /* resuming after a bank's own sign-in needs storage; Link still opens */ }
+  try { sessionStorage.setItem(KEY, JSON.stringify({ token, purpose, confirmation })) } catch { /* resuming after a bank's own sign-in needs storage; Link still opens */ }
   return new Promise(resolve => {
     const handler = window.Plaid!.create({
       token, ...(resume ? { receivedRedirectUri: window.location.href } : {}),
@@ -34,7 +36,7 @@ export async function openLink(token: string, purpose: string, resume = false): 
 }
 
 /** The link token and purpose saved before a bank's own sign-in sent the person away, if this page is their return. */
-export function pendingLink(): { token: string; purpose: string } | null {
+export function pendingLink(): PendingLink | null {
   if (typeof window === 'undefined' || !new URLSearchParams(window.location.search).get('oauth_state_id')) return null
   try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null') } catch { return null }
 }

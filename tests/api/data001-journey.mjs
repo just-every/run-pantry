@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { Log, LogLevel } from 'miniflare'
 import { books, harness } from './harness.mjs'
+import { connectPlaid } from '../plaid-connection.mjs'
 
 export async function data001Journey(t) {
   const secrets=['synthetic-pantry-1001','synthetic-pantry-1002','synthetic-pantry-2001','synthetic-pantry-2002','synthetic-pantry-3001','synthetic-pantry-3002','synthetic-pantry-4001','synthetic-pantry-4002','synthetic-pantry-7001','synthetic-pantry-7002']
@@ -12,6 +13,7 @@ export async function data001Journey(t) {
     calls.push({host:u.host,path:u.pathname,auth:request.headers.get('authorization'),key:request.headers.get('x-api-key'),body})
     if(u.host==='api.stripe.com')return stripeFailure?Response.json({error:{message:secrets.join(' ')}},{status:401}):Response.json({id:'synthetic-pantry-stripe',country:'US',default_currency:'usd',settings:{dashboard:{display_name:'Rivera Studio'}}})
     if(u.host==='sandbox.plaid.com') {
+      if(u.pathname==='/link/token/create')return Response.json({link_token:'synthetic-plaid-link'})
       if(u.pathname==='/item/public_token/exchange')return Response.json({item_id:'synthetic-pantry-item',access_token:secrets[4]})
       if(u.pathname==='/accounts/get')return Response.json({accounts:[],item:{item_id:'synthetic-pantry-item'}})
       if(u.pathname==='/item/remove')return Response.json({request_id:'synthetic-pantry-remove'})
@@ -33,7 +35,7 @@ export async function data001Journey(t) {
   const noAuth=await h.send('/api/pantry/data-flows');assert.equal(noAuth.status,401)
   assert.ok((await h.view('data-flows')).services.filter(s=>!['mail'].includes(s.id)).every(s=>!s.connected))
   await h.command('feed.connect',{publicToken:'synthetic-pantry-5001'},keeper,403)
-  const feed=await h.command('feed.connect',{publicToken:'synthetic-pantry-5001',institution:{name:'Rivera Community Bank'}})
+  const feed=await connectPlaid(h,{publicToken:'synthetic-pantry-5001',institution:{name:'Rivera Community Bank'}})
   await h.command('stripe.connect',{secretKey:secrets[0]},keeper,403)
   await h.command('stripe.connect',{secretKey:secrets[0]})
   const firstSeal=(await h.db.prepare('SELECT key_sealed FROM pt_stripe').first()).key_sealed

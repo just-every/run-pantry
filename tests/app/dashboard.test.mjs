@@ -5,6 +5,7 @@ import { fakePlaid } from '../api/plaid.mjs'
 import { providerWorker } from './provider-worker.mjs'
 import { books } from './books.mjs'
 import { TOKEN } from './worker.mjs'
+import { connectPlaid } from '../plaid-connection.mjs'
 
 test('REPORT-008 dashboard shows calculated balances and every waiting-work link opens its work at 1440 and 390; locking advances the date', async t => {
   const plaid = await fakePlaid()
@@ -14,13 +15,14 @@ test('REPORT-008 dashboard shows calculated balances and every waiting-work link
   await owner.request.post(`${app.origin}/auth/bootstrap`, { headers: { origin: app.origin }, data: { token: TOKEN, displayName: 'Rosa Rivera' }, maxRedirects: 0 })
   await owner.request.post(`${app.origin}/setup`, { headers: { origin: app.origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
   await books(owner.request, app.origin)
+  const view = async path => (await owner.request.get(`${app.origin}/api/pantry/${path}`)).json()
   const command = async (op, data) => { const r = await owner.request.post(`${app.origin}/api/pantry/command/${op}`, { headers: { origin: app.origin }, data }); assert.equal(r.status(), 200, await r.text()); return r.json() }
   const state = await (await owner.request.get(`${app.origin}/api/pantry/state`)).json(), acct = Object.fromEntries(state.accounts.map(a => [a.code, a.id]))
   const vendor = state.contacts.find(c => c.name === 'Acme Contractors'), customer = state.contacts.find(c => c.name === 'Cedar Studio')
   await command('capture-approval-rule.save', { minimum: '2500.00' })
   await command('bill.save', { vendorId: vendor.id, reference: 'ANNUAL-APPROVAL', billDate: '2026-10-01', lines: [{ description: 'Annual support', accountId: acct['6200'], amount: '3100.00' }] })
   await command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-10-01', lines: [{ description: 'Review draft', quantity: '1', rate: '300.00', accountId: acct['4000'], taxCode: 'exempt' }] })
-  const connection = await command('feed.connect', { publicToken: 'synthetic-pantry-2', institution: { name: 'First Platypus Bank' } })
+  const connection = await connectPlaid({ command, view }, { publicToken: 'synthetic-pantry-2', institution: { name: 'First Platypus Bank' } })
   await command('feed.map', { itemId: connection.id, accounts: [{ id: connection.accounts.find(a => a.mask === '0000').id, bankAccountId: state.bankAccounts[0].id }] })
   await command('books-agent.run', {})
   plaid.state.loginRequired = true; await command('feed.sync', { itemId: connection.id })

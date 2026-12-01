@@ -1908,8 +1908,8 @@ Core · target · **partial**
 3. Try to connect without confirming and be refused; confirm and see the confirmation in Activity.
 4. Change a broker price in the test broker and see the 30-day notice.
 
-**Evidence.** `src/ui/provider-guides.tsx`, `src/ui/receipt-settings.tsx`, `src/ui/bank-connect.tsx`, `src/ui/connected-settings.tsx`, `docs/connections.md`
-**Gap.** Current own-account setup disclosures explain Plaid, Gusto, Xero, mail and model prerequisites, keys, redirect/routing steps and some data sent. They do not implement the required complete per-provider path/data/fee/biller/minutes dialog and matching DATA-001 page, dated sourced prices, audited confirmation that gates connecting, or thirty-day broker price-change notices. The specified disclosure/refusal/confirmation acceptance remains unproven.
+**Evidence.** `src/pantry/data-services.ts`, `src/pantry/feeds/commands.ts`, `src/ui/bank-connect.tsx`, `src/ui/data-flows.tsx`, `tests/api/feeds.test.mjs`, `tests/app/bank-connect.test.mjs`
+**Gap.** The own-account Plaid bank connection shows the same path, dated fee source and biller, data flows, prerequisites, and estimated steps and time as Data & connections. The local Plaid fixture proves that missing or stale confirmation blocks Link token creation and exchange, and the browser journey finds the owner's confirmation in Activity after the bank sign-in return. Equivalent confirmation flows for the other providers, broker and free-path disclosures across the inventory, and 30-day broker price-change notices remain open.
 
 #### CONNECT-005 — Mail without a mail account or domain
 

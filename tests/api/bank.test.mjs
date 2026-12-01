@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { at, books, fixture, harness } from './harness.mjs'
 import { matchSeptember, september } from './scenario.mjs'
 import { fakePlaid } from './plaid.mjs'
+import { connectPlaid } from '../plaid-connection.mjs'
 
 const count = async (h, sql) => Number((await h.db.prepare(sql).first()).n)
 
@@ -64,7 +65,7 @@ test('CHECK-001 write expense and bill checks, align and print both stocks, expo
   assert.match(csv.value, /"1003","4200","09022026","Acme & Sons","CANCEL"/)
   assert.equal((await h.send(exported.url, undefined, { cookie: viewer })).status, 403)
   const beforeMatch = (await h.view('journal')).entries.length
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-checks-token', institution: { name: 'Community Bank' } })
+  const connection = await connectPlaid(h, { publicToken: 'synthetic-checks-token', institution: { name: 'Community Bank' } })
   await h.command('feed.map', { itemId: connection.id, accounts: [{ id: at(connection.accounts, a => a.mask === '0000').id, bankAccountId: bank.id }] })
   const fed = await h.view('bank/lines'), cleared = fed.lines.filter(l => l.bank_account_id === bank.id && l.match_id)
   assert.deepEqual(cleared.map(l => l.feed_txn_id).sort(), ['check-clearing-0', 'check-clearing-1'])
@@ -298,7 +299,7 @@ test('BILL-003 bills paid by credit card or line of credit', async t => {
   const feedCharge = at(plaid.recorded['transactions-sync-2'].added, x => x.name === 'UNITED AIRLINES')
   Object.assign(feedCharge, { amount: 700, name: 'ACME CONTRACTORS ACME-BATCH', merchant_name: vendor.name })
   await h.command('bank-rule.save', { name: 'Acme expense', payee: vendor.name, direction: 'out', accountId: acct['6000'] })
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-public-token', institution: { institution_id: 'ins_109508', name: 'American Express' } })
+  const connection = await connectPlaid(h, { publicToken: 'synthetic-public-token', institution: { institution_id: 'ins_109508', name: 'American Express' } })
   const beforeFeed = (await h.view('journal')).entries.length
   await h.command('feed.map', { itemId: connection.id, accounts: [{ id: at(connection.accounts, a => a.mask === '3333').id, bankAccountId: card.id }] })
   let lines = await h.view('bank/lines')

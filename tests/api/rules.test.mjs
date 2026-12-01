@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { at, books, fixture, harness } from './harness.mjs'
 import { fakePlaid } from './plaid.mjs'
 import { closeReady, importStatements, matchSeptember, september } from './scenario.mjs'
+import { connectPlaid } from '../plaid-connection.mjs'
 
 const late = 'DEBIT,09/29/2026,"ADOBE *CREATIVE CLD 408-536-6000 CA",-54.99,DEBIT_CARD,27742.03,\n'
 const november = 'Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\nDEBIT,11/02/2026,"ADOBE *CREATIVE CLD 408-536-6000 CA",-54.99,DEBIT_CARD,28568.52,\nDEBIT,11/04/2026,"BLUE BOTTLE COFFEE",-6.50,DEBIT_CARD,28562.02,\n'
@@ -106,7 +107,7 @@ test('RULE-002 bank rules that file routine lines', async t => {
   const feedAdobe = plaid.recorded['transactions-sync-1'].added[0]
   Object.assign(feedAdobe, { date: '2026-12-01', authorized_date: '2026-12-01', transaction_id: 'rule-adobe-feed-december' })
   Object.assign(plaid.recorded['transactions-sync-1'], { added: [feedAdobe], has_more: false })
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { institution_id: 'ins_109508', name: 'First Platypus Bank' } })
+  const connection = await connectPlaid(h, { publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { institution_id: 'ins_109508', name: 'First Platypus Bank' } })
   const mapped = await h.command('feed.map', { itemId: connection.id, accounts: connection.accounts.map(a => ({ id: a.id, bankAccountId: a.mask === '0000' ? s.checking.id : '' })) })
   assert.equal(mapped.sync.filed, 1)
   const fed = await line('ADOBE', '2026-12-01')

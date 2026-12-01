@@ -2,9 +2,11 @@
 // Link, choose which Pantry bank account each of the institution's accounts
 // feeds (an existing one, a new one, or none), then the first transactions arrive.
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ConnectionDisclosure } from '../pantry/data-services'
 import { Card, Chip, command, Field, Loading, PageHead, accountOptions, today, usd, useShared, useView, type D } from './kit'
 import { openLink, pendingLink } from './plaid-link'
+import { DisclosureFacts } from './connection-disclosure'
 import { SetupSteps } from './provider-guides'
 import { HistoryFields } from './feed-history'
 
@@ -70,9 +72,11 @@ function Choose({ connection, onDone }: { connection: D; onDone: (r: D) => void 
 }
 
 export function Connect() {
-  const feeds = useView<D>('bank/feeds'), shared = useShared()
+  const feeds = useView<D & { disclosure: ConnectionDisclosure; disclosureVersion: string | null }>('bank/feeds'), shared = useShared()
   const [connection, setConnection] = useState<D | null>(null), [result, setResult] = useState<D | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  const start = async (resume?: { token: string; purpose: string }) => {
+  const [acceptedVersion, setAcceptedVersion] = useState<string | null>(null), checkedReturn = useRef(false)
+  const version = feeds.data?.disclosureVersion
+  const start = async (resume?: NonNullable<ReturnType<typeof pendingLink>>) => {
     setBusy(true); setError('')
     try {
       if (resume?.purpose.startsWith('statements:')) {
@@ -83,15 +87,26 @@ export function Connect() {
         if (await openLink(resume.token, resume.purpose, true)) setResult(await command('feed.relinked', { itemId: resume.purpose.slice(7) }))
         return
       }
-      const token = resume?.token ?? (await command('feed.link-token', {})).linkToken
-      const linked = await openLink(token, 'connect', !!resume)
-      if (linked) setConnection(await command('feed.connect', { publicToken: linked.publicToken, institution: linked.institution }))
-    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+      if (!version || (resume ? resume.confirmation?.version !== version : acceptedVersion !== version)) {
+        throw new Error('Review and confirm the current Plaid connection disclosure to start again.')
+      }
+      const link = resume
+        ? { linkToken: resume.token, confirmationId: resume.confirmation!.id }
+        : await command('feed.link-token', { disclosureVersion: version })
+      const linked = await openLink(link.linkToken, 'connect', !!resume, { id: link.confirmationId, version })
+      if (linked) setConnection(await command('feed.connect', { publicToken: linked.publicToken, institution: linked.institution, confirmationId: link.confirmationId }))
+    } catch (e) {
+      setError((e as Error).message)
+      setAcceptedVersion(null)
+      await feeds.reload()
+    } finally { setBusy(false) }
   }
   useEffect(() => {
+    if (!feeds.data || checkedReturn.current) return
+    checkedReturn.current = true
     const resume = pendingLink()
     if (resume) void start(resume)
-  }, [])
+  }, [feeds.data])
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('connection')
     const found = id && feeds.data?.connections.find((c: D) => c.id === id)
@@ -103,11 +118,14 @@ export function Connect() {
     <PageHead title="Connect a bank or card" lead="Sign in to your bank once, through Plaid. Pantry never sees your bank password, and transactions arrive on their own from then on." actions={<Link to="/app/bank" className="btn btn-secondary">Back to Bank</Link>} />
     {!a.available ? <Card title={a.needsKeys ? 'Live bank feeds' : 'Not available on this installation'}><p>{a.reason}</p>
       <Link className="btn btn-primary" to="/app/bank" search={{ tab: 'statements' }}>Import a statement</Link>
-      {a.needsKeys && <SetupSteps provider="plaid" reason="" summary="Set up live bank feeds" owner={shared.state.actor.can.owner} />}</Card> : <div className="connect stack">
+      {a.needsKeys && <><SetupSteps provider="plaid" reason="" summary="Set up live bank feeds" owner={shared.state.actor.can.owner} />
+        <details className="details"><summary>Plaid connection disclosure</summary><DisclosureFacts disclosure={feeds.data.disclosure} /></details></>}</Card> : <div className="connect stack">
       <Card title="1 · Sign in to your bank" actions={connection && <Chip tone="good">{connection.institution_name}</Chip>}>
         {connection ? <p className="hint">Connected to {connection.institution_name} with {connection.accounts.length} account{connection.accounts.length === 1 ? '' : 's'}.</p>
-          : <><p className="hint">Plaid opens in a window over this page. Choose your bank or card issuer and sign in there.{a.environment === 'sandbox' ? ' This installation uses Plaid’s sandbox: sign in with user_good / pass_good.' : ''}</p>
-            <div className="form-end"><button type="button" className="btn btn-primary" disabled={busy} onClick={() => void start()}>{busy ? 'Opening Plaid…' : 'Connect a bank or card'}</button>{error && <p role="alert" className="error">{error}</p>}</div></>}
+          : <><DisclosureFacts disclosure={feeds.data.disclosure} />
+            <p className="hint">Plaid opens in a window over this page. Choose your bank or card issuer and sign in there.{a.environment === 'sandbox' ? ' This installation uses Plaid’s sandbox: sign in with user_good / pass_good.' : ''}</p>
+            <label><input type="checkbox" disabled={busy} checked={!!version && acceptedVersion === version} onChange={e => setAcceptedVersion(e.target.checked ? version ?? null : null)} /> I’ve reviewed the Plaid connection disclosure and fees.</label>
+            <div className="form-end"><button type="button" className="btn btn-primary" disabled={busy || !version || acceptedVersion !== version} onClick={() => void start()}>{busy ? 'Opening Plaid…' : 'Connect a bank or card'}</button>{error && <p role="alert" className="error">{error}</p>}</div></>}
       </Card>
       {connection && !result && <Choose connection={connection} onDone={setResult} />}
       {result && <Card title="3 · Transactions are coming in">

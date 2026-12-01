@@ -15,6 +15,7 @@ const ACTIONS: Record<string, string> = {
   'credit.draft': 'Drafted a credit note', 'credit.edit': 'Changed a credit note draft', 'credit.approve': 'Approved a credit note', 'credit.issue': 'Issued a credit note',
   'document.upload': 'Uploaded a document',
   'entity.create': 'Set up the business', 'entity.update': 'Changed the business details',
+  'feed.disclosure-confirmed': 'Confirmed the Plaid connection disclosure',
   'feed.connect': 'Connected a bank or card', 'feed.map': 'Chose where bank feed accounts go', 'feed.relink': 'Re-linked a bank or card', 'feed.disconnect': 'Disconnected a bank or card',
   'gusto.connect': 'Connected Gusto', 'gusto.settings': 'Changed Gusto payroll settings', 'gusto.payroll': 'Booked a Gusto payroll', 'gusto.disconnect': 'Disconnected Gusto',
   'invoice.draft': 'Drafted an invoice', 'invoice.edit': 'Changed an invoice draft', 'invoice.approve': 'Approved an invoice', 'invoice.issue': 'Issued an invoice',
@@ -48,6 +49,7 @@ const RECORDS: Record<string, string> = {
   invoice: 'Invoice', journal: 'Journal entry', match: 'Match', member: 'Person', payment: 'Payment', period: 'Month',
   proposal: 'Proposal', statement: 'Statement', 'tax-code': 'Sales tax rate', recurring: 'Recurring invoice', sending: 'Invoice sending', stripe: 'Stripe',
   'bank-rule': 'Bank rule', 'books-agent': 'Pantry', feed: 'Bank feed', gusto: 'Gusto', 'gusto-payroll': 'Gusto payroll', owner: 'You, the owner', question: 'Question',
+  'connection-disclosure': 'Connection disclosure',
   receipt: 'Receipt', 'receipt-rule': 'Receipt rule', settings: 'Settings', 'stripe-payout': 'Stripe payout', 'tax-year': '1099 year', xero: 'Xero',
 }
 
@@ -81,8 +83,12 @@ export function recordLabel(kind: string, id?: string) {
 export function detailFacts(detail: string | null | undefined): Record<string, string> {
   const d = detail ? JSON.parse(detail) : {}
   const facts: Record<string, string> = {}
-  for (const [key, label] of [['label', 'Approval'], ['limitId', 'Limit'], ['limitRevision', 'Limit revision'], ['name', 'Name'], ['file', 'File'], ['memo', 'Memo'], ['task', 'Task'], ['reason', 'Reason'], ['summary', 'Summary'], ['reference', 'Reference'], ['vendor', 'Vendor']] as const)
+  for (const [key, label] of [['label', 'Approval'], ['limitId', 'Limit'], ['limitRevision', 'Limit revision'], ['name', 'Name'], ['file', 'File'], ['memo', 'Memo'], ['task', 'Task'], ['reason', 'Reason'], ['summary', 'Summary'], ['reference', 'Reference'], ['vendor', 'Vendor'], ['confirmationId', 'Disclosure confirmation']] as const)
     if (typeof d[key] === 'string' && d[key].trim()) facts[label] = d[key]
+  if (d.disclosure?.pricingDate && d.environment) {
+    facts['Plaid environment'] = d.environment
+    facts['Prices checked'] = d.disclosure.pricingDate
+  }
   if (typeof d.limit === 'number') facts['Limit amount (USD)'] = (d.limit / 100).toFixed(2)
   if (Array.isArray(d.added) && d.added.length) facts.Tasks = d.added.join(', ')
   return facts

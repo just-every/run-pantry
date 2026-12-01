@@ -4,6 +4,7 @@ import { chromium } from '@playwright/test'
 import { fakePlaid } from '../api/plaid.mjs'
 import { providerWorker } from './provider-worker.mjs'
 import { TOKEN } from './worker.mjs'
+import { connectPlaid } from '../plaid-connection.mjs'
 
 test('BANK-002 history choices, reference-only observations and duplicate decisions through the built Bank screens at 1440 and 390', async t => {
   const plaid = await fakePlaid(), provider = plaid.recorded['accounts-get'].accounts.find(a => a.mask === '0000').account_id
@@ -16,6 +17,7 @@ test('BANK-002 history choices, reference-only observations and duplicate decisi
   const owner = await browser.newContext()
   await owner.request.post(`${app.origin}/auth/bootstrap`, { headers: { origin: app.origin }, data: { token: TOKEN, displayName: 'Rosa Rivera' }, maxRedirects: 0 })
   await owner.request.post(`${app.origin}/setup`, { headers: { origin: app.origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
+  const view = async path => (await owner.request.get(`${app.origin}/api/pantry/${path}`)).json()
   const command = async (op, data) => {
     const r = await owner.request.post(`${app.origin}/api/pantry/command/${op}`, { headers: { origin: app.origin }, data }); assert.equal(r.status(), 200, await r.text()); return r.json()
   }
@@ -31,7 +33,7 @@ test('BANK-002 history choices, reference-only observations and duplicate decisi
   for (const l of lines) await command('match.approve', { bankLineIds: [l.id], create: [{ type: 'fee', amount: (Math.abs(l.amount_cents) / 100).toFixed(2), accountId: acct['6200'] }] })
   await command('reconciliation.complete', { statementId: statement.statement.id })
   const proof = (await (await owner.request.get(`${app.origin}/api/pantry/reconciliation/${statement.statement.id}`)).json()).completed
-  const connection = await command('feed.connect', { publicToken: 'synthetic-pantry-3', institution: { name: 'First Platypus Bank' } })
+  const connection = await connectPlaid({ command, view }, { publicToken: 'synthetic-pantry-3', institution: { name: 'First Platypus Bank' } })
   const signedIn = await owner.storageState()
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ storageState: signedIn, viewport: { width, height: width === 390 ? 844 : 1000 } })
@@ -87,7 +89,7 @@ test('BANK-005 typed and Plaid PDF reconciliation preserve matched feed lines an
       await command('chart.start', {})
       const acct = Object.fromEntries((await view('state')).accounts.map(a => [a.code, a.id]))
       const bank = await command('bank-account.save', { name: 'Operating checking', institution: 'First Platypus Bank', accountId: acct['1000'], numberLast4: '0000', openingDate: '2026-09-30', openingBalance: '0' })
-      const connected = await command('feed.connect', { publicToken: 'synthetic-browser-statements-token' }), feed = connected.accounts.find(a => a.mask === '0000')
+      const connected = await connectPlaid({ command, view }, { publicToken: 'synthetic-browser-statements-token' }), feed = connected.accounts.find(a => a.mask === '0000')
       await command('feed.map', { itemId: connected.id, accounts: [{ id: feed.id, bankAccountId: bank.id }] })
       for (const l of (await view('bank/lines')).lines) await command('match.approve', { bankLineIds: [l.id], create: [{ type: l.amount_cents > 0 ? 'income' : 'fee', amount: (Math.abs(l.amount_cents) / 100).toFixed(2), accountId: acct[l.amount_cents > 0 ? '4000' : '6200'] }] })
       const page = await context.newPage(), errors = []; page.on('pageerror', e => errors.push(String(e)))

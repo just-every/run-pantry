@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { at, fixture, harness } from './harness.mjs'
 import { closeReady, importStatements, matchSeptember, september } from './scenario.mjs'
+import { connectPlaid } from '../plaid-connection.mjs'
 
 /** One public HTTP journey; only the Plaid/Gusto network edges are faked. */
 export async function journey(t) {
@@ -11,6 +12,7 @@ export async function journey(t) {
   const outbound = async request => {
     const url = new URL(request.url)
     if (url.hostname === 'sandbox.plaid.com') {
+      if (url.pathname === '/link/token/create') return Response.json({ link_token: 'synthetic-plaid-link' })
       if (url.pathname === '/item/public_token/exchange') return Response.json({ access_token: 'synthetic-pantry-3', item_id: 'synthetic-pantry-4' })
       if (url.pathname === '/accounts/get') return Response.json({ accounts: [feedAccount], item: { institution_id: 'synthetic-pantry-5' } })
       if (url.pathname === '/transactions/sync') {
@@ -65,7 +67,7 @@ export async function journey(t) {
   assert.equal(captured.status, 200)
   const custom = await h.command('custom-report.save', { definition: { name: 'Private October statement', source: 'profit-and-loss', from: '2026-10-01', to: '2026-10-31', basis: 'cash' }, sharedRoles: [] })
   await h.command('management-package.save', { name: 'Private board pack', cover: 'October management review', reportIds: [custom.id], commentary: ['Review cash collections.'], sharedRoles: [] })
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-pantry-19', institution: { name: 'Synthetic Community Bank' } })
+  const connection = await connectPlaid(h, { publicToken: 'synthetic-pantry-19', institution: { name: 'Synthetic Community Bank' } })
   await h.command('feed.map', { itemId: connection.id, accounts: [{ id: connection.accounts[0].id, bankAccountId: s.checking.id,history:{mode:'explicit',startDate:'2025-01-01'} }] })
   await h.command('feed.sync', { itemId: connection.id })
   const gusto = new URL((await h.command('gusto.connect', {})).url)

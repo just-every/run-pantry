@@ -2,9 +2,55 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { at, books, harness } from './harness.mjs'
 import { fakePlaid } from './plaid.mjs'
+import { confirmPlaid, connectPlaid } from '../plaid-connection.mjs'
 
 const csv = rows => 'Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\n' + rows.map(r => `${r[2] < 0 ? 'DEBIT' : 'CREDIT'},${r[0]},"${r[1]}",${r[2].toFixed(2)},ACH,,`).join('\n') + '\n'
 const until = async (check, what) => { for (let i = 0; i < 100; i++) { const v = await check(); if (v) return v; await new Promise(r => setTimeout(r, 50)) } assert.fail(`timed out waiting for ${what}`) }
+
+test('CONNECT-004 new Plaid connections require the current disclosure before token creation and exchange', async t => {
+  const plaid = await fakePlaid()
+  const h = await harness({ bindings: plaid.bindings, outbound: plaid.outbound })
+  t.after(() => h.close())
+  const keeper = await h.member('feed-keeper@example.test', 'bookkeeper')
+  const { disclosure, disclosureVersion } = await h.view('bank/feeds')
+  const service = at((await h.view('data-flows')).services, s => s.id === 'plaid')
+  assert.deepEqual(Object.fromEntries(Object.keys(disclosure).map(key => [key, service[key]])), disclosure)
+
+  const publicToken = 'synthetic-public-token'
+  const staleVersion = '0'.repeat(64)
+  const refusal = /review and confirm the current plaid connection disclosure/i
+  for (const body of [{}, { disclosureVersion: staleVersion }]) {
+    assert.match((await h.command('feed.link-token', body, h.owner, 409)).error, refusal)
+  }
+  await h.command('feed.link-token', { disclosureVersion }, keeper, 403)
+  assert.match((await h.command('feed.connect', { publicToken }, h.owner, 409)).error, refusal)
+  assert.deepEqual(plaid.state.calls, [])
+  assert.deepEqual((await h.view('activity?kind=connection-disclosure')).audit, [])
+
+  const { confirmationId } = await h.command('feed.link-token', { disclosureVersion })
+  const [entry] = (await h.view('activity?kind=connection-disclosure')).audit
+  const evidence = JSON.parse(entry.detail)
+  assert.equal(entry.action, 'feed.disclosure-confirmed')
+  assert.equal(entry.subject_id, confirmationId)
+  assert.equal(entry.actor_email, 'owner@example.test')
+  assert.equal(evidence.environment, 'sandbox')
+  assert.equal(evidence.disclosureVersion, disclosureVersion)
+  assert.deepEqual(evidence.disclosure, disclosure)
+
+  // Restore an example of the audit evidence an earlier disclosure would leave.
+  const staleId = '00000000-0000-4000-8000-000000000000'
+  await h.db.prepare(`INSERT INTO pt_audit (id, at, actor_email, actor_kind, action, subject_kind, subject_id, detail)
+    SELECT ?, at, actor_email, actor_kind, action, subject_kind, ?, json_set(detail, '$.disclosureVersion', ?)
+    FROM pt_audit WHERE id = ?`).bind(staleId, staleId, staleVersion, entry.id).run()
+  assert.match((await h.command('feed.connect', { publicToken, confirmationId: staleId }, h.owner, 409)).error, refusal)
+  await h.command('feed.connect', { publicToken, confirmationId }, keeper, 403)
+  assert.deepEqual(plaid.state.calls.map(c => c.path), ['/link/token/create'])
+  const connection = await h.command('feed.connect', { publicToken, confirmationId })
+  assert.ok(connection.accounts.length)
+  assert.deepEqual(plaid.state.calls.map(c => c.path), ['/link/token/create', '/item/public_token/exchange', '/accounts/get'])
+  const connected = at((await h.view(`activity?record=${connection.id}`)).audit, e => e.action === 'feed.connect')
+  assert.equal(JSON.parse(connected.detail).confirmationId, confirmationId)
+})
 
 test('Bank and card feeds: connect once, choose accounts, and transactions arrive by sync, webhook and schedule exactly once, beside imported files, with re-link', async t => {
   // On RER Managed there is no egress for seed integrations yet: one plain line, no provider call.
@@ -24,10 +70,10 @@ test('Bank and card feeds: connect once, choose accounts, and transactions arriv
   assert.equal(before.added, 2)
 
   // Connect: Link token, public token exchange, then the person chooses where each account goes.
-  const link = await h.command('feed.link-token', {})
+  const link = await confirmPlaid(h)
   assert.equal(link.linkToken, plaid.recorded['link-token-create'].link_token)
   assert.deepEqual(at(plaid.state.calls, c => c.path === '/link/token/create').body.products, ['transactions'])
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { institution_id: 'ins_109508', name: 'First Platypus Bank' } })
+  const connection = await h.command('feed.connect', { confirmationId: link.confirmationId, publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { institution_id: 'ins_109508', name: 'First Platypus Bank' } })
   assert.deepEqual(connection.accounts.map(a => a.mask).sort(), ['0000', '1111', '3333'])
   const stored = await h.db.prepare('SELECT access_token FROM pt_feed_items WHERE id = ?').bind(connection.id).first()
   assert.ok(!stored.access_token.includes('access-sandbox'), 'the access token rests encrypted')
@@ -167,7 +213,7 @@ test('BANK-003 continuous sync of pending and posted lines', async t => {
   const authorisation = second.added.find(x => x.pending)
   const withdrawn = { ...fee, transaction_id: `${fee.transaction_id}-withdrawn`, name: 'TEMPORARY BANK CHARGE', date: '2026-10-08', amount: 8 }
   page = { added: [adobe, staples, united, fee, withdrawn, authorisation] }
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { name: 'First Platypus Bank' } })
+  const connection = await connectPlaid(h, { publicToken: 'synthetic-public-sandbox-b0e2c4ee-a763-4df5-bfe9-46a46bce993d', institution: { name: 'First Platypus Bank' } })
   await h.command('feed.map', { itemId: connection.id, accounts: [
     { id: at(connection.accounts, x => x.mask === '0000').id, bankAccountId: checking.id },
     { id: at(connection.accounts, x => x.mask === '3333').id, bankAccountId: 'new', new: { name: 'Business card', accountId: cardLedger.id, openingDate: '2026-09-30', openingBalance: '0.00' } },
@@ -269,10 +315,10 @@ test('BANK-002 thirteen months of feed history preserve three imported OFX month
   delivered.find(t => t.date === '2025-10-15').transaction_id = 'ofx-10'
   delivered.find(t => t.date === '2025-10-15').name = 'BANK RENAMED OCTOBER CHARGE'
   delivered.find(t => t.date === '2025-12-15').name = 'A DOUBTFUL DESCRIPTION'
-  await h.command('feed.link-token', {})
+  const link = await confirmPlaid(h)
   const request = at(plaid.state.calls, c => c.path === '/link/token/create').body
   assert.ok(request.transactions.days_requested >= 13 * 30, 'the provider is asked for the historical reach needed by this connection')
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-pantry-1', institution: { name: 'First Platypus Bank' } })
+  const connection = await h.command('feed.connect', { confirmationId: link.confirmationId, publicToken: 'synthetic-pantry-1', institution: { name: 'First Platypus Bank' } })
   const account = at(connection.accounts, a => a.mask === '0000')
   await h.command('feed.map', { itemId: connection.id, accounts: [{ id: account.id, bankAccountId: bank.id, history: { mode: 'booksStart' } }] })
   let feed = await h.view('bank/feeds')
@@ -367,7 +413,7 @@ test('BANK-004 real Plaid sandbox: login failure and signed consent webhook reac
   t.after(() => h.close())
   const { acct } = await books(h)
   const account = await h.command('bank-account.save', { name: 'Sandbox checking', institution: 'First Platypus Bank', accountId: acct['1000'], numberLast4: '0000', openingDate: '2026-01-01', openingBalance: '0.00' })
-  const connection = await h.command('feed.connect', { publicToken: created.public_token, institution: { name: 'First Platypus Bank' } })
+  const connection = await connectPlaid(h, { publicToken: created.public_token, institution: { name: 'First Platypus Bank' } })
   const checking = connection.accounts.find(a => a.mask === '0000')
   assert.ok(checking, 'real sandbox checking account received')
   await h.command('feed.map', { itemId: connection.id, accounts: [{ id: checking.id, bankAccountId: account.id }] })
@@ -435,7 +481,7 @@ test('RULE-004 connected transfers and card payments pair once; missing halves w
   const filePaired = at((await h.view('bank/lines')).lines, l => l.id === fileFirst.id)
   assert.ok(filePaired.match_id); assert.equal(filePaired.transfer.status, 'paired')
   assert.equal((await h.view('journal')).entries.length, 1)
-  const connection = await h.command('feed.connect', { publicToken: 'synthetic-transfer-token', institution: { name: 'First Platypus Bank' } })
+  const connection = await connectPlaid(h, { publicToken: 'synthetic-transfer-token', institution: { name: 'First Platypus Bank' } })
   const provider = Object.fromEntries(plaid.recorded['accounts-get'].accounts.map(a => [a.mask, a.account_id]))
   await h.command('feed.map', { itemId: connection.id, accounts: [[checking, '0000'], [savings, '1111'], [card, '3333']].map(([b, mask]) => ({ id: at(connection.accounts, a => a.mask === mask).id, bankAccountId: b.id })) })
   await h.command('bank-rule.save', { name: 'Transfer text must not be an expense', descriptionContains: 'TRANSFER', accountId: acct['6200'] })
@@ -572,7 +618,7 @@ test('BANK-005 reconciliation from feeds and statements / REPORT-005 retained Pl
   const provider = await statementProvider(), h = await harness({ bindings: provider.bindings, outbound: provider.outbound }); t.after(() => h.close())
   const { acct } = await books(h)
   const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'First Platypus Bank', accountId: acct['1000'], numberLast4: '0000', openingDate: '2026-09-30', openingBalance: '0' })
-  const connected = await h.command('feed.connect', { publicToken: 'synthetic-statements-token' }), feed = at(connected.accounts, a => a.mask === '0000')
+  const connected = await connectPlaid(h, { publicToken: 'synthetic-statements-token' }), feed = at(connected.accounts, a => a.mask === '0000')
   await h.command('feed.map', { itemId: connected.id, accounts: [{ id: feed.id, bankAccountId: bank.id }] })
   const reader = await h.member('statement-reader@example.test', 'viewer')
   const typed = { feedAccountId: feed.id, start: '2026-10-01', end: '2026-10-31', opening: '0', closing: '80' }

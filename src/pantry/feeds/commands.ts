@@ -3,7 +3,7 @@
 // account. Re-link reopens Link for the same connection; disconnect ends it.
 import { runtimeBindings } from '../../auth.server'
 import { authority, who } from '../access'
-import { Fault, now, requireThat, text, uid, type Data } from '../core'
+import { Fault, now, requireThat, sha256, text, uid, type Data } from '../core'
 import { all, audit, changed, one, q, run } from '../db'
 import { bankCommands } from '../bank'
 import type { Command, Context } from '../context'
@@ -14,6 +14,11 @@ import { checkFeedHealth, feedHealth } from './health'
 import { transactionExceptions } from './transaction-exceptions'
 import { statementCommands } from './statements'
 import { duplicateDecision, feedAccountIdle, historyChoice, historyOptions, historyView } from './history'
+import { PLAID_DISCLOSURE } from '../data-services'
+
+const confirmDisclosure = 'Review and confirm the current Plaid connection disclosure before continuing.'
+const disclosureAction = 'feed.disclosure-confirmed'
+const disclosureVersion = (environment: string) => sha256(JSON.stringify({ environment, ...PLAID_DISCLOSURE }))
 
 const webhookUrl = (c: Context) => {
   const origin = runtimeBindings(c.env).AUTH_ORIGIN
@@ -36,18 +41,31 @@ async function plaidCall<T>(work: () => Promise<T>): Promise<T> {
 
 const linkToken: Command = { need: 'owner', async run(c, b) {
   const client = plaid(c.env)
-  let accessToken: string | undefined
+  let accessToken: string | undefined, confirmationId: string | undefined
   if (b.itemId) {
     const row = await item(c, b.itemId)
     accessToken = await open(c.env.SESSION_SECRET, row.access_token) ?? undefined
     requireThat(accessToken, 'This connection cannot be re-linked here; connect the bank again', 409)
+  } else {
+    const version = await disclosureVersion(client.environment)
+    requireThat(b.disclosureVersion === version, confirmDisclosure, 409)
+    confirmationId = uid()
+    await run(c.db, [authority(c.actor, 'owner'),
+      audit(who(c.actor), disclosureAction, 'connection-disclosure', confirmationId, {
+        disclosureVersion: version, ownerId: c.actor.id, environment: client.environment, disclosure: PLAID_DISCLOSURE,
+      })])
   }
   const r = await plaidCall(() => client.linkToken({ userId: c.actor.id, webhook: webhookUrl(c), accessToken, redirectUri: c.env.PLAID_REDIRECT_URI || undefined }))
-  return { linkToken: r.link_token, expiration: r.expiration, environment: client.environment }
+  return { linkToken: r.link_token, expiration: r.expiration, environment: client.environment, confirmationId }
 } }
 
 const connect: Command = { need: 'owner', async run(c, b) {
   const client = plaid(c.env)
+  requireThat(typeof b.confirmationId === 'string' && b.confirmationId.length === 36, confirmDisclosure, 409)
+  const confirmation = await one(c.db, "SELECT 1 FROM pt_audit WHERE actor_email = ? AND subject_kind = 'connection-disclosure' AND subject_id = ? AND action = ? AND json_extract(detail, '$.ownerId') = ? AND json_extract(detail, '$.disclosureVersion') = ?",
+    c.actor.email, b.confirmationId, disclosureAction, c.actor.id, await disclosureVersion(client.environment))
+  requireThat(confirmation, confirmDisclosure, 409)
+  await run(c.db, [authority(c.actor, 'owner')])
   const exchanged = await plaidCall(() => client.exchange(text(b.publicToken, 'Public token', 300)))
   const found = await plaidCall(() => client.accounts(exchanged.access_token))
   const institution = b.institution && typeof b.institution === 'object' ? b.institution as Data : {}
@@ -59,7 +77,7 @@ const connect: Command = { need: 'owner', async run(c, b) {
       id, exchanged.item_id, String(institution.institution_id ?? found.item.institution_id ?? '').slice(0, 60), name, sealed, '9999-12-31T00:00:00Z', c.actor.email, now(), uid(), found.item.consent_expiration_time ?? null),
     ...found.accounts.map(a => q('INSERT INTO pt_feed_accounts (id, item_id, provider_account_id, name, mask, kind, balance_cents, balance_as_of, balance_observed_at, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       uid(), id, a.account_id, (a.name || a.official_name || 'Account').slice(0, 120), a.mask ?? '', [a.type, a.subtype].filter(Boolean).join(' '), typeof a.balances?.current === 'number' ? Math.round(a.balances.current * 100) : null, a.balances?.last_updated_datetime ?? null, now(), uid())),
-    audit(who(c.actor), 'feed.connect', 'feed', id, { institution: name, accounts: found.accounts.length })])
+    audit(who(c.actor), 'feed.connect', 'feed', id, { institution: name, accounts: found.accounts.length, confirmationId: b.confirmationId })])
   return connectionView(c.db, id)
 } }
 
@@ -166,5 +184,7 @@ async function connectionView(db: D1Database, id: string) {
 
 export async function feedsView(ctx: Context) {
   const items = await all<{ id: string }>(ctx.db, "SELECT id FROM pt_feed_items WHERE status <> 'disconnected' ORDER BY connected_at")
-  return { availability: availability(ctx.env), connections: await Promise.all(items.map(i => connectionView(ctx.db, i.id))), health: await feedHealth(ctx.db), exceptions: await transactionExceptions(ctx.db), history: await historyView(ctx.db) }
+  const a = availability(ctx.env)
+  return { availability: a, disclosure: PLAID_DISCLOSURE, disclosureVersion: a.available ? await disclosureVersion(a.environment) : null,
+    connections: await Promise.all(items.map(i => connectionView(ctx.db, i.id))), health: await feedHealth(ctx.db), exceptions: await transactionExceptions(ctx.db), history: await historyView(ctx.db) }
 }
