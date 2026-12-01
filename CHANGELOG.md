@@ -4,7 +4,7 @@
 
 The signed-in header, page titles and staff email subjects use the application name saved during setup. The header makes room for longer names on desktop and mobile.
 
-Pantry pins rer 0.2.156, which fixes process identity checks for builds in workspace sandboxes.
+Pantry pins rer 0.2.158, which fixes process identity checks for builds in workspace sandboxes.
 
 ## 0.3.1 — 2026-11-30
 
