@@ -25,10 +25,26 @@ export async function hostedRestoreFlow(t) {
     linkedKind: 'journal', linkedId: posted.id,
   })
   const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
+  const original = await restoredSnapshot(active, document.id)
+  assert.equal(original.bytes, binary.toString('hex'))
+  assert.equal(original.report.balanced, true)
+  assert.equal(original.ledger.accounts.flatMap(account => account.rows).length, 2)
+  const vendor = await active.command('contact.save', { kind: 'vendor', name: 'Synthetic landlord', is1099: true, vendorTaxBox: 'MISC-1' })
+  await active.command('contractor.save', {
+    contactId: vendor.id, is1099: true, legalName: 'Synthetic landlord', tinKind: 'ein', tin: '000000123',
+    address: '45 Example Street', city: 'Albany', state: 'NY', zip: '12207',
+  })
+  const bank = await active.command('bank-account.save', {
+    name: 'Synthetic checking', institution: 'Example', accountId: acct['1000'], numberLast4: '0123',
+    openingDate: '2025-01-01', openingBalance: '0',
+  })
+  await active.command('payment.record', { direction: 'paid', contactId: vendor.id, bankAccountId: bank.id, date: '2025-06-04', method: 'ach', amount: '650.00' })
   const expected = await restoredSnapshot(active, document.id)
-  assert.equal(expected.bytes, binary.toString('hex'))
-  assert.equal(expected.report.balanced, true)
-  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, 2)
+  const taxReport = 'reports/contractors?year=2025', csvPath = '/api/pantry/reports/contractors/2025/1099-misc.csv'
+  const filing = await active.view(taxReport)
+  const csv = await active.send(csvPath, undefined, { cookie: active.owner })
+  assert.equal(csv.status, 200)
+  assert.equal(filing.miscForms[0].amount, 65000)
   await saveHostedArchive(active.db, archive, await active.bucket('PANTRY_DOCUMENTS'))
   const preview = await active.command('erasure.preview', { kind: 'contact', id: lead.id })
   await active.command('erasure.execute', {
@@ -38,7 +54,7 @@ export async function hostedRestoreFlow(t) {
   await saveHostedArchive(active.db, journal, await active.bucket('PANTRY_DOCUMENTS'))
   await active.close(); active = undefined
 
-  active = await harness()
+  active = await harness({ bindings: { SESSION_SECRET: 'synthetic-restore-destination-key-0123456789' } })
   await recordHostedMigrations(active.db)
   const edge = cloudflareEdge(active.db,await active.bucket('PANTRY_DOCUMENTS'))
   const options = { env: restoreEnvironment, fetch: edge.fetch }
@@ -49,6 +65,14 @@ export async function hostedRestoreFlow(t) {
   const receipt = await hostedRestoreCommand(args, options)
   assert.equal(receipt.erasureHistory, 'later-journal-not-supplied')
   assert.deepEqual(await restoredSnapshot(active, document.id), expected)
+  assert.deepEqual(await active.view(taxReport), filing)
+  assert.equal((await active.send(csvPath, undefined, { cookie: active.owner })).value, csv.value)
+  await active.command('contractor.step-up', {})
+  const confirmLink = new URL(active.mail.at(-1).text.match(/http:\/\/[^\s]+\/auth\/confirm\?token=[^\s]+/)[0])
+  assert.equal((await active.send('/auth/confirm', { token: confirmLink.searchParams.get('token') }, { cookie: active.owner })).status, 303)
+  const fullTin = await active.send(csvPath + '?fullTin=true', undefined, { cookie: active.owner })
+  assert.equal(fullTin.status, 409)
+  assert.match(fullTin.value.error, /Re-enter the TIN from the W-9/)
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

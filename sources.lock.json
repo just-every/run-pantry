@@ -7144,7 +7144,7 @@
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
-      "sha256": "d7a539545a5e48640d2e21634b12227066b050866c575c0a33e42a5bd2814926",
+      "sha256": "eef73d4e7bf0838cb0590a3c97cf21aa6bc5d0cb96f580dbe884ab04ec287965",
       "executable": false
     },
     "tests/api/hosted-restore-journey.mjs": {
@@ -7588,7 +7588,7 @@
       "executable": false
     },
     "tests/app/year-end.test.mjs": {
-      "sha256": "08f3f5004ab1603ed25f7bd7f001b13052c381ecbaf0253ae1f05c19a9e9e4ff",
+      "sha256": "f0333b556ff53cc2e6b4165bd4d2aed631166a2a101284ac6ccf3e2c14f84f9a",
       "executable": false
     },
     "tests/browser-home.mjs": {
