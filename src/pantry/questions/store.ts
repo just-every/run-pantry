@@ -51,6 +51,7 @@ export const say = (questionId: string, author: string, via: 'agent' | 'app' | '
 export type AgentSettings = {
   email_on: number; per_day: number; deposit_days: number; file_days: number; receipt_cents: number
   follow_up_on: number; follow_up_days: number; escalate_days: number
+  follow_up_mail_owner_id: string | null
   last_run_at: string | null; last_run: Data; revision: string; updated_by: string | null; updated_at: string | null
 }
 

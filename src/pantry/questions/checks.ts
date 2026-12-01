@@ -101,7 +101,7 @@ async function categoryChoice(c: Ctx, line: Data, account: Data, label: string, 
 }
 
 const OPEN_LINES = `SELECT l.*, b.name AS bank_name, b.account_id AS ledger_account_id FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id
-  WHERE l.removed_at IS NULL AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = l.id AND m.active = 1)`
+  WHERE l.removed_at IS NULL AND l.excluded_at IS NULL AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = l.id AND m.active = 1)`
 
 /** Payments and entries already in the books that this line could be: same account and amount, within ten days. */
 async function recorded(c: Ctx, line: Data): Promise<Choice[]> {

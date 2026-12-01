@@ -108,7 +108,7 @@ async function snapshotExpression(db: D1Database, kind: string, id: string): Pro
   const source = recordSource(kind, id)
   if (!source) return null
   const [table, key = 'id'] = source
-  const columns = (await columnsFor(db, table)).filter(c => !/(content|token|key|secret|sealed|password|credential|signature|tin|hash|routing|account_number|endpoint|url|accepted_ip|accepted_name|input|pricing)/i.test(c))
+  const columns = (await columnsFor(db, table)).filter(c => c !== 'follow_up_mail_owner_id' && !/(content|token|key|secret|sealed|password|credential|signature|tin|hash|routing|account_number|endpoint|url|accepted_ip|accepted_name|input|pricing)/i.test(c))
   if (!columns.length) return null
   return q(`(SELECT ${wideJsonObject(columns.map(c => [c, `"${c}"`] as const))} FROM "${table}" WHERE "${key}" = ?)`, kind === 'settings' ? '1' : id)
 }

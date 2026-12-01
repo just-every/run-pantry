@@ -4,7 +4,7 @@ import { chromium, expect } from '@playwright/test'
 import { providerWorker } from './provider-worker.mjs'
 import { TOKEN } from './worker.mjs'
 
-test('AGENT-002 the owner saves a bank follow-up schedule and opens the escalation from Overview at 1440 and 390', async t => {
+test('AGENT-002 the owner saves and disables a bank follow-up schedule and opens the escalation from Overview at 1440 and 390', async t => {
   const app = await providerWorker({ clock: true }); t.after(() => app.close())
   const { origin } = app
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
@@ -56,5 +56,12 @@ test('AGENT-002 the owner saves a bank follow-up schedule and opens the escalati
     await expect(page.getByLabel('Escalate to me in Overview after (days)')).toHaveValue('2')
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
+  await enabled.uncheck()
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(enabled).not.toBeChecked()
+  await expect(page.getByLabel('Remind the assignee after (days)')).toHaveValue('1')
+  await expect(page.getByLabel('Escalate to me in Overview after (days)')).toHaveValue('2')
   assert.deepEqual(errors, [])
 })

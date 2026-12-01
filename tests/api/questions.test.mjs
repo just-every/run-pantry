@@ -12,13 +12,14 @@ test('AGENT-002 scheduled bank question reminders and owner escalations happen o
   const h = await harness({ clock }); t.after(() => h.close())
   const tick = (days, hours = 0) => h.cron(Date.parse(clock) + (days * 24 + hours) * hour)
   const { acct } = await books(h)
-  const email = 'jordan@example.test'
+  const email = 'jordan@example.test', retiredEmail = 'retired@example.test'
   const accountant = await h.member(email, 'accountant')
+  await h.member(retiredEmail, 'accountant')
   const box = (await h.command('receipt-address.create', { mailbox: 'books@example.test' })).address
   const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Chase', accountId: acct['1000'], numberLast4: '4821', openingDate: '2025-12-31', openingBalance: '0' })
   await h.command('statement.import', {
-    bankAccountId: bank.id, fileName: 'bank-questions.csv', opening: '0', closing: '2400', start: '2026-10-01', end: '2026-10-08', confirmLast4: '4821',
-    content: 'Posting Date,Description,Amount\n10/01/2026,OFFICE SUPPLY,-25.00\n10/02/2026,HENDERSON DEPOSIT,2150.00\n10/03/2026,ONLINE TRANSFER,-50.00\n10/06/2026,WORKSHOP DEPOSIT,325.00\n',
+    bankAccountId: bank.id, fileName: 'bank-questions.csv', opening: '0', closing: '2500', start: '2026-10-01', end: '2026-10-08', confirmLast4: '4821',
+    content: 'Posting Date,Description,Amount\n10/01/2026,OFFICE SUPPLY,-25.00\n10/02/2026,HENDERSON DEPOSIT,2150.00\n10/03/2026,ONLINE TRANSFER,-50.00\n10/06/2026,WORKSHOP DEPOSIT,325.00\n10/08/2026,REASSIGN DEPOSIT,100.00\n',
   })
   const settings = (await h.view('questions')).agent.settings
   assert.deepEqual([settings.followUpOn, settings.followUpDays, settings.escalateDays], [false, 3, 7])
@@ -36,7 +37,10 @@ test('AGENT-002 scheduled bank question reminders and owner escalations happen o
   const byDescription = desc => at(open, q => q.facts['The bank says'] === desc)
   const deposit = byDescription('HENDERSON DEPOSIT'), transfer = byDescription('ONLINE TRANSFER')
   const early = byDescription('WORKSHOP DEPOSIT'), expense = byDescription('OFFICE SUPPLY')
+  const restricted = byDescription('REASSIGN DEPOSIT')
   for (const q of [deposit, transfer]) await h.command('question.assign', { id: q.id, assignee: email })
+  await h.command('question.assign', { id: restricted.id, assignee: retiredEmail })
+  await h.command('member.save', { email: retiredEmail, name: 'Restricted', role: 'sales' })
 
   const answerDeposit = async q => {
     const answer = { id: q.id, accountId: acct['4000'] }
@@ -63,7 +67,10 @@ test('AGENT-002 scheduled bank question reminders and owner escalations happen o
     assert.deepEqual([reminders(q)[0].to].flat(), [email])
     assert.equal(reminders(q)[0].reply_to, box)
     assert.ok(reminders(q)[0].text.includes(`/app/questions?q=${q.id}`))
+    assert.match(reminders(q)[0].subject, /\[Books [A-Z2-9]{10}\]$/)
   }
+  assert.ok((await read(restricted)).followed_up_at)
+  assert.equal(reminders(restricted).length, 0)
   assert.equal((await h.view('home')).questions.first.needsOwner, false)
   await Promise.all([tick(4), tick(4)])
   await tick(4, 1)
@@ -97,6 +104,8 @@ test('AGENT-002 scheduled bank question reminders and owner escalations happen o
   const overview = (await h.view('home')).questions
   assert.ok(![overview.first, ...overview.next].some(q => q?.id === deposit.id))
   assert.deepEqual(await ledger(), afterAnswer)
+  const attempts = (await h.view('activity')).audit.filter(event => event.action === 'question.reminder-email')
+  assert.deepEqual(attempts.map(event => event.subject_id).sort(), [deposit.id, transfer.id].sort())
 })
 
 test('emailed financial answers wait for authenticated native confirmation', async t => {
@@ -113,7 +122,7 @@ test('emailed financial answers wait for authenticated native confirmation', asy
   let view = await h.view('questions')
   const missing = at(view.open, q => q.kind === 'missing-receipt' && q.subject_id === s.bills.harbor.id)
   const missingMail = h.mail.find(m => m.subject.includes(missing.ref))
-  await h.email(reply('owner@example.test', box, missingMail.subject, '2 lost it'), { from: 'owner@example.test', to: box })
+  await h.email(reply('owner@example.test', box, missingMail.subject.replace(`[Books ${missing.ref}]`, `[Pantry ${missing.ref}]`), '2 lost it'), { from: 'owner@example.test', to: box })
   view = await h.view('questions')
   let pending = at(view.open, q => q.id === missing.id)
   assert.equal(pending.status, 'confirm')
@@ -175,7 +184,7 @@ test('BOOKS-AGENT the agent asks the owner what does not add up, by email first;
   assert.equal(await entries(), posted, 'asking posts nothing')
 
   // By email first: one plain question per email, with a link to the exact record.
-  const sent = h.mail.filter(m => /\[Pantry [A-Z2-9]{10}\]/.test(m.subject))
+  const sent = h.mail.filter(m => /\[Books [A-Z2-9]{10}\]/.test(m.subject))
   assert.equal(sent.length, view.open.length)
   assert.equal(run.emailed, sent.length)
   const asked = sent.find(m => m.subject.includes(stripe.ref))

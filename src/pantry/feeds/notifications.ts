@@ -1,6 +1,7 @@
 // One email per incident; repeated webhooks and concurrent scans share a claim.
 // Recovered incidents remain in history. Failed deliveries retry after an hour;
 // an uncertain provider acceptance is retained for inspection, never resent.
+import branding from '../../branding.json'
 import { runtimeBindings, type Bindings } from '../../auth.server'
 import { operatorMail } from '../../mail.server.mjs'
 import { ownerEmail } from '../access'
@@ -36,7 +37,7 @@ export async function updateAlerts(env: Bindings, notices: FeedHealthNotice[], s
     const body = `${notice.message}\n\n${notice.name}\nLast successful sync: ${notice.lastSyncedAt ?? 'never'}.\n${notice.requiresRelink ? 'Open Bank and card feeds and choose Re-link.' : 'Open Bank and card feeds to check the connection or sync now.'}\n\n${link}\n\nA month with missing feed days stays an exception at close until the feed catches up.\n`
     if (mailer && e.MAIL_FROM && to) {
       try {
-        const sent = await mailer.send({ deliveryId: row.id, headers: {}, from: e.MAIL_FROM, to: [to], subject: `Pantry: ${notice.message}`, text: body, html: `<p>${escape(body).replaceAll('\n', '<br>')}</p>` }) as Data
+        const sent = await mailer.send({ deliveryId: row.id, headers: {}, from: e.MAIL_FROM, to: [to], subject: `${branding.name}: ${notice.message}`, text: body, html: `<p>${escape(body).replaceAll('\n', '<br>')}</p>` }) as Data
         status = sent.status === 'development' ? 'local' : sent.status === 'accepted' ? 'sent' : sent.status === 'uncertain' ? 'uncertain' : 'failed'
         detail = status === 'local' ? 'This computer sends no email; the feed alert is shown in Pantry.' : status === 'sent' ? 'Email accepted by the mail provider.' : status === 'uncertain' ? 'The mail provider could not confirm delivery; check the connection in Pantry.' : 'The mail provider refused the alert; Pantry will try again within the hour.'
       } catch {

@@ -73,12 +73,13 @@ const saveSettings: Command = { need: 'owner', async run(c, b) {
   const followUpDays = b.followUpDays === undefined ? s.follow_up_days : whole(b.followUpDays, 'Days before reminding the assignee', 1, 89)
   const escalateDays = b.escalateDays === undefined ? s.escalate_days : whole(b.escalateDays, 'Days before escalating to the owner', 2, 90)
   requireThat(escalateDays > followUpDays, 'Escalation must be scheduled after the reminder')
+  const mailOwner = followUpOn && fields.emailOn ? b.followUpOn === undefined ? s.follow_up_mail_owner_id : c.actor.id : null
   await run(c.db, [authority(c.actor, 'owner'),
     q(`UPDATE pt_books_agent SET email_on = ?, per_day = ?, deposit_days = ?, file_days = ?, receipt_cents = ?,
-      follow_up_on = ?, follow_up_days = ?, escalate_days = ?, updated_by = ?, updated_at = ?, revision = ? WHERE id = 1 AND revision = ?`,
+      follow_up_on = ?, follow_up_days = ?, escalate_days = ?, follow_up_mail_owner_id = ?, updated_by = ?, updated_at = ?, revision = ? WHERE id = 1 AND revision = ?`,
       fields.emailOn ? 1 : 0, fields.perDay, fields.depositDays, fields.fileDays, fields.receipt,
-      followUpOn ? 1 : 0, followUpDays, escalateDays, c.actor.email, now(), uid(), s.revision), changed(),
-    audit(who(c.actor), 'books-agent.settings', 'books-agent', '1', { emailOn: fields.emailOn, perDay: fields.perDay, depositDays: fields.depositDays, fileDays: fields.fileDays, receipt: usd(fields.receipt), followUpOn, followUpDays, escalateDays })])
+      followUpOn ? 1 : 0, followUpDays, escalateDays, mailOwner, c.actor.email, now(), uid(), s.revision), changed(),
+    audit(who(c.actor), 'books-agent.settings', 'books-agent', '1', { emailOn: fields.emailOn, perDay: fields.perDay, depositDays: fields.depositDays, fileDays: fields.fileDays, receipt: usd(fields.receipt), followUpOn, followUpDays, escalateDays, followUpEmail: !!mailOwner })])
   return agentView(c)
 } }
 

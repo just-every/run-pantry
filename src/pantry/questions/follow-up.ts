@@ -1,9 +1,9 @@
 import type { Bindings } from '../../auth.server'
 import { ownerEmail } from '../access'
 import { uid } from '../core'
-import { all, one, q, run } from '../db'
+import { all, audit, one, q, run } from '../db'
 import { emailQuestionReminder } from './mail'
-import { questionRecipients } from './recipients'
+import { eligibleRecipient } from './recipients'
 import { AGENT, parse, type AgentSettings, type Question } from './store'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -14,9 +14,9 @@ const UNANSWERED_BANK_QUESTION = `status = 'open' AND subject_kind = 'bank-line'
   AND EXISTS (SELECT 1 FROM pt_bank_lines l WHERE l.id = pt_questions.subject_id
     AND l.removed_at IS NULL AND l.excluded_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = l.id AND m.active = 1)
+    AND NOT EXISTS (SELECT 1 FROM pt_periods p WHERE p.status = 'locked' AND l.posted_date BETWEEN p.start_date AND p.end_date)
     AND (pt_questions.kind = 'unmatched-deposit' OR (pt_questions.kind = 'unfiled'
-      AND EXISTS (SELECT 1 FROM pt_transfer_halves h WHERE h.bank_line_id = l.id AND h.status IN ('pending', 'exception')))))
-  AND NOT EXISTS (SELECT 1 FROM pt_periods p WHERE p.status = 'locked' AND record_date BETWEEN p.start_date AND p.end_date)`
+      AND EXISTS (SELECT 1 FROM pt_transfer_halves h WHERE h.bank_line_id = l.id AND h.status IN ('pending', 'exception')))))`
 
 async function claim(db: D1Database, qn: Question, settings: AgentSettings, at: string, column: 'followed_up_at' | 'escalated_at', body: string) {
   const messageId = uid()
@@ -34,16 +34,21 @@ async function claim(db: D1Database, qn: Question, settings: AgentSettings, at: 
 async function remind(env: Bindings, qn: Question, settings: AgentSettings, at: string, to: string) {
   const db = env.DB, body = to ? `Follow-up for ${to} in Pantry.` : 'Follow-up for the owner in Pantry.'
   const messageId = await claim(db, qn, settings, at, 'followed_up_at', body)
-  if (!messageId || !settings.email_on || !to) return
-  const eligible = qn.assignee ? (await questionRecipients(db)).some(p => p.email === to) : to === await ownerEmail(db, env)
-  const live = eligible && await one(db, `SELECT 1 FROM pt_questions WHERE id = ? AND revision = ? AND ${UNANSWERED_BANK_QUESTION}
-    AND EXISTS (SELECT 1 FROM pt_books_agent WHERE id = 1 AND revision = ? AND follow_up_on = 1 AND email_on = 1)`, qn.id, qn.revision, settings.revision)
-  if (!live) return
-  // The in-app reminder is already durable. Make one delivery attempt and keep
-  // its outcome on that same thread entry, even if the provider refused it.
-  const sent = await emailQuestionReminder(env, qn, to, messageId)
-  await run(db, [q('UPDATE pt_question_messages SET body = ? WHERE id = ?',
-    sent.status === 'sent' ? `Follow-up emailed to ${to}.` : `${body} ${sent.detail}`, messageId)])
+  if (!messageId || !settings.email_on || !settings.follow_up_mail_owner_id || !to) return
+  const authorized = async () => !!await one(db, `SELECT 1 FROM pt_questions WHERE id = ? AND revision = ? AND ${UNANSWERED_BANK_QUESTION}
+    AND ${eligibleRecipient}
+    AND COALESCE(assignee, (SELECT lower(email) FROM oa_operators WHERE role = 'owner' AND status = 'active' ORDER BY created_at LIMIT 1)) = ?
+    AND EXISTS (SELECT 1 FROM pt_books_agent s JOIN oa_operators o ON o.id = s.follow_up_mail_owner_id
+      WHERE s.id = 1 AND s.revision = ? AND s.follow_up_on = 1 AND s.email_on = 1 AND o.role = 'owner' AND o.status = 'active')`,
+  qn.id, qn.revision, to, to, settings.revision)
+  // The durable reminder claims the only delivery attempt, including when the
+  // provider outcome is unknown.
+  const sent = await emailQuestionReminder(env, qn, to, { id: messageId, authorized })
+  if (!sent) return
+  const outcome = sent.uncertain ? 'uncertain' : sent.status === 'sent' ? 'accepted' : sent.status
+  const detail = outcome === 'accepted' ? 'The mail provider accepted the reminder.' : outcome === 'uncertain' ? 'The mail provider could not confirm acceptance.' : sent.detail
+  await run(db, [q('UPDATE pt_question_messages SET body = ? WHERE id = ? AND body = ?', `${body} ${detail}`, messageId, body),
+    audit(AGENT, 'question.reminder-email', 'question', qn.id, { risk: 'external', outcome, settingsRevision: settings.revision, deliveryId: messageId })])
 }
 
 export async function followUpOnBankQuestions(env: Bindings, settings: AgentSettings, at: string) {
