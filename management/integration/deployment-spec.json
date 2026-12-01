@@ -803,6 +803,12 @@
     },
     {
       "binding": "DB",
+      "name": "0126_currency_bill_revaluations.sql",
+      "sha256": "fe5dad4e3a559500f15299056e02bb1cc8e4f37ef2b05456632c78705a3a8b8b",
+      "sql": "CREATE TABLE pt_currency_bill_revaluations (\n  id TEXT PRIMARY KEY,\n  document_id TEXT NOT NULL REFERENCES pt_currency_documents(id),\n  rate_id TEXT NOT NULL REFERENCES pt_currency_rates(id),\n  as_of TEXT NOT NULL,\n  revision TEXT NOT NULL,\n  journal_id TEXT NOT NULL UNIQUE REFERENCES pt_journal_entries(id),\n  reversal_id TEXT NOT NULL UNIQUE REFERENCES pt_journal_entries(id),\n  UNIQUE(document_id, as_of)\n);\nCREATE INDEX pt_currency_bill_revaluations_date ON pt_currency_bill_revaluations(as_of);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0126_first_check_holds.sql",
       "sha256": "3a4038a9a9992ef9a28fcd79409659d705e8b759760478fafc52eebf4e5f53cc",
       "sql": "CREATE TABLE pt_first_check_settings (\n id INTEGER PRIMARY KEY CHECK (id = 1),\n threshold_cents INTEGER CHECK (threshold_cents >= 0),\n revision TEXT NOT NULL\n);\n\nCREATE TABLE pt_first_check_holds (\n id TEXT PRIMARY KEY,\n vendor_id TEXT NOT NULL REFERENCES pt_contacts(id) ON DELETE CASCADE,\n bank_account_id TEXT NOT NULL REFERENCES pt_bank_accounts(id),\n check_date TEXT NOT NULL,\n amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),\n threshold_cents INTEGER NOT NULL CHECK (threshold_cents >= 0),\n payload TEXT CHECK (json_valid(payload)),\n phone_hash TEXT,\n requested_by TEXT NOT NULL,\n requested_at TEXT NOT NULL,\n callback_by TEXT,\n callback_at TEXT,\n status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'released', 'cancelled')),\n check_id TEXT UNIQUE REFERENCES pt_checks(id),\n CHECK ((status = 'pending') = (payload IS NOT NULL)),\n CHECK ((status = 'released') = (check_id IS NOT NULL)),\n CHECK ((callback_by IS NULL) = (callback_at IS NULL))\n);\nCREATE UNIQUE INDEX pt_first_check_pending ON pt_first_check_holds(vendor_id) WHERE status = 'pending';\nCREATE INDEX pt_active_vendor_payments ON pt_payments(contact_id) WHERE direction = 'paid' AND reversal_id IS NULL;\n"
@@ -872,6 +878,12 @@
       "name": "0127_cardholder_consent.sql",
       "sha256": "b267e5c4705c78744b92a41e6461f8e89694a96443eaddf02a3f5db65f6fba48",
       "sql": "ALTER TABLE pt_receipt_cardholders ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1));\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0127_currency_revaluation_source.sql",
+      "sha256": "99d369e52352db02da5f70024da78d064ae42b822e840ee7db87492ab3516a51",
+      "sql": "-- An already approved revaluation attests that its source bill was fully open\n-- on the closing date. Later settlements and reversals still use their own dates.\nCREATE TRIGGER pt_currency_revaluation_allocation_date BEFORE INSERT ON pt_allocations\nWHEN NEW.target_kind = 'bill' AND EXISTS (\n  SELECT 1 FROM pt_currency_documents d\n  JOIN pt_currency_bill_revaluations x ON x.document_id = d.id\n  WHERE d.kind = 'bill' AND d.target_id = NEW.target_id AND x.as_of >= NEW.allocation_date\n)\nBEGIN SELECT RAISE(ABORT, 'PANTRY_FX_REVALUATION_SOURCE'); END;\n\nCREATE TRIGGER pt_currency_revaluation_bill_reverse_date BEFORE UPDATE OF reversed_by_id ON pt_journal_entries\nWHEN OLD.source_kind = 'bill' AND NEW.reversed_by_id IS NOT NULL AND EXISTS (\n  SELECT 1 FROM pt_currency_documents d\n  JOIN pt_currency_bill_revaluations x ON x.document_id = d.id\n  JOIN pt_journal_entries r ON r.id = NEW.reversed_by_id\n  WHERE d.kind = 'bill' AND d.target_id = OLD.source_id AND x.as_of >= r.entry_date\n)\nBEGIN SELECT RAISE(ABORT, 'PANTRY_FX_REVALUATION_SOURCE'); END;\n"
     },
     {
       "binding": "DB",
