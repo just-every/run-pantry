@@ -112,7 +112,12 @@ test('REPORT-005 Software figure to approved bill, PDF, payment and bank; source
   await owner.request.post(`${app.origin}/auth/bootstrap`, { headers: { origin: app.origin }, data: { token: TOKEN, displayName: 'Rosa Rivera' }, maxRedirects: 0 })
   await owner.request.post(`${app.origin}/setup`, { headers: { origin: app.origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
   const command = async (op, data) => { const r = await owner.request.post(`${app.origin}/api/pantry/command/${op}`, { headers: { origin: app.origin }, data }); assert.equal(r.status(), 200, await r.text()); return r.json() }
-  const view = async path => (await owner.request.get(`${app.origin}/api/pantry/${path}`)).json()
+  const view = async path => {
+    // Browser actions between report reads can outlast a Worker connection.
+    const response = await owner.request.get(`${app.origin}/api/pantry/${path}`, { headers: { connection: 'close' } })
+    assert.equal(response.status(), 200, await response.text())
+    return response.json()
+  }
   await command('entity.save', { legalName: 'Juniper Lane Design LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2026-01-01' })
   await command('chart.start', {})
   const acct = Object.fromEntries((await view('state')).accounts.map(a => [a.code, a.id]))
