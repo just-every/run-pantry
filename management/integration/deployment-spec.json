@@ -821,6 +821,12 @@
     },
     {
       "binding": "DB",
+      "name": "0126_notifications.sql",
+      "sha256": "5d5cccae2ab620512f8c6558669acf700efd766558cc66be985827cd501140d0",
+      "sql": "CREATE TABLE pt_notification_preferences (\n  operator_id TEXT PRIMARY KEY REFERENCES oa_operators(id),\n  bill_approval INTEGER NOT NULL CHECK (bill_approval IN (0,1)),\n  payment_received INTEGER NOT NULL CHECK (payment_received IN (0,1))\n);\n\nCREATE TABLE pt_notifications (\n  id TEXT PRIMARY KEY,\n  operator_id TEXT NOT NULL REFERENCES oa_operators(id),\n  kind TEXT NOT NULL CHECK (kind IN ('bill-approval','payment-received')),\n  record_id TEXT NOT NULL,\n  record_revision TEXT NOT NULL DEFAULT '',\n  capture_id TEXT,\n  created_at TEXT NOT NULL,\n  read_at TEXT,\n  UNIQUE (operator_id, kind, record_id, record_revision)\n);\n\nCREATE INDEX pt_notifications_inbox ON pt_notifications (operator_id, created_at DESC, id DESC);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0126_payroll_tie_out.sql",
       "sha256": "518d1f0f3ae8cf13cfb3f59b377317563a59e19295ce67b78d5019c02b186562",
       "sql": "-- One company per Pantry installation. Keep the aggregate provider evidence\n-- with its books, independently of the payroll provider connection.\nCREATE TABLE pt_payroll_evidence (\n  period TEXT PRIMARY KEY,\n  totals TEXT NOT NULL CHECK (json_valid(totals)),\n  file_name TEXT NOT NULL,\n  file_sha256 TEXT NOT NULL,\n  uploaded_by TEXT NOT NULL,\n  uploaded_at TEXT NOT NULL,\n  revision TEXT NOT NULL\n);\n"

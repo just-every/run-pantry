@@ -4,6 +4,8 @@ import type { Command } from './context'
 import { date, optionalText, requireThat, text, type Data } from './core'
 import { all, assertOpen, audit, changed, guard, one, periodOpen, q, run } from './db'
 import { bill } from './payables'
+import { billRulePayload, billRules } from './bill-approval'
+import { billApprovalAlert } from './notifications/delivery'
 
 export async function billLifecycle(db: D1Database, b: Data, captured?: Data | null) {
   if (b.status === 'void') return { stage: 'Void', nextActor: 'None' }
@@ -36,7 +38,10 @@ const submit: Command = { need: 'record', async run(c, b) {
   requireThat(current.status === 'draft' && current.revision === b.revision, 'Bill changed; reload its draft', 409)
   await assertOpen(c.db, current.bill_date)
   const d = await one(c.db, 'SELECT * FROM pt_capture_drafts WHERE bill_id=?', current.id)
-  await run(c.db, [authority(c.actor, 'record'), periodOpen(current.bill_date),
+  const rules = await billRules(c.db, d ? JSON.parse(d.payload) : billRulePayload(current))
+  await run(c.db, [authority(c.actor, 'record'), periodOpen(current.bill_date), ...rules.guards,
+    guard("EXISTS (SELECT 1 FROM pt_bills WHERE id=? AND revision=? AND status='draft')", current.id, current.revision),
+    billApprovalAlert(current.id, d?.id ?? null, rules.ownerRequired),
     ...(d ? [q("UPDATE pt_capture_drafts SET submitted_revision=revision WHERE id=? AND revision=? AND status='draft'", d.id, b.captureRevision), changed()] :
       [q("UPDATE pt_bills SET submitted_revision=revision WHERE id=? AND revision=? AND status='draft'", current.id, current.revision), changed()]),
     audit(who(c.actor), 'bill.submit', 'bill', current.id, { revision: d?.revision ?? current.revision })])

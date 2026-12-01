@@ -1,6 +1,7 @@
 import { all, changed, guard, q, type Sql } from '../db'
 import {now,type Data} from '../core'
 import {scrub} from './personal'
+export const personalNotificationTables = ['pt_notifications', 'pt_notification_preferences'] as const
 /** Opaque operator IDs remain for immutable bookkeeping references, without a sign-in identity. */
 export async function memberStatements(db: D1Database, subject: Data, label: string) {
   const counts:Record<string,Data>={}
@@ -12,6 +13,11 @@ export async function memberStatements(db: D1Database, subject: Data, label: str
     for (const table of ['oa_provider_sessions','oa_provider_session_pins']) if (tables.has(table)) statements.push(q(`DELETE FROM ${table} WHERE session_id IN (SELECT id FROM oa_sessions WHERE operator_id=?)`,op.id))
     statements.push(q("DELETE FROM oa_dev_credentials WHERE id IN (SELECT id FROM oa_sessions WHERE operator_id=? UNION SELECT id FROM oa_tokens WHERE operator_id=? UNION SELECT id FROM oa_credentials WHERE operator_id=?)",op.id,op.id,op.id))
     for (const table of ['oa_step_up_challenges','oa_external_identities','oa_credentials','oa_owner_signins']) if (tables.has(table)) statements.push(q(`DELETE FROM ${table} WHERE operator_id=?`,op.id))
+    for (const table of personalNotificationTables) {
+      const rows = (await all(db, `SELECT count(*) AS n FROM ${table} WHERE operator_id=?`, op.id))[0].n
+      if (rows) counts[table] = { rowsRemoved: (counts[table]?.rowsRemoved ?? 0) + rows }
+      statements.push(q(`DELETE FROM ${table} WHERE operator_id=?`, op.id))
+    }
     statements.push(q('DELETE FROM oa_sessions WHERE operator_id=?',op.id),q('DELETE FROM oa_tokens WHERE operator_id=?',op.id),
       q("UPDATE oa_operators SET email=?,display_name=?,status='inactive',version=version+1 WHERE id=? AND role<>'owner'",label,label,op.id),changed())
   }

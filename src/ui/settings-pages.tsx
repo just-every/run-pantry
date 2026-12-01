@@ -16,9 +16,11 @@ import { IntegrationSettings } from './integration-settings'
 import { WebhookSettings } from './webhook-settings'
 import { DataFlows } from './data-flows'
 import { ErasureSettings } from './erasure-settings'
+import { NotificationPreferences } from './notifications'
 
 const PAGES: Record<string, () => ReactNode> = {
   you: () => <Owner />,
+  notifications: () => <NotificationPreferences />,
   people: () => <><People /><RolePrivacy /><IssuingLimits /></>,
   business: () => <BusinessDetails />,
   dimensions: () => <DimensionSettings />,

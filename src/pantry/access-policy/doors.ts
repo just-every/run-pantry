@@ -24,6 +24,9 @@ export async function assertDoor(c: Context, path: string, body?: Data) {
   if (actor.kind !== 'person' || actor.role === 'owner') return
   const url = new URL(path, c.request.url), door = url.pathname.replace(/^\/api\/pantry\//, '').replace(/^\//, '')
   const op = door.startsWith('command/') ? door.slice(8) : null
+  // These handlers take their recipient exclusively from the native session
+  // and project linked accounting records through the viewer's grants.
+  if (['notifications', 'notification-preferences'].includes(door) || op === 'notification.preferences' || op === 'notification.read') return
   if (op === 'late-fee.prepare' || door === 'late-fees') requireThat(!limitedBanks(actor), 'Late fees require access to all bank accounts', 403)
   if (op === 'statement.send' || /^statements\//.test(door)) requireThat(!limitedBanks(actor), 'Customer statements require access to all bank accounts', 403)
   // Original bytes and full accountant packages cannot be field-masked.

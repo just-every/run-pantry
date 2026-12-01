@@ -1989,9 +1989,10 @@ Core · target · **partial** · Cites BASE-MAIL-001
 1. Set one person to push and SMS, and another to email only.
 2. Trigger an approval and a failed payment and see each channel used as chosen.
 3. Reply STOP to the SMS and see SMS stop for that person, and see the weekly digest arrive with figures tied to the dashboard.
+4. In two signed-in sessions, choose different in-app alert preferences and grants. Submit a bill for approval and record a customer payment. Each intended recipient sees one persistent alert and can open its record. Refresh after marking an alert read and confirm the read state persists.
 
-**Evidence.** `src/pantry/feeds/notifications.ts`, `src/pantry/questions/mail.ts`, `tests/api/feeds.test.mjs`, `tests/api/questions.test.mjs`
-**Gap.** Feed incidents email the owner once with visible outcomes; questions email the owner or assigned invited accountant and support replies through the Pantry address. Local mail suppression is explicit. Notification preferences by channel, SMS consent/provider delivery, push and wider notification types remain absent.
+**Evidence.** `src/pantry/notifications`, `src/ui/notifications.tsx`, `tests/app/notifications.test.mjs`, `tests/api/invoices-out.test.mjs`, `tests/api/close.test.mjs`, `tests/api/security.test.mjs`, `src/pantry/feeds/notifications.ts`, `src/pantry/questions/mail.ts`, `tests/api/feeds.test.mjs`, `tests/api/questions.test.mjs`
+**Gap.** The per-person in-app inbox persists bill-submission and customer-payment alerts once each, with read state, event preferences and links limited by the viewer's access. Superseded bill alerts identify the old request; captured bill alerts open the exact receipt for review. Books archives declare personal notification rows as excluded, and member erasure removes that person's rows. Feed incidents and questions retain their existing email paths and local suppression. Additional events and channels, cross-channel preferences, SMS consent and STOP handling, and the weekly digest remain open.
 
 ### Security, privacy and operations
 

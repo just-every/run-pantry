@@ -219,7 +219,10 @@ operations and ambiguous or linked state.
 Local export creates a private archive with an integrity receipt and explicit
 exclusions. Import validates the archive and restores into an empty destination.
 After import, run setup to establish the owner and local configuration. Auth,
-private settings and transient runtime state are excluded. Remote
+private settings and transient runtime state are excluded. Personal notification
+inboxes, read state and preferences stay with local sign-in identities. Both
+local exports and hosted books backups list those tables among their exclusions.
+After a restore, each person starts with an empty inbox and default preferences. Remote
 transfer is unsupported by the maintained references and fails visibly.
 
 Real deployment uses the owner-account procedure and its private credentials.

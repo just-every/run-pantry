@@ -11,6 +11,7 @@ import { retentionItems } from './retention'
 import { customerDeposit } from '../customer-deposits/store'
 import { unbilledTime } from './time'
 import { pendingErased } from '../webhooks/erasure'
+import { personalNotificationTables } from './member'
 
 export async function erasurePreview(c: Context, input: Data) {
   must(c.actor,'owner')
@@ -76,6 +77,10 @@ export async function erasurePreview(c: Context, input: Data) {
   const values=person?[subject.name,subject.email,subject.phone].filter(Boolean):await erasureValues(c.db,subject,member,posted)
   const copies=await eraseCopies(c.db,{id,member:member||person,memberEmail:member?id:undefined,posted,values,marker:MARKER,erasureId:'preview',at:new Date().toISOString()})
   if(member) {
+    for (const table of personalNotificationTables) {
+      const row = await one(c.db, `SELECT count(*) AS n FROM ${table} WHERE operator_id IN (SELECT id FROM oa_operators WHERE email=? AND role<>'owner')`, id)
+      if (row?.n) classes.push({ table, action: 'removed', count: row.n, reason: 'Personal inbox and notification preferences' })
+    }
     const delegations=(copies.counts.pt_members?.delegationsRemoved??0)+JSON.parse(parent.time_people).length
     if(delegations)classes.push({table:'pt_members.time_people',action:'removed',count:delegations,reason:'Erased identities and the former member’s own time delegation are removed'})
   }

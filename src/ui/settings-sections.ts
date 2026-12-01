@@ -10,6 +10,7 @@ export const SETTINGS_GROUPS = ['You and your people', 'Your business', 'Getting
 
 export const SECTIONS: Section[] = [
   { slug: 'you', group: 'You and your people', title: 'You, the owner', lead: 'Your name and sign-in email.' },
+  { slug: 'notifications', group: 'You and your people', title: 'Notification preferences', lead: '' },
   { slug: 'people', group: 'You and your people', title: 'People and permissions', lead: 'Who works in these books, what each role may see, and who may approve their own invoices.' },
   { slug: 'business', group: 'Your business', title: 'Business details', lead: 'Choose your shared Business first, then confirm the accounting details for these books.', heading: state => state.settings.entity ? 'Business details' : 'Set up the business' },
   { slug: 'dimensions', group: 'Your business', title: 'Classes, locations and projects', lead: 'Tracking and required coding.' },
@@ -35,8 +36,10 @@ export const onThisComputer = () => typeof window !== 'undefined' && ['127.0.0.1
 /** Whether this viewer has anything on the section's page: the owner everything (texting needs
  * no business, payments and payroll do), everyone else the shared cards once the business exists. */
 export function sectionOpen(slug: string, state: D, local = onThisComputer()) {
+  if (slug === 'notifications') return true
   const business = !!state.settings.entity
   if (state.actor.can.owner) return slug === 'hosting' ? local : slug === 'stripe' || slug === 'payroll' ? business : true
+  if (['sales', 'payables-clerk', 'time-only'].includes(state.actor.role) || state.actor.policy?.bankAccounts != null) return false
   return slug === 'business' || (SHARED_SECTIONS.includes(slug) && business)
 }
 

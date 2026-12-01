@@ -423,6 +423,7 @@ test('PAY-001 customers pay by card or ACH from the invoice link through the bus
   Object.assign(s2, { status: 'complete', pi: { id: 'pi_ach', status: 'processing', amount_received: 0, latest_charge: null } })
   assert.match((await h.send(achPage + '?checkout=cs_test_2')).value, /bank payment is processing/)
   assert.equal((await invoiceOf(h, ach.id)).open_cents, 90000)
+  assert.deepEqual((await h.view('notifications')).alerts.map(a => a.reference), ['pi_card'])
   const erasure = await h.command('erasure.preview', { kind: 'contact', id: ach.customer_id })
   assert.ok(erasure.blockers.some(b => b.kind === 'provider-payment' && b.reason === 'pending provider payment'))
   await h.command('erasure.execute', { kind: 'contact', id: ach.customer_id, fingerprint: erasure.fingerprint, requester: 'Customer', channel: 'email', reason: 'Privacy request', confirm: 'ERASE' }, h.owner, 409)
@@ -447,10 +448,15 @@ test('PAY-001 customers pay by card or ACH from the invoice link through the bus
   // Repeating the confirmation records nothing twice.
   await h.send(cardPage + '?checkout=cs_test_1'); await h.cron()
   assert.equal((await h.view('sales')).payments.filter(p => p.bank_name === 'Stripe balance').length, 2)
+  const alerts = (await h.view('notifications')).alerts
+  assert.deepEqual(alerts.map(a => [a.kind, a.reference, a.amount]).sort(), [
+    ['payment-received', 'pi_ach', 90000], ['payment-received', 'pi_card', 240000],
+  ])
 
   // RER Managed has no route out to Stripe yet: the customer is told how to pay, and connecting is refused.
   const m = await harness({ bindings: { RER_INSTALLATION_ID: 'inst_test', RER_MANAGEMENT_ORIGIN: 'https://manage.runeditrun.example' } }); t.after(() => m.close())
   const ms = await setup(m), minv = await ms.issue('Cedar Studio', '2026-10-01', '2026-10-31', '400.00')
+  assert.deepEqual((await m.view('notifications')).alerts, [], 'The same owner email in another installation has a separate inbox')
   await m.command('invoice.send', { id: minv.id })
   const managedPage = await m.send(linkIn(m.mail.at(-1)))
   assert.match(managedPage.value, /How to pay/); assert.doesNotMatch(managedPage.value, /Pay by card|RER Managed|Stripe/)

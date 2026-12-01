@@ -17,6 +17,7 @@ import { billLifecycle } from './bill-lifecycle'
 import { METHODS } from './contractors'
 import { requiresOwner } from './receipts/draft-approval'
 import { billRulePayload, billRules, manualBillPostingApproval } from './bill-approval'
+import { paymentReceivedAlert } from './notifications/delivery'
 import { takeEarlyDiscounts } from './early-payment'
 
 const billLineDetails = `SELECT l.*, s.id IS NOT NULL AS expense_eligible, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
@@ -80,7 +81,9 @@ export function postBill(actor: Actor, b: { id: string; journalId: string; payab
     .map(({ amount,...tags }) => ({ ...tags, accountId:b.payable, debit:0, credit:amount, memo:`${b.vendor.name} ${b.reference}`, contactId:b.vendor.id }))
   const lines: Line[] = [...b.lines.map(l => ({ ...dimensionTags(l), accountId: l.account_id, debit: l.amount_cents, credit: 0, memo: l.description })), ...controls]
   return [...nativeApprovalAuthority(actor, 'bill', b.total), ...entryStatements({ id: b.journalId, date: b.date, memo: `Bill ${b.reference} — ${b.vendor.name}`, sourceKind: 'bill', sourceId: b.id, preparedBy: actor.email, preparedKind: 'person', lines }, actor.email),
-    q("UPDATE pt_bills SET status = 'posted', journal_id = ?, revision = ? WHERE id = ? AND status = 'draft'", b.journalId, uid(), b.id), changed()]
+    q(`UPDATE pt_bills SET status = 'posted', journal_id = ?, revision = ?,
+      submitted_revision = CASE WHEN submitted_revision = revision THEN submitted_revision END
+      WHERE id = ? AND status = 'draft'`, b.journalId, uid(), b.id), changed()]
 }
 
 export async function billPostingPlan(c: Pick<Context, 'db' | 'actor'>, b: Data) {
@@ -156,6 +159,7 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
     q('INSERT INTO pt_payments (id, direction, contact_id, payment_date, amount_cents, bank_account_id, reference, memo, method, card_last4, journal_id, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, direction, who_.id, day, amount, bank.id, optionalText(b.reference, 'Reference', 80), optionalText(b.memo, 'Memo', 500), method, cardLast4, journalId, actor.email, now()),
     ...early.before, ...early.allocations.map(a => allocationInsert(actor, id, received ? 'invoice' : 'bill', a, day)), ...allocated.guards, ...early.after,
+    ...(received ? [paymentReceivedAlert(id)] : []),
     audit(who(actor), 'payment.record', 'payment', id, { ...dimensionTags(b), direction, amount, method, cardLast4, allocations: early.allocations }),
   ]
   return { id, journalId, bankLedgerAccount: bank.account_id, statements, signed: received ? amount : -amount }
