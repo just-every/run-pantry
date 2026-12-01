@@ -23,6 +23,7 @@ import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { books } from './books.mjs'
 import { worker, TOKEN } from './worker.mjs'
+import { providerWorker } from './provider-worker.mjs'
 import { vendorCreditJourney } from './vendor-credit-journey.mjs'
 import { taxformJourney } from './taxform-journey.mjs'
 import { businessCarryJourney } from './business-carry-journey.mjs'
@@ -223,7 +224,12 @@ test('REPORT-002 every report opens by clicking it, at 1440 and 390, and a payme
 })
 
 test('BILL-002 owner reviews coding, original documents and vendor history, approves from phone and reapproves changed lines', async t => {
-  const app = await worker(); t.after(() => app.close())
+  const mail = []
+  const app = await providerWorker({ bindings: { MAIL_PROVIDER: 'resend', MAIL_API_KEY: 'synthetic-mail-key' }, outbound: async request => {
+    assert.equal(new URL(request.url).href, 'https://api.resend.com/emails')
+    mail.push(await request.json())
+    return Response.json({ id: `mail-${mail.length}` })
+  } }); t.after(() => app.close())
   const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] }); t.after(() => browser.close())
   const owner = await browser.newContext()
   const boot = await owner.request.post(`${app.origin}/auth/bootstrap`, { headers: { origin: app.origin }, data: { token: TOKEN, displayName: 'Rosa Rivera' }, maxRedirects: 0 })
@@ -271,7 +277,9 @@ test('BILL-002 owner reviews coding, original documents and vendor history, appr
     assert.equal(await page.getByLabel('Spend to',{exact:true}).inputValue(),'2026-09-30')
     await page.evaluate(()=>window.scrollTo(0,0))
     await page.screenshot({ path: `/tmp/sx-pantry-c43-vendor-${width}.png`, fullPage: true })
-    await taxformJourney({ page, context, app, command, vendor, width })
+    await taxformJourney({ page, context, app, command, vendor, width, mail })
+    // Each viewport must start with stale authorization, even though both reuse the owner's session.
+    await app.db.prepare('UPDATE oa_step_up_challenges SET consumed_at=? WHERE consumed_at IS NOT NULL').bind(Date.now() - 301000).run()
     await page.goto(`${app.origin}/app/sales/bill/${bill.id}`)
     await page.getByRole('heading', { name: `Brightline Software BL-${width}`, exact: true }).waitFor()
     await page.getByRole('heading', { name: 'Brightline Software · vendor history' }).waitFor()

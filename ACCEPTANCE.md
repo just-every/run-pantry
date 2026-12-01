@@ -1894,7 +1894,7 @@ Core · target · **partial** · Register R-6
 5. See a state that needs its own filing listed with its file.
 
 **Evidence.** `src/pantry/contractor-export.ts`, `src/ui/contractors.tsx`, `tests/api/iris-nec.test.mjs`, `tests/app/taxform-journey.mjs`
-**Gap.** After year-end, the owner or unmasked accountant can download a federal 1099-NEC CSV for tax years 2022–2025 using the matching blank IRIS Taxpayer Portal template, complete US filing details and fresh full-TIN confirmation. Portal upload validation, later templates, other form types, Pantry Connect transmission, acknowledgments, corrections and state filings remain open under R-6.
+**Gap.** After year-end, the owner or unmasked accountant can download a federal 1099-NEC CSV for tax years 2022–2025 using the matching blank IRIS Taxpayer Portal template, complete US filing details and fresh full-TIN confirmation. The fiscal year-end checklist points to the download, and Settings lists the data the filer uploads and the IRS portal fee. Local tests assert published column positions, exact compensation, blank unused dollar fields and the native confirmation flow. Portal upload validation remains open. Later templates, other form types, Pantry Connect transmission, acknowledgments, corrections and state filings remain open under R-6.
 
 #### CONNECT-004 — Fees, steps and data shown before connecting
 

@@ -25,7 +25,7 @@ export async function dataFlows(c: Context) {
   ])
   const texting=await one(c.db,'SELECT enabled,account_sid_sealed FROM pt_texting WHERE id=1')
   const mailProvider=String(c.env.MAIL_PROVIDER??'development')
-  const states: Record<string, { connected: boolean; detail: string; unavailable?: string }> = {
+  const states: Record<string, { connected: boolean; detail: string; unavailable?: string; manual?: boolean }> = {
     twilio: { connected:!!texting?.account_sid_sealed, detail:texting?.enabled?'Test messaging enabled':'Test messaging off' },
     qbo: {connected:!!qbo,detail:qbo?`Company ending ${String(qbo.realm_id).slice(-4)} · ${qbo.environment}`:'No QuickBooks company connected'},
     inkwell: { connected: false, detail: 'Owner-requested previews only; no saved credential or ongoing connection' },
@@ -34,6 +34,7 @@ export async function dataFlows(c: Context) {
     plaid: { connected: feeds.some(f=>f.status==='active'||f.status==='relink'), detail: feeds.map(f=>`${f.institution_name}: ${f.status}`).join('; ') || 'No bank connected', ...(!plaidAvailability(c.env).available ? {unavailable:'Application keys or this hosting path are unavailable; statement files still work.'}: {}) },
     stripe: { connected: !!stripe, detail: stripe?`${stripe.account_name} · ${stripe.country} account · settles ${String(stripe.settlement_currency).toUpperCase()}`:'No Stripe account connected', ...(managedInstall(c.env)?{unavailable:'This hosting path cannot reach Stripe.'}:{}) },
     gusto: { connected: !!gusto, detail: gusto?.company_name ?? 'No payroll company connected', ...(!gustoAvailability(c.env).available?{unavailable:'Application keys or this hosting path are unavailable.'}:{}) },
+    iris: { connected: false, manual: true, detail: 'Manual CSV upload using the business’s own TCC' },
     xero: { connected: xero?.status==='connected', detail: xero?.tenant_name ?? 'No Xero organisation connected', ...(!xeroAvailability(c.env).available?{unavailable:'Application keys or this hosting path are unavailable; report files still work.'}:{}) },
     model: { connected:'config' in model, detail:'config' in model?`${model.config.provider} · ${model.config.model} · ${new URL(model.config.endpoint).host}`:'Manual capture; model reading and reasoning are off' },
     mail: { connected:!['development','rer','none'].includes(mailProvider)&&!!c.env.MAIL_API_KEY, detail: mailProvider==='development'?'Local mail is suppressed':mailProvider==='none'?'Email is off (deployed with MAIL_PROVIDER=none)':mailProvider, ...(mailProvider==='rer'?{unavailable:'Managed mail is a Base route; Pantry Connect mail is unavailable.'}:{}) },

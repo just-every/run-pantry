@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "8d90e713c2c11e2fc2210d6f0aa48f9b3e6a9c6a5839528dbae838b781a7d57e",
+      "sha256": "bd26741170d594a05dfd665889033bd004fd1903c85982271d9b636f4dd01a65",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e1b05c35495ad3c9ac4df160dccb2ed53f0966cdfbe97244709b335438e3989b",
+      "sha256": "e37935f1973b96781996ed959ea132814af70e073d9740a3ca350510cce0c53f",
       "executable": false
     },
     "DEMO.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "docs/reports.md": {
-      "sha256": "5538c7187297f1e9dc2cfcddeb4a7f9231d7ba0853952ced5ae082ae9e2c7875",
+      "sha256": "7ead09b13be22d4cbff1a453e54bac5cb2196f89a64ed18239e08d7e62ffc64e",
       "executable": false
     },
     "docs/sales-and-bills.md": {
@@ -4640,7 +4640,7 @@
       "executable": false
     },
     "src/pantry/contractor-export.ts": {
-      "sha256": "f0e4bbeb98fe167297a34a3d8e070249f17f08a01053e0229d34a5a2e1b49f62",
+      "sha256": "16b59c452c4dfde2096fe760cf3afecf8cd41f1692257447c7cd9d9b3b56fbd8",
       "executable": false
     },
     "src/pantry/contractor-tin.ts": {
@@ -4816,11 +4816,11 @@
       "executable": false
     },
     "src/pantry/data-flows.ts": {
-      "sha256": "4ea9420b34be71ed7db0e1b262321aa95c784edad580d6b52be3b6b62c3c9cf3",
+      "sha256": "6765dab93e99e21ec11e2e85ce3727c811e1f9c505e2db4e8b863ff2ae340731",
       "executable": false
     },
     "src/pantry/data-services.ts": {
-      "sha256": "ead054c04a177ae2f54c31c0106c115a9d20b317c30ec20d78c4dbb1561bfd53",
+      "sha256": "16be148f85331ca626ad3b4d66298155f82bb62b2f9b87800dd17cecb89cd0f2",
       "executable": false
     },
     "src/pantry/db.ts": {
@@ -5280,7 +5280,7 @@
       "executable": false
     },
     "src/pantry/iris-nec-template.ts": {
-      "sha256": "2fa06a38116ad7a70ff2b31ce5349e778058e7a6c2fa69aa172a035981ec1845",
+      "sha256": "4f9dd6464d0dc3a238eef5a5c447a24296f2151964afd02758b7d1729de22e7a",
       "executable": false
     },
     "src/pantry/issuing-limits.ts": {
@@ -5996,7 +5996,7 @@
       "executable": false
     },
     "src/pantry/year-end-checks.ts": {
-      "sha256": "0956687deccd8f94e1621c7bbb270d9a8a66b45aeaebf5bae4a594320c3de9dd",
+      "sha256": "01fd04cb8370050d18589bde8a294e187700d7ead537737fe8ff92d4476ef137",
       "executable": false
     },
     "src/pantry/year-end.ts": {
@@ -6576,7 +6576,7 @@
       "executable": false
     },
     "src/ui/contractors.tsx": {
-      "sha256": "cd205691b418d4895ee7bebdae8b308509368a26b1ff936379840d799ee2cd5d",
+      "sha256": "07031bc19572160380bd024b8057d98a5285a8cb20558787dcd0ff972c68d3b1",
       "executable": false
     },
     "src/ui/currency.tsx": {
@@ -6616,7 +6616,7 @@
       "executable": false
     },
     "src/ui/data-flows.tsx": {
-      "sha256": "21d5e777ccc4b722bee3a20fad80897fd76e9ca3cc17d438b4be15dd0308008c",
+      "sha256": "52cf1a659f1cef47d63b9a015ff73d1cd74bfd06752476a375b344159fd8ecbf",
       "executable": false
     },
     "src/ui/deposit-proposal.tsx": {
@@ -7168,7 +7168,7 @@
       "executable": false
     },
     "tests/api/iris-nec.test.mjs": {
-      "sha256": "6f6aa64e3a5953509c827a6bf4f1233546fd042d0ab460feb3d0bdc622847f7a",
+      "sha256": "efdc435041f57523f33be8b035e9233a739e9c6d54a3d976d358919f0ef20663",
       "executable": false
     },
     "tests/api/late-discount-journey.mjs": {
@@ -7352,7 +7352,7 @@
       "executable": false
     },
     "tests/app/app.test.mjs": {
-      "sha256": "7ade37e676e849ef8814824a90791f951b2ed6651fca3ea1ab383eeaf5e9747a",
+      "sha256": "9f0768a08374806dcda505310baee4d609662a7e797e8e6b2f7f9a7f5b64b912",
       "executable": false
     },
     "tests/app/approved-adjustments-journey.mjs": {
@@ -7444,7 +7444,7 @@
       "executable": false
     },
     "tests/app/data001-journey.mjs": {
-      "sha256": "a35e7c342ed087d4ee03f219de59d955dc075ac40b25bfff4314570f5d0456f9",
+      "sha256": "f120656f50dcc31b328139a7233311583123c098321da50b97c8e48955f43018",
       "executable": false
     },
     "tests/app/deposits.test.mjs": {
@@ -7576,7 +7576,7 @@
       "executable": false
     },
     "tests/app/taxform-journey.mjs": {
-      "sha256": "79cbbcacb097d122ff50f3c9b63f4587b939d117bc30928b143ee101183e3dbb",
+      "sha256": "6ae07580202d4571f6fde116d89670283170fe30d31ba3ad102d43c4cdd84a84",
       "executable": false
     },
     "tests/app/texting-journey.mjs": {

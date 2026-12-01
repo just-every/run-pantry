@@ -40,9 +40,10 @@ test('CONNECT-003 IRIS 1099-NEC download follows the published layouts and requi
   await pay(under, '2025-10-02', '599.99', 'ach')
 
   const payer = { tinType: 'EIN', tin: '00-0000456', nameType: 'B', legalName: 'Synthetic Books',
-    address: '22 Example Street', address2: 'Suite 3', city: 'Portland', state: 'ME', zip: '04101' }
+    address: '22 Example Street', address2: 'Suite 3', city: 'Portland', state: 'ME', zip: '04101', phone: '(207) 555-0100' }
   const body = { template: template2025, payer, recipients: {
-    [individual.id]: { tinType: 'ITIN', firstName: 'Pat', middleName: 'K', lastName: 'Synthetic' },
+    [company.id]: { legalName2: 'Alder Division', address2: 'Suite 4' },
+    [individual.id]: { tinType: 'ITIN', firstName: 'Pat', middleName: 'K', lastName: 'Synthetic', address2: 'Apartment 2' },
   } }
   const route = year => `/api/pantry/reports/contractors/${year}/1099-nec.iris.csv`
   const exportFile = (input = body, year = 2025, cookie = h.owner) => h.send(route(year), input, { cookie })
@@ -75,10 +76,12 @@ test('CONNECT-003 IRIS 1099-NEC download follows the published layouts and requi
   await saveTax(individual, { backupWithholding: false })
   await refuses(409, /payer TIN/, { ...body, payer: { ...payer, tin: '' } })
   await refuses(409, /US state and ZIP code for payer/, { ...body, payer: { ...payer, zip: '' } })
+  await refuses(409, /US phone number for the payer/, { ...body, payer: { ...payer, phone: '+1 207 555 0100' } })
   await refuses(409, /Recipient Pat K Synthetic first name/, { ...body, recipients: { [individual.id]: { tinType: 'ITIN' } } })
   await refuses(409, /Choose SSN or ITIN/, { ...body, recipients: { [individual.id]: { tinType: 'EIN' } } })
   await refuses(409, /tax year 2025/, { ...body, template: template2024 })
   await refuses(409, /tax year 2025/, { ...body, template: template2025.replace('Form Type,Tax Year', 'Tax Year,Form Type') })
+  await refuses(409, /valid CSV record/, { ...body, template: template2025.replace('Form Type,', '"Form Type"*,') })
   await refuses(409, /blank 1099-NEC template/, { ...body, template: template2025 + '1099-NEC,2024\n' })
   await refuses(409, /no IRS 1099-NEC template layout/, body, 2026)
   await refuses(409, /No 1099-NEC forms are due/, { ...body, template: template2024 }, 2023)
@@ -88,11 +91,11 @@ test('CONNECT-003 IRIS 1099-NEC download follows the published layouts and requi
 
   const suffix = ','.repeat(13)
   const payerCells = ['EIN', '00-0000456', 'B', 'Synthetic Books', '', '', '', '', '',
-    'US', '22 Example Street', 'Suite 3', 'Portland', 'ME', '04101', '', '']
-  const businessCells = ['EIN', '00-0000123', 'B', 'Alder Synthetic Services', '', '', '', '', '',
-    'US', '7 Example Road', '', 'Boston', 'MA', '021080001', '', '', 'N']
+    'US', '22 Example Street', 'Suite 3', 'Portland', 'ME', '04101', 'D', '2075550100']
+  const businessCells = ['EIN', '00-0000123', 'B', 'Alder Synthetic Services', 'Alder Division', '', '', '', '',
+    'US', '7 Example Road', 'Suite 4', 'Boston', 'MA', '021080001', '', '', 'N']
   const personCells = ['ITIN', '900-00-0789', 'I', '', '', 'Pat', 'K', 'Synthetic', '',
-    'US', '8 Example Way', '', 'Portland', 'ME', '04101', '', '', 'N']
+    'US', '8 Example Way', 'Apartment 2', 'Portland', 'ME', '04101', '', '', 'N']
   const result = await exportFile()
   assert.equal(result.status, 200)
   assert.equal(result.headers.get('content-disposition'), 'attachment; filename="pantry-1099-nec-iris-2025.csv"')
@@ -100,23 +103,38 @@ test('CONNECT-003 IRIS 1099-NEC download follows the published layouts and requi
   assert.equal(result.headers.get('x-pantry-tin'), 'full')
   assert.deepEqual(result.value.split('\r\n'), [
     template2025.trimEnd(),
-    ['1099-NEC', '2025', ...payerCells, ...businessCells, '634.57', 'N', '', '0.00'].join(',') + suffix,
-    ['1099-NEC', '2025', ...payerCells, ...personCells, '1200.90', 'N', '', '0.00'].join(',') + suffix,
+    ['1099-NEC', '2025', ...payerCells, ...businessCells, '634.57', 'N', '', ''].join(',') + suffix,
+    ['1099-NEC', '2025', ...payerCells, ...personCells, '1200.90', 'N', '', ''].join(',') + suffix,
     '',
   ])
   const earlier = await exportFile({ ...body, template: template2024 + '1099-NEC,2024\n' }, 2024)
   assert.equal(earlier.status, 200)
   assert.deepEqual(earlier.value.split('\r\n'), [
     template2024.trimEnd(),
-    ['1099-NEC', '2024', ...payerCells, ...businessCells, '900.07', 'N', '0.00'].join(',') + suffix,
+    ['1099-NEC', '2024', ...payerCells, ...businessCells, '900.07', 'N', ''].join(',') + suffix,
     '',
   ])
+
+  const other = await harness()
+  t.after(() => other.close())
+  await books(other)
+  assert.equal((await other.send(route(2025), body, { cookie: h.owner })).status, 401)
+  await other.command('contractor.step-up', {})
+  const otherProof = new URL(other.mail.at(-1).text.match(/http:\/\/[^\s]+\/auth\/confirm\?token=[^\s]+/)[0]).searchParams.get('token')
+  assert.equal((await other.send('/auth/confirm', { token: otherProof }, { cookie: other.owner })).status, 303)
+  const isolated = await other.send(route(2025), body, { cookie: other.owner })
+  assert.equal(isolated.status, 409)
+  assert.equal(isolated.value.error, 'No 1099-NEC forms are due for 2025')
+
+  const readiness = (await h.view('year-end/2025')).checks.find(check => check.key === 'year-end-1099')
+  assert.match(readiness.detail, /Prepare the federal 1099-NEC CSV in Reports → Contractors/)
 
   const activity = await h.view('activity')
   const downloads = activity.audit.filter(row => row.action === 'contractor.1099-csv').map(row => JSON.parse(row.detail))
   assert.deepEqual(downloads.map(row => row.forms).sort(), [1, 2])
   assert.ok(downloads.every(row => row.fullTin && row.format === 'iris-csv'))
-  assert.doesNotMatch(JSON.stringify(activity), /00-0000456|00-0000123|900-00-0789/)
+  assert.ok(activity.audit.some(row => row.action === 'report.issued' && JSON.parse(row.detail).name === 'IRIS 1099-NEC · 2025'))
+  assert.doesNotMatch(JSON.stringify(activity), /00-0000456|00-0000123|900-00-0789|Alder Division|Suite 4|2075550100/)
   await h.db.prepare('UPDATE oa_step_up_challenges SET consumed_at=? WHERE consumed_at IS NOT NULL').bind(Date.now() - 301000).run()
   await refuses(403, /Confirm your sign-in/)
 })

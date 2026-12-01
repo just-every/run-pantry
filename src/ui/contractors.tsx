@@ -85,11 +85,20 @@ function IrisDownload({ year, path, recipients }: { year: number; path: string; 
       <Field label="Payer city" name="city" maxLength={40} required />
       <Field label="Payer mailing state" name="state" required options={state.settings.choices.states.map((s: string) => ({ value: s, label: s }))} />
       <Field label="Payer ZIP code" name="zip" maxLength={12} inputMode="numeric" required />
+      <Field label="Payer US phone" name="phone" type="tel" maxLength={14} />
       {personal.map(c => recipientName(c, true))}
       {businesses.length > 0 && <details className="field-wide">
         <summary>Individual recipients with an EIN</summary>
         <p>Enter the individual name for any EIN reported under an individual name.</p>
         {businesses.map(c => recipientName(c, false))}
+      </details>}
+      {recipients.length > 0 && <details className="field-wide">
+        <summary>Additional recipient lines</summary>
+        {recipients.filter(c => c.tax).map(c => <fieldset key={c.id} className="grid-form">
+          <legend>{c.tax.legalName}</legend>
+          {c.tax.tinKind === 'ein' && <Field label="Business name line 2" name={`${c.id}.legalName2`} maxLength={40} />}
+          <Field label="Street address line 2" name={`${c.id}.address2`} maxLength={35} />
+        </fieldset>)}
       </details>}
     </Form>
   </details>

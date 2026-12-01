@@ -26,6 +26,7 @@ const states = [1, 2].flatMap(n => [`State ${n}`, `State ${n} - State Tax Withhe
 const canonical = (header: string) => header.trim().toLowerCase()
   .replace(/[,*]/g, '').replace(/\s+/g, ' ')
   .replace(/^(combined federal\/state filing)( \(cf\/sf\))?( check all states that apply\.?)?$/, '$1')
+const csvHeader = /^(?:"(?:[^"]|"")*"|[^",\r\n]*)(?:,(?:"(?:[^"]|"")*"|[^",\r\n]*))*$/
 
 export function irisNecHeader(template: unknown, year: number) {
   requireThat(typeof template === 'string' && template.length > 0 && template.length <= 8192,
@@ -38,6 +39,8 @@ export function irisNecHeader(template: unknown, year: number) {
     if (!quoted && (char === '\r' || char === '\n')) break
   }
   const line = template.slice(0, end)
+  requireThat(csvHeader.test(line.replace(/^\uFEFF/, '')),
+    'The IRS template header must be a valid CSV record', 409)
   const [header] = csvRows(line)
   const fields = [
     ...payer, ...recipient, 'Office Code', 'Form Account Number', '2nd TIN Notice',

@@ -61,6 +61,8 @@ function filingAddress(input: Data, label: string) {
 
 function irisAmount(cents: number) {
   requireThat(Number.isSafeInteger(cents) && cents >= 0, 'Review the 1099-NEC amount before filing', 409)
+  // Publication 5717 directs filers to leave zero-dollar amount cells blank.
+  if (cents === 0) return ''
   const digits = String(cents).padStart(3, '0')
   return `${digits.slice(0, -2)}.${digits.slice(-2)}`
 }
@@ -89,8 +91,12 @@ export async function irisNecExport(ctx: Context, year: number) {
   requireThat(['I', 'B'].includes(payer.nameType), 'Choose the payer name type', 409)
   const payerIdentity = payerTinType === 'EIN' ? `${payerTin.slice(0, 2)}-${payerTin.slice(2)}`
     : `${payerTin.slice(0, 3)}-${payerTin.slice(3, 5)}-${payerTin.slice(5)}`
+  const payerPhone = typeof payer.phone === 'string' ? payer.phone.trim() : ''
+  requireThat(!payerPhone || /^(\d{10}|\d{3}-\d{3}-\d{4}|\(\d{3}\) \d{3}-\d{4})$/.test(payerPhone),
+    'Enter a ten-digit US phone number for the payer', 409)
   const payerColumns = ['1099-NEC', String(year), payerTinType, payerIdentity,
-    ...filingName(payer.nameType === 'I', payer, 'Payer'), ...filingAddress(payer, 'payer'), '', '']
+    ...filingName(payer.nameType === 'I', payer, 'Payer'), ...filingAddress(payer, 'payer'),
+    payerPhone ? 'D' : '', payerPhone.replace(/\D/g, '')]
   const rows: string[][] = [], identities = new Set<string>()
   for (const { form, tax, identity } of await necFilingRecipients(ctx.db, report.forms, { env: ctx.env, checks })) {
     const details = body.recipients?.[form.id] ?? {}
@@ -101,8 +107,8 @@ export async function irisNecExport(ctx: Context, year: number) {
     requireThat(!identities.has(identityKey), 'Review duplicate recipient tax identities before filing', 409)
     identities.add(identityKey)
     const person = tinType !== 'EIN' || Boolean(details.firstName || details.middleName || details.lastName || details.suffix)
-    const name = filingName(person, person ? details : { legalName: tax.legal_name }, label)
-    rows.push([...payerColumns, tinType, identity, ...name, ...filingAddress(tax, label),
+    const name = filingName(person, person ? details : { legalName: tax.legal_name, legalName2: details.legalName2 }, label)
+    rows.push([...payerColumns, tinType, identity, ...name, ...filingAddress({ ...tax, address2: details.address2 }, label),
       '', '', 'N', irisAmount(form.box1), 'N', ...(hasBox3 ? [''] : []), irisAmount(form.box4),
       ...Array<string>(13).fill('')])
   }
