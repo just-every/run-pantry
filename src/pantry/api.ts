@@ -66,6 +66,7 @@ import { queueCommands } from './bank-queue'
 import { matchCommands } from './matching'
 import { reconcileCommands, reconciliationState } from './reconcile'
 import { yearEndCommands, yearEndState, adjustingEntries } from './year-end'
+import { saveTaxTrialBalanceMapping, taxTrialBalance, ultraTaxWorksheet } from './tax-trial-balance'
 import { reportPdf } from './report-pdf'
 import { closeCommands, closeState } from './close'
 import { continuousCheckCommands, continuousChecksView } from './continuous/run'
@@ -150,6 +151,7 @@ import { statement } from './statements/store'
 const commands: Record<string, Command> = {
   ...invoiceRefundCommands,
   ...salesTaxFilingCommands,
+  'tax-trial-balance.save': saveTaxTrialBalanceMapping,
   ...autopayCommands, ...textingCommands, ...statementCommands,
   ...taxReminderCommands,...taxReadinessCommands,...w9Commands, ...currencyCommands,...archiveCommands,...collectionCommands, ...standingCommands, ...learningCommands, ...assetCommands, ...dimensionCommands, ...siblingCommands,
   'stripe.events-compare': { need:'owner', async run(c) { await run(c.db,[authority(c.actor,'owner')]); return compareStripeEvents(c.env,c.db,true) } }, ...paymentNoticeCommands, ...invoiceVoidCommands, ...refundCommands, ...customerCreditCommands, ...lateDiscountCommands, ...approvedWriteOffCommands, ...lateFeeCommands, ...estimateCommands, ...customerDepositCommands, ...accessPolicyCommands, ...timeCommands, ...webhookCommands, ...erasureCommands, ...issuingLimitCommands, ...invoiceDocumentCommands, ...discountCommands, ...earlyPaymentCommands, ...billLifecycleCommands, ...recurringBillCommands, ...customReportCommands, ...itemCommands, ...salesReceiptCommands, ...checkCommands, ...budgetCommands, ...recognitionCommands, ...recurringJournalCommands, ...transferCommands, ...billApprovalCommands, ...exemptionCommands, ...nexusCommands, ...reviewCommands, ...writeOffCommands, ...settingsCommands, ...accountCommands, ...cashFlowCommands, ...contactCommands, ...journalCommands, ...invoiceCommands, ...billableExpenseCommands, ...payableCommands, ...vendorCreditCommands,
@@ -275,6 +277,8 @@ view('bank/rules', async ctx => rulesView(ctx.db))
 view('bank/feeds', async ctx => feedsView(ctx))
 view('reconciliation/:statement', async (ctx, c) => { const r = await reconciliationState(ctx.db, c.req.param('statement')!); return { ...r, depositNotes: await depositNotes(ctx.db, r.lines), depositProposals: await depositProposals(ctx.db, r.lines), recordedPayments: await recordedPaymentCandidates(ctx.db, r.lines) } })
 view('year-end/:year', async (ctx, c) => yearEndState(ctx.db, Number(c.req.param('year'))))
+view('year-end/:year/tax-trial-balance', async (ctx, c) => taxTrialBalance(ctx.db, Number(c.req.param('year'))))
+api.get('/api/pantry/year-end/:year/ultratax.xlsx', async c => ultraTaxWorksheet(await reader(c), Number(c.req.param('year')), c.req.query('revision')))
 api.get('/api/pantry/year-end/:year/adjusting-entries.pdf', async c => {
   const ctx = await reader(c), basis = await reportBasis(ctx.db, c.req.query('basis')), r = await adjustingEntries(ctx.db, Number(c.req.param('year')),await dimensionScope(ctx.db,c.req.query('dimension'),c.req.query('dimensionValue'))), entity = await one(ctx.db, 'SELECT legal_name FROM pt_entity WHERE id = 1')
   await recordReportIssue(ctx.db,who(ctx.actor),{kind:'report',name:`Adjusting entries · ${r.year}`,from:r.start,to:r.end,basis,report:'general-ledger'})

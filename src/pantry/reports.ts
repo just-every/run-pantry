@@ -4,26 +4,35 @@ import { dimensionOpenItems } from './dimensions/open-items'
 // report reads on the accrual or the cash basis (basis.ts) and names its basis.
 import { inDimension, type DimensionScope } from './dimensions/scope'
 import { daysBetween, longDay, requireThat, type Data } from './core'
-import { all, one } from './db'
+import { all, one, q } from './db'
 import { cashLines, sameOnCash, type Basis } from './basis'
 import { appliedAsOf, unappliedRows } from './open-items'
 
-type Balance = { id: string; code: string; name: string; type: string; subtype: string; debit: number; credit: number; net: number }
+type PostedBalance = { id: string; code: string; name: string; type: string; subtype: string; debit: number; credit: number }
+type Balance = PostedBalance & { net: number }
+const isIncomeStatement = (row: PostedBalance) => row.type === 'income' || row.type === 'expense'
 
-export async function balances(db: D1Database, to: string, from = '0000-01-01', basis: Basis = 'accrual', dimension?:DimensionScope): Promise<Balance[]> {
+function postedBalancesQuery(to: string, from: string, basis: Basis, dimension?: DimensionScope, fiscalStart?: string) {
   const kept = (basis === 'cash' ? `AND ${sameOnCash()}` : '')+(dimension?` AND l.${dimension.kind}_name = ?`:'')
+  const prior = fiscalStart ? ', SUM(CASE WHEN e.entry_date < ? THEN l.debit_cents - l.credit_cents ELSE 0 END) AS prior' : ''
+  const fiscalColumns = fiscalStart ? ', a.revision AS accountRevision, COALESCE(activity.prior, 0) AS prior' : ''
   // Select the dated postings before joining the chart. Opening balances and
   // comparison periods need not scan every line outside their own range.
-  const rows = await all(db, `WITH activity AS (
-      SELECT l.account_id, SUM(l.debit_cents) AS debit, SUM(l.credit_cents) AS credit
+  return q(`WITH activity AS (
+      SELECT l.account_id, SUM(l.debit_cents) AS debit, SUM(l.credit_cents) AS credit${prior}
       FROM pt_journal_entries e JOIN pt_journal_lines l ON l.entry_id = e.id
       WHERE e.status = 'posted' AND e.entry_date BETWEEN ? AND ? ${kept}
       GROUP BY l.account_id
     ) SELECT a.id, a.code, a.name, a.type, a.subtype,
-      COALESCE(activity.debit, 0) AS debit, COALESCE(activity.credit, 0) AS credit
+      COALESCE(activity.debit, 0) AS debit, COALESCE(activity.credit, 0) AS credit${fiscalColumns}
     FROM pt_accounts a LEFT JOIN activity ON activity.account_id = a.id
-    ORDER BY a.code`, from, to, ...(dimension?[dimension.value]:[]))
-  const out = rows.map(r => ({ ...r, debit: Number(r.debit), credit: Number(r.credit) })) as Balance[]
+    ORDER BY a.code`, ...(fiscalStart ? [fiscalStart] : []), from, to, ...(dimension ? [dimension.value] : []))
+}
+
+export async function balances(db: D1Database, to: string, from = '0000-01-01', basis: Basis = 'accrual', dimension?:DimensionScope): Promise<Balance[]> {
+  const query = postedBalancesQuery(to, from, basis, dimension)
+  const rows = await all<PostedBalance>(db, query.sql, ...query.params)
+  const out = rows.map(r => ({ ...r, debit: Number(r.debit), credit: Number(r.credit) }))
   if (basis === 'cash') {
     const byId = new Map(out.map(b => [b.id, b]))
     for (const l of await cashLines(db, from, to)) { if(!inDimension(l,dimension))continue;const b = byId.get(l.accountId)!; if (l.net > 0) b.debit += l.net; else b.credit -= l.net }
@@ -31,10 +40,27 @@ export async function balances(db: D1Database, to: string, from = '0000-01-01', 
   return out.map(b => ({ ...b, net: b.debit - b.credit }))
 }
 
-export async function trialBalance(db: D1Database, asOf: string, basis: Basis = 'accrual',dimension?:DimensionScope) {
-  const rows = (await balances(db, asOf, undefined, basis,dimension)).filter(r => r.net !== 0).map(r => ({ ...r, debitBalance: r.net > 0 ? r.net : 0, creditBalance: r.net < 0 ? -r.net : 0 }))
+function trialBalanceTotals<T extends { net: number }>(balances: T[]) {
+  const rows = balances.filter(r => r.net !== 0).map(r => ({ ...r, debitBalance: Math.max(r.net, 0), creditBalance: Math.max(-r.net, 0) }))
   const debit = rows.reduce((s, r) => s + r.debitBalance, 0), credit = rows.reduce((s, r) => s + r.creditBalance, 0)
-  return { basis, asOf,...(dimension?{dimension}:{}), rows, debit, credit, balanced: debit === credit }
+  return { rows, debit, credit, balanced: debit === credit }
+}
+
+export async function trialBalance(db: D1Database, asOf: string, basis: Basis = 'accrual',dimension?:DimensionScope) {
+  return { basis, asOf, ...(dimension ? { dimension } : {}), ...trialBalanceTotals(await balances(db, asOf, undefined, basis, dimension)) }
+}
+
+/** Tax hand-off uses this year's income and expenses and the ending balance
+ * sheet. Roll unclosed prior earnings into retained earnings for display only. */
+export async function fiscalTrialBalance(db: D1Database, start: string, end: string) {
+  const query = postedBalancesQuery(end, '0000-01-01', 'accrual', undefined, start)
+  const rows = await all<PostedBalance & { accountRevision: string; prior: number }>(db, query.sql, ...query.params)
+  const priorEarnings = rows.filter(isIncomeStatement).reduce((sum, row) => sum - row.prior, 0)
+  requireThat(!priorEarnings || rows.some(row => row.subtype === 'retained'), 'Add a retained earnings account to include unclosed prior-year earnings', 409)
+  const fiscalRows = rows.map(({ prior, ...row }) => ({
+    ...row, net: row.debit - row.credit - (isIncomeStatement(row) ? prior : row.subtype === 'retained' ? priorEarnings : 0),
+  }))
+  return { basis: 'accrual' as const, priorEarnings, ...trialBalanceTotals(fiscalRows) }
 }
 
 export async function generalLedger(db: D1Database, from: string, to: string, accountId?: string, basis: Basis = 'accrual',dimension?:DimensionScope) {

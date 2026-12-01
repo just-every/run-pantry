@@ -37,6 +37,11 @@ export async function hostedRestoreFlow(t) {
   })
   const reminderAuthority = db => db.prepare('SELECT follow_up_mail_owner_id FROM pt_books_agent WHERE id = 1').first('follow_up_mail_owner_id')
   assert.ok(await reminderAuthority(active.db), 'the source owner authorized reminders')
+  const entity = (await active.view('state')).settings.entity
+  await active.command('entity.save', {
+    legalName: entity.legal_name, state: entity.state, booksStart: entity.books_start,
+    entityType: 's-corporation', fiscalYearStart: 1, taxMethod: 'accrual', revision: entity.revision,
+  })
   const draft = await active.command('journal.save-draft', {
     date: '2026-09-30', memo: 'Synthetic hosted recovery purchase',
     lines: [{ accountId: acct['6500'], debit: '12.34' }, { accountId: acct['3000'], credit: '12.34' }],
@@ -140,6 +145,14 @@ export async function hostedRestoreFlow(t) {
   const csv = await active.send(csvPath, undefined, { cookie: active.owner })
   assert.equal(csv.status, 200)
   assert.equal(filing.miscForms[0].amount, 65000)
+  const taxPath = 'year-end/2026/tax-trial-balance'
+  const review = await active.view(taxPath)
+  const expense = review.rows.find(row => row.id === acct['6500'])
+  await active.command('tax-trial-balance.save', {
+    year: 2026, entityRevision: review.entityRevision, accountId: expense.id,
+    accountRevision: expense.accountRevision, revision: expense.revision, taxCode: '212',
+  })
+  const expectedTax = await active.view(taxPath)
   assert.equal(expected.bytes, binary.toString('hex'))
   assert.equal(expected.report.balanced, true)
   assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, rowsBeforeAddressInvoice + 3)
@@ -199,6 +212,7 @@ export async function hostedRestoreFlow(t) {
   assert.deepEqual(restoredInvoice.lines, issued.lines)
   const restoredDraft = await active.command('invoice.save-draft', invoiceInput)
   assert.deepEqual([restoredDraft.lines[0].tax_code, restoredDraft.tax_cents], [replacement.id, 64])
+  assert.deepEqual(await active.view(taxPath), expectedTax, 'restore preserves fiscal dates, mapping and account revisions')
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

@@ -12,7 +12,7 @@ import { calculateCustomReport } from '../custom-reports/calculate'
 import type { CustomReportDefinition, CustomReportDrillGraph } from '../custom-reports/types'
 import { reportFigure, type FigureQuery } from '../report-figures'
 
-export type ReportIssue = { kind: string; name: string; from: string; to: string; basis: Basis; report?: string; reports?: string[]; account?: string; payee?: string; columns?: string;dimension?:string;dimensionValue?:string; budgetId?: string; projectName?:string; definition?: CustomReportDefinition; definitions?: CustomReportDefinition[]; figure?: FigureQuery; customFigure?: { row: string; column: string; node?: string } }
+export type ReportIssue = { kind: string; name: string; from: string; to: string; basis: Basis; report?: string; reports?: string[]; account?: string; payee?: string; columns?: string;dimension?:string;dimensionValue?:string; budgetId?: string; projectName?:string; definition?: CustomReportDefinition; definitions?: CustomReportDefinition[]; figure?: FigureQuery; customFigure?: { row: string; column: string; node?: string }; revision?: string }
 // Activity is audit history, not a ledger-derived financial report. Recording
 // its own export as a financial issue would change the very history exported.
 const auditHistory = (issue: ReportIssue) => issue.report === 'audit-log' || issue.figure?.report === 'audit-log'

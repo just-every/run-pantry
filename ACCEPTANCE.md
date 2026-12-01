@@ -1554,8 +1554,8 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8 · Register 
 1. Map an S-corporation's chart, leave one account unmapped and see it listed.
 2. Map it, export to each format, and see each file's totals equal the year's trial balance.
 
-**Evidence.** `src/pantry/package.ts`, `tests/api/close.test.mjs`
-**Gap.** The trial balance is in the accountant package; tax-line mapping and tax-software formats do not exist.
+**Evidence.** `src/ui/year-end.tsx`, `src/pantry/tax-trial-balance.ts`, `tests/api/tax-trial-balance.test.mjs`, `tests/app/year-end.test.mjs`, `tests/api/hosted-restore-flow.mjs`
+**Gap.** S corporations can review Form 1120-S suggestions and save overrides for the selected fiscal year and account revision. Unmapped balances block export. The Unit 1 UltraTax CS worksheet uses ending balance sheet balances and fiscal-year accrual income and expenses, with unclosed prior earnings carried into retained earnings for this worksheet. Synthetic tests tie its amounts to the books to the cent and exercise the documented five-column layout. Other forms, vendor formats, multiple units and the licensed import receipt remain open.
 
 #### ACCT-003 — Accountant review tools
 

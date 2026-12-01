@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "0bb5db5f5442c90eb827f67c72b6d80a89ee03c19fb8390a09f7f3a67f0e483a",
+      "sha256": "73983a397179e505475af9b21f1a0fc4f6ef9cab8fe9b0967a5d6c860f4a9050",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5918bcb1d5b30b59bfdcdf74a505bcd4ec27c98ba8c864ff29a7e261f3c16716",
+      "sha256": "293fc16446fd8092a56b60fac4d6497c997696e582f1fcff46331f67ca994f88",
       "executable": false
     },
     "DEMO.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "814d9d2a3e783315072163cacc5511c51da4cf05d860214e857b22d2a1d704c3",
+      "sha256": "46fddc3836f470ad0268cd5bf74d1a3f7cac7586944146fdb0f9c264d2958c59",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -975,6 +975,10 @@
       "sha256": "97119246e425d181ba04ae047ba56e97ea83cab1c11de2dc58d57fd7c3058f38",
       "executable": false
     },
+    "migrations/core/0126_tax_trial_balance.sql": {
+      "sha256": "7f29bfec9d77be3da3c19cc3a1ccf2fec2b350d21df6ee7917617306794672e5",
+      "executable": false
+    },
     "migrations/core/0127_bank_question_follow_up_mail_authority.sql": {
       "sha256": "b3bc102b7f62f5eb8084b90ffb820fddf4dadb6d6e8bf0a646a025b20bfa8430",
       "executable": false
@@ -993,6 +997,10 @@
     },
     "migrations/core/0127_invoice_refund_credit_cap.sql": {
       "sha256": "e9f1fc06c590eda85add5ecfb31c9238f88e06c90ea7180296af5fa163ff4ebd",
+      "executable": false
+    },
+    "migrations/core/0127_tax_mapping_review_scope.sql": {
+      "sha256": "4b4544bb85487770a250f146b740bcba4665602409b2ff222f7ec1c0d23e3415",
       "executable": false
     },
     "migrations/core/0128_question_mail_attempts.sql": {
@@ -4520,7 +4528,7 @@
       "executable": false
     },
     "src/pantry/api.ts": {
-      "sha256": "752f0d7c8919f881a634c8a776afe24bf48ee57045e28daf34d50f0e67f7663c",
+      "sha256": "d590e7a5a28ae2f4d8cb7bba48dba6c7b04e1f2784a8e1b7f9191fc5e0845346",
       "executable": false
     },
     "src/pantry/approved-write-offs.ts": {
@@ -5020,7 +5028,7 @@
       "executable": false
     },
     "src/pantry/effects/issues.ts": {
-      "sha256": "3a475aa3124c38a96cae6c823d1d5b8386a9b4ba9f8b87bc01f23c494b22b1af",
+      "sha256": "b72616ff168893d0f98b24d8c8d6de6eb8d641a102b9001f398515d48dd1b23c",
       "executable": false
     },
     "src/pantry/effects/preview.ts": {
@@ -5860,7 +5868,7 @@
       "executable": false
     },
     "src/pantry/reports.ts": {
-      "sha256": "373345232be473e4acfcc76807072a46f1fa620d3fd1cb67609d1a4a42375a58",
+      "sha256": "cb6923bbb69383a991c2f75f45944096fbb4482c8191312112f69801143c11a1",
       "executable": false
     },
     "src/pantry/review.ts": {
@@ -6013,6 +6021,10 @@
     },
     "src/pantry/tax-reminders.ts": {
       "sha256": "3dfc7d59fcc401719b66fba4d3a7ee7775d2f5d164f8e35011c50314eab1d260",
+      "executable": false
+    },
+    "src/pantry/tax-trial-balance.ts": {
+      "sha256": "d7192bc95d8f605d27832de02a30d9624fd155579aee173f5e26ee148bb85d86",
       "executable": false
     },
     "src/pantry/terminal.ts": {
@@ -7144,7 +7156,7 @@
       "executable": false
     },
     "src/ui/year-end.tsx": {
-      "sha256": "140249000ba56d68b9ff8e5b2fa34a8f2353876c05d032fa844a325a989bf2dc",
+      "sha256": "b5fce3d97423fda98bdb12a61c24b38425b1e9ce1d259148cb9ce44b5707a7ef",
       "executable": false
     },
     "test-budget.json": {
@@ -7304,7 +7316,7 @@
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
-      "sha256": "b2d0e6f80758f6abfc07188937fdf769b4a4b0473e5b6aaf0fa500790e7996a8",
+      "sha256": "edcfcbc75d7e8fa54d1230d3e9abcde631a4a0d585feeb3014607d7e04fb818f",
       "executable": false
     },
     "tests/api/hosted-restore-journey.mjs": {
@@ -7465,6 +7477,10 @@
     },
     "tests/api/tax-reminder-journey.mjs": {
       "sha256": "fcbb7f3986f91d81abd548d0e6e1a93b6cb0cdd21f96caa216ae42fb24dc4d40",
+      "executable": false
+    },
+    "tests/api/tax-trial-balance.test.mjs": {
+      "sha256": "bd75ad0e970b813e131591e8e74ca26ab88a3c139dcf903168cff9945d734781",
       "executable": false
     },
     "tests/api/terminal-journey.mjs": {
@@ -7780,7 +7796,7 @@
       "executable": false
     },
     "tests/app/year-end.test.mjs": {
-      "sha256": "9410ff1d0da0d79dbf7a53ff73c161cbd40663a5e263f58257f2c018de86372b",
+      "sha256": "0d2aa42f90c57f400481b3f7a1827b848bbea57eecc7fe1afe80fe0ddfe8d498",
       "executable": false
     },
     "tests/browser-home.mjs": {
