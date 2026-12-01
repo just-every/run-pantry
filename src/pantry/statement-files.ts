@@ -5,7 +5,7 @@ import { cents, requireThat, Fault } from './core'
 export type ParsedLine = { date: string; amount: number; description: string; reference: string; fitid?: string }
 export type ParsedStatement = {
   format: 'csv' | 'ofx'; lines: ParsedLine[]
-  account?: { bankId: string; accountId: string }
+  account?: { bankId: string; accountId: string; card: boolean }
   start?: string; end?: string; closing?: number
 }
 
@@ -76,9 +76,12 @@ const ofxDate = (v: string, label: string) => {
 
 export function parseOfxStatement(source: string): ParsedStatement {
   requireThat(/<OFX>/i.test(source), 'This is not an OFX file')
-  const from = /<BANKACCTFROM>([\s\S]*?)(<\/BANKACCTFROM>|<BANKTRANLIST>)/i.exec(source)?.[1] ?? ''
+  const accounts = [...source.matchAll(/<(BANKACCTFROM|CCACCTFROM)>([\s\S]*?)(?:<\/\1>|<BANKTRANLIST>)/gi)]
+  requireThat(accounts.length === 1, 'Choose an OFX statement for exactly one bank or credit-card account')
+  const [, accountTag, from] = accounts[0]
+  const card = accountTag.toUpperCase() === 'CCACCTFROM'
   const accountId = tag(from, 'ACCTID')
-  requireThat(accountId, 'The OFX file names no bank account (BANKACCTFROM/ACCTID)')
+  requireThat(accountId, 'The OFX statement is missing its account ID')
   const list = /<BANKTRANLIST>([\s\S]*?)<\/BANKTRANLIST>/i.exec(source)?.[1] ?? ''
   const blocks = [...list.matchAll(/<STMTTRN>([\s\S]*?)(?=<\/STMTTRN>|<STMTTRN>|$)/gi)].map(m => m[1])
   requireThat(blocks.length, 'The OFX file has no transactions')
@@ -91,7 +94,7 @@ export function parseOfxStatement(source: string): ParsedStatement {
   const ledger = /<LEDGERBAL>([\s\S]*?)(<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>)/i.exec(source)?.[1] ?? ''
   const balance = tag(ledger, 'BALAMT')
   return {
-    format: 'ofx', lines, account: { bankId: tag(from, 'BANKID'), accountId },
+    format: 'ofx', lines, account: { bankId: tag(from, 'BANKID'), accountId, card },
     start: tag(list, 'DTSTART') ? ofxDate(tag(list, 'DTSTART'), 'Statement start') : undefined,
     end: tag(list, 'DTEND') ? ofxDate(tag(list, 'DTEND'), 'Statement end') : undefined,
     closing: balance ? cents(balance, 'Ledger balance', { signed: true, zero: true }) : undefined,

@@ -8,10 +8,10 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 118 | 16 | 156 |
+| Core | 23 | 117 | 16 | 156 |
 | Agent surface | 0 | 1 | 4 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 22 | 119 | 20 | 161 |
+| Full target | 23 | 118 | 20 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -102,7 +102,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 #### PAN-07 — Statement import
 
-Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
+Core · published · **done** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 **Requirement.** A person imports a CSV or OFX (QFX, QBO) bank statement for a named bank account. OFX must name that account; a CSV is confirmed by its last four digits. Re-importing the same file adds nothing; an overlapping download adds only new lines; a statement in the other format overlapping the same days is refused. The original file is kept. This remains the path for any account without a live feed and for history before a feed's reach (BANK-002).
 
@@ -111,8 +111,8 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 2. Reimport adds no lines, an overlapping download adds only new lines, and overlapping dates in the other format are refused.
 3. Keep the original statement file.
 
-**Evidence.** `src/pantry/bank.ts`, `src/pantry/statement-files.ts`, `tests/api/bank.test.mjs`
-**Gap.** Asserted: CSV import and OFX balances; Wrong OFX account is refused. Unasserted: QFX/QBO aliases and CSV last-four refusal rely on the uncited harness assertion. Unasserted: Cross-format overlap refusal assertion is in tests/api/harness.mjs, outside old Evidence.
+**Evidence.** Covering journey: “BANK-005 / PAN-07 CSV and OFX statements import against the right bank account, and repeats create no duplicates”. It imports bank and card files including QFX and QBO, refuses wrong accounts and cross-format overlap, checks replay counts and downloads originals. Evidence: `src/pantry/bank.ts`, `src/pantry/statement-files.ts`, `src/ui/bank.tsx`, `tests/api/bank.test.mjs`, `tests/api/harness.mjs`
+**Gap.** None.
 
 #### PAN-08 — Matching
 

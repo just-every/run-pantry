@@ -16,7 +16,7 @@ import { Feeds, RelinkNotices } from './bank-feeds'
 function Import({ accounts, onDone }: { accounts: D[]; onDone: () => Promise<void> }) {
   const file = useRef<HTMLInputElement>(null), [result, setResult] = useState<D | null>(null)
   return <Card title="Import a statement">
-    <p className="hint">Download the statement from your bank as OFX (also called Web Connect or QFX) or CSV. Pantry checks the account it belongs to and skips lines it already has.</p>
+    <p className="hint">Upload a bank or credit-card statement in CSV, OFX, QFX or QuickBooks Web Connect (QBO) format. Pantry checks the account it belongs to and skips lines it already has.</p>
     {!accounts.length ? <p>First add the bank or card account the statement is from, below; then choose the file here.</p> : <Form label="Import statement" submit={async b => { const f = await readFileText(file.current); return command('statement.import', { ...b, fileName: f.name, content: f.content }) }} onDone={async r => { setResult(r); await onDone() }}>
       <div className="grid-form">
         <Field label="Bank account" name="bankAccountId" required options={accounts.map(a => ({ value: a.id, label: `${a.name} (…${a.number_last4})` }))} />

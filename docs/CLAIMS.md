@@ -6,7 +6,7 @@ A claim is done when every clause behind it is done, missing when every one is m
 
 | # | Section | Claim | Clauses | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Hero | "pulls in your bank and cards" | `BANK-001` partial; `BANK-003` done; `CONNECT-001` partial; `PAN-07` partial | partial |
+| 1 | Hero | "pulls in your bank and cards" | `BANK-001` partial; `BANK-003` done; `CONNECT-001` partial; `PAN-07` done | partial |
 | 2 | Hero | "catches every receipt" | `PAN-17` partial; `CAPTURE-001` partial; `CAPTURE-002` partial; `CAPTURE-003` partial | partial |
 | 3 | Hero | "gets invoices paid" | `INVOICE-002` partial; `INVOICE-004` done; `PAY-001` partial; `PAY-003` partial | partial |
 | 4 | Hero | "closes the month with your accountant" | `PAN-13` partial; `CLOSE-003` partial | partial |

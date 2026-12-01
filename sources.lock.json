@@ -89,7 +89,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5295b6a88278cf7deabd8254b5a436a388aef242791376579e96aee3283ce15c",
+      "sha256": "0ef163c6c5828089ef4153c93f86a2a78868ff24292b1c8668d78bca0b4a3250",
       "executable": false
     },
     "ADAPTING.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "91e288e7c1d32c18dc7e3175d6af7500db6e15a1ac2e0de3579df9805248412b",
+      "sha256": "d8444107bba89da15a827cf707fdcc4ba698ac8ff6d7b0e24b344fbd32934848",
       "executable": false
     },
     "DEMO.md": {
@@ -161,7 +161,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "bbc73f5b238c69c849cee08ec1abeb2083d2704913c2ff97b0b47a08acb375f7",
+      "sha256": "775522def92f6be9d64c35c783f4a59d3be97d99b7443fc6908b89f9ba7b06f8",
       "executable": false
     },
     "docs/close.md": {
@@ -4645,7 +4645,7 @@
       "executable": false
     },
     "src/pantry/bank.ts": {
-      "sha256": "ebae68506d62bbd6557050f4f1ed9b3b70991ccecc7e718baf04565f4467f45c",
+      "sha256": "8eb8cc1d47ecc61b09e9effd7bcb0ca7fa6bc2f3b16373cb6850f33fe04eeb36",
       "executable": false
     },
     "src/pantry/basis.ts": {
@@ -5993,7 +5993,7 @@
       "executable": false
     },
     "src/pantry/statement-files.ts": {
-      "sha256": "fb91655eae8f09d717442c9d9dce2cef207500c2a1e6a0d98f0e7a57779c5ce5",
+      "sha256": "97dcb5ddd0b8f118118eac91ffe47a9c4903cef97a50e02d3fe61bac9f656015",
       "executable": false
     },
     "src/pantry/statements/access.ts": {
@@ -6709,7 +6709,7 @@
       "executable": false
     },
     "src/ui/bank.tsx": {
-      "sha256": "e9ec32fddabf2584d87c5cf7a7b8ebf28286733183237bfd228e58b772fcfa71",
+      "sha256": "b3d1b193627a9476f085f67158eac6b5f8c70884b75c968897a18c00ab936835",
       "executable": false
     },
     "src/ui/bill-workflow.tsx": {
@@ -7289,7 +7289,7 @@
       "executable": false
     },
     "tests/api/bank.test.mjs": {
-      "sha256": "fcbd1b28f2ccc5dbc4ec05464194349058807f2527be3845e4030c7e615ef27f",
+      "sha256": "85985a31432060cb131bc6252ffa96b58a5bed7831e3eec3f4d30c3740a585f9",
       "executable": false
     },
     "tests/api/bill-lifecycle-scenario.mjs": {

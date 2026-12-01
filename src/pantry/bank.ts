@@ -57,7 +57,7 @@ function parse(format: string, content: string): ParsedStatement {
 }
 
 const importStatement: Command = { need: 'record', async run(c, b) {
-  const bank = await one(c.db, 'SELECT * FROM pt_bank_accounts WHERE id = ?', text(b.bankAccountId, 'Bank account'))
+  const bank = await one(c.db, 'SELECT b.*, a.type AS ledger_type FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE b.id = ?', text(b.bankAccountId, 'Bank account'))
   requireThat(bank, 'Bank account not found', 404)
   const name = text(b.fileName, 'File name', 200), content = b.content
   requireThat(typeof content === 'string' && content.trim().length > 0 && content.length <= 1_400_000, 'Choose a statement file (up to 1.4 MB)')
@@ -68,6 +68,7 @@ const importStatement: Command = { need: 'record', async run(c, b) {
   const parsed = parse(format, content)
   // Identity: an OFX file names its account; a CSV does not, so the person confirms it.
   if (parsed.account) {
+    requireThat(!parsed.account.card || bank.ledger_type === 'liability', 'Choose the credit-card account named on this statement', 409)
     requireThat(parsed.account.accountId.replace(/\D/g, '').slice(-4) === bank.number_last4, `This statement is for account ending ${parsed.account.accountId.replace(/\D/g, '').slice(-4)}, not ${bank.name} (ending ${bank.number_last4})`, 409)
     requireThat(!bank.routing || !parsed.account.bankId || parsed.account.bankId === bank.routing, `This statement is from routing number ${parsed.account.bankId}, not ${bank.institution}`, 409)
   } else requireThat(String(b.confirmLast4 ?? '') === bank.number_last4, `Confirm the last four digits of ${bank.name} to import a CSV statement`, 409)

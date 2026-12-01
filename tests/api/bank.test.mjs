@@ -159,6 +159,17 @@ test('BANK-005 / PAN-07 CSV and OFX statements import against the right bank acc
     assert.equal(download.status, 200)
     assert.equal(download.value, original)
   }
+  const card = await h.command('bank-account.save', { accountId: s.acct['2100'], name: 'Business card', institution: 'Card issuer', numberLast4: '4821', openingDate: '2026-09-30', openingBalance: '-500' })
+  const content = '<OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><CURDEF>USD<CCACCTFROM><ACCTID>00004821</CCACCTFROM><BANKTRANLIST><DTSTART>20261001<DTEND>20261031<STMTTRN><DTPOSTED>20261007<TRNAMT>-17.50<FITID>card-1<NAME>Office supplies</STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>-517.50<DTASOF>20261031</LEDGERBAL></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>'
+  const cardUpload = { bankAccountId: card.id, fileName: 'card.qfx', content }
+  await h.command('statement.import', { ...cardUpload, bankAccountId: s.checking.id }, h.owner, 409)
+  await h.command('statement.import', { ...cardUpload, content: content.replace('</CCACCTFROM>', '</CCACCTFROM><CCACCTFROM><ACCTID>77778888</CCACCTFROM>') }, h.owner, 400)
+  const cardStatement = await h.command('statement.import', cardUpload)
+  assert.deepEqual([cardStatement.added, cardStatement.statement.opening_cents, cardStatement.statement.closing_cents], [1, -50000, -51750])
+  const later = content.replace('</BANKTRANLIST>', '<STMTTRN><DTPOSTED>20261008<TRNAMT>10.00<FITID>card-2<NAME>Credit</STMTTRN></BANKTRANLIST>').replace('-517.50','-507.50')
+  const cardUpdate = await h.command('statement.import', { ...cardUpload, fileName: 'card.qbo', content: later })
+  assert.deepEqual([cardUpdate.added, cardUpdate.duplicates], [1, 1])
+  assert.deepEqual((await h.view('bank/lines')).lines.filter(l => l.bank_account_id === card.id).map(l => l.amount_cents).sort((a,b) => a-b), [-1750, 1000])
   await h.command('statement.import', { ...base, fileName: 'bad.csv', content: 'When,What\n09/01/2026,x\n', confirmLast4: '4821' }, h.owner, 400)
 })
 

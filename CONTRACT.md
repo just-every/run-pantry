@@ -2379,9 +2379,9 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Published | 0 | 20 | 0 | 20 |
+| Published | 1 | 19 | 0 | 20 |
 | Target and push further | 22 | 99 | 20 | 141 |
-| All | 22 | 119 | 20 | 161 |
+| All | 23 | 118 | 20 | 161 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2391,7 +2391,7 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 | `PAN-04` | Invoices and credits | published | partial | `src/pantry/invoices.ts`, `tests/api/subledgers.test.mjs` | Asserted: Unknown tax stops approval; Invoice line amounts and tax. Unasserted: Every owner/within-limit revision route; asserting helper tests/api/access003-journey.mjs is not old Evidence for this clause. Unasserted: Credit exact-revision approver read-back, beyond the command helper’s successful HTTP assertion. |
 | `PAN-05` | Bills and evidence | published | partial | `src/pantry/payables.ts`, `src/pantry/close.ts`, `tests/api/subledgers.test.mjs` | Asserted: Posted payable status, due date and open amount; Expense/payable lines. Unasserted: Specific attached original returned from the posted bill. Unasserted: The no-document reason itself is read back rather than only submitted. |
 | `PAN-06` | Payments recorded from outside Pantry | published | partial | `src/pantry/payables.ts`, `tests/api/subledgers.test.mjs` | Asserted: Received payment balanced bank/receivable lines; Invoice allocation and remaining unapplied credit. Unasserted: No provider/funds movement is asserted beyond ledger state. |
-| `PAN-07` | Statement import | published | partial | `src/pantry/bank.ts`, `src/pantry/statement-files.ts`, `tests/api/bank.test.mjs` | Asserted: CSV import and OFX balances; Wrong OFX account is refused. Unasserted: QFX/QBO aliases and CSV last-four refusal rely on the uncited harness assertion. Unasserted: Cross-format overlap refusal assertion is in tests/api/harness.mjs, outside old Evidence. |
+| `PAN-07` | Statement import | published | done | Covering journey: “BANK-005 / PAN-07 CSV and OFX statements import against the right bank account, and repeats create no duplicates”. It imports bank and card files including QFX and QBO, refuses wrong accounts and cross-format overlap, checks replay counts and downloads originals. Evidence: `src/pantry/bank.ts`, `src/pantry/statement-files.ts`, `src/ui/bank.tsx`, `tests/api/bank.test.mjs`, `tests/api/harness.mjs` |  |
 | `PAN-08` | Matching | published | partial | `src/pantry/matching.ts`, `tests/api/bank.test.mjs` | Asserted: Split deposit across two receipts; Fee amount. Unasserted: Bank-income and each vendor-payment outcome are not all independently read by the named matching assertion. Unasserted: Second line/posting match refusal asserting helper is outside the cited Evidence set. |
 | `PAN-09` | Reconciliation | published | partial | `src/pantry/reconcile.ts`, `tests/api/bank.test.mjs` | Asserted: Wrong statement movement and unmatched blockers; Cleared balance and ready state. Unasserted: Continuity/opening assertions live in tests/api/opening-reconciliation.mjs, which the old clause does not cite. Unasserted: All proof fields and frozen-match refusal require the uncited helper assertion or additional field read-back. Unasserted: Correction reason read-back. |
 | `PAN-10` | Journals | published | partial | `src/pantry/journal.ts`, `tests/api/ledger.test.mjs` | Asserted: Preparer, poster, posted state and cited document; Exact reviewed revision and approver. Unasserted: Balanced manual entry; no general-ledger total is asserted in this evidence block. Unasserted: Control-account restrictions across invoice, bill and payment routes; rejecting assertion lives in tests/api/harness.mjs. |
