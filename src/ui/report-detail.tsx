@@ -3,7 +3,7 @@ import { RecordHistory } from './record-history'
 // there with its documents, journal entries, linked records and bank lines.
 // Each level is an address, so every step links onward and back.
 import { Link, useSearch } from '@tanstack/react-router'
-import { Card, Chip, Loading, Table, day, usd, useView, type D } from './kit'
+import { Card, Chip, Loading, Table, day, usd, useView, useWho, type D } from './kit'
 import { AskAccountant } from './ask-accountant'
 
 export const BASIS_NAME: Record<'cash' | 'accrual', string> = { cash: 'Cash basis', accrual: 'Accrual basis' }
@@ -11,11 +11,58 @@ export const BASIS_NAME: Record<'cash' | 'accrual', string> = { cash: 'Cash basi
 /** A link to a record, keeping the report and figure it was opened from. */
 function RecordLink({ r }: { r: D }) {
   const search = useSearch({ from: '/app/reports' })
-  return <Link to="/app/reports" search={{ ...search, record: `${r.kind}:${r.id}` }}>{r.label}</Link>
+  return <Link to="/app/reports" search={{ ...search, record: `${r.kind}:${r.id}`, bankLine: undefined }}>{r.label}</Link>
 }
 
 const Documents = ({ docs }: { docs: D[] }) => docs.length ? <>{docs.map(d => <a key={d.id} className="doc-link" href={`/api/pantry/documents/${d.id}`}>{d.name}</a>)}</> : <span className="sub">—</span>
-const Bank = ({ lines }: { lines: D[] }) => lines.length ? <>{lines.map(b => <span key={b.id} className="bank-line">{day(b.date)} · {b.description} · {usd(b.amount)} · {b.reconciled ? 'reconciled' : 'matched'}{b.statementDocumentId && <> · <a href={`/api/pantry/documents/${b.statementDocumentId}`}>statement</a></>}</span>)}</> : <span className="sub">Not matched</span>
+function BankLineLink({ line }: { line: D }) {
+  const search = useSearch({ from: '/app/reports' })
+  return <Link to="/app/reports" search={{ ...search, bankLine: line.id }}>{day(line.date)} · {line.description} · {usd(line.amount)}</Link>
+}
+const Bank = ({ lines }: { lines: D[] }) => lines.length ? <>{lines.map(b => <span key={b.id} className="bank-line"><BankLineLink line={b} /> · {b.reconciled ? 'reconciled' : 'matched'}{b.statementDocumentId && <> · <a href={`/api/pantry/documents/${b.statementDocumentId}`}>statement</a></>}</span>)}</> : <span className="sub">Not matched</span>
+
+export function ReportBankLine({ id, reportLabel }: { id: string; reportLabel: string }) {
+  const search = useSearch({ from: '/app/reports' }), who = useWho()
+  const path = `reports/bank-line/${encodeURIComponent(id)}`
+  const { data: line, error } = useView<D>(path)
+  const parent = { ...search, bankLine: undefined }
+  const crumbs = <nav className="crumbs" aria-label="Report">
+    <Link to="/app/reports" search={{ ...parent, line: undefined, record: undefined, customId: undefined, row: undefined, column: undefined, node: undefined, origin: undefined }}>{reportLabel}</Link>
+    {(search.line || search.customId && search.row) && <> <span aria-hidden="true">›</span> <Link to="/app/reports" search={{ ...parent, record: undefined }}>Back to the figure</Link></>}
+    {search.record && <> <span aria-hidden="true">›</span> <Link to="/app/reports" search={parent}>Back to the record</Link></>}
+  </nav>
+  if (!line) return <>{crumbs}<Loading error={error} what="the bank line" /></>
+  const context = new URLSearchParams(Object.entries(search).filter(([, value]) => value !== undefined) as [string, string][])
+  const { statement, match, reconciliation } = line
+  return <>
+    {crumbs}
+    <p><a href={`/api/pantry/${path}/export?${context}`}>Export bank line JSON</a></p>
+    <Card title={line.description} actions={<Chip tone={reconciliation ? 'good' : 'warn'}>{reconciliation ? 'Reconciled' : 'Not reconciled'}</Chip>}>
+      <dl className="facts">
+        <div><dt>Bank account</dt><dd>{line.bank}</dd></div>
+        <div><dt>Posted date</dt><dd>{day(line.posted_date)}</dd></div>
+        <div><dt>Amount</dt><dd>{usd(line.amount_cents)}</dd></div>
+        {line.reference && <div><dt>Reference</dt><dd>{line.reference}</dd></div>}
+        <div><dt>Source</dt><dd>{line.source === 'feed' ? 'Bank feed' : 'Imported statement'}</dd></div>
+        {statement && <div><dt>Statement</dt><dd><a href={`/api/pantry/documents/${statement.documentId}`}>{statement.name}</a> · {day(statement.from)} to {day(statement.to)}</dd></div>}
+        {reconciliation && <div><dt>Reconciled through</dt><dd>{day(reconciliation.endDate)}</dd></div>}
+      </dl>
+      {line.removed_at && <p>Removed by the bank on {day(line.removed_at)}.</p>}
+    </Card>
+    <Card title="Match">
+      {match ? <>
+        <p>{match.automatic ? 'Matched automatically' : 'Match approved'} · {who(match.approvedBy)} · {day(match.approvedAt)}</p>
+        {match.note && <p>{match.note}</p>}
+        <Table heads={['Journal entry', 'Date', 'Memo', 'Amount']} figures={[3]}>
+          {match.postings.map((p: D) => <tr key={p.id}>
+            <td><RecordLink r={{ kind: 'entry', id: p.entryId, label: `Journal entry ${p.number}` }} /></td>
+            <td>{day(p.date)}</td><td>{p.memo}</td><td className="fig">{usd(p.amount)}</td>
+          </tr>)}
+        </Table>
+      </> : <p>No active match.</p>}
+    </Card>
+  </>
+}
 
 const percent = (n: number | null) => n === null ? 'Undefined' : `${n.toFixed(2)}%`
 
@@ -100,7 +147,7 @@ export function RecordView({ record, reportLabel }: { record: string; reportLabe
         <Card title="Linked records">{r.links.length ? <ul className="plain">{r.links.map((l: D) => <li key={`${l.kind}:${l.id}`}><RecordLink r={l} />{l.note && <small className="sub"> · {l.note}</small>}</li>)}</ul> : <p>Nothing else is linked to this record.</p>}</Card>
         <Card title="Documents">{r.documents.length ? <ul className="plain">{r.documents.map((d: D) => <li key={d.id}><a href={`/api/pantry/documents/${d.id}`}>{d.name}</a></li>)}</ul> : <p>No document is attached.</p>}</Card>
         <RecordHistory record={r} />
-        <Card title="Bank statement lines">{r.bank.length ? <ul className="plain">{r.bank.map((b: D) => <li key={b.id}>{day(b.date)} · {b.description} · {usd(b.amount)} · {b.bank} · {b.reconciled ? 'reconciled' : 'matched, not yet reconciled'}{b.statementDocumentId && <> · <a href={`/api/pantry/documents/${b.statementDocumentId}`}>statement file</a></>}</li>)}</ul> : <p>Not matched to a statement line yet.</p>}</Card>
+        <Card title="Bank statement lines">{r.bank.length ? <ul className="plain">{r.bank.map((b: D) => <li key={b.id}><BankLineLink line={b} /> · {b.bank} · {b.reconciled ? 'reconciled' : 'matched, not yet reconciled'}{b.statementDocumentId && <> · <a href={`/api/pantry/documents/${b.statementDocumentId}`}>statement file</a></>}</li>)}</ul> : <p>Not matched to a statement line yet.</p>}</Card>
       </div>
     </div>
   </>

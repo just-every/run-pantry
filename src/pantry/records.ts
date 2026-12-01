@@ -8,6 +8,7 @@ import { all, one } from './db'
 import { entry } from './journal'
 import { invoice } from './invoices'
 import { bill } from './payables'
+import { bankLineProof } from './bank-lines'
 
 export type RecordRef = { kind: 'invoice' | 'bill' | 'payment' | 'entry'; id: string; label?: string }
 
@@ -54,14 +55,14 @@ export async function attachments(db: D1Database) {
 
 /** Statement lines matched to ledger postings, by posting and by payment. */
 export async function bankMatches(db: D1Database) {
-  const rows = await all(db, `SELECT mp.journal_line_id, jl.entry_id, b.id, b.posted_date, b.description, b.amount_cents, s.id AS statement_id, s.document_id, ba.name AS bank, r.completed_at AS reconciled_at
+  const rows = await all(db, `SELECT mp.journal_line_id, jl.entry_id, l.id, l.posted_date, l.description, l.amount_cents, s.document_id, ba.name AS bank, (${bankLineProof}) AS reconciliation_id
     FROM pt_match_postings mp JOIN pt_matches m ON m.id = mp.match_id AND m.status = 'approved' JOIN pt_match_bank_lines mb ON mb.match_id = m.id AND mb.active = 1
-    JOIN pt_bank_lines b ON b.id = mb.bank_line_id JOIN pt_statements s ON s.id = b.statement_id JOIN pt_bank_accounts ba ON ba.id = b.bank_account_id JOIN pt_journal_lines jl ON jl.id = mp.journal_line_id
-    LEFT JOIN pt_reconciliations r ON r.statement_id = s.id
-    WHERE mp.active = 1 ORDER BY b.posted_date, b.id`)
+    JOIN pt_bank_lines l ON l.id = mb.bank_line_id LEFT JOIN pt_statements s ON s.id = l.statement_id
+    JOIN pt_bank_accounts ba ON ba.id = l.bank_account_id JOIN pt_journal_lines jl ON jl.id = mp.journal_line_id
+    WHERE mp.active = 1 ORDER BY l.posted_date, l.id`)
   const paymentJournal = new Map((await all(db, 'SELECT id, journal_id FROM pt_payments')).map(p => [p.id, p.journal_id]))
   const allocated = await all(db, "SELECT target_kind, target_id, source_id FROM pt_allocations WHERE source_kind = 'payment'")
-  const view = (r: Data) => ({ id: r.id, date: r.posted_date, description: r.description, amount: r.amount_cents, bank: r.bank, statementDocumentId: r.document_id, reconciled: !!r.reconciled_at })
+  const view = (r: Data) => ({ id: r.id, date: r.posted_date, description: r.description, amount: r.amount_cents, bank: r.bank, statementDocumentId: r.document_id, reconciled: !!r.reconciliation_id })
   const unique = (list: Data[]) => [...new Map(list.map(r => [r.id, view(r)])).values()]
   const forEntry = (entryId: string | undefined) => unique(rows.filter(r => r.entry_id === entryId))
   const forPayment = (paymentId: string) => forEntry(paymentJournal.get(paymentId))

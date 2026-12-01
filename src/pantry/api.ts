@@ -84,7 +84,7 @@ import { dashboard } from './dashboard'
 import { home } from './home'
 import { activity, actorView, documents, lookups, overview } from './views'
 import { ruleCommands, rulesView } from './rules'
-import { bankLinesView } from './bank-lines'
+import { bankLineView, bankLinesView } from './bank-lines'
 import { feedCommands, feedsView } from './feeds/commands'
 import { anyDue, runDue, syncItem } from './feeds/sync'
 import { receive, verify } from './feeds/webhook'
@@ -323,6 +323,13 @@ view('reports/detail', async (ctx, c) => {
   return reportFigure(ctx.db, await figureQuery(ctx.db, c, from, to), Number(e?.fiscal_year_start ?? 1))
 })
 view('reports/record/:kind/:id', async (ctx, c) => recordView(ctx.db, c.req.param('kind')!, c.req.param('id')!))
+// Source details use the same full-book read boundary as report records.
+view('reports/bank-line/:id', async (ctx, c) => bankLineView(ctx.db, c.req.param('id')))
+api.get('/api/pantry/reports/bank-line/:id/export', async c => {
+  const ctx = await reader(c)
+  const bankLine = await projectAccess(ctx, await bankLineView(ctx.db, c.req.param('id')))
+  return Response.json({ context: c.req.query(), bankLine }, { headers: { 'content-disposition': 'attachment; filename="report-bank-line.json"', 'cache-control': 'no-store' } })
+})
 view('reports/adjusting-entries',async(ctx,c)=>{const to=day(c,'to',`${year(c)}-12-31`),from=day(c,'from',to.slice(0,4)+'-01-01');return readReport(ctx.db,'adjusting-entries',{from,to,basis:await reportBasis(ctx.db,c.req.query('basis')),columns:c.req.query('columns'),dimension:c.req.query('dimension'),dimensionValue:c.req.query('dimensionValue')})})
 view('reports/contractors', async (ctx, c) => contractors(ctx.db, year(c),await dimensionScope(ctx.db,c.req.query('dimension'),c.req.query('dimensionValue'))))
 view('reports/contractors/splits',async(ctx,c)=>{

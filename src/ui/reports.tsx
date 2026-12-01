@@ -8,7 +8,7 @@ import { DimensionSplits, DimensionSplitPicker } from './dimension-splits'
 import { useEffect } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Card, Chip, Field, Loading, PageHead, Table, Tabs, day, monthName, today, usd, useShared, useView, type D } from './kit'
-import { BASIS_NAME, FigureDetail, RecordView } from './report-detail'
+import { BASIS_NAME, FigureDetail, RecordView, ReportBankLine } from './report-detail'
 import { DimensionReportPicker } from './dimensions'
 import { ProjectProfitability } from './project-profitability'
 import { Budgets } from './budgets'
@@ -21,7 +21,7 @@ import { AskAccountant } from './ask-accountant'
 import { ColumnPicker, StatementColumns, columnMode, type ColumnMode, type ColumnStatement } from './statement-columns'
 import { LIBRARY_REPORTS, ReportLibrary, hasLibraryFilters, isLibraryReport, libraryBasisLabel, libraryQuery } from './report-library'
 
-export type ReportSearch = { report?: string; basis?: string; from?: string; to?: string; line?: string; record?: string; year?: string; columns?: string; account?: string; payee?: string; customId?: string; row?: string; column?: string; node?: string; origin?: string; budget?: string;dimension?:string;dimensionValue?:string;projectName?:string;split?:string }
+export type ReportSearch = { report?: string; basis?: string; from?: string; to?: string; line?: string; record?: string; bankLine?: string; year?: string; columns?: string; account?: string; payee?: string; customId?: string; row?: string; column?: string; node?: string; origin?: string; budget?: string;dimension?:string;dimensionValue?:string;projectName?:string;split?:string }
 type Basis = 'cash' | 'accrual'
 
 // [tab, slug, reads on a basis, takes a date range]
@@ -125,8 +125,8 @@ export function Reports() {
   const customOnly = customReportsOnly(state.actor), kinds = customOnly ? KINDS.filter(k => k[1] === 'custom') : KINDS.filter(k=>(k[1]!=='project-profitability'||state.dimensions?.settings.projects_enabled)&&(k[1]!=='delivery'||state.actor.role==='owner'))
   const kind = kinds.find(k => k[1] === search.report) ?? kinds[0], [label, slug, based, ranged] = kind
   useEffect(() => {
-    if (customOnly && (search.report !== 'custom' || search.line || search.record)) void navigate({ search: (s: ReportSearch) => ({ ...s, report: 'custom', line: undefined, record: undefined }), replace: true })
-  }, [customOnly, search.report, search.line, search.record, navigate])
+    if (customOnly && (search.report !== 'custom' || search.line || search.record || search.bankLine)) void navigate({ search: (s: ReportSearch) => ({ ...s, report: 'custom', line: undefined, record: undefined, bankLine: undefined }), replace: true })
+  }, [customOnly, search.report, search.line, search.record, search.bankLine, navigate])
   const statement = slug === 'profit-and-loss' || slug === 'balance-sheet', columns = statement ? columnMode(search.columns, slug) : 'single'
   // The declared tax method picks the basis a report opens on; the switch changes only what is shown.
   const basis: Basis = search.basis === 'cash' || search.basis === 'accrual' ? search.basis : state.settings?.entity?.tax_method === 'cash' ? 'cash' : 'accrual'
@@ -143,8 +143,8 @@ export function Reports() {
       actions={!customOnly && <><a className="btn btn-secondary" href={`/api/pantry/package/${period}/general-ledger.csv${q}`} download>General ledger CSV · {basis === 'cash' ? 'cash' : 'accrual'}</a><a className="btn btn-primary" href={`/api/pantry/package/${period}/accountant-package.zip${q}`} download title="A ZIP of CSV reports, the close checklist and a README">Accountant package · {monthName(period)}</a></>} />
     {!customOnly&&<details><summary>Accountant package formats · {monthName(period)}</summary><p className="row-actions">{['pdf','xlsx','csv'].map(format=><a className="btn btn-secondary" download key={format} href={`/api/pantry/package/${period}/export${q}&format=${format}`}>Close package {format==='xlsx'?'Excel':format.toUpperCase()} · {basis}</a>)}</p></details>}
     {!customOnly && <AskBooks />}
-    <Tabs revealCurrent tabs={kinds.map(k => k[0])} current={label} onChange={t => set({ report: kinds.find(k => k[0] === t)![1], line: undefined, record: undefined,dimension:undefined,dimensionValue:undefined,projectName:undefined,split:undefined })} pick="Report" />
-    {customOnly ? <CustomReports /> : search.record ? <RecordView record={search.record} reportLabel={label} /> : detail && slug === 'cash-flow' ? <CashFlowDetail line={search.line!} from={from} to={to} />
+    <Tabs revealCurrent tabs={kinds.map(k => k[0])} current={label} onChange={t => set({ report: kinds.find(k => k[0] === t)![1], line: undefined, record: undefined, bankLine: undefined,dimension:undefined,dimensionValue:undefined,projectName:undefined,split:undefined })} pick="Report" />
+    {customOnly ? <CustomReports /> : search.bankLine ? <ReportBankLine id={search.bankLine} reportLabel={label} /> : search.record ? <RecordView record={search.record} reportLabel={label} /> : detail && slug === 'cash-flow' ? <CashFlowDetail line={search.line!} from={from} to={to} />
       : detail ? <FigureDetail report={slug} line={search.line!} from={figureFrom} to={figureTo} basis={basis} reportLabel={label} />
       : slug === 'delivery' ? <ReportDelivery /> : slug === 'custom' ? <CustomReports /> : slug === 'contractors' ? <Contractors year={taxYear} onYear={y => set({ year: String(y) })} />
       : <Card className="report-library" title={<>{label} <Chip tone="info">{library ? libraryBasisLabel(slug, basis) : slug === 'cash-flow' ? 'Indirect method · accrual starting income' : based ? BASIS_NAME[basis] : 'Open items · accrual basis'}</Chip></>} actions={<div className="inline-fields">{based && <BasisSwitch basis={basis} onChange={b => set({ basis: b })} />}
