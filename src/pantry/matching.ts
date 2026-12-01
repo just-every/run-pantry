@@ -71,7 +71,8 @@ export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchI
   const statements: Sql[] = [...bankAuthority(actor, [bankId]),...lines.flatMap(l=>[
     periodOpen(l.posted_date),guard('EXISTS(SELECT 1 FROM pt_bank_lines WHERE id=? AND posted_date=? AND amount_cents=? AND description=? AND class_name=? AND location_name=? AND project_name=? AND removed_at IS NULL AND excluded_at IS NULL)',l.id,l.posted_date,l.amount_cents,l.description,...dimensionValues(l)),
     guard('NOT EXISTS(SELECT 1 FROM pt_reconciliations r JOIN pt_statements s ON s.id=r.statement_id WHERE r.bank_account_id=? AND ? BETWEEN s.start_date AND s.end_date)',l.bank_account_id,l.posted_date)
-  ])], created: { entryId: string; signed: number; kind: string; paymentId?: string }[] = []
+  ]), ...(postings.length ? [guard(`(SELECT COUNT(*) FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
+    WHERE l.id IN (SELECT value FROM json_each(?)) AND e.status = 'posted' AND e.reversed_by_id IS NULL) = ?`, JSON.stringify(input.journalLineIds), postings.length)] : [])], created: { entryId: string; signed: number; kind: string; paymentId?: string }[] = []
   for (const [i, item] of input.create.entries()) {
     const label = `New item ${i + 1}`, {type,amount,direction}=requested[i]
     const memo = optionalText(item.memo, `${label} memo`, 300)

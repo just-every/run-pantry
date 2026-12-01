@@ -145,13 +145,15 @@ export async function reversalStatements(db: D1Database, actor: AuditActor, orig
   requireThat(!await one(db,'SELECT 1 FROM pt_reclassifications WHERE correcting_entry_id=? AND document_line_id IS NOT NULL',original.id),'Recode the destination line of this document dimension correction instead of reversing its settlement history',409)
   requireThat(day >= original.entry_date, 'A reversal is dated on or after the original entry')
   await assertOpen(db, day)
-  const matched = !unmatching && await one(db, 'SELECT 1 FROM pt_match_postings mp JOIN pt_journal_lines l ON l.id = mp.journal_line_id WHERE l.entry_id = ? AND mp.active = 1', original.id)
+  const activeMatch = 'SELECT 1 FROM pt_match_postings mp JOIN pt_journal_lines l ON l.id = mp.journal_line_id WHERE l.entry_id = ? AND mp.active = 1'
+  const matched = !unmatching && await one(db, activeMatch, original.id)
   requireThat(!matched, 'This entry is matched to a bank statement line; undo the match first', 409)
   const id = uid()
   const paymentBanks=original.source_kind==='payment'?await all(db,'SELECT bank_account_id FROM pt_payments WHERE journal_id=?',original.id):[]
   const coding=original.source_kind==='bill'?await documentCoding(db):new Map<string,Data>()
   const lines: Line[] = original.lines.map((l: Data) => ({ ...dimensionTags(coding.get(l.id)??l),accountId: l.account_id, debit: l.credit_cents, credit: l.debit_cents, memo: l.memo, contactId: l.contact_id }))
   return { id, statements: [
+    ...(!unmatching ? [guard(`NOT EXISTS (${activeMatch})`, original.id)] : []),
     ...(original.source_kind==='bill'?[await documentCorrectionFence(db)]:[]),
     ...bankAuthority(actor,paymentBanks.map(p=>p.bank_account_id)),
     ...nativeApprovalAuthority(actor, original.source_kind === 'bill' ? 'bill' : original.source_kind === 'payment' ? 'payment' : 'journal', lines.reduce((sum, l) => sum + l.debit, 0), original.source_kind === 'bank' ? 'record' : undefined),
