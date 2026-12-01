@@ -39,14 +39,6 @@ async function freePort() {
   return port
 }
 
-async function salesReceiptSnapshot(context, origin, receiptId) {
-  const view = await context.request.get(`${origin}/api/pantry/sales-receipts`)
-  assert.equal(view.status(), 200)
-  const pdf = await context.request.get(`${origin}/api/pantry/sales-receipts/${receiptId}/pdf`)
-  assert.equal(pdf.status(), 200)
-  return { view: await view.json(), bytes: await pdf.body() }
-}
-
 /** One rer command; returns its exit code and output. */
 async function rer(root, args) {
   const started = performance.now()
@@ -163,14 +155,6 @@ async function archivedBooks(t) {
   const settings = (await (await context.request.get(`${server.origin}/api/pantry/invoice-documents`)).json()).settings
   await command('invoice-document-settings.save', { revision: settings.revision, nextInvoice: 231, defaultTemplateId: branded.id })
   await command('customer.invoice-template', { customerId: customer.id, revision: customer.revision, templateId: branded.id })
-  const receiptItem = await command('item.save', { name: 'Restored counter service', kind: 'service', rate: '25.50', accountId: income, taxCategory: 'non-taxable' })
-  const receipt = await command('sales-receipt.record', { requestId: crypto.randomUUID(), date: '2026-10-01', customerId: customer.id,
-    method: 'check', reference: '042', lines: [{ itemId: receiptItem.id, quantity: '2' }], documentValues: { po: 'Counter-042' } })
-  const checking = invoiceState.bankAccounts.find(bank => bank.account_id === invoiceState.accounts.find(a => a.code === '1000').id)
-  await command('sales-receipt.deposit', { date: '2026-10-02', bankAccountId: checking.id, receiptIds: [receipt.id] })
-  const salesReceipt = { id: receipt.id, ...await salesReceiptSnapshot(context, server.origin, receipt.id) }
-  assert.equal(salesReceipt.view.receipts.find(row => row.id === receipt.id).status, 'deposited')
-  assert.ok(salesReceipt.bytes.includes(Buffer.from('Counter-042')))
   const brandedDraft = await command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-09-20', customFields: { po: 'PO-RESTORE' }, lines: [{ description: 'Retained engagement', quantity: '1', rate: '100.00', accountId: income, taxCode: 'exempt' }] })
   await command('invoice.approve', { id: brandedDraft.id, revision: brandedDraft.revision }); await command('invoice.issue', { id: brandedDraft.id })
   const archiveOriginals=await archivesForRestore(context,server.origin,brandedDraft.id)
@@ -260,7 +244,7 @@ async function archivedBooks(t) {
   assert.equal(archivedSubscriptions.find(row=>row.id===webhook.id).enabled,0)
 
 
-  return { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead, salesReceipt }
+  return { browser, first, port, before, pdf, w9Request, reminderBatch, reminderVendor, customer, mailStop, captured, archiveOriginals, estimates, dimensionEvidence, archivedIntegration, archivedAgent, webhook, lead }
 }
 
 async function startOver(fixture) {
@@ -308,8 +292,6 @@ export async function roundTripRestore(t) {
   await assertCaptureRestored(context, server.origin, captured)
   await assertArchivesRestored(context,server.origin,archiveOriginals)
   await assertEstimatesRestored(context, server.origin, estimates)
-  const { id: receiptId, ...salesReceipt } = fixture.salesReceipt
-  assert.deepEqual(await salesReceiptSnapshot(context, server.origin, receiptId), salesReceipt, 'the receipt, its deposit and retained PDF survive a fresh restore')
   await assertDimensionsRestored(context,server.origin,dimensionEvidence)
   const dataFlows=await (await context.request.get(`${server.origin}/api/pantry/data-flows`)).json()
   assert.ok(dataFlows.services.filter(s=>s.id!=='mail').every(s=>!s.connected),'restored books have no live provider connection')

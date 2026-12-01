@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d3492f44b76b54ee95c3f11d2c824c6aa266a15af1a5da36b102b3ead4fc3959",
+      "sha256": "d7a59c248b38cf9b461c31a3e085554e73642fd342e88298af5510d952bc016a",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "aadda5fb54dde4372271db9303b6bf3ce1585b97a679c4ce82f66a6c9a2b6d6c",
+      "sha256": "06637e45a65acea8e016d3ec8a270bfffec5b983fbb5184681a5eb2f0a6589a5",
       "executable": false
     },
     "DEMO.md": {
@@ -7156,7 +7156,7 @@
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
-      "sha256": "d7a539545a5e48640d2e21634b12227066b050866c575c0a33e42a5bd2814926",
+      "sha256": "e31d45711266044c509fcc6b4520f6d43894c7e5b2c5732a29876cbfdc0d2d2b",
       "executable": false
     },
     "tests/api/hosted-restore-journey.mjs": {
@@ -7224,7 +7224,7 @@
       "executable": false
     },
     "tests/api/portability-journey.mjs": {
-      "sha256": "4518db7103e8c0eb5376a9f593b43a1d2baafeae8e59d8a78550514d573815d0",
+      "sha256": "19c2d2a9d813ed83a94037bf8d54da248554889361968d4e6dbcdea79e95730e",
       "executable": false
     },
     "tests/api/qbo-journey.mjs": {
@@ -7692,7 +7692,7 @@
       "executable": false
     },
     "tests/restore/journey.mjs": {
-      "sha256": "19f6b0c93943d13f1f892585651ff67b93a6f2990a720172d5ace4b8a11a0930",
+      "sha256": "a81cf0944a03499aa0006b23bdc2137388120eb3ba19ec777fe6af5757f551bb",
       "executable": false
     },
     "tests/restore/restore.test.mjs": {

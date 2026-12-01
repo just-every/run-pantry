@@ -6,6 +6,12 @@ import { harness, books } from './harness.mjs'
 import { hostedRestoreCommand, hostedRestoreFailure } from '../../scripts/hosted-restore.mjs'
 import { cloudflareEdge, domainImage, recordHostedMigrations, restoredSnapshot, restoreEnvironment, saveHostedArchive } from './hosted-restore-journey.mjs'
 
+async function restoredSale(h, id) {
+  const response = await fetch(`${h.origin}/api/pantry/sales-receipts/${id}/pdf`, { headers: { cookie: h.owner } })
+  assert.equal(response.status, 200)
+  return { rows: (await domainImage(h.db)).filter(table => table.name.startsWith('pt_sales_')), pdf: Buffer.from(await response.arrayBuffer()) }
+}
+
 export async function hostedRestoreFlow(t) {
   const directory = await mkdtemp(join(tmpdir(), 'pantry-hosted-restore-'))
   let active
@@ -24,11 +30,19 @@ export async function hostedRestoreFlow(t) {
     name: 'synthetic-pantry-original.bin', mediaType: 'text/plain', base64: binary.toString('base64'),
     linkedKind: 'journal', linkedId: posted.id,
   })
+  const item = await active.command('item.save', { name: 'Archived counter service', kind: 'service', rate: '25.50', accountId: acct['4000'], taxCategory: 'non-taxable' })
+  const bank = await active.command('bank-account.save', { name: 'Counter checking', institution: 'Fixture Bank', accountId: acct['1000'], numberLast4: '1573', openingDate: '2025-12-31', openingBalance: '0' })
+  const sale = await active.command('sales-receipt.record', { requestId: crypto.randomUUID(), date: '2026-09-28',
+    method: 'check', reference: '0042', lines: [{ itemId: item.id, quantity: '2' }] })
+  await active.command('sales-receipt.deposit', { date: '2026-09-30', bankAccountId: bank.id, receiptIds: [sale.id] })
+  const salesEvidence = await restoredSale(active, sale.id)
+  assert.equal(salesEvidence.rows.filter(table => table.rows.length === 1).length, 4)
+  assert.ok(salesEvidence.pdf.includes(Buffer.from(sale.number)))
   const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
   const expected = await restoredSnapshot(active, document.id)
   assert.equal(expected.bytes, binary.toString('hex'))
   assert.equal(expected.report.balanced, true)
-  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, 2)
+  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, 6)
   await saveHostedArchive(active.db, archive, await active.bucket('PANTRY_DOCUMENTS'))
   const preview = await active.command('erasure.preview', { kind: 'contact', id: lead.id })
   await active.command('erasure.execute', {
@@ -49,6 +63,7 @@ export async function hostedRestoreFlow(t) {
   const receipt = await hostedRestoreCommand(args, options)
   assert.equal(receipt.erasureHistory, 'later-journal-not-supplied')
   assert.deepEqual(await restoredSnapshot(active, document.id), expected)
+  assert.deepEqual(await restoredSale(active, sale.id), salesEvidence, 'native restore retains every receipt and deposit field and the issued PDF bytes')
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

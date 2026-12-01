@@ -34,7 +34,7 @@ export async function destinationBooks(command,view,{withSalesReceipts=false}={}
   const pending=await h.command('journal.save-draft',{date:'2027-01-02',memo:'Draft must stay out of export',lines:[{accountId:account('6200'),debit:'9.99'},{accountId:account('3000'),credit:'9.99'}]})
   let sale, deposit, futureSale
   if (withSalesReceipts) {
-    const bank = await h.command('bank-account.save', { name: 'Counter checking', institution: 'Fixture Bank', accountId: account('1000'), numberLast4: '1573', openingDate: '2026-12-01', openingBalance: '0' })
+    const bank = await h.command('bank-account.save', { name: 'Counter checking', institution: 'Fixture Bank', accountId: account('1000'), numberLast4: '1573', openingDate: '2026-11-30', openingBalance: '0' })
     const input = { date: '2026-12-07', customerId: customer.id, method: 'check', reference: '0042', lines: [{ itemId: item.id, quantity: '1.25' }] }
     sale = await h.command('sales-receipt.record', { ...input, requestId: crypto.randomUUID() })
     deposit = await h.command('sales-receipt.deposit', { date: '2026-12-08', bankAccountId: bank.id, receiptIds: [sale.id] })
@@ -60,7 +60,7 @@ export async function destinationPortability(t) {
   const locked = await h.command('sales-receipt.record', {
     requestId: crypto.randomUUID(), date: '2026-12-10', method: 'cash', lines: [{ itemId: item.id, quantity: '1' }],
   }, h.owner, 409)
-  assert.match(locked.error, /locked period/)
+  assert.match(locked.error, /locked.*reopened/)
   const endpoint=destination=>`/api/pantry/portability/export?destination=${destination}&year=2026`
   await h.view('portability/export?destination=qbo&year=2027&format=json',h.owner,409)
   const viewer=await h.member('synthetic-destination-viewer@example.test','viewer'),accountant=await h.member('synthetic-destination-accountant@example.test','accountant')
