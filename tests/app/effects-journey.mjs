@@ -14,7 +14,18 @@ export async function effectsJourney(t) {
   assert.equal((await owner.request.post(`${origin}/auth/bootstrap`, { headers: { origin }, data: { token: TOKEN, displayName: 'Olivia Owner' }, maxRedirects: 0 })).status(), 303)
   await owner.request.post(`${origin}/setup`, { headers: { origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
   const command = async (op, data) => { const r = await owner.request.post(`${origin}/api/pantry/command/${op}`, { headers: { origin }, data }); assert.equal(r.status(), 200, `${op}: ${await r.text()}`); return r.json() }
-  const view = async path => { const r = await owner.request.get(`${origin}/api/pantry/${path}`); assert.equal(r.status(), 200, await r.text()); return r.json() }
+  const view = async path => {
+    const response = await owner.request.get(`${origin}/api/pantry/${path}`, { headers: { connection: 'close' } })
+    assert.equal(response.status(), 200, await response.text())
+    return response.json()
+  }
+  const submit = async (page, button, operation) => {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === `/api/pantry/command/${operation}`),
+      button.click(),
+    ])
+    assert.equal(response.status(), 200, await response.text())
+  }
   await command('entity.save', { legalName: 'Juniper Lane Design LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-01-01' })
   await command('chart.start', {})
   const acct = Object.fromEntries((await view('state')).accounts.map(a => [a.code, a.id]))
@@ -53,7 +64,7 @@ export async function effectsJourney(t) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await page.screenshot({ path: `${evidence}/effects-october-${width}.png`, fullPage: true })
     if (width === 390) {
-      await page.getByRole('button', { name: 'Approve and post', exact: true }).click()
+      await submit(page, page.getByRole('button', { name: 'Approve and post', exact: true }), 'proposal.decide')
       await expect(page.getByText('Approved', { exact: true })).toBeVisible()
       const decided = (await view('proposals')).proposals.find(row => row.id === p.id)
       const result = (await view('journal')).entries.find(row => row.id === decided.result_id)
@@ -93,7 +104,7 @@ export async function effectsJourney(t) {
     await expect(effects).toContainText('Office')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await page.screenshot({ path: `${evidence}/effects-question-${width}.png`, fullPage: true })
-    await page.getByRole('button', { name: 'File it', exact: true }).click()
+    await submit(page, page.getByRole('button', { name: 'File it', exact: true }), 'question.answer')
     await expect(page.getByText('Filed', { exact: true }).first()).toBeVisible()
     const feeEntry = (await view('journal')).entries.find(row => row.memo === fee.description)
     assert.equal(feeEntry.entry_date, approvalDay)
@@ -111,7 +122,7 @@ export async function effectsJourney(t) {
     await expect(effects).toContainText('Service revenue')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await page.screenshot({ path: `${evidence}/effects-match-${width}.png`, fullPage: true })
-    await panel.getByRole('button', { name: 'Approve match', exact: true }).click()
+    await submit(page, panel.getByRole('button', { name: 'Approve match', exact: true }), 'proposal.decide')
     await expect(panel).toHaveCount(0)
     const decided = (await view('proposals')).proposals.find(row => row.id === match.id)
     const depositEntry = (await view('journal')).entries.find(row => row.memo === deposit.description)

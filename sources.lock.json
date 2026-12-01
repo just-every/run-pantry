@@ -7709,7 +7709,7 @@
       "executable": false
     },
     "tests/app/effects-journey.mjs": {
-      "sha256": "f62a2ccd8c2d74772bb21052250bb28a4fbc8fdc8d3593826efb9de8715fe878",
+      "sha256": "4bf8d754b8318ba81be1400e35393c6c9106c9533bb96a4738649b2a538b530c",
       "executable": false
     },
     "tests/app/erasure-journey.mjs": {
