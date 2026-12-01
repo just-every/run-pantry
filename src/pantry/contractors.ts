@@ -1,11 +1,11 @@
 import { inDimension, type DimensionScope } from './dimensions/scope'
 // 1099 contractors: vendors a business pays for services, their payments per
-// calendar year and the 1099-NEC figures due each January. Pantry applies the
+// calendar year and the figures for 1099-NEC and 1099-MISC. Pantry applies the
 // rules it can apply from its own records and files nothing with the IRS:
 // - a payment counts in the calendar year of its payment date, unless reversed;
 // - card and payment-network payments are left out, because the card processor
 //   or network reports them on Form 1099-K (IRS 1099-NEC instructions);
-// - check, ACH, wire and cash payments count in box 1;
+// - check, ACH, wire and cash payments count toward the vendor's assigned box;
 // - a payment whose method was never recorded is shown apart until a person sets it.
 // The reporting threshold is kept per tax year (One Big Beautiful Bill Act, 2025).
 import { openTin, sealTin } from './contractor-tin'
@@ -21,20 +21,31 @@ import type { Command } from './context'
 
 export const METHODS = ['check', 'ach', 'wire', 'cash', 'card', 'payment-network'] as const
 const COUNTED = new Set(['check', 'ach', 'wire', 'cash']), EXCLUDED = new Set(['card', 'payment-network'])
+// Gross proceeds under IRC §6045(f) retain their separate $600 threshold.
+const ATTORNEY_PROCEEDS_THRESHOLD = 60000
+export const MISC_BOXES = [
+  { code: 'MISC-1', label: 'Box 1 rents' },
+  { code: 'MISC-3', label: 'Box 3 other income' },
+  { code: 'MISC-10', label: 'Box 10 gross proceeds paid to an attorney' },
+] as const
+export type ContractorForm = '1099-NEC' | '1099-MISC'
 
-/** The 1099-NEC threshold for payments made in a calendar year, and where it comes from. */
+/** The general reporting threshold for payments made in a calendar year. */
 export function threshold(year: number) {
   if (year <= 2025) return { cents: 60000, note: '$600 for payments made in 2025 and earlier.' }
   if (year === 2026) return { cents: 200000, note: '$2,000 for payments made in 2026 (raised from $600 by the One Big Beautiful Bill Act).' }
-  return { cents: 200000, note: `$2,000. The IRS adjusts this for inflation from 2027; Pantry has not been given the ${year} figure yet, so check the IRS instructions before filing.` }
+  if (year === 2027) return { cents: 210000, note: '$2,100 for payments made in 2027 (IRS Internal Revenue Bulletin 2026-48).' }
+  return { cents: 210000, note: `Using the 2027 threshold of $2,100 until the ${year} figure is available in Pantry. Check the IRS instructions before filing.` }
 }
 
 const masked = (tin: string, kind: string) => kind === 'ein' ? `••-•••${tin.slice(-4)}` : `•••-••-${tin.slice(-4)}`
 
-/** Every vendor's payments in a calendar year with the 1099-NEC figures they make; the report and its drill-through share it. */
+/** Every vendor's payments in a calendar year; the report and its drill-through share them. */
 export async function vendorYear(db: D1Database, year: number, dimension?: DimensionScope) {
   const from = `${year}-01-01`, to = `${year}-12-31`, limit = threshold(year)
-  const vendors = await all(db, `SELECT c.id, c.name, c.is_1099, c.revision, t.legal_name, t.tin_kind, t.tin_last4, t.address, t.city, t.state, t.zip, t.backup_withholding, c.vendor_tax_box FROM pt_contacts c LEFT JOIN pt_contractor_tax t ON t.contact_id = c.id WHERE c.kind = 'vendor' ORDER BY c.name`)
+  const vendors = await all(db, `SELECT c.id, c.name, c.is_1099, c.revision, c.erased_at, c.vendor_tax_box,
+    t.legal_name, t.tin_kind, t.tin_last4, t.address, t.city, t.state, t.zip, t.backup_withholding, t.w9_completed_at
+    FROM pt_contacts c LEFT JOIN pt_contractor_tax t ON t.contact_id = c.id WHERE c.kind = 'vendor' ORDER BY c.name`)
   const payments = await all(db, "SELECT p.id,p.contact_id,p.payment_date,SUM(l.credit_cents-l.debit_cents) AS amount_cents,p.method,p.reference,p.reversal_id,l.class_name,l.location_name,l.project_name FROM pt_payments p JOIN pt_bank_accounts b ON b.id=p.bank_account_id JOIN pt_journal_lines l ON l.entry_id=p.journal_id AND l.account_id=b.account_id WHERE p.direction = 'paid' AND p.payment_date BETWEEN ? AND ? GROUP BY p.id,l.class_name,l.location_name,l.project_name ORDER BY p.payment_date,p.created_at,p.id", from, to)
   return vendors.map(v => {
     const whole = payments.filter(p => p.contact_id === v.id), selected=whole.filter(p=>inDimension(p,dimension)),grouped=new Map<string,Data>()
@@ -43,11 +54,13 @@ export async function vendorYear(db: D1Database, year: number, dimension?: Dimen
     const wholeBox1=whole.filter(p=>!p.reversal_id&&COUNTED.has(p.method)).reduce((n,p)=>n+p.amount_cents,0),wholeUnknown=whole.filter(p=>!p.reversal_id&&p.method==='unrecorded').reduce((n,p)=>n+p.amount_cents,0)
     const live = own.filter(p => !p.reversal_id), sum = (f: (p: Data) => boolean) => live.filter(f).reduce((s, p) => s + p.amount_cents, 0)
     const box1 = sum(p => COUNTED.has(p.method)), excluded = sum(p => EXCLUDED.has(p.method)), unrecorded = sum(p => p.method === 'unrecorded')
-    const missing = [!v.tin_last4 && 'TIN', !v.address && 'address'].filter(Boolean)
+    const missing = [!v.tin_last4 && 'TIN', (!v.address || !v.city || !v.state || !v.zip) && 'address', v.erased_at && 'active recipient details'].filter(Boolean)
+    const miscBox = MISC_BOXES.find(box => box.code === v.vendor_tax_box)
+    const filingThreshold = miscBox?.code === 'MISC-10' ? ATTORNEY_PROCEEDS_THRESHOLD : limit.cents
     return { id: v.id, name: v.name, is1099: !!v.is_1099, revision: v.revision,
-      taxBox: v.vendor_tax_box, backupWithholding: !!v.backup_withholding, tax: v.tin_last4 ? { legalName: v.legal_name, tinKind: v.tin_kind, tin: masked(v.tin_last4, v.tin_kind), address: v.address, city: v.city, state: v.state, zip: v.zip } : null,
+      taxBox: v.vendor_tax_box, miscBox, filingThreshold, w9Certified: !!v.w9_completed_at, backupWithholding: !!v.backup_withholding, tax: v.tin_last4 ? { legalName: v.legal_name, tinKind: v.tin_kind, tin: masked(v.tin_last4, v.tin_kind), address: v.address, city: v.city, state: v.state, zip: v.zip } : null,
       box1, excluded, unrecorded, reversed: own.filter(p => p.reversal_id).reduce((s, p) => s + p.amount_cents, 0),
-      ...(dimension?{wholeBox1,wholeUnknown}:{}), overThreshold: wholeBox1 >= limit.cents, mayReach: wholeBox1 < limit.cents && wholeBox1 + wholeUnknown >= limit.cents, missing,
+      ...(dimension?{wholeBox1,wholeUnknown}:{}), overThreshold: wholeBox1 >= filingThreshold, mayReach: wholeBox1 < filingThreshold && wholeBox1 + wholeUnknown >= filingThreshold, missing,
       payments: own.map(p => ({ id: p.id, date: p.payment_date, amount: p.amount_cents, method: p.method, reference: p.reference, reversed: !!p.reversal_id, counts: !p.reversal_id && COUNTED.has(p.method), excluded: !p.reversal_id && EXCLUDED.has(p.method) })) }
   })
 }
@@ -56,33 +69,59 @@ export async function contractors(db: D1Database, year: number, dimension?: Dime
   const to = `${year}-12-31`, limit = threshold(year), list = await vendorYear(db, year, dimension)
   const today = new Date().toISOString().slice(0, 10)
   const marked = list.filter(v => v.is1099)
+  const miscUnknownMethods = marked.filter(v => v.miscBox && (v.wholeUnknown ?? v.unrecorded) > 0).map(v => ({ id: v.id, name: v.name }))
+  const miscUnknownIds = new Set(miscUnknownMethods.map(v => v.id))
+  const recipient = (v: typeof marked[number]) => ({ id: v.id, name: v.tax?.legalName ?? v.name, tin: v.tax?.tin ?? null, ready: !v.missing.length && !v.backupWithholding })
   return { ...(dimension?{dimension}:{}),basis: 'payment', year, threshold: limit.cents, thresholdNote: limit.note, yearEnded: today > to, dueBy: `${year + 1}-01-31`,
-    contractors: marked, forms: marked.filter(v => v.overThreshold && v.taxBox === 'NEC-1').map(v => ({ id: v.id, name: v.tax?.legalName ?? v.name, tin: v.tax?.tin ?? null, box1: dimension?v.wholeBox1!:v.box1, box4: 0, ready: !v.missing.length && !v.backupWithholding })),
-    otherBoxes: marked.filter(v => v.taxBox !== 'NEC-1').map(v => ({ id: v.id, name: v.name, taxBox: v.taxBox, paid: v.box1 })),
+    contractors: marked, forms: marked.filter(v => v.overThreshold && v.taxBox === 'NEC-1').map(v => ({ ...recipient(v), box1: v.wholeBox1 ?? v.box1, box4: 0 })),
+    miscBoxes: MISC_BOXES, attorneyProceedsThreshold: ATTORNEY_PROCEEDS_THRESHOLD, miscUnknownMethods,
+    miscForms: marked.flatMap(v => {
+      if (!v.overThreshold || !v.miscBox) return []
+      const details = recipient(v), unknownMethods = miscUnknownIds.has(v.id)
+      return [{ ...details, box: v.miscBox, amount: v.wholeBox1 ?? v.box1, w9Certified: v.w9Certified, unknownMethods, ready: details.ready && !unknownMethods }]
+    }),
+    otherBoxes: marked.filter(v => v.taxBox !== 'NEC-1' && !v.miscBox).map(v => ({ id: v.id, name: v.name, taxBox: v.taxBox, paid: v.box1 })),
     // Vendors not marked as contractors who were paid enough by check, ACH, wire or cash to be worth a look.
-    unmarked: list.filter(v => !v.is1099 && v.overThreshold).map(v => ({ id: v.id, name: v.name, box1: v.box1 })),
+    unmarked: list.filter(v => !v.is1099 && v.overThreshold).map(v => ({ id: v.id, name: v.name, box1: v.box1, filingThreshold: v.filingThreshold })),
     vendors: list.filter(v => !v.is1099).map(v => ({ id: v.id, name: v.name })) }
 }
 
-export const necCell = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
-
 /** Filing rows remain masked unless the caller supplies fresh disclosure authority. */
-export async function necRows(db: D1Database, year: number, disclosure?: { env: Bindings; checks: Sql[] }) {
+export async function contractorFormRows(db: D1Database, year: number, form: ContractorForm, disclosure?: { env: Bindings; checks: Sql[] }) {
   const report = await contractors(db, year), entity = await requireEntity(db)
   requireThat(report.yearEnded, `The ${year} forms are ready after December 31, ${year}`, 409)
-  const incomplete = report.forms.filter(f => !f.ready).map(f => f.name)
-  requireThat(!incomplete.length, `Review filing details and backup withholding for ${incomplete.join(', ')} first`, 409)
-  const tax = new Map((await all(db, 'SELECT * FROM pt_contractor_tax')).map(t => [t.contact_id, t]))
-  const rows = [['Tax year', 'Form', 'Payer name', 'Payer state', 'Recipient account', 'Recipient name', 'Recipient TIN type', 'Recipient TIN', 'Address', 'City', 'State', 'ZIP', 'Box 1 nonemployee compensation', 'Box 4 federal income tax withheld', 'Basis']]
-  for (const f of report.forms) {
-    const t = tax.get(f.id)!
-    const tin = disclosure ? await openTin(disclosure.env, f.id, t.tin) : null
-    if (disclosure) disclosure.checks.push(guard('EXISTS (SELECT 1 FROM pt_contractor_tax t JOIN pt_contacts c ON c.id=t.contact_id WHERE t.contact_id=? AND t.revision=? AND t.tin=? AND c.erased_at IS NULL)', f.id, t.revision, t.tin))
-    const identity = tin ? (t.tin_kind === 'ein' ? `${tin.slice(0, 2)}-${tin.slice(2)}` : `${tin.slice(0, 3)}-${tin.slice(3, 5)}-${tin.slice(-4)}`) : masked(t.tin_last4, t.tin_kind)
-    rows.push([String(year), '1099-NEC', entity.legal_name, entity.state, f.id, t.legal_name, t.tin_kind.toUpperCase(), identity, t.address, t.city, t.state, t.zip, (f.box1 / 100).toFixed(2), '0.00', 'Payment basis'])
+  if (form === '1099-MISC') {
+    requireThat(!report.miscUnknownMethods.length, `Record the payment methods for ${report.miscUnknownMethods.map(v => v.name).join(', ')} before downloading the 1099-MISC CSV`, 409)
   }
-  return rows
-
+  const forms = form === '1099-MISC' ? report.miscForms : report.forms
+  const incomplete = forms.filter(f => !f.ready).map(f => f.name)
+  requireThat(!incomplete.length, `Review filing details and backup withholding for ${incomplete.join(', ')} first`, 409)
+  const tax = new Map(report.contractors.map(v => [v.id, v.tax]))
+  const sealedTax = disclosure ? new Map((await all(db, `SELECT t.contact_id, t.tin, t.tin_last4, t.revision, t.tin_kind,
+      t.legal_name, t.address, t.city, t.state, t.zip, c.revision AS contact_revision
+    FROM pt_contractor_tax t JOIN pt_contacts c ON c.id=t.contact_id
+    WHERE t.erased_at IS NULL AND c.erased_at IS NULL AND t.backup_withholding=0
+      AND t.contact_id IN (SELECT value FROM json_each(?))`, JSON.stringify(forms.map(f => f.id)))).map(t => [t.contact_id, t])) : null
+  const revisions = new Map(report.contractors.map(v => [v.id, v.revision]))
+  const boxes = form === '1099-MISC' ? MISC_BOXES.map(box => box.label) : ['Box 1 nonemployee compensation', 'Box 4 federal income tax withheld']
+  const rows = [['Tax year', 'Form', 'Payer name', 'Payer state', 'Recipient account', 'Recipient name', 'Recipient TIN type', 'Recipient TIN', 'Address', 'City', 'State', 'ZIP', ...boxes, 'Basis']]
+  for (const f of forms) {
+    const t = tax.get(f.id)!
+    let identity = t.tin
+    if (disclosure) {
+      const sealed = sealedTax?.get(f.id)
+      requireThat(sealed?.tin_last4 && sealed.contact_revision === revisions.get(f.id) &&
+        sealed.tin_kind === t.tinKind && masked(sealed.tin_last4, t.tinKind) === t.tin &&
+        sealed.legal_name === t.legalName && sealed.address === t.address && sealed.city === t.city && sealed.state === t.state && sealed.zip === t.zip,
+      'Filing details have changed. Review the form and download again.', 409)
+      const tin = await openTin(disclosure.env, f.id, sealed.tin)
+      identity = t.tinKind === 'ein' ? `${tin.slice(0, 2)}-${tin.slice(2)}` : `${tin.slice(0, 3)}-${tin.slice(3, 5)}-${tin.slice(-4)}`
+      disclosure.checks.push(guard('EXISTS (SELECT 1 FROM pt_contractor_tax t JOIN pt_contacts c ON c.id=t.contact_id WHERE t.contact_id=? AND t.revision=? AND t.tin=? AND t.backup_withholding=0 AND t.erased_at IS NULL AND c.revision=? AND c.erased_at IS NULL)', f.id, sealed.revision, sealed.tin, sealed.contact_revision))
+    }
+    const amounts = 'box' in f ? MISC_BOXES.map(box => box.code === f.box.code ? (f.amount / 100).toFixed(2) : '') : [(f.box1 / 100).toFixed(2), '0.00']
+    rows.push([String(year), form, entity.legal_name, entity.state, f.id, t.legalName, t.tinKind.toUpperCase(), identity, t.address, t.city, t.state, t.zip, ...amounts, 'Payment basis'])
+  }
+  return { rows, payer: entity.legal_name }
 }
 
 /** Mark a vendor as a 1099 contractor (or not) and keep its filing details. A blank TIN keeps the one on file. */

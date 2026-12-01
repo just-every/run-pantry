@@ -61,7 +61,7 @@ test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach 
   const requests = () => h.mail.filter(m => /^Receipt for your card|^Reminder: receipt for your card/.test(m.subject))
   await h.cron(anchor)
   assert.equal(requests().length, 3)
-  assert.equal(h.mail.filter(m => /\[Pantry [A-Z2-9]{10}\]/.test(m.subject)).length, 3, 'cardholder requests do not also go to the owner')
+  assert.equal(h.mail.filter(m => /\[Books [A-Z2-9]{10}\]/.test(m.subject)).length, 3, 'cardholder requests do not also go to the owner')
   const hotel = at(requests(), m => /lodging/i.test(m.text)), ride = at(requests(), m => /ride charge/i.test(m.text))
   const supplies = at(requests(), m => /supplies/i.test(m.text))
   assert.deepEqual([hotel.to, ride.to, supplies.to].map(to => [to].flat()), [[maya], [maya], [sam]])
@@ -89,7 +89,7 @@ test('CAPTURE-008 cardholders receive requests and unanswered reminders, attach 
   const reminder = requests().at(-1)
   assert.match(reminder.subject, /^Reminder: receipt for your card ending 5678/)
   assert.deepEqual([reminder.to].flat(), [sam])
-  assert.ok(reminder.subject.endsWith(supplies.subject.slice(supplies.subject.indexOf('[Pantry '))))
+  assert.ok(reminder.subject.endsWith(supplies.subject.slice(supplies.subject.indexOf('[Books '))))
 
   const uploadPath = m => new URL(m.text.match(/^https?:\/\/[^\s]+\/receipt-request\/[^\s]+$/m)[0]).pathname
   assert.equal((await h.send(uploadPath(hotel))).status, 410, 'settling the charge closes its old upload link')
@@ -172,7 +172,7 @@ test('CAPTURE-008 overlapping checks share the mail limit, failed reminders stay
   const checkTwice = async at => {
     for (const result of await Promise.all([checkNow(at), checkNow(at)])) assert.equal(result.status, 200, result.value?.error)
   }
-  const messages = () => h.mail.filter(m => /\[Pantry [A-Z2-9]{10}\]/.test(m.subject))
+  const messages = () => h.mail.filter(m => /\[Books [A-Z2-9]{10}\]/.test(m.subject))
   await checkTwice(atTime)
   assert.equal(messages().length, 1, 'concurrent checks consume a single daily slot')
   await checkTwice(atTime + 86_400_000)

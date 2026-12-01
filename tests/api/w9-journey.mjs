@@ -20,7 +20,7 @@ export async function w9Journey(t) {
   const h = await harness({ log: new CapturedLog(LogLevel.INFO) })
   t.after(() => h.close())
   const { acct } = await books(h),
-    v = await h.command('contact.save', { kind: 'vendor', name: 'Synthetic contractor', is1099: true }),
+    v = await h.command('contact.save', { kind: 'vendor', name: 'Synthetic contractor', is1099: true, vendorTaxBox: 'MISC-3' }),
     bank = await h.command('bank-account.save', {
       name: 'Synthetic checking',
       institution: 'Example',
@@ -68,7 +68,9 @@ export async function w9Journey(t) {
   assert.equal(stored.tin_last4, '0123')
   assert.ok(!JSON.stringify(stored).includes(details.tin))
   assert.ok(!stored.w9_evidence_sealed.includes(details.signature))
-  assert.ok(!JSON.stringify(await h.view('reports/contractors?year=2025', keeper)).includes(details.tin))
+  const contractors = await h.view('reports/contractors?year=2025', keeper)
+  assert.equal(contractors.miscForms.find(form => form.id === v.id)?.w9Certified, true)
+  assert.ok(!JSON.stringify(contractors).includes(details.tin))
   await h.command('w9.evidence', { contactId: v.id }, keeper, 403)
   await h.command('w9.evidence', { contactId: v.id }, h.owner, 403)
   assert.equal(h.mail.length, mailBeforeRequests, 'requests, certification and reads send nothing')

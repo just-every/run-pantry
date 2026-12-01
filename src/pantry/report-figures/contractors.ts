@@ -19,7 +19,8 @@ export async function contractorFigure(db: D1Database, q: { line: string; year?:
   const vendor = (await vendorYear(db, year, dimension)).find(v => v.id === vendorId)
   requireThat(vendor && METRICS[metric], 'Choose a 1099 figure', 404)
   const labels = await recordLabels(db), docs = await attachments(db), bank = await bankMatches(db)
-  const [name, counts] = METRICS[metric]
+  const [label, counts] = METRICS[metric]
+  const name = metric === 'box1' && vendor.miscBox ? `1099-MISC ${vendor.miscBox.label}` : label
   const rows = vendor.payments.filter(counts).map(p => ({ key: p.id, date: p.date, account: null, amount: p.amount, debit: p.amount, credit: 0, description: `${p.method}${p.reference ? ` · ${p.reference}` : ''}`, lineMemo: '', entry: null, settlement: null,
     record: { kind: 'payment', id: p.id, label: labels.label('payment', p.id) }, documents: docs.forRecords([{ kind: 'payment', id: p.id }]), bank: bank.forPayment(p.id) }))
   return figureResult({ report: 'contractors', line: q.line, label: `${vendor.name} · ${name} · ${year}`, basis: 'payment', basisLabel: 'Payment basis', from: `${year}-01-01`, to: `${year}-12-31`,

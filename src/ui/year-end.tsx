@@ -21,7 +21,9 @@ function YearEndPanel({ year, payrollRevision }: { year: number; payrollRevision
     </Table>
     <h3>Year-end readiness</h3>
     <Table heads={['Check', 'Status', 'Details']}>
-      {s.checks.map((c: D) => <tr key={c.key}><td>{c.title}</td><td><Chip tone={c.ok ? 'good' : 'warn'}>{c.ok ? 'Ready for review' : 'Resolve'}</Chip></td><td>{c.detail}</td></tr>)}
+      {s.checks.map((c: D) => <tr key={c.key}><td>{c.title}</td><td><Chip tone={c.ok ? 'good' : 'warn'}>{c.ok ? 'Ready for review' : 'Resolve'}</Chip></td><td>{c.detail}
+        {c.key === 'year-end-1099' && <><br /><Link to="/app/reports" search={{ report: 'contractors', year: String(s.taxYear) }}>Review {s.taxYear} 1099s</Link></>}
+      </td></tr>)}
     </Table>
     <p>Recorded payroll totals: gross {usd(s.payrollTotals.gross)} · employer taxes {usd(s.payrollTotals.employerTax)} · withheld {usd(s.payrollTotals.withheld)} · net pay {usd(s.payrollTotals.net)} · bank debits {usd(s.payrollTotals.debit)}.</p>
     {s.payrollQuarters.filter((q: D) => q.active).map((q: D) => <details className="details" key={q.period}>
