@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1c048aae78966351ec4475400e45421b98ae305508fa41c952b38de547f79069",
+      "sha256": "99d69b736b825e779cb96b750c4e80ad42d51fa408c740a946085d58c2082d02",
       "executable": false
     },
     "agent-surface.json": {
@@ -104,7 +104,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c891cefb39562423136a57bed8428d4245001a32678abec8fb06a0756448b558",
+      "sha256": "05866529b74333f953cc273d0987767dc37cbd096956d22853169c9b102ca333",
       "executable": false
     },
     "base-copies.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a38c6429d7701ea0b85f2d2174e3a8ffafc152400cae16a54042c8323fe09160",
+      "sha256": "bb6d00bf2cc7a59a86d07d08f6acfcad285cd8307735d65d3eafc9174b5d257f",
       "executable": false
     },
     "DEMO.md": {
@@ -5768,7 +5768,7 @@
       "executable": false
     },
     "src/pantry/search/index.ts": {
-      "sha256": "2d7a2e28950c9565e816fbd8504eef056f0835df3de06dab467fd35cdd95536b",
+      "sha256": "3b548199d54e1783a8551ae22173171018e81a074b735b2d728de65416b6b317",
       "executable": false
     },
     "src/pantry/settings.ts": {
@@ -6920,7 +6920,7 @@
       "executable": false
     },
     "src/ui/search.tsx": {
-      "sha256": "727c139585a058370afcf4b72ae241a1376fdc33c85e7709d98cbd91bb546f48",
+      "sha256": "34422291badfbee2725b149acb77f12672ef7f21e0a3ecc91160c5d0334196b2",
       "executable": false
     },
     "src/ui/settings-anchors.tsx": {
@@ -7276,7 +7276,7 @@
       "executable": false
     },
     "tests/api/search.test.mjs": {
-      "sha256": "6bb653b48a414fc1316fe11e1ad3c55ff99b750c88f682bf6bea170d3dc4f4b9",
+      "sha256": "159405f9fa2981bfcbb13acfbb73fe546d1756b3c211f60ee13ae78f3d613127",
       "executable": false
     },
     "tests/api/security.test.mjs": {
@@ -7548,7 +7548,7 @@
       "executable": false
     },
     "tests/app/search-journey.mjs": {
-      "sha256": "c94e7fc5542f38f4bb80af863a6636de8cf689a747ae4104906667448c2ef3fb",
+      "sha256": "78a4dc81e1308cbd4e2f16db0de8a400a62aecbbae38f8d126be581c23a55bcc",
       "executable": false
     },
     "tests/app/standing-journey.mjs": {

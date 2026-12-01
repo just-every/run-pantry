@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict'
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
-import { worker,TOKEN } from './worker.mjs'
+import { providerWorker } from './provider-worker.mjs'
+import { TOKEN } from './worker.mjs'
 export async function searchJourney(t) {
- const app=await worker();t.after(()=>app.close())
+ const mail = []
+ const app = await providerWorker({ bindings: { MAIL_PROVIDER: 'resend', MAIL_API_KEY: 'synthetic-pantry-1' }, outbound: async request => {
+  assert.equal(new URL(request.url).hostname, 'api.resend.com')
+  mail.push(await request.json())
+  return Response.json({ id: 'synthetic-pantry-' + mail.length })
+ } });t.after(()=>app.close())
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']});t.after(()=>browser.close())
  const context=await browser.newContext()
  assert.equal((await context.request.post(app.origin+'/auth/bootstrap',{headers:{origin:app.origin},data:{token:TOKEN,displayName:'synthetic-pantry-1'},maxRedirects:0})).status(),303)
@@ -18,6 +24,27 @@ export async function searchJourney(t) {
  const bank=await cmd('bank-account.save',{name:'Operating checking',institution:'Synthetic bank',accountId:acct['1000'],numberLast4:'4821',openingDate:'2026-01-01',openingBalance:'0'})
  const settings=await cmd('check.settings',{bankAccountId:bank.id,nextNumber:1047,stock:'voucher',positivePay:{name:'Synthetic format',account:'synthetic-pantry-2',columns:['number','amount','date','status'].map(field=>({field,header:field})),header:true,delimiter:',',dateFormat:'YYYY-MM-DD',amountFormat:'decimal',issueCode:'I',voidCode:'V'}})
  await cmd('check.issue',{bankAccountId:bank.id,revision:settings.revision,date:'2026-03-20',items:[{kind:'expense',contactId:vendor.id,amount:'25.00',accountId:acct['6200'],description:'Office supplies',memo:'Printer paper'}]})
+ const reserveLedger = await cmd('account.save', { code: '1010', name: 'Reserve savings', type: 'asset', subtype: 'bank' })
+ const reserve = await cmd('bank-account.save', { name: 'Reserve savings', institution: 'Synthetic bank', accountId: reserveLedger.id, numberLast4: '3421', openingDate: '2026-01-01', openingBalance: '0' })
+ const outgoingRef = 'TO-RESERVE-615', incomingRef = 'FROM-OPERATING-491'
+ for (const [account, fileName, description, amount, reference] of [
+  [bank, 'checking.csv', 'TRANSFER TO RESERVE SAVINGS 3421', '-2100.34', outgoingRef],
+  [reserve, 'reserve.csv', 'TRANSFER FROM OPERATING CHECKING 4821', '2100.34', incomingRef],
+ ]) {
+  await cmd('statement.import', {
+   bankAccountId: account.id, fileName, confirmLast4: account.number_last4, start: '2026-04-01', end: '2026-04-30',
+   opening: '0', closing: amount,
+   content: `Posting Date,Description,Amount,Reference\n04/08/2026,${description},${amount},${reference}\n`,
+  })
+ }
+ const transferQueries = [outgoingRef, incomingRef, '$2,100.34']
+ const submitTransferSearch = async (page, query) => {
+  await page.goto(app.origin+'/app/search')
+  await page.getByText('Advanced filters', {exact:true}).click()
+  await page.getByLabel('Record type', {exact:true}).selectOption({label:'Transfer'})
+  await page.getByLabel('Amount, reference or words', {exact:true}).fill(query)
+  await page.getByRole('button', {name:'Search records', exact:true}).click()
+ }
  for(const width of [1440,390]) {
   const page=await context.newPage();await page.setViewportSize({width,height:1000});const errors=[];page.on('pageerror',e=>errors.push(String(e)))
   if (width === 1440) {
@@ -55,9 +82,38 @@ export async function searchJourney(t) {
   // All controls on these screens are text-labelled; the shell's icons are
   // accompanied by their navigation words at both widths.
   assert.equal(await page.locator('button').evaluateAll(buttons=>buttons.filter(b=>!b.textContent.trim()).length),0)
-  assert.deepEqual(errors,[])
   if(process.env.PANTRY_PROOF_DIR){await mkdir(process.env.PANTRY_PROOF_DIR,{recursive:true});await page.screenshot({path:`${process.env.PANTRY_PROOF_DIR}/search-${width}.png`,fullPage:true})}
+  let journalHref
+  for (const query of transferQueries) {
+   await submitTransferSearch(page, query)
+   const transfers = page.locator('section.card').filter({has:page.getByRole('heading',{name:'Transfers',exact:true})})
+   const rows = transfers.locator('tbody tr')
+   await expect(rows).toHaveCount(1)
+   await expect(rows.first()).toContainText('$2,100.34')
+   const result = rows.first().getByRole('link')
+   const href = await result.getAttribute('href')
+   if (journalHref) assert.equal(href, journalHref)
+   journalHref = href
+   await result.click()
+   await expect(page.getByRole('heading',{name:/^Journal entry /}).first()).toBeVisible()
+   await expect(page.locator('tbody tr').filter({hasText:'Reserve savings'}).locator('td[data-label="Debit"]')).toHaveText('$2,100.34')
+   await expect(page.locator('tbody tr').filter({hasText:'Operating checking'}).locator('td[data-label="Credit"]')).toHaveText('$2,100.34')
+  }
+  assert.deepEqual(errors,[])
   await page.close()
+ }
+ const email = 'limited-accountant@example.test'
+ await cmd('member.save', { email, name: 'Limited Accountant', role: 'accountant', bankAccounts: [bank.id] })
+ const invite = mail.findLast(message => [message.to].flat().includes(email))
+ const token = new URL(invite.text.match(/http:\/\/[^\s]+\/auth\/confirm\?token=[^\s]+/)[0]).searchParams.get('token')
+ const limited = await browser.newContext(); t.after(() => limited.close())
+ assert.equal((await limited.request.post(app.origin+'/auth/confirm',{headers:{origin:app.origin},data:{token},maxRedirects:0})).status(),303)
+ const limitedState = await (await limited.request.get(app.origin+'/api/pantry/state')).json()
+ assert.deepEqual(limitedState.bankAccounts.map(account => account.id), [bank.id])
+ const limitedPage = await limited.newPage()
+ for (const query of transferQueries) {
+  await submitTransferSearch(limitedPage, query)
+  await expect(limitedPage.getByRole('heading',{name:'No matching records',exact:true})).toBeVisible()
  }
  await context.close()
 }
