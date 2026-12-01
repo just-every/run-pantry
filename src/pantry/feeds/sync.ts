@@ -84,6 +84,7 @@ export async function syncItem(env: Bindings, itemId: string, trigger: Trigger):
     }
     const accounts = new Map((await all(db, 'SELECT f.*, b.opening_date, (SELECT books_start FROM pt_entity WHERE id = 1) AS books_start FROM pt_feed_accounts f LEFT JOIN pt_bank_accounts b ON b.id = f.bank_account_id WHERE f.item_id = ?', itemId)).map(a => [a.provider_account_id, a]))
     const index = await historyIndex(db, itemId)
+    const candidateIds = new Set<string>()
     const statements: Sql[][] = [], counts = { updated: 0, removed: 0 }
     for (const page of pages) {
       for (const t of [...page.added, ...page.modified]) {
@@ -92,9 +93,11 @@ export async function syncItem(env: Bindings, itemId: string, trigger: Trigger):
         if (!a.available_from || t.date < a.available_from) a.available_from = t.date
         if (t.date < (a.history_start ?? a.books_start) && !index.providerIds.has(t.transaction_id) && !index.history.has(t.transaction_id)) continue
         const observation = historyObservation(index, a, t, stamp)
+        const lineId = uid()
+        if (!observation.held && !t.pending) candidateIds.add(lineId)
         const changes = observation.held ? observation.statements : [...observation.statements,
           transactionException(a.id, t.transaction_id, 'modified', JSON.stringify(transactionDetails(t)), stamp, page.modified.includes(t)),
-          ...(t.pending ? [pending(t, a.id, stamp), q('UPDATE pt_bank_lines SET feed_snapshot = ? WHERE feed_txn_id = ?', JSON.stringify(transactionDetails(t)), t.transaction_id)] : posted(t, a.bank_account_id, a.id, stamp)),
+          ...(t.pending ? [pending(t, a.id, stamp), q('UPDATE pt_bank_lines SET feed_snapshot = ? WHERE feed_txn_id = ?', JSON.stringify(transactionDetails(t)), t.transaction_id)] : posted(t, a.bank_account_id, a.id, stamp, lineId)),
         ]
         if (changes.length) statements.push(changes)
       }
@@ -111,7 +114,9 @@ export async function syncItem(env: Bindings, itemId: string, trigger: Trigger):
     await run(db, [mine,
       ...mapped.map(a => q('UPDATE pt_feed_accounts SET last_synced_at = ?, available_from = ? WHERE id = ?', now(), a.available_from ?? null, a.id)),
       q("UPDATE pt_feed_items SET cursor = ?, last_sync_at = ?, last_sync_error = '', error_code = CASE WHEN error_code IN ('PENDING_EXPIRATION', 'PENDING_DISCONNECT') THEN error_code ELSE '' END, error_message = CASE WHEN error_code IN ('PENDING_EXPIRATION', 'PENDING_DISCONNECT') THEN error_message ELSE '' END, sync_due_at = ?, claim_id = NULL, claim_until = NULL, revision = ? WHERE id = ? AND claim_id = ?", cursor, now(), later(EVERY_MS), uid(), itemId, claimId)])
-    const arrived = await all<{ id: string }>(db, 'SELECT id FROM pt_bank_lines WHERE arrived_at = ? AND source = \'feed\'', stamp)
+    // Only inserts from this pull count. A replay or simultaneous pull can share its timestamp.
+    const arrived = (await all<{ id: string }>(db, "SELECT id FROM pt_bank_lines WHERE arrived_at = ? AND source = 'feed'", stamp))
+      .filter(line => candidateIds.has(line.id))
     // Booked Stripe payouts and Gusto payrolls meet their bank lines; deposits that name exactly one open
     // invoice of their amount match themselves; rules then file what is left.
     await matchConnected(db)

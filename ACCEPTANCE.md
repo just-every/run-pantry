@@ -8,10 +8,10 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 23 | 117 | 16 | 156 |
+| Core | 24 | 116 | 16 | 156 |
 | Agent surface | 0 | 1 | 4 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 23 | 118 | 20 | 161 |
+| Full target | 24 | 117 | 20 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -341,7 +341,7 @@ Core · target · **done** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 #### BANK-004 — Connection health and re-linking
 
-Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
+Core · target · **done** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 **Requirement.** Every connection shows its last successful sync, its next scheduled sync and any error in plain words, such as "American Express needs you to sign in again" or "Chase consent expires in 7 days". A broken or expiring connection notifies the owner (NOTIFY-001) and appears on the dashboard. The close checklist (PAN-13) treats an account whose feed has not synced through the period end as an exception. Re-linking through Plaid Link update mode resumes the same connection and fills the gap without duplicates. Disconnecting keeps every line already received.
 
@@ -350,8 +350,8 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 2. See the banner, the email to the owner and the close exception.
 3. Re-link and see the missing days filled with no duplicates; disconnect and see history retained.
 
-**Evidence.** `src/pantry/feeds/`, `src/pantry/close.ts`, `src/ui/bank-feeds.tsx`, `src/ui/overview.tsx`, `tests/api/feeds.test.mjs`
-**Gap.** Asserted: Login-required and expiring consent states; Dashboard/banner feed notice. Unasserted: Newly missed days are not supplied and reconciled after relinking in the cited journey; re-link status alone does not assert a backfill or its post-relink duplicate count.
+**Evidence.** Covering journey “Bank and card feeds: connect once, choose accounts, and transactions arrive by sync, webhook and schedule exactly once, beside imported files, with re-link” checks broken and expiring notices, owner mail, close blockers, three missed days, replay and disconnect. Evidence: `src/pantry/feeds/`, `src/ui/bank-feeds.tsx`, `src/ui/attention.tsx`, `tests/api/feeds.test.mjs`, `tests/api/plaid.mjs`
+**Gap.** None.
 
 #### BANK-005 — Reconciliation from feeds and statements
 

@@ -23,7 +23,7 @@ const More = ({ to, children }: { to: string; children: ReactNode }) => <li><Lin
 type Group = { title: string; count?: number; rows: ReactNode[] }
 
 export function NeedsAttention({ home: h, onDone }: { home: D; onDone: () => Promise<void> }) {
-  const can = useShared().state.actor.can.record, first = h.questions.first
+  const can = useShared().state.actor.can, first = h.questions.first
   const groups: Group[] = [
     h.questions.total > 0 && { title: `Questions from ${branding.name}`, count: h.questions.total, rows: [
       first && <li key={first.id} className="attention-first">
@@ -37,7 +37,7 @@ export function NeedsAttention({ home: h, onDone }: { home: D; onDone: () => Pro
     (h.feedAlerts.length > 0 || h.unmatchedLines > 0) && { title: 'Bank', rows: [
       ...h.feedAlerts.map((n: D) => <li key={n.itemId} className="attention-alert">
         <Link to="/app/bank" className="alert-link">{n.message.replace(/\.$/, '')} <small>{n.name}</small></Link>
-        {can && <Action run={async () => { if (n.requiresRelink) await relink({ id: n.itemId }); else await command('feed.sync', { itemId: n.itemId }); await onDone() }}>{n.requiresRelink ? 'Re-link' : 'Sync now'}</Action>}
+        {(n.requiresRelink ? can.owner : can.record) && <Action run={async () => { if (n.requiresRelink) await relink({ id: n.itemId }); else await command('feed.sync', { itemId: n.itemId }); await onDone() }}>{n.requiresRelink ? 'Re-link' : 'Sync now'}</Action>}
         <Icon name="next" />
       </li>),
       h.unmatchedLines > 0 && <Row key="lines" to="/app/bank">{plural(h.unmatchedLines, 'unmatched statement line')}</Row>,

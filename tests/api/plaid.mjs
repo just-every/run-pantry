@@ -45,5 +45,5 @@ export async function fakePlaid() {
     return { body: tamper ? body.replace('sandbox', 'production') : body, jwt: `${head}.${claims}.${signature}` }
   }
 
-  return { outbound, webhook, state, recorded, bindings: { PLAID_CLIENT_ID: 'test-client-id', PLAID_SECRET: 'test-sandbox-secret', PLAID_ENV: 'sandbox' } }
+  return { outbound, webhook, state, recorded, pages, bindings: { PLAID_CLIENT_ID: 'test-client-id', PLAID_SECRET: 'test-sandbox-secret', PLAID_ENV: 'sandbox' } }
 }

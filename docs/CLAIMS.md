@@ -12,14 +12,14 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 4 | Hero | "closes the month with your accountant" | `PAN-13` partial; `CLOSE-003` partial | partial |
 | 5 | Hero | "100% free, open source" | `OWN-001` partial | partial |
 | 6 | Hero cards | Net income · October, the P&L | `PAN-12` partial; `REPORT-001` partial | partial |
-| 7 | Hero cards | Chase Business ••4417 feed, 2,847 transactions | `BANK-001` partial; `BANK-004` partial | partial |
+| 7 | Hero cards | Chase Business ••4417 feed, 2,847 transactions | `BANK-001` partial; `BANK-004` done | partial |
 | 8 | Hero cards | Home Depot receipt read into vendor, date, category | `PAN-17` partial; `CAPTURE-003` partial | partial |
 | 9 | Hero cards | Stripe payout matched to 23 charges, fees split | `PAN-19` partial; `PROC-001` partial | partial |
 | 10 | Hero cards | INV-0231 "Paid via ACH" | `PAY-004` partial | partial |
 | 11 | Hero cards | "Looks right, closing October · Reviewed by your accountant" | `PAN-13` partial | partial |
 | 12 | A month in the books | "one bank, one card, Stripe, Gusto and an accountant" | `BANK-001` partial; `PAN-19` partial; `PAN-20` partial; `PAN-01` partial | partial |
 | 13 | A month in the books | "Oct 1 · 2,847 transactions backfilled" | `BANK-002` done | done |
-| 14 | A month in the books | "Oct 20 · Amex ••1009 sign-in expired" | `BANK-004` partial | partial |
+| 14 | A month in the books | "Oct 20 · Amex ••1009 sign-in expired" | `BANK-004` done | done |
 | 15 | A month in the books | "Oct 27 · Agent closes 3 loose ends" | `PAN-18` partial; `AGENT-002` partial; `NOTIFY-001` partial | partial |
 | 16 | A month in the books | "Oct 31 · Books up to date", "Nov 2 · Locked by Jordan Kim, CPA" | `PAN-13` partial | partial |
 | 17 | Bring your books with you | "Import from QuickBooks Online or Xero" | `PAN-16` partial; `MIGRATE-001` partial; `MIGRATE-002` partial | partial |
@@ -39,10 +39,10 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 31 | Sent. Reminded. Paid. Matched. | "the payment matches itself" (emailed, viewed, reminded, paid by ACH bank transfer, matched) | `INVOICE-002` partial; `INVOICE-003` partial; `PAY-003` partial; `PAY-004` partial | partial |
 | 32 | Sent. Reminded. Paid. Matched. | Recurring INV-0240; Receivables aging | `INVOICE-005` done; `REPORT-004` partial | partial |
 | 33 | Sent. Reminded. Paid. Matched. | "… or ACH link" | `PAY-001` partial | partial |
-| 34 | When a feed breaks, you see it. | Connection status, last successful sync, the plain-words sign-in error and Re-link | `BANK-004` partial | partial |
-| 35 | When a feed breaks, you see it. | "Next sync" | `BANK-004` partial | partial |
-| 36 | When a feed breaks, you see it. | "Pantry flagged the gap that morning"; "October close · 1 exception" | `BANK-004` partial; `NOTIFY-001` partial | partial |
-| 37 | When a feed breaks, you see it. | "backfilled every missed day once Maya re-linked"; "no duplicates" | `BANK-002` done; `BANK-003` done; `BANK-004` partial | partial |
+| 34 | When a feed breaks, you see it. | Connection status, last successful sync, the plain-words sign-in error and Re-link | `BANK-004` done | done |
+| 35 | When a feed breaks, you see it. | "Next sync" | `BANK-004` done | done |
+| 36 | When a feed breaks, you see it. | "Pantry flagged the gap that morning"; "October close · 1 exception" | `BANK-004` done; `NOTIFY-001` partial | partial |
+| 37 | When a feed breaks, you see it. | "backfilled every missed day once Maya re-linked"; "no duplicates" | `BANK-002` done; `BANK-003` done; `BANK-004` done | done |
 | 38 | Loose ends, chased down. | "follows each mismatch across your bank … and inbox until the ledger and the evidence agree" | `PAN-18` partial; `AGENT-002` partial; `CAPTURE-008` partial | partial |
 | 39 | Loose ends, chased down. | "… across your … payroll" ("Payroll off by $50.00") | `PAYROLL-001` partial; `AGENT-004` partial | partial |
 | 40 | Loose ends, chased down. | "Asked Maya by text" | `AGENT-002` partial; `NOTIFY-001` partial | partial |
@@ -58,4 +58,4 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 50 | Interlude | "Books up to date · Oct 31" | `PAN-13` partial | partial |
 | 51 | Closing | "Open source accounting for US small businesses" / "Free and open source, MIT licensed" | `OWN-001` partial | partial |
 
-Claims: 51; 4 done, 47 partial, 0 missing.
+Claims: 51; 8 done, 43 partial, 0 missing.

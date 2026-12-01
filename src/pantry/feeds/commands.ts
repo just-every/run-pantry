@@ -96,10 +96,10 @@ const mapAccounts: Command = { need: 'record', async run(c, b) {
   return { sync, connection: await connectionView(c.db, row.id), history: await historyView(c.db) }
 } }
 
-const relinked: Command = { need: 'record', async run(c, b) {
+const relinked: Command = { need: 'owner', async run(c, b) {
   const row = await item(c, b.itemId)
   requireThat(row.status !== 'disconnected', 'This connection was disconnected; connect the bank again', 409)
-  await run(c.db, [authority(c.actor, 'record'),
+  await run(c.db, [authority(c.actor, 'owner'),
     q("UPDATE pt_feed_items SET status = 'active', error_code = '', error_message = '', consent_expires_at = NULL, sync_due_at = ?, revision = ? WHERE id = ?", now(), uid(), row.id),
     audit(who(c.actor), 'feed.relink', 'feed', row.id, { institution: row.institution_name })])
   return { sync: await syncItem(c.env, row.id, 'person'), connection: await connectionView(c.db, row.id) }
