@@ -25,8 +25,9 @@ p { margin: 0 0 10px; text-wrap: pretty; }
    counts, then search, Tools, Settings and who is signed in. Narrower windows show short labels
    and the avatar alone; narrower still, a top bar, a bottom bar of four jobs and the Menu. */
 .app-header { position: sticky; top: 0; z-index: 20; height: 68px; display: flex; align-items: center; gap: 28px; padding: 0 32px; border-bottom: 1px solid var(--line); background: var(--surface); }
-.brand { flex: none; display: inline-flex; align-items: center; gap: 10px; font: 700 25px/1 var(--font-head); letter-spacing: -0.035em; color: var(--ink); text-decoration: none; }
-.brand img { width: 26px; height: 26px; margin-top: -3px; }
+.brand { flex: 0 1 auto; min-width: 0; max-width: 296px; display: inline-flex; align-items: center; gap: 10px; font: 700 25px/1.08 var(--font-head); letter-spacing: -0.035em; color: var(--ink); text-decoration: none; }
+.brand span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.brand img { flex: none; width: 26px; height: 26px; margin-top: -3px; }
 .app-nav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
 .nav-link { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 13px; border: 0; border-radius: var(--radius-chip); color: var(--ink); font: inherit; font-size: 15px; font-weight: 500; text-decoration: none; background: none; cursor: pointer; white-space: nowrap; }
 .nav-link:hover { background: var(--row); }
@@ -760,7 +761,7 @@ details.self-approved { margin-top: 14px; }
    Menu; and the Menu over the page, holding search, every job, Tools, Settings and the owner. */
 @media (max-width: 1219px) {
   .app-header { height: 60px; gap: 8px; padding: 0 12px 0 16px; }
-  .brand { margin-right: auto; gap: 8px; font-size: 22px; }
+  .brand { max-width: 240px; margin-right: auto; gap: 8px; font-size: clamp(16px, 5vw, 22px); }
   .brand img { width: 23px; height: 23px; }
   .app-nav, .tools-link, .tip-host:has(.settings-link) { display: none; }
   .icon-link { width: 44px; height: 44px; }

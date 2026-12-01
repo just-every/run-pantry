@@ -4,6 +4,7 @@
 // every active accountant; the alert resolves when the measure falls back
 // below its level and can be raised again later. Whether to register is the
 // accountant's decision, recorded here with the figures it was made on.
+import branding from '../branding.json'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { authority, ownerEmail, pantry, who } from './access'
@@ -101,7 +102,7 @@ export async function runNexusAlerts(env: Bindings, db: D1Database) {
       if (mailer && to.length && bindings.MAIL_FROM) {
         const body = `${s.state} economic nexus: ${level === 100 ? 'threshold reached' : '80% of the threshold reached'}.\n\n${s.period}: ${threshold} (${s.test === 'and' ? 'both' : s.test === 'or' ? 'either' : 'sales'} test, ${s.rule.toLowerCase()}).\nThreshold table ${NEXUS_VERSION}; source: ${s.source}.\n\nWhether to register is your accountant's decision, recorded in Pantry: ${bindings.AUTH_ORIGIN}/app/books (Sales tax tab)\n`
         try {
-          const sent = await mailer.send({ deliveryId: `nexus-${id}`, from: bindings.MAIL_FROM, to, subject: `Pantry: ${s.state} sales at ${level}% of the economic-nexus threshold`, text: body, html: `<pre>${escape(body)}</pre>`, headers: {} }) as Data
+          const sent = await mailer.send({ deliveryId: `nexus-${id}`, from: bindings.MAIL_FROM, to, subject: `${branding.name}: ${s.state} sales at ${level}% of the economic-nexus threshold`, text: body, html: `<pre>${escape(body)}</pre>`, headers: {} }) as Data
           status = sent.status; detail = sent.providerMessageId ?? sent.status
         } catch { status = 'failed'; detail = 'Mail could not be sent; the alert remains visible in Pantry.' }
       }

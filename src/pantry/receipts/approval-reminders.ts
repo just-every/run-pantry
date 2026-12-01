@@ -1,5 +1,6 @@
 // A captured draft revision gets one owner reminder after it has been pending
 // for a day. The durable claim makes cron and ordinary-request replays safe.
+import branding from '../../branding.json'
 import { runtimeBindings, type Bindings } from '../../auth.server'
 import { operatorMail } from '../../mail.server.mjs'
 import { ownerEmail, pantry } from '../access'
@@ -48,7 +49,7 @@ export async function sendDueApprovalReminders(env: Bindings, db: D1Database, st
     if (mailer && bindings.MAIL_FROM && recipient) {
       try {
         const payload = JSON.parse(draft.payload), link = `${bindings.AUTH_ORIGIN}/app/${draft.captured ? `receipts#receipt-${encodeURIComponent(draft.receipt_id)}` : `sales/bill/${encodeURIComponent(draft.id)}`}`
-        const subject = `Pantry: ${draft.captured ? 'captured ' : ''}${draft.kind} needs approval`
+        const subject = `${branding.name}: ${draft.captured ? 'captured ' : ''}${draft.kind} needs approval`
         const body = `A ${draft.captured ? 'captured ' : ''}${draft.kind} for ${payload.vendor} has been waiting for approval for more than a day.\n\nReview and approve it after signing in: ${link}\n`
         const result = await mailer.send({ deliveryId: `bill-approval-${draft.id}-${draft.revision}`, from: bindings.MAIL_FROM, to: [recipient], subject, text: body,
           html: `<p>${escape(body).replaceAll('\n', '<br>')}</p>`, headers: {} })
