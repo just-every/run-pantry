@@ -22,7 +22,7 @@ export function Shell() {
   const navigate = useNavigate(), menuButton = useRef<HTMLButtonElement>(null)
   const actor = state?.actor, offer = offered(actor), current = currentEntry(path), queue = state?.overview?.queue
   const role = actor && actor.name !== ROLE_LABEL[actor.role] ? ROLE_LABEL[actor.role] : undefined
-  const allowed = (destination: string) => !state || roleScreen(actor.role, destination, actor.policy?.bankAccounts != null)
+  const allowed = (destination: string) => !state || roleScreen(actor, destination)
   const count = (j: Job) => j.count ? countText(queue?.[j.count]) : null
   const waiting = (j: Job) => count(j) ? `${count(j)} waiting` : undefined
   useEffect(() => setMenu(false), [path])

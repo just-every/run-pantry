@@ -13,7 +13,7 @@ function rateValue(value:unknown){const s=String(value);requireThat(/^\d{1,4}(\.
 async function document(c:Context,kind:string,id:string){requireThat(['invoice','bill'].includes(kind),'Choose an invoice or bill');return kind==='invoice'?invoice(c.db,id):bill(c.db,id)}
 export async function currencyView(c:Context) {
  const actor = currencyReader(c)
- const [documents, rates, accounts, revaluations] = await Promise.all([
+ const [documents, rates, accounts, revaluations, billsToConfirm] = await Promise.all([
   all(c.db, 'SELECT d.*,r.rate_date,r.usd_per_unit,r.source,r.override_reason FROM pt_currency_documents d JOIN pt_currency_rates r ON r.id=d.issue_rate_id ORDER BY d.created_at,d.id'),
   all(c.db, 'SELECT * FROM pt_currency_rates ORDER BY rate_date DESC,created_at DESC,id'),
   revaluationAccounts(c.db),
@@ -22,6 +22,10 @@ export async function currencyView(c:Context) {
     FROM pt_currency_bill_revaluations x JOIN pt_currency_rates r ON r.id = x.rate_id
     JOIN pt_journal_entries j ON j.id = x.journal_id JOIN pt_journal_entries v ON v.id = x.reversal_id
     ORDER BY x.as_of DESC`),
+  actor.role === 'owner' ? all(c.db, `SELECT b.id, b.reference, b.bill_date, b.revision, b.total_cents, v.name AS vendor
+    FROM pt_bills b JOIN pt_contacts v ON v.id = b.vendor_id
+    WHERE b.status = 'posted' AND NOT EXISTS (SELECT 1 FROM pt_currency_documents d WHERE d.kind = 'bill' AND d.target_id = b.id)
+    ORDER BY b.bill_date DESC, b.reference, b.id`) : [],
  ])
  const items = []
  for (const d of documents) {
@@ -32,7 +36,7 @@ export async function currencyView(c:Context) {
    previews: previews.map(p => ({ ...p, detail: JSON.parse(p.detail) })), revaluations: revaluations.filter(r => r.document_id === d.id) })
  }
  return { homeCurrency: 'USD', supportedCurrencies: CURRENCIES, canAttest: actor.role === 'owner',
-  rates: rates.map(r => ({ ...r, monthEnd: isClosingRate(r.rate_date) })), revaluationAccounts: accounts, documents: items }
+  rates: rates.map(r => ({ ...r, monthEnd: isClosingRate(r.rate_date) })), revaluationAccounts: accounts, billsToConfirm, documents: items }
 }
 export const currencyCommands:Record<string,Command>={
  ...revaluationCommands,

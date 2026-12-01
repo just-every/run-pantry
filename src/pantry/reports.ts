@@ -6,7 +6,7 @@ import { inDimension, type DimensionScope } from './dimensions/scope'
 import { daysBetween, longDay, requireThat, type Data } from './core'
 import { all, one } from './db'
 import { cashLines, sameOnCash, type Basis } from './basis'
-import { appliedAsOf, unappliedRows } from './open-items'
+import { appliedAsOf, payableValuations, unappliedRows } from './open-items'
 
 type Balance = { id: string; code: string; name: string; type: string; subtype: string; debit: number; credit: number; net: number }
 
@@ -79,7 +79,7 @@ export async function profitAndLoss(db: D1Database, from: string, to: string, ba
   return basis === 'cash' ? { ...report, bridge: await bridge(db, from, to, report.netIncome, dimension) } : report
 }
 
-/** Accrual net income to cash net income: documents recorded in the range out, their settlements in the range in. */
+/** Accrual net income to cash net income: accrual-only postings out, document settlements in. */
 async function bridge(db: D1Database, from: string, to: string, cashNet: number, dimension?: DimensionScope): Promise<{ accrualNetIncome: number; recordedInRange: number; settledInRange: number; cashNetIncome: number; ties: boolean }> {
   const accrual = { netIncome: -(await balances(db, to, from, 'accrual', dimension)).filter(r => r.type === 'income' || r.type === 'expense').reduce((s, r) => s + r.net, 0) }
   const recorded = -Number((await one(db, `SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS n FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id JOIN pt_accounts a ON a.id = l.account_id
@@ -129,7 +129,12 @@ export async function ageing(db: D1Database, kind: 'receivable' | 'payable', asO
   const itemsTotal = open.reduce((s, i) => s + i.open, 0)
   const control = (await balances(db, asOf,undefined,'accrual',dimension)).find(b => b.subtype === kind)
   const controlBalance = control ? (kind === 'receivable' ? control.net : -control.net) : 0
-  return { ...(dimension?{dimension}:{}), basis: 'accrual' as const, kind, asOf, buckets: BUCKETS, items: open, totals, itemsTotal, unapplied, subledger: itemsTotal - unapplied, control: control ? { id: control.id, code: control.code, name: control.name, balance: controlBalance } : null, agrees: !!control && itemsTotal - unapplied === controlBalance }
+  const valuations = kind === 'payable' ? (await payableValuations(db, asOf)).filter(row => inDimension(row, dimension)) : []
+  const valuation = valuations.reduce((sum, row) => sum + row.amount, 0)
+  const subledger = itemsTotal - unapplied + valuation
+  return { ...(dimension?{dimension}:{}), basis: 'accrual' as const, kind, asOf, buckets: BUCKETS, items: open, totals, itemsTotal, unapplied,
+    ...(valuations.length ? { valuation, valuations } : {}), subledger,
+    control: control ? { id: control.id, code: control.code, name: control.name, balance: controlBalance } : null, agrees: !!control && subledger === controlBalance }
 }
 
 export function prevDay(day: string) {

@@ -8,8 +8,8 @@ import { correctedDocumentPostings, documentCoding, isInvoiceExtra } from './dim
 // recognises that share of every line of the document, tax included, on the
 // settlement's date. Shares are spread by largest remainder on the cumulative
 // amount settled, so a fully paid document recognises exactly its lines and
-// every settlement is a balanced set of lines. Every other entry (payments,
-// bank items, journals, opening balances) reads the same on both bases.
+// every settlement is a balanced set of lines. Unrealized exchange
+// revaluations and their reversals also stay on the accrual basis.
 import { requireThat } from './core'
 import { all, one } from './db'
 import { afterTaxShares } from './discounts'
@@ -30,8 +30,11 @@ export async function reportBasis(db: D1Database, value: unknown): Promise<Basis
 }
 
 const DOCUMENT_KINDS = "('invoice', 'credit', 'bill')"
-/** SQL condition: entry `e` reads the same on the cash basis (it is not a document's own entry or its reversal). */
-export const sameOnCash = (e = 'e') => `NOT (${e}.source_kind IN ${DOCUMENT_KINDS} OR EXISTS (SELECT 1 FROM pt_reclassifications dc WHERE dc.correcting_entry_id=${e}.id AND dc.document_line_id IS NOT NULL) OR (${e}.source_kind = 'reversal' AND EXISTS (SELECT 1 FROM pt_journal_entries o WHERE o.id = ${e}.reverses_id AND o.source_kind IN ${DOCUMENT_KINDS})))`
+/** SQL condition for entries that read the same on cash and accrual. */
+export const sameOnCash = (e = 'e') => `NOT (${e}.source_kind IN ${DOCUMENT_KINDS}
+  OR EXISTS (SELECT 1 FROM pt_reclassifications dc WHERE dc.correcting_entry_id=${e}.id AND dc.document_line_id IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM pt_currency_bill_revaluations x WHERE x.journal_id = ${e}.id OR x.reversal_id = ${e}.id)
+  OR (${e}.source_kind = 'reversal' AND EXISTS (SELECT 1 FROM pt_journal_entries o WHERE o.id = ${e}.reverses_id AND o.source_kind IN ${DOCUMENT_KINDS})))`
 
 export type Settlement = {
   allocationId?: string; kind: 'payment' | 'payment-reversed' | 'credit' | 'credit-applied' | 'credit-reversed' | 'credit-refunded'

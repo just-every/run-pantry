@@ -2,7 +2,7 @@ import { type Data, requireThat } from './core'
 import { reportPdf } from './report-pdf'
 import { xlsxResponse, type SpreadsheetCell } from './xlsx'
 
-const moneyKeys=new Set(['debit','credit','net','debitBalance','creditBalance','opening','closing','running','debit_cents','credit_cents','amount_cents','total_cents','tax_cents','open_cents','amount','totalIncome','totalExpenses','netIncome','totalAssets','totalLiabilities','totalEquity','totalOperating','totalInvesting','totalFinancing','netChange','itemsTotal','unapplied','subledger','balance','open','original','total','difference','book','cleared','outstanding'])
+const moneyKeys=new Set(['debit','credit','net','debitBalance','creditBalance','opening','closing','running','debit_cents','credit_cents','amount_cents','total_cents','tax_cents','open_cents','amount','totalIncome','totalExpenses','netIncome','totalAssets','totalLiabilities','totalEquity','totalOperating','totalInvesting','totalFinancing','netChange','itemsTotal','unapplied','valuation','subledger','balance','open','original','total','difference','book','cleared','outstanding'])
 type Cell={path:string;value:SpreadsheetCell;unit:string;basis:string;from:string;to:string}
 /** Flatten the entire retained package, including nonfinancial evidence, without
  * dropping fields. Every scalar retains its path, unit, basis and own range. */

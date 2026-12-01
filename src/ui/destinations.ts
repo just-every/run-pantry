@@ -41,8 +41,8 @@ export function currentEntry(path: string): string | null {
 }
 
 /** What this person's shell offers. Before the state answers, nothing role-bound is offered. */
-export function offered(actor: { role: string; policy?: { bankAccounts?: unknown } | null } | undefined) {
-  const allowed = (to: string) => !!actor && roleScreen(actor.role, to, actor.policy?.bankAccounts != null)
+export function offered(actor: Parameters<typeof roleScreen>[0] | undefined) {
+  const allowed = (to: string) => !!actor && roleScreen(actor, to)
   const tools = TOOLS.filter(t => allowed(t.to))
   return { jobs: JOBS.filter(j => allowed(j.to)), tools, search: allowed(SEARCH), toolsPage: tools.length > 0 && allowed(TOOLS_PAGE), settings: allowed(SETTINGS) }
 }

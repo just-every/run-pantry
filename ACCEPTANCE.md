@@ -1435,11 +1435,11 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 **Acceptance.**
 1. Invoice a Canadian customer CA$10,000, collect it at a different rate, and see the realized gain or loss.
-2. Revalue an open euro bill at month end and see the reversing entry wait for approval.
+2. Review a fully open, confirmed euro bill using a saved month-end rate. See the revaluation and its next-month reversal wait for approval. A person with journal posting authority approves the reviewed pair once. Both periods must be open.
 3. Under RL-106 an owner-attested worksheet keeps its dated source and retained link; the current authorized accountant previews read-only, a partially settled foreign remainder is explicit rather than inferred, and unattested unrealized gains or automatic postings are absent.
 
-**Evidence.** `tests/api/currency.test.mjs`
-**Gap.** Dated owner-attested named-source rates/overrides, exact USD half-up conversions, reviewed links to existing USD invoices/bills and retained current-rate gain/loss/reversal-date comparisons exist. Worksheets only: foreign billing documents, foreign bank/party currency, provider rate retrieval, realized settlement posting, approved reversing revaluation, foreign report columns and archive/scoped API completion remain. owner-only attestation/link/retention, unrestricted accountant read/preview, no guessed foreign remainder after partial payments and no automatic financial action. The adopted ct ruling changes no status; remaining engineering and provider-outcome proof is owed.
+**Evidence.** `tests/api/currency.test.mjs`, `tests/app/currency.test.mjs`
+**Gap.** Owners attest dated rates and confirm original USD records. Authorized accountants can review and, with posting authority, approve linked month-end revaluation and first-day reversal entries for fully open foreign bills. Approval posts the pair once, rejects changes since review and checks both period locks. Payables ageing reconciles the temporary valuation to the control account. Remaining gaps include foreign billing documents, foreign bank and party currency settings, provider rate retrieval, realized settlement posting, partial foreign allocations, foreign report columns and archive or scoped API coverage.
 
 ### Close and schedules
 

@@ -48,7 +48,7 @@ export async function columnFigure(db: D1Database, q: Query, startMonth: number)
     scopeNote: column.id === 'change' ? 'Current-column lines less prior-column lines.' : `${column.label}${kind === 'balance-sheet' ? ` · all posted activity through ${column.to}` : ''}` })
 }
 
-const BRIDGE: Record<string, string> = { accrual: 'Net income on the accrual basis', recorded: 'Less invoices, credits and bills recorded in this period', settled: 'Plus the shares of them paid or credited in this period', cash: 'Net income on the cash basis' }
+const BRIDGE: Record<string, string> = { accrual: 'Net income on the accrual basis', recorded: 'Less invoices, credits, bills and other accrual-only postings in this period', settled: 'Plus the shares of them paid or credited in this period', cash: 'Net income on the cash basis' }
 
 /** The four bridge figures from accrual to cash net income, each from native rows. */
 export async function bridgeFigure(db: D1Database, q: Query, startMonth: number) {
@@ -60,9 +60,9 @@ export async function bridgeFigure(db: D1Database, q: Query, startMonth: number)
   if (metric === 'accrual' || metric === 'cash')
     return figureResult({ ...base, basis: metric, figure: metric === 'cash' ? b.cashNetIncome : b.accrualNetIncome, rows: (await figureDetail(db, { report: 'profit-and-loss', line: 'net-income', from: q.from, to: q.to, basis: metric, dimension:q.dimension, dimensionValue:q.dimensionValue }, startMonth)).rows })
   if (metric === 'recorded') {
-    const documents = new Set((await all(db, `SELECT e.id FROM pt_journal_entries e WHERE e.status = 'posted' AND e.entry_date BETWEEN ? AND ? AND NOT ${sameOnCash()}`, q.from, q.to)).map(e => e.id))
-    const rows = (await reportSourceRows(db, { types: ['income', 'expense'], from: q.from, to: q.to, sign: 1 }, 'accrual')).filter(r => inDimension(r,dimension) && documents.has(r.entry.id))
-    return figureResult({ ...base, basis: 'accrual', basisLabel: 'Accrual basis · documents recorded in the range', figure: -b.recordedInRange, rows, scopeNote: 'Income and expense lines of invoices, credits and bills recorded in the range, as debits less credits.' })
+    const accrualOnly = new Set((await all(db, `SELECT e.id FROM pt_journal_entries e WHERE e.status = 'posted' AND e.entry_date BETWEEN ? AND ? AND NOT ${sameOnCash()}`, q.from, q.to)).map(e => e.id))
+    const rows = (await reportSourceRows(db, { types: ['income', 'expense'], from: q.from, to: q.to, sign: 1 }, 'accrual')).filter(r => inDimension(r,dimension) && accrualOnly.has(r.entry.id))
+    return figureResult({ ...base, basis: 'accrual', basisLabel: 'Accrual basis · postings recorded in the range', figure: -b.recordedInRange, rows, scopeNote: 'Income and expense lines from accrual-only postings, as debits less credits.' })
   }
   const rows = (await reportSourceRows(db, { types: ['income', 'expense'], from: q.from, to: q.to, sign: -1 }, 'cash')).filter(r => inDimension(r,dimension) && String(r.key).startsWith('cash-'))
   return figureResult({ ...base, basis: 'cash', basisLabel: 'Cash basis · settled shares in the range', figure: b.settledInRange, rows, scopeNote: 'Shares of invoices, credits and bills paid or credited in the range.' })

@@ -25,8 +25,10 @@ export async function openItemSources(db: D1Database, kind: Kind, asOf: string, 
     ...applied.filter(a => a.target_id === i.id).map(a => row(`applied:${a.id}`, a.allocation_date, -(scoped?.allocated.get(i.id+':'+a.id)??(scoped?0:a.amount_cents)), `Applied ${a.allocation_date}`,
       a.source_kind === 'payment' ? { kind: 'payment', id: a.source_id } : kind === 'receivable' ? { kind: 'invoice', id: a.source_id } : { kind: 'entry', id: labels.vendorCreditEntries.get(a.source_id) }))]
   const unapplied = async () => (scoped?.unapplied??await unappliedRows(db, kind, asOf)).map(u => row(`${u.part}:${u.id}`, u.date, u.amount, u.part === 'payment' ? `Payment${u.note ? ` ${u.note}` : ''}` : u.part === 'credit' ? 'Credit' : 'Applied to an open item', u.record))
+  const valuations = (report.valuations ?? []).map(v => row(`valuation:${v.id}`, asOf, v.amount,
+    `Month-end exchange revaluation · Bill ${v.reference}`, { kind: 'entry', id: v.journal_id }))
   const control = async () => report.control ? (await reportSourceRows(db, { accountId: report.control.id, types: [], from: FIRST_DAY, to: asOf, sign: kind === 'receivable' ? 1 : -1 }, 'accrual')).filter(r=>inDimension(r,dimension)) : []
-  return { report, itemRow, itemDetail, unapplied, control }
+  return { report, itemRow, itemDetail, unapplied, valuations, control }
 }
 
 export async function ageingFigure(db: D1Database, report: 'receivables' | 'payables', line: string, asOf: string, dimension?: DimensionScope) {
@@ -47,7 +49,10 @@ export async function ageingFigure(db: D1Database, report: 'receivables' | 'paya
   requireThat(!id, 'Choose a figure on this ageing', 404)
   if (part === 'items') return figureResult({ ...base, label: 'Open items', figure: r.itemsTotal, rows: (r.items as Data[]).map(s.itemRow) })
   if (part === 'unapplied') return figureResult({ ...base, label: kind === 'receivable' ? 'Received or credited, not yet applied' : 'Paid or credited, not yet applied', figure: r.unapplied, rows: await s.unapplied() })
-  if (part === 'subledger') return figureResult({ ...base, label: kind === 'receivable' ? 'Receivables' : 'Payables', figure: r.subledger, rows: [...(r.items as Data[]).map(s.itemRow), ...less(await s.unapplied(), 'unapplied')], scopeNote: 'Open items less money not yet applied.' })
+  if (part === 'valuation' && r.valuation !== undefined) return figureResult({ ...base, label: 'Month-end exchange revaluations', figure: r.valuation, rows: s.valuations })
+  if (part === 'subledger') return figureResult({ ...base, label: kind === 'receivable' ? 'Receivables' : 'Payables', figure: r.subledger,
+    rows: [...(r.items as Data[]).map(s.itemRow), ...less(await s.unapplied(), 'unapplied'), ...s.valuations],
+    scopeNote: s.valuations.length ? 'Open items less money not yet applied, with month-end exchange revaluations.' : 'Open items less money not yet applied.' })
   requireThat(part === 'control' && r.control, 'Choose a figure on this ageing', 404)
   return figureResult({ ...base, label: `${r.control.code} · ${r.control.name}`, figure: r.control.balance, rows: await s.control(), scopeNote: `All posted activity through ${asOf}.` })
 }
