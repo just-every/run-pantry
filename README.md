@@ -27,6 +27,10 @@ The first time, confirm the owner on **Finish setup**, and Pantry opens **Overvi
 
 Stop Pantry with `rer dev --stop`. To start it again, run `cd run-pantry && rer dev`. If the first start says it could not find a free port, run `cd run-pantry && rer dev` again.
 
+If you already have a checkout, including a branch you want to adapt, run
+`rer dev` from its root. [Run it locally](RUN-LOCALLY.md) covers installing
+the CLI, recovering pinned tool downloads, and starting with a real owner.
+
 ## Working with others
 
 Add your bookkeeper and accountant in **Settings → People and permissions**, with their role and grants ([People and roles](https://run-pantry.com/docs/people)). Pantry on your own computer sends no email: to work as another person here, add them (adding records their invitation), then **More → Sign out or switch person → Switch person** and **Sign in as** them, or run `rer dev --as their.email@example.com` ([Work as someone else on your own computer](https://run-pantry.com/docs/people#work-as-someone-else-on-your-own-computer)). To let them sign in from anywhere and to email invoices, [put Pantry online](https://run-pantry.com/docs/hosting) on your own Cloudflare account with `rer deploy`.

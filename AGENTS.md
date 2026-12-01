@@ -15,10 +15,11 @@ rer dev
 - Never run install, setup, reset or deploy for this, and never ask for an
   email, port, password or answers file.
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
-  nothing. `RER_OPEN` is a credential: share it only with the owner, in this
-  chat.
+  nothing. `RER_OPEN` is a credential: only use it in the owner's local browser.
+  Keep it out of shared logs and reports.
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
-  the cause and the next command: run that command.
+  the cause. For pinned Node or pnpm download failures, see
+  [Recover pinned tool downloads](RUN-LOCALLY.md#recover-pinned-tool-downloads).
 
 Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
 or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
@@ -26,7 +27,7 @@ For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installi
 
 ## Run it locally
 
-This guide ships with a composed, runnable foundation edition. To install for a
+This guide ships with a composed, runnable Pantry edition. To install for a
 real owner instead of a review launch, run the verbs yourself from that
 edition's checkout root. `rer` runs each verb with this checkout's own pinned
 published package (`@runeditrun/rer`).
@@ -48,8 +49,8 @@ or acquisition fails, the command reports a repair invocation in this form:
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open that URL on this computer, then confirm the owner at `/setup`.
+Treat the line as a credential.
 `dev --as PERSONA` starts as a persona or signed out. Until first-run
 completion is stored durably, app routes send the signed-in owner to `/setup`;
 signed-out visitors sign in and return there. Once complete, `/setup` opens the
@@ -99,9 +100,9 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and suppressed local
-mail. It has no product domain or background jobs.
+Pantry includes bookkeeping, invoicing and scheduled work on top of
+owner/operator auth and D1. Review the existing settings and product workflows
+before adding functionality. Local runs suppress email.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

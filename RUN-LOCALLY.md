@@ -9,6 +9,15 @@ the exact pnpm version declared in `package.json` when it is missing, using
 `$HOME/.rer/pnpm`; no global pnpm installation or sudo is needed.
 Package-mode seeds pin an exact `@runeditrun/rer` devDependency. The checkout's `OPERATIONS.json` argv and `package.json` aliases select the version that `rer VERB` runs.
 
+For an existing checkout without `rer` on PATH, install the CLI once and add it
+to the current shell.
+
+```sh
+npx -y @runeditrun/rer cli install
+export PATH="$HOME/.local/bin:$PATH"
+rer dev
+```
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs
@@ -46,6 +55,26 @@ with exit 3 and a message naming the field.
   `rer build --site` writes the same site to its declared folder and names it;
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
+
+## Recover pinned tool downloads
+
+If automatic downloads fail but npm can reach its configured registry, install
+the checkout's exact pins into your home directory. Run these commands from the
+checkout root with your existing Node and npm, then retry the original RER
+command in the same shell.
+
+```sh
+pantry_pnpm="$(node -p "require('./package.json').packageManager.split('@')[1]")"
+pantry_node="$(node -p "require('./package.json').engines.node")"
+npm install --prefix "$HOME/.rer/pnpm/manual-$pantry_pnpm" --no-save "pnpm@$pantry_pnpm"
+npm install --prefix "$HOME/.rer/node/manual-$pantry_node" --no-save "node@$pantry_node"
+export PATH="$HOME/.rer/node/manual-$pantry_node/node_modules/.bin:$HOME/.rer/pnpm/manual-$pantry_pnpm/node_modules/.bin:$HOME/.local/bin:$PATH"
+rer dev
+```
+
+The CLI looks up these executables on PATH. This also works when the Node
+repair message redacts the path to its internal script. Reapply PATH in each
+new shell, including the one you use for verification.
 
 ## Install for a real owner
 
