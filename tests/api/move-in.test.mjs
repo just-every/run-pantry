@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { at, fixture, harness } from './harness.mjs'
+import { utils, write } from 'xlsx'
+import { at, books, fixture, harness } from './harness.mjs'
 import { fakeXero, xeroExports } from './xero.mjs'
 import { spreadsheetPackage, spreadsheetWorkbook } from '../app/move-in-journey.mjs'
 
@@ -81,6 +82,102 @@ test('PAN-16 a QuickBooks Online cutover is previewed, imported as staged record
   assert.ok(!JSON.stringify((await h.db.prepare('SELECT plan_json FROM ik_jobs').all()).results).includes(lead.email),'the archive cannot carry an erased source email through a saved import plan')
 })
 
+
+test('MIGRATE-004 previews QuickBooks bank rules, imports once disabled, and files only after owner enablement', async t => {
+  const h = await harness(); t.after(() => h.close())
+  const { acct, state } = await books(h)
+  const bank = await h.command('bank-account.save', {
+    accountId: acct['1000'], name: 'Operating Checking', institution: 'Chase', numberLast4: '4821',
+    openingDate: '2026-08-31', openingBalance: '100.00',
+  })
+  const bookkeeper = await h.member('bank-review@example.test', 'bookkeeper')
+  const category = code => state.accounts.find(a => a.code === code).name
+  const software = category('6200'), office = category('6100')
+  const conditions = value => JSON.stringify({ isAndRule: true, ruleConditions: [{ ruleType: 10, value: '-1' }, { ruleType: 6, value }] })
+  const output = (...ruleActions) => JSON.stringify({ ruleActions })
+  const ruleRows = [
+    ['Adobe allocation', conditions('ADOBE'), output({ actionType: 'split', actionInfoList: [
+      { categoryId: software, percentage: '60' }, { categoryId: office, percentage: '40' },
+    ] }), 10, 'Yes'],
+    ['Adobe review first', conditions('ADOBE'), output({ actionType: 0, value: office }), 2, 'No'],
+    ['Internet fixed allocation', conditions('INTERNET'), output({ actionType: 'split', actionInfoList: [
+      { categoryId: office, amount: '2.50' }, { categoryId: software, amount: '7.50' },
+    ] }), 30, 'Yes'],
+  ]
+  const workbook = rows => {
+    const book = utils.book_new()
+    utils.book_append_sheet(book, utils.aoa_to_sheet([['Rule Name', 'Rule Conditions', 'Rule Outputs', 'Priority', 'Auto-Add'], ...rows]), 'Rules')
+    return { name: 'BankRules.xls', base64: write(book, { type: 'base64', bookType: 'biff8' }) }
+  }
+  const file = workbook(ruleRows)
+  const previewOp = 'move-in.qbo-rules.preview', commitOp = 'move-in.qbo-rules.commit'
+  await h.command(previewOp, { file }, bookkeeper, 403)
+  await h.command(previewOp, { file }, '', 401)
+  const preview = await h.command(previewOp, { file })
+  assert.deepEqual([preview.ready, preview.refused, preview.alreadyImported], [3, 0, 0])
+  assert.deepEqual(preview.rows.map(r => [r.name, r.priority, r.mode, r.splitMode]), [
+    ['Adobe review first', 2, 'suggest', 'percent'], ['Adobe allocation', 10, 'automatic', 'percent'],
+    ['Internet fixed allocation', 30, 'automatic', 'amount'],
+  ])
+  assert.deepEqual(preview.rows[1].splits, [{ category: software, percent: '60' }, { category: office, percent: '40' }])
+  assert.deepEqual((await h.view('bank/rules')).rules, [], 'preview never writes rules')
+
+  const invalid = workbook([...ruleRows, ['Unknown category', conditions('EXAMPLE'), output({ actionType: 0, value: 'Missing category' }), 40, 'No']])
+  const refused = await h.command(previewOp, { file: invalid })
+  assert.match(refused.rows.find(r => r.status === 'refused').note, /Missing category/)
+  await h.command(commitOp, { file: invalid, fingerprint: refused.fingerprint }, h.owner, 409)
+  await h.command(commitOp, { file, fingerprint: refused.fingerprint }, h.owner, 409)
+  const commit = { file, fingerprint: preview.fingerprint }
+  await h.command(commitOp, commit, bookkeeper, 403)
+  assert.deepEqual((await h.view('bank/rules')).rules, [], 'a refused import writes no rules')
+
+  const imports = await Promise.all([h.command(commitOp, commit), h.command(commitOp, commit)])
+  assert.deepEqual(imports.map(r => r.imported).sort((a, b) => a - b), [0, 3])
+  const repeated = await h.command(previewOp, { file: { ...file, name: 'Saved again.xls' } })
+  assert.deepEqual([repeated.ready, repeated.alreadyImported, repeated.fingerprint], [0, 3, preview.fingerprint])
+  const imported = (await h.view('bank/rules')).rules
+  assert.deepEqual(imported.map(r => [r.name, r.active, r.priority, r.mode, r.split_mode]), [
+    ['Adobe review first', 0, 2, 'suggest', 'percent'], ['Adobe allocation', 0, 10, 'automatic', 'percent'],
+    ['Internet fixed allocation', 0, 30, 'automatic', 'amount'],
+  ])
+  const [suggest, automatic, fixed] = imported
+  assert.deepEqual(fixed.splits, [{ accountId: acct['6100'], amountCents: 250 }, { accountId: acct['6200'], amountCents: 750 }])
+  const source = automatic.import_source
+  assert.equal(source.provider, 'quickbooks-online')
+  assert.equal(source.row, 2)
+  assert.equal(source.fileHash, createHash('sha256').update(Buffer.from(file.base64, 'base64')).digest('hex'))
+
+  const statement = (day, description) => h.command('statement.import', {
+    bankAccountId: bank.id, fileName: `rules-${day}.csv`, confirmLast4: '4821',
+    opening: '100.00', closing: '90.00', start: `2026-10-${day}`, end: `2026-10-${day}`,
+    content: `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\nDEBIT,10/${day}/2026,${description},-10.00,DEBIT_CARD,,\n`,
+  })
+  const line = async day => at((await h.view('bank/lines')).lines, l => l.posted_date === `2026-10-${day}`)
+  assert.equal((await statement('01', 'ADOBE BEFORE')).filedByRule, 0)
+  assert.equal((await line('01')).match_id, null)
+
+  const enable = { id: automatic.id, revision: automatic.revision }
+  await h.command('bank-rule.enable', enable, bookkeeper, 403)
+  await h.command('bank-rule.enable', { ...enable, revision: 'stale' }, h.owner, 409)
+  const { rule: enabled } = await h.command('bank-rule.enable', enable)
+  assert.notEqual(enabled.revision, automatic.revision)
+  assert.equal((await line('01')).match_id, null, 'enablement itself leaves earlier lines for review')
+  assert.equal((await statement('02', 'ADOBE AFTER')).filedByRule, 1)
+  const filed = await line('02')
+  assert.equal(filed.rule_name, automatic.name)
+  const filing = at((await h.view('bank/rules')).filings, r => r.bank_line_id === filed.id)
+  assert.equal(filing.rule_revision, enabled.revision)
+  assert.deepEqual(filing.rule_snapshot.import_source, source)
+  const entry = at((await h.view('journal')).entries, e => e.memo.endsWith('by rule Adobe allocation'))
+  assert.deepEqual(entry.lines.map(l => [l.account_code, l.debit_cents, l.credit_cents]).sort(), [['1000', 0, 1000], ['6100', 400, 0], ['6200', 600, 0]])
+
+  await h.command('bank-rule.enable', { id: suggest.id, revision: suggest.revision })
+  assert.equal((await statement('03', 'ADOBE SUGGESTED')).filedByRule, 0)
+  assert.equal((await line('03')).match_id, null)
+  assert.ok((await h.view('bank/rules')).suggestedLines.some(l => l.ruleId === suggest.id && l.posted_date === '2026-10-03'))
+  assert.deepEqual(await h.command(commitOp, commit), { imported: 0, alreadyImported: 3 })
+  assert.deepEqual((await h.view('bank/rules')).rules.map(r => [r.id, r.active]), [[suggest.id, 1], [automatic.id, 1], [fixed.id, 0]])
+})
 
 test('XERO-001 Xero exports are previewed, imported, carry their attachments over, undone, and sign off to Xero\'s trial balance to the cent', async t => {
   const xero = await fakeXero()

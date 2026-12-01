@@ -9,6 +9,7 @@ import { Icon } from './icons'
 import { COUNT_LABEL, SOURCES, sourceName, type SourceKey } from './move-in-sources'
 import { MoveInSpreadsheets } from './move-in-spreadsheets'
 import { XeroAttachments } from './move-in-xero'
+import { MoveInQboRules } from './move-in-qbo-rules'
 import { Portability } from './portability'
 
 type Bank = { account: string; institution: string; last4: string; statementBalance: string }
@@ -104,6 +105,7 @@ export function MoveIn() {
       </div>
       {error && <p role="alert" className="error">{error}</p>}
     </>}
+    {status.data && shared.state.actor.role === 'owner' && (cut || source === 'quickbooks-online') && <MoveInQboRules />}
     {shared.state.actor.role === 'owner' && <DocumentArchives />}
     {['owner', 'accountant'].includes(shared.state.actor.role) && <details><summary>Export a closed year to another accounting system</summary><Portability /></details>}
     {status.data && status.data.jobs.length > 0 && <Card title="Import journal">

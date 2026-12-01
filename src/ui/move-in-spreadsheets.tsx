@@ -2,18 +2,13 @@
 // source-specific kits, with editable headers and an inspectable preview of all rows.
 import { useState } from 'react'
 import { Action, Card, Chip, command, Field, Table, useShared, usd, type D } from './kit'
+import { uploadSpreadsheet } from './move-in-sources'
 
 const LISTS = [['customers', 'Customers'], ['vendors', 'Vendors'], ['items', 'Items'], ['accounts', 'Chart of accounts'], ['openInvoices', 'Open invoices'], ['unpaidBills', 'Open bills'], ['trialBalance', 'Opening trial balance']] as const
 const LABELS = Object.fromEntries(LISTS)
 type Upload = { file: D; headers: string[]; fields: string[]; mapping: D; saved: boolean; rows: number }
 const blankBank = () => ({ account: '', institution: '', last4: '', statementBalance: '' })
 
-async function uploadFile(file: File): Promise<D> {
-  if (!file.name.toLowerCase().endsWith('.xlsx')) return { name: file.name, content: await file.text() }
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  let binary = ''; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  return { name: file.name, base64: btoa(binary) }
-}
 async function downloadTemplate(dataset: string) {
   const template = await command('move-in.spreadsheet.template', { dataset }), url = URL.createObjectURL(new Blob([template.content], { type: template.contentType }))
   const a = document.createElement('a'); a.href = url; a.download = template.name; a.click(); URL.revokeObjectURL(url)
@@ -50,7 +45,7 @@ export function MoveInSpreadsheets({ status, reload }: { status: D; reload: () =
         <div className="field"><label htmlFor={`spreadsheet-${key}`}>{label} spreadsheet</label><input id={`spreadsheet-${key}`} type="file" accept=".csv,.xlsx" disabled={busy} onChange={e => {
           const file = e.target.files?.[0]; invalidate()
           if (!file) { setUploads(current => { const next = { ...current }; delete next[key]; return next }); return }
-          void run(async () => { const data = await uploadFile(file), inspected = await command('move-in.spreadsheet.inspect', { dataset: key, file: data }); setUploads(current => ({ ...current, [key]: { file: data, headers: inspected.headers, fields: inspected.fields, mapping: inspected.mapping, rows: inspected.rows, saved: JSON.stringify(inspected.mapping) === JSON.stringify(inspected.saved) } })) })
+          void run(async () => { const data = await uploadSpreadsheet(file), inspected = await command('move-in.spreadsheet.inspect', { dataset: key, file: data }); setUploads(current => ({ ...current, [key]: { file: data, headers: inspected.headers, fields: inspected.fields, mapping: inspected.mapping, rows: inspected.rows, saved: JSON.stringify(inspected.mapping) === JSON.stringify(inspected.saved) } })) })
         }} /></div>
         {upload && <>
           <p>{upload.rows} data rows · {upload.file.name}</p>
