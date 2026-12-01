@@ -8,13 +8,13 @@ export type Service = ConnectionDisclosure & { id: string; name: string; control
 
 export const PLAID_DISCLOSURE = {
   path: 'Own account. Connect directly through your Plaid account. You can also import CSV or OFX statements for free.',
-  broker: 'Direct to Plaid, with no broker.',
+  broker: 'Direct to Plaid. Pantry Connect is unavailable in this edition.',
   fees: 'Sandbox test banks are free. For production, Plaid bills a per-connection Transactions subscription and any optional Statements usage at the rates in your Plaid agreement. Pantry charges no connection fee.',
   biller: 'Plaid',
   pricing: 'https://plaid.com/pricing/',
   pricingDate: '2026-10-22',
-  sends: 'Pantry sends its Plaid application credentials, your Pantry user ID, requested products and history, and any configured return and webhook URLs. Later requests use a Plaid connection token, transaction cursor and, for optional PDFs, statement dates or IDs. You enter bank sign-in details in Plaid Link; Pantry never receives your bank password.',
-  receives: 'Plaid returns connection and institution IDs, authorized account names, types, last four digits and balances, transaction details and updates, and any statement PDFs you request.',
+  sends: 'Pantry sends its Plaid application credentials, your Pantry user ID, requested products and history, and any configured return and webhook URLs. It exchanges the public token from Link for a connection token. Later requests use that connection token, a transaction cursor and, for optional PDFs, statement dates or IDs. You enter bank sign-in details in Plaid Link; Pantry never receives your bank password.',
+  receives: 'Plaid returns Link and connection tokens, connection and institution IDs, consent expiry, and authorized account IDs, names, types, last four digits and balances. Pantry receives transaction details and updates, feed notifications when a webhook is configured, and any statement PDFs you request.',
   prerequisites: 'Set up your Plaid account and installation keys. Real banks require Plaid production approval, which can take a few days. Banks that sign in on their own site also need a registered HTTPS return URL.',
   estimate: 'About 5 minutes once Plaid is set up: sign in and choose accounts in Plaid Link, then choose where their transactions go in Pantry.',
 }
