@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { invoiceFieldValue } from '../pantry/invoice-fields'
 import { accountOptions, Card, command, contactOptions, Field, Loading, today, usd, useShared, useView, type D } from './kit'
 import { addDays, blank, ServiceLines, type Line } from './invoice-editor'
 import { EstimateDeliveryLines, EstimateEconomics } from './estimate-economics'
@@ -53,7 +54,7 @@ export function EstimateEditor({ estimate, onDone, onCancel }: { estimate?: D; o
     e.preventDefault(); const fields = Object.fromEntries(new FormData(e.currentTarget)); setBusy(true); setError('')
     try {
       const saved = await command('estimate.save-draft', { id: estimate?.id, revision: estimate?.revision, customerId: customer, number: fields.number, issueDate: issue, dueDate: dueShown,
-        validUntil: fields.validUntil, destinationState: fields.destinationState, templateId: effectiveTemplateId, customFields: Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, customFields[f.key] ?? f.defaultValue])),
+        validUntil: fields.validUntil, destinationState: fields.destinationState, templateId: effectiveTemplateId, customFields: Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, invoiceFieldValue(customFields, f.key) ?? f.defaultValue])),
         lines: [...lines, ...delivery], discounts: discounts.map(d => ({ ...d, ...(Array.isArray(d.lines) ? { lines: d.lines.map(Number) } : {}) })), deposit, earlyPayment: early, memo: fields.memo })
       await onDone(saved)
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
@@ -73,7 +74,7 @@ export function EstimateEditor({ estimate, onDone, onCancel }: { estimate?: D; o
       <Card title="Estimate presentation">
         {!documents ? <Loading error={documentError} what="document templates" /> : <>
           <Field label="Estimate template" name="templateId" value={effectiveTemplateId ?? ''} onChange={(e: any) => { setTemplateId(e.target.value); setCustomFields({}) }} required options={documents.templates.map((t: D) => ({ value: t.id, label: t.name }))} />
-          {(template?.fields ?? []).map((f: D) => <Field key={f.key} label={f.label} name={`custom-${f.key}`} value={customFields[f.key] ?? f.defaultValue} onChange={(e: any) => setCustomFields(v => ({ ...v, [f.key]: e.target.value }))} />)}
+          {(template?.fields ?? []).map((f: D) => <Field key={f.key} label={f.label} name={`custom-${f.key}`} value={invoiceFieldValue(customFields, f.key) ?? f.defaultValue} onChange={(e: any) => setCustomFields(v => ({ ...v, [f.key]: e.target.value }))} />)}
           <p className="hint">Uses the business's invoice document templates and the customer's default. The sent revision retains its presentation and PDF.</p>
         </>}
       </Card>

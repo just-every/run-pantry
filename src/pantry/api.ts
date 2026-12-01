@@ -53,6 +53,7 @@ import { accountCommands } from './accounts'
 import { contactCommands } from './contacts'
 import { journalCommands, journalView } from './journal'
 import { invoiceDocumentCommands, invoiceDocumentsView, registerInvoiceDocumentRoutes } from './invoice-documents'
+import { invoiceListCsv } from './invoice-list-export'
 import { invoiceCommands, invoicesView } from './invoices'
 import { billableExpenseCommands, billableExpensesView } from './billable-expenses'
 import { issuingLimitCommands, selfApprovedDocuments } from './issuing-limits'
@@ -272,6 +273,11 @@ view('sales-receipts', salesReceiptsView)
 view('sales-receipts/deposits/:id/lines', (ctx, c) => salesDepositCandidates(ctx, c.req.param('id')!))
 api.get('/api/pantry/sales-receipts/:id/pdf', async c => salesReceiptPdf(await reader(c), c.req.param('id')))
 view('invoicing', async ctx => ({ sending: await sendingView(ctx.env, ctx.db), stripe: await stripeView(ctx.env, ctx.db), discounts: { settings: await discountSettings(ctx.db), accounts: await discountAccounts(ctx.db) }, earlyPayment: await treatmentsView(ctx.db) }))
+api.get('/api/pantry/sales/invoices.csv', async c => {
+  const ctx = await reader(c)
+  const { invoices } = await projectAccess(ctx, { invoices: await invoicesView(ctx.db) }, '/api/pantry/sales')
+  return invoiceListCsv(invoices)
+})
 view('stripe/events', async ctx => { must(ctx.actor,'owner'); return stripeEventsView(ctx.db) })
 view('stripe/clearing', async ctx => clearingState(ctx.db))
 view('connected', async ctx => ({ clearing: await clearingState(ctx.db), payouts: await payoutsView(ctx.env, ctx.db), gusto: await gustoView(ctx) }))

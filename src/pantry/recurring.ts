@@ -58,7 +58,7 @@ async function parseTemplate(db: D1Database, b: Data) {
   requireThat(Number.isInteger(every) && every >= 1 && every <= 12, 'Repeat every 1 to 12 weeks, months or years')
   const end = b.endDate ? date(b.endDate, 'Last invoice date') : null
   requireThat(!end || end >= start, 'The last invoice date is on or after the first')
-  const termDays = terms === undefined ? p.customer.terms_days : terms
+  const termDays = terms ?? p.defaultTermsDays
   requireThat(Number.isInteger(termDays) && termDays >= 0 && termDays <= 365, 'Payment terms are 0–365 days')
   const mode = text(b.mode, 'Each invoice')
   requireThat(mode === 'draft' || mode === 'send', 'Each invoice is created as a draft or sent automatically')

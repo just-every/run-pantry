@@ -1,0 +1,23 @@
+{
+  "entity": {
+    "legalName": "Northwind Freight LLC",
+    "entityType": "multi-member-llc",
+    "state": "OH",
+    "fiscalYearStart": 1,
+    "taxMethod": "accrual",
+    "booksStart": "2026-01-01"
+  },
+  "invoiceTemplate": {
+    "name": "Regional freight",
+    "layout": "banner",
+    "accentColor": "#1B6253",
+    "textColor": "#202234",
+    "termsDays": 15,
+    "message": "Charges cover the completed load shown below. Reply to the invoice email for a copy of the signed proof of delivery.",
+    "paymentInstructions": "Include the invoice number and load reference with your remittance.",
+    "footer": "Northwind Freight LLC · Columbus, Ohio",
+    "fields": [
+      { "key": "load_reference", "label": "Load reference", "defaultValue": "" }
+    ]
+  }
+}

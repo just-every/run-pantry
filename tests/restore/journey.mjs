@@ -106,8 +106,11 @@ async function snapshot(context, origin, docName) {
   assert.equal(payrollSource.status(), 200)
   return {
     view: {
-      business: state.settings.entity.legal_name, accounts: state.accounts.map(a => [a.code, a.name, a.subtype]), contacts: state.contacts.map(c => c.name).sort(),
-      invoices: sales.invoices.map(i => [i.number, i.total_cents, i.open_cents]), bills: sales.bills.map(b => [b.reference, b.open_cents, b.lifecycle, b.scheduled_date, b.scheduled_note]),
+      business: state.settings.entity.legal_name, accounts: state.accounts.map(a => [a.code, a.name, a.subtype]),
+      contacts: state.contacts.map(c => [c.name, c.terms_days, c.invoice_terms_override, c.invoice_template_id]).sort(),
+      invoices: sales.invoices.map(i => [i.number, i.total_cents, i.open_cents, i.due_date]),
+      invoiceFields: sales.invoices.map(i => [i.number, i.document_template_id, i.document_template_revision, JSON.parse(i.document_template), JSON.parse(i.document_values)]),
+      bills: sales.bills.map(b => [b.reference, b.open_cents, b.lifecycle, b.scheduled_date, b.scheduled_note]),
       invoiceTemplates: await get('invoice-documents'),
       invoiceDocuments: await Promise.all(sales.invoices.filter(i => i.status === 'issued').map(i => get(`invoice-documents/${i.id}/preview`))),
       recurringBills: sales.recurringBills,
@@ -169,13 +172,17 @@ async function archivedBooks(t) {
   const { cards } = await command('receipt.cardholder-save', { cardId: card.id, email: 'cardholder@example.test', consent: true })
   const originalCard = cards.find(row => row.id === card.id)
   const income = invoiceState.accounts.find(a => a.code === '4000').id, rent = invoiceState.accounts.find(a => a.code === '6100').id
-  const customer = invoiceState.contacts.find(c => c.kind === 'customer'), vendor = invoiceState.contacts.find(c => c.kind === 'vendor')
+  let customer = invoiceState.contacts.find(c => c.kind === 'customer')
+  const vendor = invoiceState.contacts.find(c => c.kind === 'vendor')
   const w9Request=await command('w9.request',{contactId:vendor.id,contactRevision:vendor.revision,consent:true})
   const branded = await command('invoice-template.save', { name: 'Archived services', layout: 'banner', accentColor: '#174838', textColor: '#202234', termsDays: 45, address: '18 Cedar Street', remitTo: 'Juniper Remittance', paymentInstructions: 'Use invoice reference', footer: 'Thank you', message: 'Archived engagement', fields: [{ key: 'po', label: 'PO number', defaultValue: 'PO-RESTORE' }] })
   const settings = (await (await context.request.get(`${server.origin}/api/pantry/invoice-documents`)).json()).settings
   await command('invoice-document-settings.save', { revision: settings.revision, nextInvoice: 231, defaultTemplateId: branded.id })
+  customer = await command('contact.save', { id: customer.id, revision: customer.revision, kind: 'customer', termsDays: '' })
+  assert.equal(customer.invoice_terms_override, 0)
   await command('customer.invoice-template', { customerId: customer.id, revision: customer.revision, templateId: branded.id })
   const brandedDraft = await command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-09-20', customFields: { po: 'PO-RESTORE' }, lines: [{ description: 'Retained engagement', quantity: '1', rate: '100.00', accountId: income, taxCode: 'exempt' }] })
+  assert.equal(brandedDraft.due_date, '2026-11-04')
   await command('invoice.approve', { id: brandedDraft.id, revision: brandedDraft.revision }); await command('invoice.issue', { id: brandedDraft.id })
   const archiveOriginals=await archivesForRestore(context,server.origin,brandedDraft.id)
   await command('bill.schedule', { id: bill.id, revision: bill.revision, date: '2026-09-24', note: 'Bank transfer outside Pantry' })

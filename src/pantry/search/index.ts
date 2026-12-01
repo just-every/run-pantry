@@ -5,10 +5,11 @@ import { authority } from '../access'
 import { cents, date, requireThat, type Data } from '../core'
 import { all, run } from '../db'
 
-type Source = { kind: string; scope: string; sql: string; amounts?: string; accounts?: string; bank?: string; contact?: string }
+type Source = { kind: string; scope: string; sql: string; nativeTextSql?: string; amounts?: string; accounts?: string; bank?: string; contact?: string }
 const aliases = (contact: string) => `COALESCE((SELECT group_concat(alias,' ') FROM pt_vendor_aliases WHERE vendor_id=${contact}),'')`
+const invoiceSql = (customText = '') => `SELECT r.id,r.kind AS type,r.issue_date AS date,r.number,c.name AS contact,r.total_cents AS amount,r.status,r.memo || ' ' || COALESCE((SELECT group_concat(description,' ') FROM pt_invoice_lines WHERE invoice_id=r.id),'') AS description,r.number || ' ' || c.name${customText} AS words FROM pt_invoices r JOIN pt_contacts c ON c.id=r.customer_id`
 const sources: Source[] = [
-  { kind: 'invoice', scope: 'invoices', contact: 'r.customer_id', sql: `SELECT r.id,r.kind AS type,r.issue_date AS date,r.number,c.name AS contact,r.total_cents AS amount,r.status,r.memo || ' ' || COALESCE((SELECT group_concat(description,' ') FROM pt_invoice_lines WHERE invoice_id=r.id),'') AS description,r.number || ' ' || c.name AS words FROM pt_invoices r JOIN pt_contacts c ON c.id=r.customer_id`, amounts: 'SELECT amount_cents AS amount FROM pt_invoice_lines WHERE invoice_id=r.id', accounts: 'SELECT account_id FROM pt_invoice_lines WHERE invoice_id=r.id' },
+  { kind: 'invoice', scope: 'invoices', contact: 'r.customer_id', sql: invoiceSql(), nativeTextSql: invoiceSql(" || ' ' || COALESCE((SELECT group_concat(value,' ') FROM json_each(r.document_values) WHERE type='text'),'')"), amounts: 'SELECT amount_cents AS amount FROM pt_invoice_lines WHERE invoice_id=r.id', accounts: 'SELECT account_id FROM pt_invoice_lines WHERE invoice_id=r.id' },
   { kind: 'estimate', scope: 'estimates', sql: `SELECT r.id,'estimate' AS type,r.issue_date AS date,r.number,c.name AS contact,r.total_cents AS amount,r.status,COALESCE(json_extract(r.input,'$.memo'),'') AS description,r.number || ' ' || c.name || ' ' || COALESCE((SELECT group_concat(json_extract(value,'$.description'),' ') FROM json_each(r.input,'$.lines')),'') AS words FROM pt_estimates r JOIN pt_contacts c ON c.id=r.customer_id`, amounts: `SELECT CAST(round(json_extract(value,'$.quantity') * json_extract(value,'$.rate') * 100) AS INTEGER) AS amount FROM json_each(r.input,'$.lines')`, accounts: `SELECT json_extract(value,'$.accountId') AS account_id FROM json_each(r.input,'$.lines')` },
   { kind: 'bill', scope: 'bills', contact: 'r.vendor_id', sql: `SELECT r.id,'bill' AS type,r.bill_date AS date,r.reference AS number,c.name AS contact,r.total_cents AS amount,r.status,r.memo || ' ' || COALESCE((SELECT group_concat(description,' ') FROM pt_bill_lines WHERE bill_id=r.id),'') AS description,r.reference || ' ' || c.name || ' ' || ${aliases('r.vendor_id')} AS words FROM pt_bills r JOIN pt_contacts c ON c.id=r.vendor_id`, amounts: 'SELECT amount_cents AS amount FROM pt_bill_lines WHERE bill_id=r.id', accounts: 'SELECT account_id FROM pt_bill_lines WHERE bill_id=r.id' },
   { kind: 'vendor-credit', scope: 'vendor-credits', sql: `SELECT r.id,'vendor-credit' AS type,r.credit_date AS date,r.reference AS number,c.name AS contact,r.amount_cents AS amount,'recorded' AS status,'' AS description,r.reference || ' ' || c.name || ' ' || ${aliases('r.vendor_id')} AS words FROM pt_vendor_credits r JOIN pt_contacts c ON c.id=r.vendor_id`, accounts: 'SELECT r.account_id AS account_id' },
@@ -47,10 +48,13 @@ export async function search(db: D1Database, actor: Actor, query: URLSearchParam
   requireThat(min === null || max === null || min <= max, 'Minimum must not exceed maximum')
   const amount = /^-?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(q) ? Math.abs(cents(q, 'Amount', { signed: true, zero: true })) : null
   const queries: {sql:string;params:unknown[]}[] = []
+  // Searching arbitrary field text could reveal values through match/no-match
+  // to a reader whose native projection masks bank or tax identity fields.
+  const unmaskedNative = actor.kind === 'person' && (actor.role === 'owner' || (!actor.policy?.maskBank && !actor.policy?.maskTin))
   for (const source of sources.filter(s => visible(s,actor,scopes))) {
     if (type && ![source.kind, ...(source.kind === 'invoice' ? ['credit'] : [])].includes(type)) continue
     const params: unknown[] = []
-    let base = source.sql
+    let base = q && unmaskedNative ? source.nativeTextSql ?? source.sql : source.sql
     const clauses: string[] = []
     // Money in/out search ignores sign, while result amounts keep their sign.
     // Numeric text is also a reference (e.g. check 1047), never amount only.

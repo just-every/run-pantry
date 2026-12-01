@@ -32,3 +32,61 @@ test('SEARCH-001 amount, range, reference and words find current records without
  const api=await h.send('/api/pantry/integration/v1/search?q=1234.56',undefined,{headers:{authorization:`Bearer ${integration.token}`}})
  assert.equal(api.status,200,JSON.stringify(api.value));assert.deepEqual(flat(api.value).map(r=>r.id),[inv.id])
 })
+
+test('saved invoice fields carry through native search and spreadsheet-safe export with sales permissions', async t => {
+  const h = await searchHarness(); t.after(() => h.close())
+  const { acct, customer, inv: historical } = await searchScenario(h)
+  const template = await h.command('invoice-template.save', {
+    name: 'Field proof', layout: 'classic', accentColor: '#433b65', textColor: '#202234', termsDays: 15,
+    fields: [
+      { key: 'customer_ref', label: 'Customer reference', defaultValue: '' },
+      { key: 'bank_number', label: 'Bank reference', defaultValue: 'MASKED-FIELD-ONLY' },
+      { key: 'constructor', label: 'Constructor reference', defaultValue: 'BUILDER-42' },
+    ],
+  })
+  const invoice = await h.command('invoice.save-draft', {
+    customerId: customer.id, templateId: template.id, issueDate: '2026-03-05',
+    customFields: { customer_ref: '=REF_012' },
+    lines: [{ description: 'Service', quantity: '1', rate: '25', accountId: acct['4000'], taxCode: 'exempt' }],
+  })
+  const credit = await h.command('invoice.save-draft', {
+    kind: 'credit', creditFor: historical.id, customerId: customer.id, issueDate: '2026-03-04',
+    lines: [{ description: 'Service credit', quantity: '1', rate: '5', accountId: acct['4000'], taxCode: 'exempt' }],
+  })
+  const query = 'search?' + new URLSearchParams({ q: 'ref_012', type: 'invoice' })
+  const sales = await h.member('custom-fields-sales@example.test', 'sales')
+  const payables = await h.member('custom-fields-payables@example.test', 'payables-clerk')
+  const matches = data => data.groups.flatMap(group => group.records.map(record => record.id))
+  assert.deepEqual(matches(await h.view(query)), [invoice.id])
+  assert.deepEqual(matches(await h.view(query, sales)), [], 'sales has bank and tax masking by default')
+  assert.deepEqual(matches(await h.view(query, payables)), [])
+  assert.deepEqual(matches(await h.view('search?q=REFX012')), [])
+
+  const path = '/api/pantry/sales/invoices.csv'
+  const exportResult = await h.send(path, undefined, { cookie: sales })
+  assert.equal(exportResult.status, 200)
+  assert.match(exportResult.headers.get('content-type'), /^text\/csv/)
+  const [header, result, creditRow, old] = exportResult.value.trimEnd().split('\r\n')
+  assert.ok(header.endsWith('"custom:bank_number","custom:constructor","custom:customer_ref"'))
+  assert.ok(result.includes(`"${invoice.number}"`) && result.endsWith(`"••••","BUILDER-42","'=REF_012"`))
+  assert.ok(creditRow.includes(`"${credit.number}","credit"`) && creditRow.includes(',"-5.00",'))
+  assert.ok(old.includes(`"${historical.number}"`) && old.endsWith(',"","",""'))
+  assert.ok((await h.send(path, undefined, { cookie: h.owner })).value.includes('MASKED-FIELD-ONLY'))
+  assert.deepEqual(matches(await h.view('search?q=MASKED-FIELD-ONLY', sales)), [])
+  assert.deepEqual(matches(await h.view('search?q=MASKED-FIELD-ONLY')), [invoice.id])
+  assert.equal((await h.send(path, undefined, { cookie: payables })).status, 403)
+  assert.equal((await h.send(path)).status, 401)
+
+  const integration = await h.command('integration.create', { name: 'Invoice reader', scopes: ['invoices:read'] })
+  const scoped = await h.send('/api/pantry/integration/v1/' + query, undefined, { headers: { authorization: `Bearer ${integration.token}` } })
+  assert.equal(scoped.status, 200)
+  assert.deepEqual(matches(scoped.value), [])
+
+  const otherInstallation = await searchHarness()
+  t.after(() => otherInstallation.close())
+  assert.equal((await otherInstallation.send(path, undefined, { cookie: h.owner })).status, 401)
+  assert.deepEqual(matches(await otherInstallation.view(query)), [])
+  const otherCsv = await otherInstallation.send(path, undefined, { cookie: otherInstallation.owner })
+  assert.equal(otherCsv.status, 200)
+  assert.equal(otherCsv.value.includes('customer_ref'), false)
+})

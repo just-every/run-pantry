@@ -9,7 +9,7 @@ import { processStripeEvent } from './stripe-events'
 import { Hono } from 'hono'
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { fontHead } from '../base/font-head'
-import { themeFrame } from '../base/theme-frame'
+import { ink, themeFrame } from '../base/theme-frame'
 import branding from '../branding.json'
 import { pantry } from './access'
 import { Fault, longDay, now, usd, type Data } from './core'
@@ -41,10 +41,14 @@ const STYLE = '.invoice-pdf{width:100%;height:640px;border:0}' + '.rer-themed ma
   + '@media(max-width:480px){.invoice th:nth-child(2),.invoice td:nth-child(2){display:none}}'
 const digest = async (text: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))))
 
-async function page(status: number, title: string, body: string) {
+async function page(status: number, title: string, body: string, accentColor?: string) {
   const frame = await themeFrame({ href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor })
-  const policy = frame.policy.replace("style-src 'self'", `style-src 'self' 'sha256-${await digest(STYLE)}'`)
-  const html = `<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title>${fontHead}${frame.head}<style>${STYLE}</style></head><body><main class="invoice">${body}</main></body></html>`
+  const accent = accentColor && /^#[0-9a-f]{6}$/i.test(accentColor)
+    ? `.rer-themed main.invoice{border-top:4px solid ${accentColor};--rer-accent:${accentColor};--rer-accent-text:${ink(accentColor)}}`
+    : ''
+  const style = STYLE + accent
+  const policy = frame.policy.replace("style-src 'self'", `style-src 'self' 'sha256-${await digest(style)}'`)
+  const html = `<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title>${fontHead}${frame.head}<style>${style}</style></head><body><main class="invoice">${body}</main></body></html>`
   return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow',
     'content-security-policy': `default-src 'none'; frame-src 'self'; ${policy}; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; base-uri 'none'` } })
 }
@@ -113,7 +117,7 @@ customer.get('/i/:token', async c => {
     ${doc.notes.map(n => `<p>${escape(n)}</p>`).join('')}<p class="note">Current balance: ${escape(usd(inv.open_cents))}. The issued document is retained as originally issued.</p>${offerNote}${pay}
     ${history.length ? `<h2>Payments</h2><ul class="history">${history.map(h => `<li>${escape(longDay(h.payment_date))}: ${escape(usd(h.amount_cents))} · ${escape(h.memo || 'Payment received')}</li>`).join('')}</ul>` : ''}
     <iframe title="Issued invoice PDF" src="/i/${escape(token)}/invoice.pdf" class="invoice-pdf"></iframe><p class="note"><a href="/i/${escape(token)}/invoice.pdf">Download the invoice (PDF)</a></p>`
-  return page(200, `${doc.title} · ${doc.business}`, body)
+  return page(200, `${doc.title} · ${doc.business}`, body, doc.accentColor)
 })
 
 customer.get('/i/:token/invoice.pdf', async c => {

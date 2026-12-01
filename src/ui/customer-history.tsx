@@ -33,7 +33,7 @@ export function CustomerHistory({ customerId, onEdit }: { customerId: string; on
         </div>
         <div className="record-side">
           <dl className="facts">
-            <div><dt>Default terms</dt><dd>{c.terms_days} days</dd></div>
+            <div><dt>Default terms</dt><dd>{c.invoice_terms_override ? `${c.terms_days} days` : 'Invoice template'}</dd></div>
             <div><dt>Customer email and phone</dt><dd>{c.email || 'No email'}{c.phone ? ` · ${c.phone}` : ''}</dd></div>
           </dl>
           {edit}

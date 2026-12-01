@@ -5,6 +5,7 @@ import type { Command } from './context'
 import { now, optionalText, requireThat, text, uid, type Data } from './core'
 import { all, audit, changed, guard, one, q, run } from './db'
 import { invoiceLogo } from './invoice-logo'
+import { invoiceFieldValue } from './invoice-fields'
 
 export async function documentSettings(db: D1Database) {
   return (await one(db, 'SELECT * FROM pt_invoice_document_settings WHERE id = 1'))!
@@ -23,7 +24,7 @@ export function customValues(template: Data, raw: unknown) {
   requireThat(raw === undefined || (raw !== null && typeof raw === 'object' && !Array.isArray(raw)), 'Custom fields must be an object')
   const values = (raw ?? {}) as Data
   requireThat(Object.keys(values).every(k => template.fields.some((f: Data) => f.key === k)), 'A custom field is not on this template; review its fields')
-  return Object.fromEntries(template.fields.map((f: Data) => [f.key, optionalText(values[f.key] ?? f.defaultValue, f.label, 300)]))
+  return Object.fromEntries(template.fields.map((f: Data) => [f.key, optionalText(invoiceFieldValue(values, f.key) ?? f.defaultValue, f.label, 300)]))
 }
 const save: Command = { need: 'owner', async run(c, b) {
   const id = b.id ? text(b.id, 'Template') : uid(), old = b.id ? await one(c.db, 'SELECT * FROM pt_invoice_templates WHERE id = ?', id) : null
