@@ -46,7 +46,7 @@ export async function spreadsheetPackage() {
 export async function moveInJourney(t) {
   const { default: assert } = await import('node:assert/strict')
   const { mkdir } = await import('node:fs/promises')
-  const { chromium } = await import('@playwright/test')
+  const { chromium, expect } = await import('@playwright/test')
   const { TOKEN } = await import('./worker.mjs')
   const { providerWorker } = await import('./provider-worker.mjs')
   const dir = process.env.PANTRY_SCREENSHOTS ?? '/tmp/sx-pantry-c30'
@@ -124,9 +124,30 @@ export async function moveInJourney(t) {
     await waitForImport()
     const firstCustomer = (await view('state')).contacts.find(c => c.name === 'Customer 0')
     assert.equal((await view('state')).contacts.length, 210)
-    await page.getByRole('button', { name: 'Undo import', exact: true }).click()
-    // Undo reverses the effects of every imported record across bounded requests.
-    await page.waitForFunction(() => ![...document.querySelectorAll('h2')].some(h => h.textContent === 'Cutover from Spreadsheet') || document.querySelector('[role=alert]'), null, { timeout: 360000 })
+    // Undo has no progress text. Observe the successful, advancing batches
+    // sent by the browser before checking that it removes the cutover.
+    const undoBatches = []
+    const observeUndo = response => {
+      if (new URL(response.url()).pathname === '/api/pantry/command/move-in.undo') undoBatches.push(response)
+    }
+    page.on('response', observeUndo)
+    try {
+      await page.getByRole('button', { name: 'Undo import', exact: true }).click()
+      let fence = -1
+      for (let index = 0; ; index++) {
+        await expect.poll(() => undoBatches.length, { timeout: 120000 }).toBeGreaterThan(index)
+        const response = undoBatches[index]
+        assert.equal(response.status(), 200, await response.text())
+        const { job } = await response.json()
+        assert.ok(job.fence > fence, 'each undo batch advances the job fence')
+        if (job.state === 'undone') break
+        assert.equal(job.state, 'undoing')
+        fence = job.fence
+      }
+    } finally {
+      page.off('response', observeUndo)
+    }
+    await page.getByRole('heading', { name: 'Cutover from Spreadsheet', exact: true }).waitFor({ state: 'hidden' })
     assert.deepEqual(await page.getByRole('alert').allTextContents(), [])
     assert.equal((await view('state')).contacts.length, 0)
     const changed = pkg.files.customers.content.replace('customer0@example.test', 'changed@example.test')
