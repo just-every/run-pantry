@@ -11,6 +11,8 @@ rer export --output exports/pantry-books.rer
 
 The archive is saved in the `exports` folder, with its checksums inside it: `rer import` checks them before restoring. Copy it somewhere safe, away from this computer. Sign-ins are not part of it: after a restore you set up the owner again. Keys Pantry keeps sealed with this installation's own secret (Stripe, the AI key, Gusto and bank feed connections) only open in this installation, so after a restore into a fresh install, connect them again in Settings and Bank.
 
+An archive carries invoice templates, customer terms, custom field values and retained PDFs. A restore clears customer invoice links. Send an open invoice from the restored installation to generate a link at its new address.
+
 ## Back up a hosted Pantry
 
 `rer export` saves only the books on this computer, and refuses when you name a hosted address. To keep the hosted books, run this in the `run-pantry` folder you deploy from:

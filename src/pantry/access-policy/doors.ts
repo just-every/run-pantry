@@ -16,7 +16,7 @@ export function financialSourceAllowed(actor: Actor, source: string) {
   if (actor.role === 'payables-clerk') return source === 'expenses-by-vendor'
   return !limitedBanks(actor)
 }
-const saleCommands = new Set(['texting.share', 'late-fee.prepare', 'statement.send', 'estimate.save-draft', 'estimate.send', 'estimate.convert', 'estimate.refresh-invoice', 'contact.save', 'invoice.save-draft', 'invoice.approve', 'invoice.approve-issue', 'invoice.issue', 'invoice.send', 'invoice.reminders', 'recurring.save', 'recurring.approve', 'recurring.price', 'recurring.approve-price', 'recurring.status', 'time.save', 'time-project.save'])
+const saleCommands = new Set(['texting.share', 'late-fee.prepare', 'statement.send', 'estimate.save-draft', 'estimate.send', 'estimate.convert', 'estimate.refresh-invoice', 'contact.save', 'customer.invoice-template', 'invoice.save-draft', 'invoice.approve', 'invoice.approve-issue', 'invoice.issue', 'invoice.send', 'invoice.reminders', 'recurring.save', 'recurring.approve', 'recurring.price', 'recurring.approve-price', 'recurring.status', 'time.save', 'time-project.save'])
 const payableCommands = new Set(['contact.save', 'bill.save', 'bill.record', 'bill.approve', 'bill.post', 'bill.waive-evidence', 'bill.update', 'bill.submit', 'bill.schedule', 'recurring-bill.save', 'recurring-bill.generate', 'recurring-bill.status', 'document.upload', 'time.save'])
 
 export async function assertDoor(c: Context, path: string, body?: Data) {
@@ -55,7 +55,7 @@ export async function assertDoor(c: Context, path: string, body?: Data) {
     } else {
       // A global rule, feed link, ledger or close workflow can change accounts
       // not present in its request. It requires full bank authority.
-      requireThat(/^(invoice\.|estimate\.|customer-deposit\.|bill\.|contact\.save$|payment\.|time\.|time-project\.|statement\.|reconciliation\.)/.test(op), 'This action requires access to all bank accounts', 403)
+      requireThat(/^(invoice\.|estimate\.|customer-deposit\.|bill\.|contact\.save$|customer\.invoice-template$|payment\.|time\.|time-project\.|statement\.|reconciliation\.)/.test(op), 'This action requires access to all bank accounts', 403)
     }
   }
   if (actor.policy?.maskTin && /1099|w9|w-9/i.test(door) && !/^(vendor-w9\/|missing-w9$)/.test(door)) requireThat(false, 'Tax identity access is masked for your role', 403)

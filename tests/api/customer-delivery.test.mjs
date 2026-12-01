@@ -206,6 +206,13 @@ test('INVOICE-001 branded templates, owner sequence, customer defaults and real-
   for (const value of ['PO-231', base.footer, 'Issued invoice PDF']) assert.ok(hosted.value.includes(value))
   assert.doesNotMatch(hosted.value, new RegExp(PRIVATE))
   const projects = await h.command('invoice-template.save', { ...base, name: 'Projects', layout: 'banner', accentColor: '#b15837', logoBase64: LOGO_B, message: 'Project milestones.', fields: [{ key: 'project', label: 'Project reference', defaultValue: 'P-81' }] })
+  const sales = await h.member('document-sales@example.test', 'sales')
+  const clerk = await h.member('document-payables@example.test', 'payables-clerk')
+  const selection = { customerId: other.id, revision: other.revision, templateId: projects.id }
+  await h.command('customer.invoice-template', selection, clerk, 403)
+  const assigned = await h.command('customer.invoice-template', selection, sales)
+  assert.equal(assigned.invoice_template_id, projects.id)
+  await h.command('customer.invoice-template', { customerId: other.id, revision: assigned.revision }, sales)
   const changed = await h.command('customer.invoice-template', { customerId: customer.id, revision: customer.revision, templateId: projects.id })
   let second = await h.command('invoice.save-draft', body(customer.id))
   assert.equal(second.number, 'INV-0232'); assert.equal(second.document_template_id, projects.id)

@@ -24,11 +24,31 @@ export async function hostedRestoreFlow(t) {
     name: 'synthetic-pantry-original.bin', mediaType: 'text/plain', base64: binary.toString('base64'),
     linkedKind: 'journal', linkedId: posted.id,
   })
+  const template = await active.command('invoice-template.save', {
+    name: 'Archived freight', layout: 'banner', accentColor: '#11645e', textColor: '#202234', termsDays: 15,
+    fields: [{ key: 'load_reference', label: 'Load reference' }],
+  })
+  const customer = await active.command('contact.save', {
+    kind: 'customer', name: 'Synthetic invoice customer', email: 'recovery-ap@example.test', invoiceTemplateId: template.id,
+  })
+  const invoice = await active.command('invoice.save-draft', {
+    customerId: customer.id, issueDate: '2026-09-15', customFields: { load_reference: 'RESTORE-1047' },
+    lines: [{ description: 'Freight', quantity: '1', rate: '100.00', taxCode: 'exempt', accountId: acct['4000'] }],
+  })
+  assert.equal(invoice.due_date, '2026-09-30')
+  await active.command('invoice.approve', { id: invoice.id, revision: invoice.revision })
+  await active.command('invoice.issue', { id: invoice.id })
+  const sent = await active.command('invoice.send', { id: invoice.id })
+  const publicPath = '/i/' + sent.invoice.link_token
+  assert.equal((await active.send(publicPath)).status, 200)
+  const retained = await active.view(`invoice-documents/${invoice.id}/preview`)
+  const expectedRegister = await active.view('sales/invoices.csv')
+  assert.match(expectedRegister, /RESTORE-1047/)
   const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
   const expected = await restoredSnapshot(active, document.id)
   assert.equal(expected.bytes, binary.toString('hex'))
   assert.equal(expected.report.balanced, true)
-  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, 2)
+  assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, 4)
   await saveHostedArchive(active.db, archive, await active.bucket('PANTRY_DOCUMENTS'))
   const preview = await active.command('erasure.preview', { kind: 'contact', id: lead.id })
   await active.command('erasure.execute', {
@@ -49,6 +69,11 @@ export async function hostedRestoreFlow(t) {
   const receipt = await hostedRestoreCommand(args, options)
   assert.equal(receipt.erasureHistory, 'later-journal-not-supplied')
   assert.deepEqual(await restoredSnapshot(active, document.id), expected)
+  const restoredCustomer = (await active.view('state')).contacts.find(c => c.id === customer.id)
+  assert.deepEqual([restoredCustomer.invoice_terms_override, restoredCustomer.invoice_template_id], [0, template.id])
+  assert.equal(await active.view('sales/invoices.csv'), expectedRegister)
+  assert.deepEqual(await active.view(`invoice-documents/${invoice.id}/preview`), retained)
+  assert.equal((await active.send(publicPath)).status, 404, 'the source customer link grants no access in the restored installation')
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

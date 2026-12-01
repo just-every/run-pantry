@@ -19,7 +19,8 @@ Choose the template under **Business default invoice template** and **Save
 invoice defaults**. Leave the proposed next sequence number in place unless
 moving an invoice sequence from another system. Under **Customer invoice
 default** on the same screen, you can assign a different template to a customer.
-Set negotiated terms in **Contacts → Edit customer → Payment terms (days)**.
+In **Contacts**, open the customer and choose **Edit contact details** to set
+negotiated terms in **Payment terms (days)**.
 Leave that field blank to inherit the selected template's terms, or enter zero
 for due on receipt. An explicit invoice due date takes precedence over both.
 The due date is saved on the draft. A recurring schedule saves the effective
@@ -45,6 +46,9 @@ business references appropriate to share with the recipient.
    shown there. Each saved key has a column named `Custom field: <key>`. Older
    invoices with no value have a blank cell. To export the customer-facing
    document, use the PDF in invoice preview or the customer invoice link.
+
+Use [the installation archive](docs/backup.md) to move the templates, customer
+terms and saved invoice fields together. The invoice register CSV is a report.
 
 Keep the business data together in one example or in the business's own
 settings. The [Northwind Freight walkthrough](examples/northwind-freight/README.md)

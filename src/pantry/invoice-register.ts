@@ -1,6 +1,13 @@
 import type { Data } from './core'
 import { invoiceFields } from './invoice-fields'
+import { invoiceListRows } from './invoices'
 import { csv, csvNumber } from './portability/format'
+
+export function invoiceRegisterRows(db: D1Database) {
+  return invoiceListRows(db, `i.kind, i.number, c.name AS customer_name, i.issue_date, i.due_date,
+    CASE WHEN i.void_date IS NULL THEN i.status ELSE 'void' END AS status, i.total_cents,
+    json_object('fields', json_extract(i.document_template, '$.fields')) AS document_template, i.document_values`)
+}
 
 export function invoiceRegister(invoices: Data[]) {
   const rows = invoices.map(invoice => ({

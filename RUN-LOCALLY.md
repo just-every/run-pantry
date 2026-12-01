@@ -29,8 +29,9 @@ checkout that is not set up it sets up a local owner
 is set up. A required setup answer with no value and no `localDefault` stops it
 with exit 3 and a message naming the field.
 
-When recording launch output, keep the `RER_READY` address. The owner sign-in
-URL can also appear in the human-readable summary, where it is still a credential.
+When recording launch output, capture only the `RER_READY` address. Keep both
+the `RER_OPEN` line and the human-readable launch summary private. Both can
+contain the owner sign-in URL.
 
 - **Port.** The first port from 8787 that is free on both `127.0.0.1` and `::1`
   and held by no registered server. Override with `rer dev --port N`; start the
