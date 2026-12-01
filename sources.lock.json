@@ -4448,7 +4448,7 @@
       "executable": false
     },
     "src/pantry/api.ts": {
-      "sha256": "cdb5082167dc24d7f8edab22aaf15c269fd1e7806a24ff7b1665d9dad751c888",
+      "sha256": "99bf72997133d65fd75a3e2e89008b2d48430215c6c239c7f49f7e5f1d7b0b9e",
       "executable": false
     },
     "src/pantry/approved-write-offs.ts": {
@@ -7344,7 +7344,7 @@
       "executable": false
     },
     "tests/app/app.test.mjs": {
-      "sha256": "01323a460b337cee057bee953457fad64ea0ed5e427cfd8fb0a0915514301729",
+      "sha256": "9e2dbfed6af5274e6303e8e905ad08d91e5abef5a0610c6c96e7a6220c3f596a",
       "executable": false
     },
     "tests/app/approved-adjustments-journey.mjs": {

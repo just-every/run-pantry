@@ -374,9 +374,7 @@ api.get('/api/pantry/documents/:id', async c => {
     FROM pt_documents d JOIN pt_receipts r ON r.file_document_id = d.id
     WHERE d.id = ? AND d.note = ? AND r.source = 'email'`, id, EMAIL_PDF_NOTE)
   const inline = renderedPdf || preview && /^image\/(png|jpeg|webp|gif)$/.test(doc.mediaType)
-  // Chrome's PDF viewer needs an unsandboxed response. Only Pantry's own
-  // rendered text PDFs can open inline here; uploaded PDFs still download.
-  return new Response(doc.bytes, { headers: { 'content-type': doc.mediaType, 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${doc.name.replace(/[^\w.-]+/g, '_')}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': renderedPdf ? "default-src 'none'" : "default-src 'none'; sandbox" } })
+  return new Response(doc.bytes, { headers: { 'content-type': doc.mediaType, 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${doc.name.replace(/[^\w.-]+/g, '_')}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } })
 })
 
 receiptRoutes(api)
