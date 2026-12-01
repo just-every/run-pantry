@@ -11,30 +11,32 @@ function TaxTrialBalance({ year }: { year: number }) {
   return <section className="stack" aria-labelledby="tax-trial-balance-heading">
     <h3 id="tax-trial-balance-heading">Form 1120-S tax-mapped trial balance</h3>
     {!report ? <Loading error={error} what="tax mappings" /> : <>
-      <p>Review the tax codes for the accrual trial balance as of {day(report.end)}. The worksheet uses signed amounts, with debits positive and credits negative.</p>
+      <p>Review accrual income and expenses from {day(report.start)} to {day(report.end)} alongside ending balance sheet accounts.</p>
+      {report.priorEarnings !== 0 && <p className="hint">{usd(report.priorEarnings)} in unclosed prior-year earnings is included in retained earnings for this worksheet.</p>}
       <p><a href="https://www.thomsonreuters.com/en-us/help/ultratax-cs/integration/tax-code-listing">Look up UltraTax CS tax codes</a></p>
       {error && <p role="alert" className="error">{error}</p>}
       <p role="status">{report.unmapped > 0
         ? `${report.unmapped} unmapped ${report.unmapped === 1 ? 'account' : 'accounts'}. Map these accounts before downloading.`
         : report.rows.length > 0 && (report.balanced ? 'All worksheet accounts are mapped.' : 'Resolve the trial balance difference before downloading.')}</p>
-      {account && canEdit && <Form key={account.id} label="Save tax mapping" className="grid-form"
-        submit={b => command('tax-trial-balance.save', { year, accountId: account.id, revision: account.revision, taxCode: b.taxCode })}
+      <Action run={reload}>Refresh tax trial balance</Action>
+      {account && canEdit && <Form key={`${account.id}:${account.accountRevision}:${account.revision}:${report.entityRevision}`} label="Save tax mapping" className="grid-form"
+        submit={b => command('tax-trial-balance.save', { year, entityRevision: report.entityRevision, accountId: account.id, accountRevision: account.accountRevision, revision: account.revision, taxCode: b.taxCode })}
         onDone={async () => { await reload(); setEditing(null) }}
         secondary={<button className="btn btn-secondary" type="button" onClick={() => setEditing(null)}>Cancel</button>}>
-        <Field label={`Tax code for ${account.code} ${account.name}`} name="taxCode" defaultValue={account.taxCode ?? ''} inputMode="numeric" maxLength={3}
+        <Field label={`Tax code for ${account.code} ${account.name}`} name="taxCode" defaultValue={account.taxCode ?? account.previousCode ?? ''} inputMode="numeric" maxLength={3}
           hint={`${account.suggestedCode ? `Suggested code ${account.suggestedCode}. ` : ''}Leave blank to mark this account unmapped.`} />
       </Form>}
       <Table heads={['Account', 'Debit', 'Credit', 'Tax mapping', ...(canEdit ? [''] : [])]} figures={[1, 2]} empty="No balances to export.">
         {report.rows.map((row: D) => <tr key={row.id}>
           <td>{row.code} · {row.name}</td><td className="fig">{usd(row.debit)}</td><td className="fig">{usd(row.credit)}</td>
-          <td>{row.taxCode ? <>{row.taxCode} · {row.revision ? 'Override' : 'Suggested'}</> : <Chip tone="warn">Unmapped</Chip>}</td>
+          <td>{row.taxCode ? <>{row.taxCode} · {row.revision ? 'Override' : 'Suggested'}</> : <Chip tone="warn">{row.needsReview ? 'Review saved mapping' : 'Unmapped'}</Chip>}</td>
           {canEdit && <td><button className="btn btn-secondary" type="button" aria-label={`Edit tax mapping for ${row.code} ${row.name}`} onClick={() => setEditing(row.id)}>Edit</button></td>}
         </tr>)}
       </Table>
       {report.rows.length > 0 && <p>Total debits {usd(report.debit)} · Total credits {usd(report.credit)}</p>}
       {!error && report.rows.length > 0 && !report.unmapped && report.balanced && <>
-        <a className="btn btn-secondary" href={`/api/pantry/year-end/${year}/ultratax.xlsx`} download>Download UltraTax CS worksheet</a>
-        <p className="hint">In UltraTax CS, open Utilities → Trial Balance Excel Import and map the worksheet columns.</p>
+        <a className="btn btn-secondary" href={`/api/pantry/year-end/${year}/ultratax.xlsx?revision=${report.revision}`} download>Download UltraTax CS worksheet</a>
+        <p className="hint">The worksheet uses Unit 1, positive debits and negative credits. In UltraTax CS, open Utilities → Trial Balance Excel Import and map all five columns. Review the return totals after UltraTax summarizes by tax code and rounds to whole dollars.</p>
       </>}
     </>}
   </section>

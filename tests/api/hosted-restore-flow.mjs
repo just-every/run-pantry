@@ -14,6 +14,11 @@ export async function hostedRestoreFlow(t) {
   active = await harness()
   await recordHostedMigrations(active.db)
   const { acct } = await books(active)
+  const entity = (await active.view('state')).settings.entity
+  await active.command('entity.save', {
+    legalName: entity.legal_name, state: entity.state, booksStart: entity.books_start,
+    entityType: 's-corporation', fiscalYearStart: 1, taxMethod: 'accrual', revision: entity.revision,
+  })
   const draft = await active.command('journal.save-draft', {
     date: '2026-09-30', memo: 'Synthetic hosted recovery purchase',
     lines: [{ accountId: acct['6500'], debit: '12.34' }, { accountId: acct['3000'], credit: '12.34' }],
@@ -26,6 +31,14 @@ export async function hostedRestoreFlow(t) {
   })
   const lead = await active.command('contact.save', { kind: 'customer', name: 'Synthetic obsolete hosted enquiry' })
   const expected = await restoredSnapshot(active, document.id)
+  const taxPath = 'year-end/2026/tax-trial-balance'
+  const review = await active.view(taxPath)
+  const expense = review.rows.find(row => row.id === acct['6500'])
+  await active.command('tax-trial-balance.save', {
+    year: 2026, entityRevision: review.entityRevision, accountId: expense.id,
+    accountRevision: expense.accountRevision, revision: expense.revision, taxCode: '212',
+  })
+  const expectedTax = await active.view(taxPath)
   assert.equal(expected.bytes, binary.toString('hex'))
   assert.equal(expected.report.balanced, true)
   assert.equal(expected.ledger.accounts.flatMap(account => account.rows).length, 2)
@@ -49,6 +62,7 @@ export async function hostedRestoreFlow(t) {
   const receipt = await hostedRestoreCommand(args, options)
   assert.equal(receipt.erasureHistory, 'later-journal-not-supplied')
   assert.deepEqual(await restoredSnapshot(active, document.id), expected)
+  assert.deepEqual(await active.view(taxPath), expectedTax, 'restore preserves fiscal dates, mapping and account revisions')
   const occupied = await domainImage(active.db)
   await assert.rejects(hostedRestoreCommand(args, options), error => hostedRestoreFailure(error) === 'target_not_empty')
   assert.deepEqual(await domainImage(active.db), occupied, 'Occupied destination books remain unchanged')

@@ -1,10 +1,10 @@
 import { authority, who } from './access'
 import { account, SERVICE_CHART } from './accounts'
 import type { Command, Context } from './context'
-import { requireThat, text, uid } from './core'
+import { requireThat, sha256, text, uid } from './core'
 import { all, audit, changed, guard, one, q, run } from './db'
 import { recordReportIssue } from './effects/issues'
-import { trialBalance } from './reports'
+import { fiscalTrialBalance } from './reports'
 import { requireEntity } from './settings'
 import { xlsxResponse } from './xlsx'
 import { yearBounds } from './year-end-checks'
@@ -47,34 +47,46 @@ function suggestedCode(row: { code: string; name: string; type: string; subtype:
     ? serviceCodes[row.code] ?? null : null
 }
 
-type Mapping = { account_id: string; tax_code: string | null; revision: string }
+type Mapping = {
+  account_id: string
+  tax_code: string | null
+  revision: string
+  fiscal_start_month: number | null
+  account_revision: string | null
+}
 
 async function taxYear(db: D1Database, year: number) {
   const entity = await requireEntity(db)
   requireThat(entity.entity_type === 's-corporation', 'Form 1120-S mapping is available for S corporations', 409)
-  return { ...yearBounds(year, entity.fiscal_year_start), entityRevision: entity.revision }
+  return { ...yearBounds(year, entity.fiscal_year_start), fiscalStartMonth: entity.fiscal_year_start, entityRevision: entity.revision }
 }
 
 export async function taxTrialBalance(db: D1Database, year: number) {
-  const { start, end } = await taxYear(db, year)
+  const { start, end, fiscalStartMonth, entityRevision } = await taxYear(db, year)
   const [balance, saved] = await Promise.all([
-    trialBalance(db, end, 'accrual'),
+    fiscalTrialBalance(db, start, end),
     all<Mapping>(db, 'SELECT * FROM pt_tax_trial_balance_mappings WHERE fiscal_year = ?', year),
   ])
   const mappings = new Map(saved.map(mapping => [mapping.account_id, mapping]))
   const rows = balance.rows.map(row => {
     const mapping = mappings.get(row.id), suggested = suggestedCode(row)
+    const needsReview = !!mapping && (mapping.fiscal_start_month !== fiscalStartMonth
+      || mapping.account_revision !== row.accountRevision
+      || (mapping.tax_code !== null && !ultraTaxCodes.has(mapping.tax_code)))
     return { id: row.id, code: row.code, name: row.name, debit: row.debitBalance, credit: row.creditBalance,
-      suggestedCode: suggested, taxCode: mapping ? mapping.tax_code : suggested, revision: mapping?.revision ?? null }
+      accountRevision: row.accountRevision, suggestedCode: suggested, taxCode: needsReview ? null : mapping ? mapping.tax_code : suggested,
+      previousCode: needsReview ? mapping.tax_code : null, needsReview, revision: mapping?.revision ?? null }
   })
-  return { year, start, end, basis: balance.basis, debit: balance.debit, credit: balance.credit,
-    balanced: balance.balanced, rows, unmapped: rows.filter(row => !row.taxCode).length }
+  const revision = await sha256(new TextEncoder().encode(JSON.stringify([year, start, end, entityRevision, balance.priorEarnings, rows])))
+  return { year, start, end, entityRevision, revision, basis: balance.basis, debit: balance.debit, credit: balance.credit,
+    priorEarnings: balance.priorEarnings, balanced: balance.balanced, rows, unmapped: rows.filter(row => !row.taxCode).length }
 }
 
 export const saveTaxTrialBalanceMapping: Command = { need: 'record', async run(c, b) {
   requireThat(c.actor.kind === 'person' && ['owner', 'accountant'].includes(c.actor.role), 'Only the owner or an accountant can change tax mappings', 403)
-  const year = Number(b.year), { entityRevision } = await taxYear(c.db, year)
+  const year = Number(b.year), { start, end, fiscalStartMonth, entityRevision } = await taxYear(c.db, year)
   const id = text(b.accountId, 'Account'), row = await account(c.db, id)
+  requireThat(b.entityRevision === entityRevision && b.accountRevision === row.revision, 'Fiscal year settings or the account changed; reload and review the mapping', 409)
   requireThat(typeof b.taxCode === 'string', 'Enter a tax code or leave it blank')
   const code = b.taxCode.trim() || null
   requireThat(code === null || ultraTaxCodes.has(code), 'Enter a published UltraTax CS Form 1120-S tax code')
@@ -88,24 +100,25 @@ export const saveTaxTrialBalanceMapping: Command = { need: 'record', async run(c
     guard('(SELECT revision FROM pt_entity WHERE id = 1) = ?', entityRevision),
     guard('(SELECT revision FROM pt_accounts WHERE id = ?) = ?', id, row.revision),
     current
-      ? q('UPDATE pt_tax_trial_balance_mappings SET tax_code = ?, revision = ? WHERE fiscal_year = ? AND account_id = ? AND revision = ?', code, revision, year, id, current.revision)
-      : q('INSERT INTO pt_tax_trial_balance_mappings (fiscal_year, account_id, tax_code, revision) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', year, id, code, revision),
+      ? q('UPDATE pt_tax_trial_balance_mappings SET tax_code = ?, revision = ?, fiscal_start_month = ?, account_revision = ? WHERE fiscal_year = ? AND account_id = ? AND revision = ?', code, revision, fiscalStartMonth, row.revision, year, id, current.revision)
+      : q('INSERT INTO pt_tax_trial_balance_mappings (fiscal_year, account_id, tax_code, revision, fiscal_start_month, account_revision) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', year, id, code, revision, fiscalStartMonth, row.revision),
     changed(),
     audit(who(c.actor), 'tax-trial-balance.mapping', 'fiscal-year-tax-mapping', `${year}:${id}`,
-      { year, accountId: id, before, after: code }),
+      { year, start, end, accountId: id, accountRevision: row.revision, revision, before, after: code }),
   ])
   return { taxCode: code, revision }
 } }
 
-export async function ultraTaxWorksheet(c: Context, year: number) {
+export async function ultraTaxWorksheet(c: Context, year: number, revision: string | undefined) {
   const report = await taxTrialBalance(c.db, year)
   requireThat(report.unmapped === 0, 'Map every trial balance account before downloading the UltraTax CS worksheet', 409)
   requireThat(report.rows.length && report.balanced, 'The worksheet needs a nonempty, balanced trial balance', 409)
+  requireThat(revision === report.revision, 'The tax trial balance changed; refresh the review before downloading', 409)
   const response = xlsxResponse([
     ['Account number', 'Description', 'Unit', 'Tax code', 'Amount'],
     ...report.rows.map(row => [row.code, row.name, '1', row.taxCode, (row.debit - row.credit) / 100]),
   ], `pantry-ultratax-1120s-${year}`)
   await recordReportIssue(c.db, who(c.actor), { kind: 'report', name: `UltraTax CS Form 1120-S · ${year}`,
-    from: report.start, to: report.end, basis: report.basis, report: 'trial-balance' })
+    from: report.start, to: report.end, basis: report.basis, report: 'trial-balance', revision: report.revision })
   return response
 }

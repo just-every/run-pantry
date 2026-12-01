@@ -266,7 +266,7 @@ view('bank/feeds', async ctx => feedsView(ctx))
 view('reconciliation/:statement', async (ctx, c) => { const r = await reconciliationState(ctx.db, c.req.param('statement')!); return { ...r, depositNotes: await depositNotes(ctx.db, r.lines), depositProposals: await depositProposals(ctx.db, r.lines), recordedPayments: await recordedPaymentCandidates(ctx.db, r.lines) } })
 view('year-end/:year', async (ctx, c) => yearEndState(ctx.db, Number(c.req.param('year'))))
 view('year-end/:year/tax-trial-balance', async (ctx, c) => taxTrialBalance(ctx.db, Number(c.req.param('year'))))
-api.get('/api/pantry/year-end/:year/ultratax.xlsx', async c => ultraTaxWorksheet(await reader(c), Number(c.req.param('year'))))
+api.get('/api/pantry/year-end/:year/ultratax.xlsx', async c => ultraTaxWorksheet(await reader(c), Number(c.req.param('year')), c.req.query('revision')))
 api.get('/api/pantry/year-end/:year/adjusting-entries.pdf', async c => {
   const ctx = await reader(c), basis = await reportBasis(ctx.db, c.req.query('basis')), r = await adjustingEntries(ctx.db, Number(c.req.param('year')),await dimensionScope(ctx.db,c.req.query('dimension'),c.req.query('dimensionValue'))), entity = await one(ctx.db, 'SELECT legal_name FROM pt_entity WHERE id = 1')
   await recordReportIssue(ctx.db,who(ctx.actor),{kind:'report',name:`Adjusting entries · ${r.year}`,from:r.start,to:r.end,basis,report:'general-ledger'})
