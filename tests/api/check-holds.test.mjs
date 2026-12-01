@@ -3,11 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createPortability } from '@runeditrun/rer/modules/portability'
-import { importArchive } from '@runeditrun/rer/modules/portability/files'
-import policy from '../../src/pantry/archive-policy.mjs'
+import { hostedRestoreCommand } from '../../scripts/hosted-restore.mjs'
 import { at, books, harness } from './harness.mjs'
-import { recordHostedMigrations, saveHostedArchive } from './hosted-restore-journey.mjs'
+import { cloudflareEdge, recordHostedMigrations, restoreEnvironment, saveHostedArchive } from './hosted-restore-journey.mjs'
 
 const positivePay = {
   name: 'Bank layout', account: 'checking', columns: ['number', 'amount', 'date', 'status'].map(field => ({ field, header: field })),
@@ -48,6 +46,11 @@ test('BILLPAY-002 holds a first vendor check without posting, then issues it onc
     return { profile: view.profiles[0], batches: view.batches.length, journal: (await h.view('journal')).entries.length, payments: payments.length, bills: bills.length }
   }
   const before = await snapshot()
+  const duplicateBill = await issue([{ ...billCheck, allocations: [
+    { targetId: bill.id, amount: '60.00' }, { targetId: ` ${bill.id} `, amount: '60.00' },
+  ] }])
+  await h.command('check.issue', duplicateBill, h.owner, 400)
+  assert.deepEqual((await checks()).holds, [])
   // A smaller check in the same batch cannot be used as the vendor's payment history.
   const mixed = await issue([expense(vendor.id, '10.00'), billCheck, expense(other.id, '100.00')])
   const held = await h.command('check.issue', mixed)
@@ -138,8 +141,8 @@ test('BILLPAY-002 archive restores check settings, pending and released holds, a
   assert.deepEqual((await restored.view('checks')).holds, [], 'a separate installation starts without the source tasks')
   await restored.command('check.approve-hold', { id: pending }, restored.owner, 409)
   await recordHostedMigrations(restored.db)
-  const service = await createPortability({ db: restored.db, policy, buckets: { PANTRY_DOCUMENTS: await restored.bucket('PANTRY_DOCUMENTS') } })
-  await importArchive(service, archive, [])
+  const edge = cloudflareEdge(restored.db, await restored.bucket('PANTRY_DOCUMENTS'))
+  await hostedRestoreCommand(['--input', archive, '--environment', 'ops-i987', '--yes'], { env: restoreEnvironment, fetch: edge.fetch })
 
   assert.deepEqual(await savedHolds(restored.db), await savedHolds(h.db))
   assert.deepEqual(await restored.view('checks'), await h.view('checks'))

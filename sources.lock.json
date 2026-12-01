@@ -4560,7 +4560,7 @@
       "executable": false
     },
     "src/pantry/checks/issue.ts": {
-      "sha256": "f85d9374f782ca5997092ce75086dc33ac7f40a5a1ff3c442965e0b0914fb19c",
+      "sha256": "9715533d416511c46438bf290b0dc5437d391da6d48ce7084c1566cf74732958",
       "executable": false
     },
     "src/pantry/checks/matching.ts": {
@@ -7060,7 +7060,7 @@
       "executable": false
     },
     "tests/api/check-holds.test.mjs": {
-      "sha256": "1a9700e1d5a21ef5bd885949c1bee579ae74991dc3b51431e3120d2bc5d3eefa",
+      "sha256": "cccd7b7b440b79cb1f811145ff59054b6cd05383f6772e06bb1f62be6ab73430",
       "executable": false
     },
     "tests/api/close-checks.test.mjs": {

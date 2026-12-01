@@ -38,17 +38,19 @@ async function checkPlan(c: Context, b: Data) {
       expenseBillId = expense.id
       statements.push(...expense.statements)
     } else {
-      const allocations = list<Data>(item.allocations, 'Bills paid', 100)
-      requireThat(allocations.every(a => a && typeof a === 'object'), 'Each bill payment needs a bill and amount')
-      requireThat(allocations.reduce((n, a) => n + cents(a.amount, 'Bill payment'), 0) === amount, 'Allocate the full check amount to its bills')
+      const allocations = list<Data>(item.allocations, 'Bills paid', 100).map(allocation => {
+        requireThat(allocation && typeof allocation === 'object', 'Each bill payment needs a bill and amount')
+        return { targetId: text(allocation.targetId, 'Bill'), amount: cents(allocation.amount, 'Bill payment') }
+      })
+      requireThat(allocations.reduce((total, allocation) => total + allocation.amount, 0) === amount, 'Allocate the full check amount to its bills')
       requireThat(new Set(allocations.map(a => a.targetId)).size === allocations.length, 'Choose each bill once per check')
       draft.allocations = []
       for (const allocation of allocations) {
-        const target = await bill(c.db, text(allocation.targetId, 'Bill'))
+        const target = await bill(c.db, allocation.targetId)
         requireThat(target.status === 'posted', 'Choose a recorded bill for the check', 409)
         requireThat(target.bill_date <= day, 'Check date cannot precede the bill date')
         statements.push(guard("EXISTS (SELECT 1 FROM pt_bills WHERE id = ? AND vendor_id = ? AND status = 'posted')", target.id, contactId))
-        draft.allocations.push({ targetId: target.id, amount: (cents(allocation.amount, 'Bill payment') / 100).toFixed(2) })
+        draft.allocations.push({ targetId: target.id, amount: (allocation.amount / 100).toFixed(2) })
       }
     }
     const p = await paymentStatements(c.db, c.actor, { ...dimensionTags(draft), direction: 'paid', contactId, date: day, amount: draft.amount, bankAccountId: bank.id,
