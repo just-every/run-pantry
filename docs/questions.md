@@ -47,6 +47,8 @@ Pantry checks with built-in rules and says so. With the installation's own AI mo
 
 The owner sets, on the Questions page, whether new questions are emailed, how many a day, after how many days a deposit or an unfiled payment is worth a question, and the receipt amount.
 
+In **How Pantry asks**, turn on **Follow up on unanswered bank questions** and set the days before the reminder and the escalation. The suggested delays are three and seven days. Pantry counts from when it asked the question or the assignee last changed. It adds one reminder for the assignee to the conversation and also emails it if question emails are on and the recipient still has access. An unanswered deposit or detected transfer then moves to the top of the owner's **Overview › Needs attention**, with a link to the conversation. A question that is settled or waiting for confirmation of an answer leaves escalation. Reminders and escalation leave the books untouched.
+
 ## Questions for your accountant
 
 Invite an accountant in Settings › People and permissions. From a bank transaction, journal entry,

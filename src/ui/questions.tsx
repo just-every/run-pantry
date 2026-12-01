@@ -39,6 +39,7 @@ export function QuestionCard({ q, onDone, focused = false, compact = false }: { 
     <dl className="facts record">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     <p className="hint">{asked}{q.recordLink && <> · <a href={q.recordLink}>Open the record</a></>}</p>
     <p className="hint">For {q.assignee ? who(q.assignee) : 'the owner'}{q.assignee && <> · {q.assignee}</>}</p>
+    {q.status === 'open' && q.followed_up_at && <p className="hint">Pantry followed up {day(q.followed_up_at)}.{q.escalated_at && <> Escalated to the owner {day(q.escalated_at)}.</>}</p>}
     {can && (q.status === 'open' || q.status === 'confirm') && <AssignAccountant q={q} onDone={onDone} />}
     <QuestionAnswer q={q} onDone={onDone} compact={compact} />
     {q.messages.length > 0 && <details className="details" open={!compact && q.messages.length > 1}><summary>Conversation ({q.messages.length})</summary><Thread messages={q.messages} /></details>}
@@ -124,11 +125,15 @@ function AgentSettings({ agent, onSaved }: { agent: D; onSaved: () => Promise<vo
       const f = Object.fromEntries(new FormData(e.currentTarget))
       try { await command('books-agent.save', { ...f, emailOn: f.emailOn === 'on', revision: s.revision }); setSaved(true); await onSaved() } catch (err) { setError((err as Error).message) }
     }}><div className="grid-form">
-      <label className="remember field-wide"><input type="checkbox" name="emailOn" defaultChecked={s.emailOn} /> Email me each new question</label>
-      <Field label="Questions a day, at most" name="perDay" type="number" min={1} max={20} defaultValue={s.perDay} required />
+      <label className="remember field-wide"><input type="checkbox" name="emailOn" defaultChecked={s.emailOn} /> Email new questions and bank question reminders</label>
+      <Field label="New questions a day, at most" name="perDay" type="number" min={1} max={20} defaultValue={s.perDay} required />
       <Field label="Ask about a deposit after (days)" name="depositDays" type="number" min={0} max={90} defaultValue={s.depositDays} required />
       <Field label="Ask about an unfiled payment or missing receipt after (days)" name="fileDays" type="number" min={0} max={120} defaultValue={s.fileDays} required />
       <Field label="Ask for receipts from (amount)" name="receiptAmount" defaultValue={s.receiptAmount} required hint="Costs under this need no receipt question" />
+      <label className="remember field-wide"><input type="checkbox" name="followUpOn" defaultChecked={s.followUpOn} /> Follow up on unanswered bank questions</label>
+      <Field label="Remind the assignee after (days)" name="followUpDays" type="number" min={1} max={89} defaultValue={s.followUpDays} required />
+      <Field label="Escalate to me in Overview after (days)" name="escalateDays" type="number" min={2} max={90} defaultValue={s.escalateDays} required />
+      <p className="hint field-wide">Pantry counts from when the deposit or transfer question was asked or assigned. It leaves one reminder in Questions and emails it when question emails are on.</p>
       <p className="hint field-wide">{agent.replyTo ? <>Replies come back to your Pantry address, {agent.replyTo}: reply with a number, in your own words, or with the receipt attached.</>
         : agent.hosting === 'local' ? 'On this computer no email reaches Pantry; answer here, or send a saved reply (.eml) to your Pantry address in Settings › Receipts to try it.'
         : agent.hosting === 'no-domain' ? 'RER Managed hosting has no domain of yours yet, so replies cannot reach Pantry; the emails link here to answer.'
@@ -156,7 +161,7 @@ export function Questions({ focus }: { focus?: string }) {
         {current && <QuestionCard key={current.id} q={current} onDone={refresh} focused={current === focused} />}
         {rest.length > 0 && <Card title={`Still to answer (${rest.length})`}>
           <ol className="answered">{rest.map((x: D) => <li key={x.id}>
-            <div><strong>{x.title}</strong><span className="hint">{x.why}</span><span className="hint">For {x.assignee ? who(x.assignee) : 'the owner'}</span></div>
+            <div><strong>{x.title}</strong><span className="hint">{x.why}</span><span className="hint">For {x.assignee ? who(x.assignee) : 'the owner'}{x.status === 'open' && x.followed_up_at && (x.escalated_at ? ' · Escalated to the owner' : ' · Followed up')}</span></div>
             <span className="answered-end"><StatusChip status={x.status} /><button type="button" className="btn btn-secondary btn-small" onClick={() => { setPicked(x.id); window.scrollTo({ top: 0 }) }}>Answer</button></span>
           </li>)}</ol>
         </Card>}

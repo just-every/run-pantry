@@ -3,7 +3,7 @@
 // Nothing at zero is shown.
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { Action, command, usd, useShared, type D } from './kit'
+import { Action, Chip, command, usd, useShared, type D } from './kit'
 import { Icon } from './icons'
 import { shortMonth } from './display-time'
 import { relink } from './bank-feeds'
@@ -26,11 +26,11 @@ export function NeedsAttention({ home: h, onDone }: { home: D; onDone: () => Pro
   const groups: Group[] = [
     h.questions.total > 0 && { title: 'Questions from Pantry', count: h.questions.total, rows: [
       first && <li key={first.id} className="attention-first">
-        <div className="first-head"><Link to="/app/questions" search={{ q: first.id }}>{first.title}</Link><StatusChip status={first.status} /></div>
+        <div className="first-head"><Link to="/app/questions" search={{ q: first.id }}>{first.title}</Link>{first.needsOwner ? <Chip tone="warn">Escalated to you</Chip> : <StatusChip status={first.status} />}</div>
         <p className="first-ask">{first.question}</p>
         <QuestionAnswer q={first} onDone={onDone} compact inline />
       </li>,
-      ...h.questions.next.map((x: D) => <Row key={x.id} to="/app/questions" search={{ q: x.id }}>{x.title}</Row>),
+      ...h.questions.next.map((x: D) => <Row key={x.id} to="/app/questions" search={{ q: x.id }} state={x.needsOwner ? 'Escalated to you' : undefined}>{x.title}</Row>),
       h.questions.total > 1 + h.questions.next.length && <More key="more" to="/app/questions">{plural(h.questions.total - 1 - h.questions.next.length, 'more question')}</More>,
     ] },
     (h.feedAlerts.length > 0 || h.unmatchedLines > 0) && { title: 'Bank', rows: [

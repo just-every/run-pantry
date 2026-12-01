@@ -45,7 +45,7 @@ const assign: Command = { need: 'record', async run(c, b) {
   const qn = await question(c.db, text(b.id, 'Question')), to = await assignee(c.db, b.assignee)
   requireThat(OPEN.includes(qn.status), 'This question is already answered', 409)
   await run(c.db, [authority(c.actor, 'record'), recipientLive(to),
-    q("UPDATE pt_questions SET assignee = ?, email_status = '', emailed_to = NULL, emailed_at = NULL, revision = ? WHERE id = ? AND revision = ?", to, uid(), qn.id, qn.revision), changed(),
+    q("UPDATE pt_questions SET assigned_at = CASE WHEN assignee IS ? THEN assigned_at ELSE ? END, assignee = ?, email_status = '', emailed_to = NULL, emailed_at = NULL, revision = ? WHERE id = ? AND revision = ?", to, now(), to, uid(), qn.id, qn.revision), changed(),
     say(qn.id, c.actor.email, 'app', `Asked ${to} to answer.`), audit(who(c.actor), 'question.assign', 'question', qn.id, { assignee: to })])
   await emailQuestion(c.env, c.db, await question(c.db, qn.id))
   return { question: await question(c.db, qn.id) }

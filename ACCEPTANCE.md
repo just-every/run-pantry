@@ -2153,8 +2153,8 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. Under the held company policy for external and commitment calls, seed a missing receipt, unknown $2,150 deposit and payroll mismatch.
 2. See the right person contacted, follow-up after no answer, the SMS answer “that’s the Henderson deposit” prepared as a Henderson invoice match, escalation of the unanswered question and no financial effect before the policy’s exact-revision approval.
 
-**Evidence.** `src/pantry/questions/`, `src/ui/questions.tsx`, `tests/api/questions.test.mjs`
-**Gap.** Unexplained deposits, unfiled money out, missing receipts, double payments and unreachable bank balances become questions emailed to the owner or assigned to an invited accountant, answered by reply or in the app with current grants and nothing posted before the answer. People can ask the accountant about any bank line, entry or report figure/source, keep its record and answer, and answer at close; asking other people (cardholder, customer, payroll provider), SMS, Slack, Nook and push, follow-ups, escalation, payroll mismatches and connected systems do not exist.
+**Evidence.** `src/pantry/questions/`, `src/ui/questions.tsx`, `src/ui/attention.tsx`, `tests/api/questions.test.mjs`, `tests/app/bank-question-follow-up.test.mjs`
+**Gap.** Unexplained deposits, unfiled money out, missing receipts, double payments and unreachable bank balances become questions emailed to the owner or assigned to an invited accountant. People can ask about a bank line, entry or report figure/source and answer by reply, in the app or at close, with current grants. For unanswered deposits and detected transfers, the owner can schedule one reminder for the assignee in Questions and by enabled email, followed by one escalation linked from the owner's Overview. Repeated scheduled runs preserve the ledger and stop when an answer awaits confirmation or the question settles. Other recipients and mismatch types, SMS, Slack, Nook, push, and the full held-policy contact and approval journey remain open.
 
 #### AGENT-003 — See the effect before approving
 

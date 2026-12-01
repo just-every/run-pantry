@@ -48,7 +48,11 @@ export async function withThreads(db: D1Database, rows: Question[]) {
 export const say = (questionId: string, author: string, via: 'agent' | 'app' | 'email', body: string): Sql =>
   q('INSERT INTO pt_question_messages (id, question_id, at, author, via, body) VALUES (?, ?, ?, ?, ?, ?)', uid(), questionId, now(), author, via, body.slice(0, 4000))
 
-export type AgentSettings = { email_on: number; per_day: number; deposit_days: number; file_days: number; receipt_cents: number; last_run_at: string | null; last_run: Data; revision: string; updated_by: string | null; updated_at: string | null }
+export type AgentSettings = {
+  email_on: number; per_day: number; deposit_days: number; file_days: number; receipt_cents: number
+  follow_up_on: number; follow_up_days: number; escalate_days: number
+  last_run_at: string | null; last_run: Data; revision: string; updated_by: string | null; updated_at: string | null
+}
 
 export async function agentSettings(db: D1Database): Promise<AgentSettings> {
   const row = await one(db, 'SELECT * FROM pt_books_agent WHERE id = 1')

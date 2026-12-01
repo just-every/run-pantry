@@ -37,13 +37,13 @@ async function sender(db: D1Database, env: Bindings) {
 }
 
 /** Send one message about a question and say how it went. */
-async function deliver(env: Bindings, db: D1Database, to: string, subject: string, text: string, html: string): Promise<{ status: 'sent' | 'local' | 'no-mail' | 'failed'; detail: string }> {
+async function deliver(env: Bindings, db: D1Database, to: string, subject: string, text: string, html: string, deliveryId: string = uid()): Promise<{ status: 'sent' | 'local' | 'no-mail' | 'failed'; detail: string }> {
   const mailer = operatorMail(runtimeBindings(env)) as unknown as Mailer | undefined
   if (!mailer) return { status: 'no-mail', detail: 'No mail provider is set up for this installation, so Pantry asks in the app only.' }
   const s = await sender(db, env), replyTo = await pantryAddress(db, env)
   if (!s.from) return { status: 'no-mail', detail: 'MAIL_FROM is not set for this installation, so Pantry asks in the app only.' }
   try {
-    const result = await mailer.send({ deliveryId: uid(), from: s.from, to: [to], subject, text, html, ...(replyTo ? { replyTo } : {}) })
+    const result = await mailer.send({ deliveryId, from: s.from, to: [to], subject, text, html, ...(replyTo ? { replyTo } : {}) })
     if (result.status === 'development') return { status: 'local', detail: 'This computer sends no email; the question waits here in Pantry.' }
     return result.status === 'accepted' || result.status === 'uncertain' ? { status: 'sent', detail: result.providerMessageId ?? '' } : { status: 'failed', detail: `The mail provider answered ${result.status}${result.code ? ` (${result.code})` : ''}.` }
   } catch (error) {
@@ -82,6 +82,13 @@ export async function emailQuestion(env: Bindings, db: D1Database, qn: Question)
   await run(db, [q('UPDATE pt_questions SET email_status = ?, emailed_at = ?, emailed_to = ?, email_detail = ? WHERE id = ?', sent.status, sent.status === 'sent' ? now() : null, to || null, sent.detail, qn.id),
     ...(sent.status === 'sent' ? [say(qn.id, AGENT.email, 'agent', `Emailed this question to ${to}.`)] : [])])
   return sent.status
+}
+
+/** Reuse the original reference so a reply goes to the same question. */
+export async function emailQuestionReminder(env: Bindings, qn: Question, to: string, deliveryId: string) {
+  const db = env.DB, s = await sender(db, env)
+  const { text, html } = questionBody(qn, questionLink(env, qn.id), !!await pantryAddress(db, env), s.business)
+  return deliver(env, db, to, `Reminder: ${qn.title} ${subjectRef(qn.ref)}`, text, html, deliveryId)
 }
 
 /** After a reply Pantry read from the recipient's words: what waits for confirmation in Pantry. */

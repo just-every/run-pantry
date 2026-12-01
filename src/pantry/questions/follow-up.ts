@@ -1,0 +1,65 @@
+import type { Bindings } from '../../auth.server'
+import { ownerEmail } from '../access'
+import { uid } from '../core'
+import { all, one, q, run } from '../db'
+import { emailQuestionReminder } from './mail'
+import { questionRecipients } from './recipients'
+import { AGENT, parse, type AgentSettings, type Question } from './store'
+
+const DAY = 24 * 60 * 60 * 1000
+
+// Transfer questions use the existing bank transfer detection. Recheck the
+// source when claiming work so a filing, pairing or lock can stop the reminder.
+const UNANSWERED_BANK_QUESTION = `status = 'open' AND subject_kind = 'bank-line'
+  AND EXISTS (SELECT 1 FROM pt_bank_lines l WHERE l.id = pt_questions.subject_id
+    AND l.removed_at IS NULL AND l.excluded_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = l.id AND m.active = 1)
+    AND (pt_questions.kind = 'unmatched-deposit' OR (pt_questions.kind = 'unfiled'
+      AND EXISTS (SELECT 1 FROM pt_transfer_halves h WHERE h.bank_line_id = l.id AND h.status IN ('pending', 'exception')))))
+  AND NOT EXISTS (SELECT 1 FROM pt_periods p WHERE p.status = 'locked' AND record_date BETWEEN p.start_date AND p.end_date)`
+
+async function claim(db: D1Database, qn: Question, settings: AgentSettings, at: string, column: 'followed_up_at' | 'escalated_at', body: string) {
+  const messageId = uid()
+  const [write] = await run(db, [
+    q(`UPDATE pt_questions SET ${column} = ? WHERE id = ? AND revision = ? AND ${column} IS NULL
+      AND ${UNANSWERED_BANK_QUESTION}
+      AND EXISTS (SELECT 1 FROM pt_books_agent WHERE id = 1 AND revision = ? AND follow_up_on = 1)`,
+    at, qn.id, qn.revision, settings.revision),
+    q(`INSERT INTO pt_question_messages (id, question_id, at, author, via, body)
+      SELECT ?, ?, ?, ?, 'agent', ? WHERE changes() = 1`, messageId, qn.id, at, AGENT.email, body),
+  ])
+  return write.meta.changes === 1 ? messageId : null
+}
+
+async function remind(env: Bindings, qn: Question, settings: AgentSettings, at: string, to: string) {
+  const db = env.DB, body = to ? `Follow-up for ${to} in Pantry.` : 'Follow-up for the owner in Pantry.'
+  const messageId = await claim(db, qn, settings, at, 'followed_up_at', body)
+  if (!messageId || !settings.email_on || !to) return
+  const eligible = qn.assignee ? (await questionRecipients(db)).some(p => p.email === to) : to === await ownerEmail(db, env)
+  const live = eligible && await one(db, `SELECT 1 FROM pt_questions WHERE id = ? AND revision = ? AND ${UNANSWERED_BANK_QUESTION}
+    AND EXISTS (SELECT 1 FROM pt_books_agent WHERE id = 1 AND revision = ? AND follow_up_on = 1 AND email_on = 1)`, qn.id, qn.revision, settings.revision)
+  if (!live) return
+  // The in-app reminder is already durable. Make one delivery attempt and keep
+  // its outcome on that same thread entry, even if the provider refused it.
+  const sent = await emailQuestionReminder(env, qn, to, messageId)
+  await run(db, [q('UPDATE pt_question_messages SET body = ? WHERE id = ?',
+    sent.status === 'sent' ? `Follow-up emailed to ${to}.` : `${body} ${sent.detail}`, messageId)])
+}
+
+export async function followUpOnBankQuestions(env: Bindings, settings: AgentSettings, at: string) {
+  if (!settings.follow_up_on) return
+  const db = env.DB, time = Date.parse(at)
+  const rows = await all(db, `SELECT * FROM pt_questions WHERE ${UNANSWERED_BANK_QUESTION}
+    AND ((followed_up_at IS NULL AND COALESCE(assigned_at, asked_at) <= ?)
+      OR (escalated_at IS NULL AND COALESCE(assigned_at, asked_at) <= ?))
+    ORDER BY COALESCE(assigned_at, asked_at), id`,
+  new Date(time - settings.follow_up_days * DAY).toISOString(), new Date(time - settings.escalate_days * DAY).toISOString())
+  const owner = rows.length ? await ownerEmail(db, env) : ''
+  for (const row of rows) {
+    const qn = parse(row), age = time - Date.parse(qn.assigned_at ?? qn.asked_at)
+    if (!qn.followed_up_at && age >= settings.follow_up_days * DAY)
+      await remind(env, qn, settings, at, qn.assignee || owner)
+    if (!qn.escalated_at && age >= settings.escalate_days * DAY)
+      await claim(db, qn, settings, at, 'escalated_at', 'Escalated to the owner in Overview.')
+  }
+}
