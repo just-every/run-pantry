@@ -188,8 +188,8 @@ export const placeholderEmail = (email: string | null | undefined) => !email || 
 export const IMAGE_TYPE = /^image\/(png|jpeg|webp|gif)$/
 
 /** A stored file by name, led by a small picture of it when it is a photo. */
-export function FileLink({ id, name, mediaType }: { id: string; name: string; mediaType?: string | null }) {
+export function FileLink({ id, name, mediaType, preview = false }: { id: string; name: string; mediaType?: string | null; preview?: boolean }) {
   const shared = useContext(SharedState), policy = shared?.state.actor.policy
   if (policy?.maskTin || policy?.maskBank) return <span>{name} · original restricted</span>
-  return <a className="file-link" href={`/api/pantry/documents/${id}`}>{mediaType && IMAGE_TYPE.test(mediaType) && <img className="file-thumb" src={`/api/pantry/documents/${id}?view=1`} alt="" loading="lazy" />}<span>{name}</span></a>
+  return <a className="file-link" href={`/api/pantry/documents/${id}${preview ? '?view=1' : ''}`} target={preview ? '_blank' : undefined} rel={preview ? 'noreferrer' : undefined}>{mediaType && IMAGE_TYPE.test(mediaType) && <img className="file-thumb" src={`/api/pantry/documents/${id}?view=1`} alt="" loading="lazy" />}<span>{name}</span></a>
 }

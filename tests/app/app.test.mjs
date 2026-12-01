@@ -20,6 +20,7 @@ import { data001Browser } from './data001-journey.mjs'
 // person clicks through what a stranger did. Run after `pnpm run build`.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 import { books } from './books.mjs'
 import { worker, TOKEN } from './worker.mjs'
@@ -513,6 +514,32 @@ test('API-003 owner webhook lifecycle, data declaration and delivery history at 
 })
 
 test('CAPTURE-001 camera split, HEIC, multi-page PDF and multi-file drop keep original evidence at 1440 and 390', captureJourney)
+
+test('CAPTURE-002 open the rendered receipt PDF and download the original from Receipts', async t => {
+  const app = await worker(); t.after(() => app.close())
+  const browser = await chromium.launch({ channel: 'chromium', headless: true }); t.after(() => browser.close())
+  const owner = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const origin = app.origin, headers = { origin }
+  assert.equal((await owner.request.post(`${origin}/auth/bootstrap`, { headers, data: { token: TOKEN, displayName: 'Olivia Owner' }, maxRedirects: 0 })).status(), 303)
+  assert.equal((await owner.request.post(`${origin}/setup`, { headers, form: { confirm: 'yes' }, maxRedirects: 0 })).status(), 303)
+  const address = await owner.request.post(`${origin}/api/pantry/command/receipt-address.create`, { headers, data: { mailbox: 'receipts@books.example.test' } })
+  assert.equal(address.status(), 200, await address.text())
+
+  const message = await readFile(new URL('../../fixtures/receipts/harbor-ride.eml', import.meta.url))
+  const page = await owner.newPage()
+  await page.goto(`${origin}/app/settings/receipts`)
+  await page.getByLabel('Saved email (.eml)').setInputFiles({ name: 'harbor-ride.eml', mimeType: 'message/rfc822', buffer: message })
+  await page.getByRole('button', { name: 'Send to my Pantry address' }).click()
+  await page.getByText('Received. It is waiting in Receipts.').waitFor()
+  await page.goto(`${origin}/app/receipts`)
+  const pdfLink = page.getByRole('link', { name: 'Open receipt PDF' })
+  const originalLink = page.getByRole('link', { name: 'Download original email' })
+  const [preview] = await Promise.all([page.waitForEvent('popup'), pdfLink.click()])
+  await preview.waitForURL('**/api/pantry/documents/*?view=1')
+  await preview.locator('embed[type="application/pdf"]').waitFor({ state: 'attached' })
+  const [download] = await Promise.all([page.waitForEvent('download'), originalLink.click()])
+  assert.deepEqual(await readFile(await download.path()), message)
+})
 
 test('DIM-001 required bill coding and dimension statements at 1440 and 390',async t=>{
  const {dimensionsBrowser}=await import('./dimensions-journey.mjs');await dimensionsBrowser(t)

@@ -3,24 +3,27 @@
 // random tag. Mail to mailbox+tag@domain (a rule for the mailbox, Subaddressing
 // on) or to mailbox-tag@domain (a rule for that exact address, for a domain
 // without Subaddressing) is kept; anything else is refused unread. Each kept message is
-// kept whole, byte for byte, and read from its PDF or photo attachment, or from
-// its text when it has none.
+// kept whole, byte for byte, and read from its PDF or photo attachment, a PDF
+// rendered from the HTML body, or its plain text.
+import { compile } from 'html-to-text'
 import { upgradeTins } from '../contractor-tin'
 import type { Bindings } from '../../auth.server'
 // @ts-expect-error Base's inbound MIME parser ships without type declarations.
 import { parseMime as parseBaseMime } from '../../modules/mail/src/inbound/mime.mjs'
 import { authority, who } from '../access'
-import { now, requireThat, text, uid, type Data } from '../core'
-import { audit, one, q, run } from '../db'
+import { Fault, now, requireThat, sha256, text, uid, type Data } from '../core'
+import { audit, guard, one, q, run } from '../db'
+import { pdfDocument, pdfLiteral, pdfWrap } from '../pdf-document'
 import type { Command, Context } from '../context'
 import { seal, unseal } from '../seal'
-import { MAX_IMAGE_TO_READ, receive } from './intake'
+import { MAX_IMAGE_TO_READ, readable, receive } from './intake'
 import type { ReceiptInput } from './reader'
 import { applyRules } from './review'
 import { managed } from './settings'
 import { receiveReply } from '../questions/mail'
 
 const PURPOSE = 'receipt-address-tag'
+export const EMAIL_PDF_NOTE = 'Rendered from the HTML email'
 export const MAX_EMAIL_BYTES = 12_000_000
 const LIMITS = { maxRawBytes: MAX_EMAIL_BYTES, maxBodyBytes: 2_000_000, maxAttachments: 40, maxAttachmentBytes: MAX_EMAIL_BYTES, maxTotalAttachmentBytes: MAX_EMAIL_BYTES }
 
@@ -92,6 +95,21 @@ const stripHtml = (html: string) => html.replace(/<(style|script)[\s\S]*?<\/\1>/
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#36;|&dollar;/g, '$').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
   .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim()
 
+// Flatten email layout tables to rows. Read visible text without loading remote
+// resources or carrying links, markup or scripts into the PDF.
+const receiptHtmlText = compile({
+  wordwrap: false,
+  selectors: [
+    { selector: 'a', options: { ignoreHref: true } },
+    ...['img', 'head', 'script', 'style', 'template', '[hidden]'].map(selector => ({ selector, format: 'skip' })),
+    ...['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map(selector => ({ selector, options: { uppercase: false } })),
+    { selector: 'tr', format: 'block', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
+    { selector: 'td', format: 'cell' },
+    { selector: 'th', format: 'cell' },
+  ],
+  formatters: { cell(elem, walk, builder) { walk(elem.children, builder); builder.addInline(' ') } },
+})
+
 type Parsed = { from: string | null; subject: string; text: string | null; html: string | null; attachments: { filename: string; contentType: string; content: Uint8Array }[] }
 const parseMime = parseBaseMime as (bytes: Uint8Array, limits: typeof LIMITS, envelope?: { from: string; to: string }) => Parsed
 
@@ -106,6 +124,18 @@ function emailText(m: Parsed) {
   // Usually the two parts say the same thing; send one. A long note beside a short HTML part keeps both.
   const body = !html ? text : html.length >= text.length * 0.6 ? html : `${text}\n\n${html}`
   return `From: ${m.from ?? ''}\nSubject: ${m.subject ?? ''}\n\n${body}`
+}
+
+function emailPdf(message: Parsed, originalName: string) {
+  if (!message.html || message.attachments.length) return null
+  const body = receiptHtmlText(message.html)
+  if (!body.trim()) return null
+  const lines = pdfWrap(`From: ${message.from ?? ''}\nSubject: ${message.subject}\n\n${body}`, 516, 11)
+  const pages = []
+  for (let i = 0; i < lines.length; i += 47) {
+    pages.push(['BT /F1 11 Tf 15 TL 48 744 Td', ...lines.slice(i, i + 47).map(line => `${pdfLiteral(line)} Tj T*`), 'ET'])
+  }
+  return { name: originalName.replace(/\.eml$/, '.pdf'), mediaType: 'application/pdf', bytes: pdfDocument(pages), note: EMAIL_PDF_NOTE }
 }
 
 const UNREADABLE = 'Pantry could not read this email’s format; it is kept as received.'
@@ -132,6 +162,13 @@ function forwardingConfirmation(m: Parsed) {
 }
 
 const fileName = (subject: string) => `${(subject || 'email').replace(/[^\w .-]+/g, '').trim().slice(0, 80) || 'email'}.eml`
+const filedEmail = `SELECT r.id, r.read_status, r.rule_id FROM pt_documents d
+  JOIN pt_receipts r ON r.document_id = d.id WHERE d.sha256 = ? AND r.source = 'email'`
+
+async function replay(db: D1Database, hash: string): Promise<Extract<MailOutcome, { result: 'received' }> | null> {
+  const prior = await one<{ id: string; read_status: string; rule_id: string | null }>(db, `${filedEmail} ORDER BY r.received_at, r.id LIMIT 1`, hash)
+  return prior && { result: 'received', receiptId: prior.id, read: prior.read_status, rule: prior.rule_id }
+}
 
 export type MailOutcome = { result: 'refused'; reason: string } | { result: 'confirmation' } | { result: 'reply'; question: string; outcome: string } | { result: 'received'; receiptId: string; read: string; rule: string | null }
 
@@ -158,14 +195,30 @@ export async function receiveMail(env: Bindings, recipients: string[], raw: Uint
     return { result: 'confirmation' }
   }
   const sender = parsed?.from ?? envelopeFrom ?? '', subject = parsed?.subject ?? ''
+  const name = fileName(subject)
+  const hash = parsed?.html && !parsed.attachments.length ? await sha256(raw) : null
+  const prior = hash && await replay(db, hash)
+  if (prior) return prior
   const attachment = parsed ? receiptAttachment(parsed) : null
+  const pdf = parsed && emailPdf(parsed, name)
+  const file = pdf ?? (attachment ? {
+    name: attachment.filename || (attachment.contentType === 'application/pdf' ? 'receipt.pdf' : 'receipt-photo'),
+    mediaType: attachment.contentType, bytes: attachment.content, note: `Attachment of ${name}`,
+  } : null)
   const by = { email: `mail:${sender || 'unknown sender'}`.slice(0, 254), kind: 'person' as const }
-  const { id, outcome } = await receive(db, env, {
-    by, source: 'email', sender, subject,
-    original: { name: fileName(subject), mediaType: 'message/rfc822', bytes: raw, note: `Emailed to the Pantry address by ${sender || 'an unknown sender'}` },
-    file: attachment ? { name: attachment.filename || (attachment.contentType === 'application/pdf' ? 'receipt.pdf' : 'receipt-photo'), mediaType: attachment.contentType, bytes: attachment.content, note: `Attachment of ${fileName(subject)}` } : null,
-    read: parsed ? readFrom(parsed, fileName(subject)) : UNREADABLE,
+  const filing = await receive(db, env, {
+    by, source: 'email', sender, subject, file,
+    original: { name, mediaType: 'message/rfc822', bytes: raw, note: `Emailed to the Pantry address by ${sender || 'an unknown sender'}` },
+    read: pdf ? readable(pdf) : parsed ? readFrom(parsed, name) : UNREADABLE,
+    // Check again in the atomic filing batch, before either document is written.
+    guards: hash ? [guard(`NOT EXISTS (${filedEmail})`, hash)] : [],
+  }).catch(async error => {
+    const concurrent = hash && error instanceof Fault && error.status === 409 && await replay(db, hash)
+    if (concurrent) return concurrent
+    throw error
   })
+  if ('result' in filing) return filing
+  const { id, outcome } = filing
   const rule = await applyRules(db, id)
   await run(db, [q('UPDATE pt_receipt_inbox SET last_received_at = ?, last_note = ? WHERE id = 1', now(), `${subject || 'A message'} from ${sender || 'an unknown sender'}`.slice(0, 300))])
   return { result: 'received', receiptId: id, read: outcome.status, rule }

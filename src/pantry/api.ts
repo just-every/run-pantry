@@ -91,6 +91,7 @@ import { receive, verify } from './feeds/webhook'
 import { availability } from './feeds/plaid'
 import { drainDocumentObjects } from './document-objects.mjs'
 import { documentFile } from './documents'
+import { EMAIL_PDF_NOTE } from './receipts/mail'
 import { receiptCommands, receiptRoutes } from './receipts/routes'
 import { deliveryCommands, deliveriesView, reminderPlans, sendingView } from './delivery'
 import { recurringCommands, recurringView } from './recurring'
@@ -365,11 +366,17 @@ for (const format of ['csv', 'pdf', 'xlsx']) api.get(`/api/pantry/reports/contra
 
 api.get('/api/pantry/documents/:id', async c => {
   const ctx = await reader(c)
-  const doc = await documentFile(ctx.db, c.req.param('id'), c.env.PANTRY_DOCUMENTS)
+  const id = c.req.param('id')
+  const doc = await documentFile(ctx.db, id, c.env.PANTRY_DOCUMENTS)
   requireThat(doc, 'Document not found', 404)
-  // ?view=1 shows a photo in the page; everything else downloads.
-  const inline = c.req.query('view') === '1' && /^image\/(png|jpeg|webp|gif)$/.test(doc.mediaType)
-  return new Response(doc.bytes, { headers: { 'content-type': doc.mediaType, 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${doc.name.replace(/[^\w.-]+/g, '_')}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } })
+  const preview = c.req.query('view') === '1'
+  const renderedPdf = preview && doc.mediaType === 'application/pdf' && !!await one(ctx.db, `SELECT 1
+    FROM pt_documents d JOIN pt_receipts r ON r.file_document_id = d.id
+    WHERE d.id = ? AND d.note = ? AND r.source = 'email'`, id, EMAIL_PDF_NOTE)
+  const inline = renderedPdf || preview && /^image\/(png|jpeg|webp|gif)$/.test(doc.mediaType)
+  // Chrome's PDF viewer needs an unsandboxed response. Only Pantry's own
+  // rendered text PDFs can open inline here; uploaded PDFs still download.
+  return new Response(doc.bytes, { headers: { 'content-type': doc.mediaType, 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${doc.name.replace(/[^\w.-]+/g, '_')}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': renderedPdf ? "default-src 'none'" : "default-src 'none'; sandbox" } })
 })
 
 receiptRoutes(api)

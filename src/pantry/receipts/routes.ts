@@ -11,7 +11,7 @@ import { candidates, matchFacts } from './matches'
 import { documentDuplicates } from './document-intake'
 import { categories, readable, receive, receipt } from './intake'
 import { duplicateDetails, duplicateOf, readFingerprint } from './duplicates'
-import { emailReadable, inboxView, mailCommands, MAX_EMAIL_BYTES, tryLocally } from './mail'
+import { EMAIL_PDF_NOTE, emailReadable, inboxView, mailCommands, MAX_EMAIL_BYTES, tryLocally } from './mail'
 import { applyRules, attachChosen, reviewCommands } from './review'
 import { readerCommands, readerView } from './settings'
 import { cashReceiptCommands } from './cash'
@@ -37,8 +37,8 @@ function offerOriginal(list: Data[], original: Data | null, facts: { date: strin
 }
 
 export async function receiptsView(c: Context): Promise<Data> {
-  const review = await all(c.db, `SELECT r.*, d.name AS file_name, d.media_type, d.size, d.sha256, f.name AS read_file_name, f.media_type AS read_media_type
-    FROM pt_receipts r JOIN pt_documents d ON d.id = r.document_id LEFT JOIN pt_documents f ON f.id = r.file_document_id WHERE r.status = 'review' ORDER BY r.received_at DESC LIMIT 100`)
+  const review = await all(c.db, `SELECT r.*, d.name AS file_name, d.media_type, d.size, d.sha256, f.name AS read_file_name, f.media_type AS read_media_type, f.note = ? AS email_pdf
+    FROM pt_receipts r JOIN pt_documents d ON d.id = r.document_id LEFT JOIN pt_documents f ON f.id = r.file_document_id WHERE r.status = 'review' ORDER BY r.received_at DESC LIMIT 100`, EMAIL_PDF_NOTE)
   for (const r of review) {
     const duplicate = await duplicateOf(c.db, r.id, readFingerprint(r))
     r.duplicate_of = duplicate?.receipt_id ?? null
@@ -63,11 +63,11 @@ export async function receiptsView(c: Context): Promise<Data> {
     r.candidates = (await candidates(c.db, r.total_cents ?? r.read_total_cents, r.receipt_date ?? r.read_date, r.vendor ?? r.read_vendor, r.currency ?? r.read_currency, matchFacts(r))).slice(0, 6)
     offerOriginal(r.candidates, r.duplicate, readFingerprint(r))
   }
-  const attached = await all(c.db, `SELECT r.id, r.vendor, r.receipt_date, r.total_cents, r.tax_cents, r.currency, r.source, r.target_kind, r.target_id, r.linked_kind, r.linked_id, r.rule_id, r.decided_by, r.decided_at, r.document_id, r.file_document_id, r.duplicate_of, r.duplicate_document_id, r.invoice_number, r.duplicate_reason, d.name AS file_name, d.media_type, d.sha256,
+  const attached = await all(c.db, `SELECT r.id, r.vendor, r.receipt_date, r.total_cents, r.tax_cents, r.currency, r.source, r.target_kind, r.target_id, r.linked_kind, r.linked_id, r.rule_id, r.decided_by, r.decided_at, r.document_id, r.file_document_id, r.duplicate_of, r.duplicate_document_id, r.invoice_number, r.duplicate_reason, d.name AS file_name, d.media_type, d.sha256, f.note = ? AS email_pdf,
       CASE r.linked_kind WHEN 'bill' THEN (SELECT c.name || ' — bill ' || b.reference FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE b.id = r.linked_id)
         WHEN 'payment' THEN (SELECT 'Payment to ' || c.name FROM pt_payments p JOIN pt_contacts c ON c.id = p.contact_id WHERE p.id = r.linked_id)
         WHEN 'journal' THEN (SELECT 'Entry ' || COALESCE(e.number, '') || ' · ' || e.memo FROM pt_journal_entries e WHERE e.id = r.linked_id) END AS linked_label
-    FROM pt_receipts r JOIN pt_documents d ON d.id = r.document_id WHERE r.status = 'attached' ORDER BY r.decided_at DESC LIMIT 100`)
+    FROM pt_receipts r JOIN pt_documents d ON d.id = r.document_id LEFT JOIN pt_documents f ON f.id = r.file_document_id WHERE r.status = 'attached' ORDER BY r.decided_at DESC LIMIT 100`, EMAIL_PDF_NOTE)
   const skipped = await all(c.db, `SELECT r.id, r.source, r.decided_at, r.duplicate_of, r.duplicate_document_id, d.name AS file_name,
       COALESCE(original.document_id, od.id) AS original_document_id, original.decided_at AS original_attached_at, od.name AS original_file_name, od.media_type AS original_media_type
     FROM pt_receipts r JOIN pt_documents d ON d.id = r.document_id

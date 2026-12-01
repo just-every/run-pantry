@@ -3,7 +3,7 @@ import { captureSizeJourney } from './capture-size-journey.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
-import { at, books, harness } from './harness.mjs'
+import { at, books, fixture, harness } from './harness.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 
@@ -218,6 +218,61 @@ function email({ to, from = 'billing@brightline.example', subject = 'Your Bright
 }
 // The envelope sender is the provider's bounce address, as with real mail; the message's From is the vendor.
 const deliver = (h, to, raw) => fetch(`${h.origin}/cdn-cgi/local/email?from=bounces%2B42%40em.brightline.example&to=${encodeURIComponent(to)}`, { method: 'POST', body: raw })
+
+test('CAPTURE-002 HTML receipt email keeps a readable PDF and the original through replay', async t => {
+  const h = await harness(); t.after(() => h.close())
+  const { acct } = await books(h)
+  await h.command('receipt-address.create', { mailbox: 'receipts@books.example.test' })
+  const raw = Buffer.from(await fixture('receipts/harbor-ride.eml'))
+  const send = async () => {
+    const form = new FormData()
+    form.set('message', new Blob([raw], { type: 'message/rfc822' }), 'harbor-ride.eml')
+    const response = await fetch(`${h.origin}/api/pantry/receipts/try-email`, { method: 'POST', headers: { origin: h.origin, cookie: h.owner }, body: form })
+    assert.equal(response.status, 200, await response.clone().text())
+    return response.json()
+  }
+
+  const [received, concurrent] = await Promise.all([send(), send()])
+  assert.equal(received.result, 'received')
+  assert.equal(concurrent.receiptId, received.receiptId)
+  const { review } = await h.view('receipts')
+  assert.equal(review.length, 1)
+  const receipt = review[0]
+  assert.equal(receipt.id, received.receiptId)
+  assert.equal(receipt.email_pdf, 1)
+  assert.equal(receipt.read_media_type, 'application/pdf')
+  const originalUrl = `${h.origin}/api/pantry/documents/${receipt.document_id}`
+  const previewUrl = `${h.origin}/api/pantry/documents/${receipt.file_document_id}?view=1`
+  const headers = { cookie: h.owner }
+  const preview = await fetch(previewUrl, { headers })
+  assert.equal(preview.status, 200)
+  assert.equal(preview.headers.get('content-type'), 'application/pdf')
+  assert.match(preview.headers.get('content-disposition'), /^inline;.*\.pdf"/)
+  const contents = Buffer.from(await preview.arrayBuffer()).toString('latin1')
+  assert.match(contents, /^%PDF-/)
+  for (const line of ['Harbor Rides & Co.', 'Ride date 2026-09-08', 'Total $42.50']) {
+    assert.ok(contents.includes(`(${line}) Tj`), `PDF text is missing: ${line}`)
+  }
+  assert.doesNotMatch(contents, /discardScriptContent|logo\.png/)
+  const original = await fetch(originalUrl, { headers })
+  assert.equal(original.headers.get('content-type'), 'message/rfc822')
+  assert.match(original.headers.get('content-disposition'), /^attachment;.*\.eml"/)
+  assert.deepEqual(Buffer.from(await original.arrayBuffer()), raw)
+  for (const url of [originalUrl, previewUrl]) assert.equal((await fetch(url)).status, 401)
+
+  const entry = await h.command('journal.save-draft', { date: '2026-09-08', memo: 'Harbor ride', lines: [
+    { accountId: acct['6200'], debit: '42.50' }, { accountId: acct['1000'], credit: '42.50' },
+  ] })
+  await h.command('journal.post', { id: entry.id, revision: entry.revision })
+  await h.command('receipt.attach', { id: receipt.id, revision: receipt.revision, targetKind: 'journal', targetId: entry.id, vendor: 'Harbor Rides & Co.', date: '2026-09-08', total: '42.50' })
+  assert.equal((await send()).receiptId, receipt.id)
+  const after = await h.view('receipts')
+  assert.equal(after.review.length, 0)
+  assert.deepEqual(after.attached.map(r => [r.id, r.document_id, r.file_document_id, r.email_pdf]), [
+    [receipt.id, receipt.document_id, receipt.file_document_id, 1],
+  ])
+  assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM pt_documents').first()).n, 2)
+})
 
 test('Receipts: an email forwarded to the private Pantry address is kept whole, read from its PDF, and a rule the owner set attaches it', async t => {
   const { model, seen } = fakeModel(file => {

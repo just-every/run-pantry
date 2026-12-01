@@ -30,7 +30,9 @@ Then:
 3. Under **Settings**, turn on **Subaddressing**.
 4. Enter the address on the page and choose **Create my Pantry address**.
 
-Pantry adds a private tag, such as `receipts+k7…@books.example.com`. Forward receipt emails to it, or set your mail to forward them automatically; Gmail's confirmation code shows on the same card. Each message is kept whole. Pantry reads its PDF or photo attachment, or the email itself when it has none. If your domain keeps Subaddressing off, use the same private address spelled with a dash (`receipts-k7…@books.example.com`, shown on the card) and give it its own routing rule to Pantry's Worker. Mail to any other address is refused, and **Make a new address** replaces a shared one.
+Pantry adds a private tag, such as `receipts+k7…@books.example.com`. Forward receipt emails to it, or set your mail to forward them automatically. Gmail's confirmation code shows on the same card. Each message is kept whole. Pantry reads PDF or photo attachments and makes a text PDF from HTML receipts without attachments. Under **Receipts**, choose **Open receipt PDF** to view it or **Download original email** to save the original message.
+
+If your domain keeps Subaddressing off, use the same private address spelled with a dash (`receipts-k7…@books.example.com`, shown on the card) and give it its own routing rule to Pantry's Worker. Mail to any other address is refused, and **Make a new address** replaces a shared one.
 
 On your own computer, mail cannot reach Pantry: send a saved `.eml` to the address from the same card to see it work.
 
