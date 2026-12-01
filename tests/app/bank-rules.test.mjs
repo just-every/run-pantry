@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
+import { utils, write } from 'xlsx'
 import { books } from './books.mjs'
 import { worker, TOKEN } from './worker.mjs'
 
@@ -109,3 +110,41 @@ test('RULE-003 history suggestions prefill human filing, follow a changed sixth 
 
 import {queueBrowser} from './queue-journey.mjs'
 test('RULE-001 fifty-line review, split coding, card payment, personal exclusion, bulk acceptance and undo at 1440 and 390',queueBrowser)
+
+test('MIGRATE-004 owner moves in a QuickBooks rule and enables it in Bank', async t => {
+  const app = await worker(); t.after(() => app.close())
+  const browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] }); t.after(() => browser.close())
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const origin = app.origin
+  assert.equal((await context.request.post(`${origin}/auth/bootstrap`, { headers: { origin }, data: { token: TOKEN, displayName: 'Rosa Rivera' }, maxRedirects: 0 })).status(), 303)
+  await context.request.post(`${origin}/setup`, { headers: { origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
+  await books(context.request, origin)
+
+  const condition = JSON.stringify({ isAndRule: true, ruleConditions: [{ ruleType: 10, value: '-1' }, { ruleType: 6, value: 'QBO BROWSER' }] })
+  const output = JSON.stringify({ ruleActions: [{ actionType: 0, value: '6200' }], autoAdd: true })
+  const workbook = utils.book_new()
+  utils.book_append_sheet(workbook, utils.aoa_to_sheet([
+    ['Rule Name', 'Rule Conditions', 'Rule Outputs'], ['QBO browser rule', condition, output],
+  ]), 'Rules')
+  const page = await context.newPage()
+  await page.goto(origin + '/app/move-in')
+  await page.getByLabel('QuickBooks bank-rule export').setInputFiles({
+    name: 'BankRules.xls', mimeType: 'application/vnd.ms-excel', buffer: write(workbook, { type: 'buffer', bookType: 'biff8' }),
+  })
+  await page.getByRole('button', { name: 'Preview bank rules' }).click()
+  const preview = page.getByRole('table', { name: 'Bank rule import preview' })
+  await preview.getByText('Add automatically', { exact: true }).waitFor()
+  await preview.getByText('Ready · disabled on import', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Import rules disabled' }).click()
+  await page.getByText('1 imported disabled. 0 already imported.', { exact: true }).waitFor()
+
+  await page.getByRole('button', { name: 'Preview bank rules' }).click()
+  await preview.getByText('Already imported', { exact: true }).waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Import rules disabled' }).isDisabled())
+  await page.getByRole('link', { name: 'Bank → Rules' }).click()
+  const rule = page.getByRole('row', { name: /QBO browser rule/ })
+  await rule.getByText(/Disabled · QuickBooks Online/).waitFor()
+  await rule.getByRole('button', { name: 'Enable rule' }).click()
+  await rule.getByRole('button', { name: 'Edit' }).waitFor()
+  assert.equal(await rule.getByText(/Disabled/).count(), 0)
+})
