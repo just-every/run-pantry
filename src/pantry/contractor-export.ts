@@ -6,11 +6,15 @@ import { contractorFormRows, type ContractorForm } from './contractors'
 import { reportPdf } from './report-pdf'
 import { xlsxResponse } from './xlsx'
 import { recordReportIssue } from './effects/issues'
+import { spreadsheetText } from './portability/format'
 
-const csvCell = (value: string) => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
+function csvCell(value: string) {
+  const cell = spreadsheetText(value)
+  return /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell
+}
 
 /** Every filing format shares the same masked default and explicit disclosure gate. */
-export async function contractorFormExport(ctx: Context, year: number, form: ContractorForm, format: string, fullTin = false) {
+export async function contractorFormExport(ctx: Context, year: number, form: ContractorForm, format: 'csv' | 'pdf' | 'xlsx', fullTin = false) {
   const checks = fullTin ? await tinAuthority(ctx) : (must(ctx.actor, 'post'), [authority(ctx.actor, 'post')])
   requireThat(Number.isInteger(year) && year >= 2000 && year <= 2100, 'Choose a tax year')
   const { rows, payer } = await contractorFormRows(ctx.db, year, form, fullTin ? { env: ctx.env, checks } : undefined)

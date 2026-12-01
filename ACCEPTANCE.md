@@ -1221,7 +1221,7 @@ Core · target · **partial** · Register R-6
 7. Mark Gusto as not filing and see A's $5,000 join Pantry's forms.
 
 **Evidence.** `src/pantry/contractors.ts`, `src/pantry/contractor-export.ts`, `src/pantry/year-end-checks.ts`, `src/ui/contractors.tsx`, `tests/api/reports.test.mjs`, `tests/app/taxform-journey.mjs`
-**Gap.** Calendar-year 1099-NEC box 1 and 1099-MISC boxes 1, 3 and 10 use the vendor's assigned box and applicable threshold. Card, payment-network and reversed payments are excluded. After year end the forms and masked-by-default CSVs share the figures and readiness checks. Remaining gaps include other MISC boxes, IRIS filing (CONNECT-003), Combined Federal/State Filing and state filings, recipient e-delivery and corrections, and payroll-provider filing coordination.
+**Gap.** Calendar-year 1099-NEC box 1 and 1099-MISC boxes 1, 3 and 10 use the vendor's assigned box and applicable threshold. Card, payment-network and reversed payments are excluded. After year end the MISC forms show recipient W-9 certification status and share their figures and readiness checks with the masked-by-default CSV and fiscal close. Unknown MISC payment methods hold the CSV until resolved. Remaining gaps include other MISC boxes, IRIS filing (CONNECT-003), Combined Federal/State Filing and state filings, recipient e-delivery and corrections, and payroll-provider filing coordination.
 
 #### TAXFORM-003 — W-9 requests by secure link
 

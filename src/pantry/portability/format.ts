@@ -8,12 +8,13 @@ export function decimal(minor: number, scale = 2): string {
 }
 
 /** Quoting alone does not stop spreadsheets evaluating formulas. JSON retains exact text. */
+export const spreadsheetText = (text: string) => /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? `'${text}` : text
+
 const numericCell = Symbol('trusted CSV decimal')
 export const csvNumber = (minor: number, scale = 2) => ({ [numericCell]: decimal(minor, scale) })
 export function csv(rows: unknown[][]) {
   return rows.map(row => row.map(value => {
-    let s = value && typeof value === 'object' && numericCell in value ? (value as ReturnType<typeof csvNumber>)[numericCell] : value === null || value === undefined ? '' : String(value)
-    if (typeof value === 'string' && /^[\s\u0000-\u001f]*[=+\-@]/.test(s)) s = `'${s}`
+    const s = value && typeof value === 'object' && numericCell in value ? (value as ReturnType<typeof csvNumber>)[numericCell] : typeof value === 'string' ? spreadsheetText(value) : value === null || value === undefined ? '' : String(value)
     return `"${s.replaceAll('"', '""')}"`
   }).join(',')).join('\r\n') + '\r\n'
 }

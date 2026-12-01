@@ -43,7 +43,9 @@ const masked = (tin: string, kind: string) => kind === 'ein' ? `••-•••
 /** Every vendor's payments in a calendar year; the report and its drill-through share them. */
 export async function vendorYear(db: D1Database, year: number, dimension?: DimensionScope) {
   const from = `${year}-01-01`, to = `${year}-12-31`, limit = threshold(year)
-  const vendors = await all(db, `SELECT c.id, c.name, c.is_1099, c.revision, t.legal_name, t.tin_kind, t.tin_last4, t.address, t.city, t.state, t.zip, t.backup_withholding, c.vendor_tax_box FROM pt_contacts c LEFT JOIN pt_contractor_tax t ON t.contact_id = c.id WHERE c.kind = 'vendor' ORDER BY c.name`)
+  const vendors = await all(db, `SELECT c.id, c.name, c.is_1099, c.revision, c.erased_at, c.vendor_tax_box,
+    t.legal_name, t.tin_kind, t.tin_last4, t.address, t.city, t.state, t.zip, t.backup_withholding, t.w9_completed_at
+    FROM pt_contacts c LEFT JOIN pt_contractor_tax t ON t.contact_id = c.id WHERE c.kind = 'vendor' ORDER BY c.name`)
   const payments = await all(db, "SELECT p.id,p.contact_id,p.payment_date,SUM(l.credit_cents-l.debit_cents) AS amount_cents,p.method,p.reference,p.reversal_id,l.class_name,l.location_name,l.project_name FROM pt_payments p JOIN pt_bank_accounts b ON b.id=p.bank_account_id JOIN pt_journal_lines l ON l.entry_id=p.journal_id AND l.account_id=b.account_id WHERE p.direction = 'paid' AND p.payment_date BETWEEN ? AND ? GROUP BY p.id,l.class_name,l.location_name,l.project_name ORDER BY p.payment_date,p.created_at,p.id", from, to)
   return vendors.map(v => {
     const whole = payments.filter(p => p.contact_id === v.id), selected=whole.filter(p=>inDimension(p,dimension)),grouped=new Map<string,Data>()
@@ -52,11 +54,11 @@ export async function vendorYear(db: D1Database, year: number, dimension?: Dimen
     const wholeBox1=whole.filter(p=>!p.reversal_id&&COUNTED.has(p.method)).reduce((n,p)=>n+p.amount_cents,0),wholeUnknown=whole.filter(p=>!p.reversal_id&&p.method==='unrecorded').reduce((n,p)=>n+p.amount_cents,0)
     const live = own.filter(p => !p.reversal_id), sum = (f: (p: Data) => boolean) => live.filter(f).reduce((s, p) => s + p.amount_cents, 0)
     const box1 = sum(p => COUNTED.has(p.method)), excluded = sum(p => EXCLUDED.has(p.method)), unrecorded = sum(p => p.method === 'unrecorded')
-    const missing = [!v.tin_last4 && 'TIN', !v.address && 'address'].filter(Boolean)
+    const missing = [!v.tin_last4 && 'TIN', (!v.address || !v.city || !v.state || !v.zip) && 'address', v.erased_at && 'active recipient details'].filter(Boolean)
     const miscBox = MISC_BOXES.find(box => box.code === v.vendor_tax_box)
-    const filingThreshold = v.is_1099 && miscBox?.code === 'MISC-10' ? ATTORNEY_PROCEEDS_THRESHOLD : limit.cents
+    const filingThreshold = miscBox?.code === 'MISC-10' ? ATTORNEY_PROCEEDS_THRESHOLD : limit.cents
     return { id: v.id, name: v.name, is1099: !!v.is_1099, revision: v.revision,
-      taxBox: v.vendor_tax_box, miscBox, filingThreshold, backupWithholding: !!v.backup_withholding, tax: v.tin_last4 ? { legalName: v.legal_name, tinKind: v.tin_kind, tin: masked(v.tin_last4, v.tin_kind), address: v.address, city: v.city, state: v.state, zip: v.zip } : null,
+      taxBox: v.vendor_tax_box, miscBox, filingThreshold, w9Certified: !!v.w9_completed_at, backupWithholding: !!v.backup_withholding, tax: v.tin_last4 ? { legalName: v.legal_name, tinKind: v.tin_kind, tin: masked(v.tin_last4, v.tin_kind), address: v.address, city: v.city, state: v.state, zip: v.zip } : null,
       box1, excluded, unrecorded, reversed: own.filter(p => p.reversal_id).reduce((s, p) => s + p.amount_cents, 0),
       ...(dimension?{wholeBox1,wholeUnknown}:{}), overThreshold: wholeBox1 >= filingThreshold, mayReach: wholeBox1 < filingThreshold && wholeBox1 + wholeUnknown >= filingThreshold, missing,
       payments: own.map(p => ({ id: p.id, date: p.payment_date, amount: p.amount_cents, method: p.method, reference: p.reference, reversed: !!p.reversal_id, counts: !p.reversal_id && COUNTED.has(p.method), excluded: !p.reversal_id && EXCLUDED.has(p.method) })) }
@@ -67,14 +69,20 @@ export async function contractors(db: D1Database, year: number, dimension?: Dime
   const to = `${year}-12-31`, limit = threshold(year), list = await vendorYear(db, year, dimension)
   const today = new Date().toISOString().slice(0, 10)
   const marked = list.filter(v => v.is1099)
+  const miscUnknownMethods = marked.filter(v => v.miscBox && (v.wholeUnknown ?? v.unrecorded) > 0).map(v => ({ id: v.id, name: v.name }))
+  const miscUnknownIds = new Set(miscUnknownMethods.map(v => v.id))
   const recipient = (v: typeof marked[number]) => ({ id: v.id, name: v.tax?.legalName ?? v.name, tin: v.tax?.tin ?? null, ready: !v.missing.length && !v.backupWithholding })
   return { ...(dimension?{dimension}:{}),basis: 'payment', year, threshold: limit.cents, thresholdNote: limit.note, yearEnded: today > to, dueBy: `${year + 1}-01-31`,
     contractors: marked, forms: marked.filter(v => v.overThreshold && v.taxBox === 'NEC-1').map(v => ({ ...recipient(v), box1: v.wholeBox1 ?? v.box1, box4: 0 })),
-    miscBoxes: MISC_BOXES, attorneyProceedsThreshold: ATTORNEY_PROCEEDS_THRESHOLD,
-    miscForms: marked.flatMap(v => v.overThreshold && v.miscBox ? [{ ...recipient(v), box: v.miscBox, amount: v.wholeBox1 ?? v.box1 }] : []),
+    miscBoxes: MISC_BOXES, attorneyProceedsThreshold: ATTORNEY_PROCEEDS_THRESHOLD, miscUnknownMethods,
+    miscForms: marked.flatMap(v => {
+      if (!v.overThreshold || !v.miscBox) return []
+      const details = recipient(v), unknownMethods = miscUnknownIds.has(v.id)
+      return [{ ...details, box: v.miscBox, amount: v.wholeBox1 ?? v.box1, w9Certified: v.w9Certified, unknownMethods, ready: details.ready && !unknownMethods }]
+    }),
     otherBoxes: marked.filter(v => v.taxBox !== 'NEC-1' && !v.miscBox).map(v => ({ id: v.id, name: v.name, taxBox: v.taxBox, paid: v.box1 })),
     // Vendors not marked as contractors who were paid enough by check, ACH, wire or cash to be worth a look.
-    unmarked: list.filter(v => !v.is1099 && v.overThreshold).map(v => ({ id: v.id, name: v.name, box1: v.box1 })),
+    unmarked: list.filter(v => !v.is1099 && v.overThreshold).map(v => ({ id: v.id, name: v.name, box1: v.box1, filingThreshold: v.filingThreshold })),
     vendors: list.filter(v => !v.is1099).map(v => ({ id: v.id, name: v.name })) }
 }
 
@@ -82,23 +90,33 @@ export async function contractors(db: D1Database, year: number, dimension?: Dime
 export async function contractorFormRows(db: D1Database, year: number, form: ContractorForm, disclosure?: { env: Bindings; checks: Sql[] }) {
   const report = await contractors(db, year), entity = await requireEntity(db)
   requireThat(report.yearEnded, `The ${year} forms are ready after December 31, ${year}`, 409)
+  if (form === '1099-MISC') {
+    requireThat(!report.miscUnknownMethods.length, `Record the payment methods for ${report.miscUnknownMethods.map(v => v.name).join(', ')} before downloading the 1099-MISC CSV`, 409)
+  }
   const forms = form === '1099-MISC' ? report.miscForms : report.forms
   const incomplete = forms.filter(f => !f.ready).map(f => f.name)
   requireThat(!incomplete.length, `Review filing details and backup withholding for ${incomplete.join(', ')} first`, 409)
   const tax = new Map(report.contractors.map(v => [v.id, v.tax]))
+  const sealedTax = disclosure ? new Map((await all(db, `SELECT t.contact_id, t.tin, t.tin_last4, t.revision, t.tin_kind,
+      t.legal_name, t.address, t.city, t.state, t.zip, c.revision AS contact_revision
+    FROM pt_contractor_tax t JOIN pt_contacts c ON c.id=t.contact_id
+    WHERE t.erased_at IS NULL AND c.erased_at IS NULL AND t.backup_withholding=0
+      AND t.contact_id IN (SELECT value FROM json_each(?))`, JSON.stringify(forms.map(f => f.id)))).map(t => [t.contact_id, t])) : null
+  const revisions = new Map(report.contractors.map(v => [v.id, v.revision]))
   const boxes = form === '1099-MISC' ? MISC_BOXES.map(box => box.label) : ['Box 1 nonemployee compensation', 'Box 4 federal income tax withheld']
   const rows = [['Tax year', 'Form', 'Payer name', 'Payer state', 'Recipient account', 'Recipient name', 'Recipient TIN type', 'Recipient TIN', 'Address', 'City', 'State', 'ZIP', ...boxes, 'Basis']]
   for (const f of forms) {
     const t = tax.get(f.id)!
     let identity = t.tin
     if (disclosure) {
-      const sealed = await one(db, `SELECT tin, tin_last4, revision FROM pt_contractor_tax
-        WHERE contact_id=? AND erased_at IS NULL AND backup_withholding=0 AND tin_kind=? AND legal_name=? AND address=? AND city=? AND state=? AND zip=?`,
-      f.id, t.tinKind, t.legalName, t.address, t.city, t.state, t.zip)
-      requireThat(sealed?.tin_last4 && masked(sealed.tin_last4, t.tinKind) === t.tin, 'Filing details have changed. Review the form and download again.', 409)
+      const sealed = sealedTax?.get(f.id)
+      requireThat(sealed?.tin_last4 && sealed.contact_revision === revisions.get(f.id) &&
+        sealed.tin_kind === t.tinKind && masked(sealed.tin_last4, t.tinKind) === t.tin &&
+        sealed.legal_name === t.legalName && sealed.address === t.address && sealed.city === t.city && sealed.state === t.state && sealed.zip === t.zip,
+      'Filing details have changed. Review the form and download again.', 409)
       const tin = await openTin(disclosure.env, f.id, sealed.tin)
       identity = t.tinKind === 'ein' ? `${tin.slice(0, 2)}-${tin.slice(2)}` : `${tin.slice(0, 3)}-${tin.slice(3, 5)}-${tin.slice(-4)}`
-      disclosure.checks.push(guard('EXISTS (SELECT 1 FROM pt_contractor_tax t JOIN pt_contacts c ON c.id=t.contact_id WHERE t.contact_id=? AND t.revision=? AND t.tin=? AND t.backup_withholding=0 AND c.erased_at IS NULL)', f.id, sealed.revision, sealed.tin))
+      disclosure.checks.push(guard('EXISTS (SELECT 1 FROM pt_contractor_tax t JOIN pt_contacts c ON c.id=t.contact_id WHERE t.contact_id=? AND t.revision=? AND t.tin=? AND t.backup_withholding=0 AND t.erased_at IS NULL AND c.revision=? AND c.erased_at IS NULL)', f.id, sealed.revision, sealed.tin, sealed.contact_revision))
     }
     const amounts = 'box' in f ? MISC_BOXES.map(box => box.code === f.box.code ? (f.amount / 100).toFixed(2) : '') : [(f.box1 / 100).toFixed(2), '0.00']
     rows.push([String(year), form, entity.legal_name, entity.state, f.id, t.legalName, t.tinKind.toUpperCase(), identity, t.address, t.city, t.state, t.zip, ...amounts, 'Payment basis'])

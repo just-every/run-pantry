@@ -360,7 +360,7 @@ view('reports/:kind', async (ctx, c) => {
 })
 
 // Masked filing downloads use posting authority; full identity requires step-up.
-for (const format of ['csv', 'pdf', 'xlsx']) api.get(`/api/pantry/reports/contractors/:year/1099-nec.${format}`, async c =>
+for (const format of ['csv', 'pdf', 'xlsx'] as const) api.get(`/api/pantry/reports/contractors/:year/1099-nec.${format}`, async c =>
   contractorFormExport(await reader(c), Number(c.req.param('year')), '1099-NEC', format, c.req.query('fullTin') === 'true'))
 api.get('/api/pantry/reports/contractors/:year/1099-misc.csv', async c =>
   contractorFormExport(await reader(c), Number(c.req.param('year')), '1099-MISC', 'csv', c.req.query('fullTin') === 'true'))

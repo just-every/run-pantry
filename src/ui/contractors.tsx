@@ -15,6 +15,7 @@ function status(c: D): [string, 'good' | 'warn' | 'bad' | 'neutral'] {
   const form = c.miscBox ? '1099-MISC' : '1099-NEC'
   if (c.overThreshold && c.missing.length) return [`${form} due · add ${c.missing.join(' and ')}`, 'bad']
   if (c.overThreshold && c.backupWithholding) return [`${form} due · review backup withholding`, 'bad']
+  if (c.miscBox && (c.wholeUnknown ?? c.unrecorded) > 0) return ['Set payment methods', 'warn']
   if (c.overThreshold) return [`${form} due`, 'warn']
   if (c.mayReach) return ['Set payment methods', 'warn']
   return [`Under ${usd(c.filingThreshold)}`, 'neutral']
@@ -77,7 +78,7 @@ export function Contractors({ year, onYear }: { year: number; onYear: (y: number
   const { state } = useShared(), { data: r, error, reload } = useView<D>(`reports/contractors?year=${year}&${scope}`)
   const [selected, setSelected] = useState<string | null>(null), [adding, setAdding] = useState('')
   const thisYear = new Date().getFullYear()
-  const years = Array.from({ length: 4 }, (_, i) => thisYear - 2 + i).filter(y => y <= thisYear)
+  const years = [...new Set([year, thisYear - 2, thisYear - 1, thisYear])].sort((a, b) => a - b)
   const current = r?.contractors.find((c: D) => c.id === selected)
   // Each 1099 figure opens to the year's payments that make it.
   const open = (id: string, metric: string, amount: number, wholeYear = false) => <Link to="/app/reports" search={{ ...search, ...(wholeYear ? { dimension: undefined, dimensionValue: undefined, split: undefined } : {}), report: 'contractors', year: String(year), line: JSON.stringify([id, metric]), record: undefined }} className="figure-link" onClick={e => e.stopPropagation()}>{usd(amount)}</Link>
@@ -95,7 +96,7 @@ export function Contractors({ year, onYear }: { year: number; onYear: (y: number
             {r.contractors.map((c: D) => { const [label, tone] = status(c); return <tr key={c.id} tabIndex={0} className={selected === c.id ? 'selected' : ''} onClick={() => setSelected(c.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(c.id) }}>
               <td>{c.name}<AskAccountant subjectKind="report-line" subjectId={JSON.stringify({ report: 'contractors', line: c.id, from: `${year}-01-01`, to: `${year}-12-31`, basis: 'cash' })} label={`1099 contractor · ${c.name} · ${year}`} />{c.miscBox && <><br /><small>{c.miscBox.label}</small></>}</td><td className="nowrap">{c.tax?.tin ?? <Chip tone="warn">Missing</Chip>}</td><td className="fig">{open(c.id, 'box1', c.box1)}</td><td className="fig">{open(c.id, 'excluded', c.excluded)}</td><td className="fig">{open(c.id, 'unrecorded', c.unrecorded)}</td><td><Chip tone={tone}>{label}</Chip></td></tr> })}
           </Table>
-          {r.unmarked.length > 0 && <p className="hint">Paid {usd(r.threshold)} or more by check, ACH, wire or cash but not marked as contractors: {r.unmarked.map((u: D, i: number) => <span key={u.id}>{i ? ', ' : ''}{u.name} ({open(u.id, 'box1', u.box1)})</span>)}.</p>}
+          {r.unmarked.length > 0 && <p className="hint">Review 1099 classification for these unmarked vendors who reached their box threshold: {r.unmarked.map((u: D, i: number) => <span key={u.id}>{i ? ', ' : ''}{u.name} ({open(u.id, 'box1', u.box1)} of {usd(u.filingThreshold)})</span>)}.</p>}
       </Card>
       <div className="split split-wide-left">
         <div className="stack">
@@ -122,10 +123,11 @@ export function Contractors({ year, onYear }: { year: number; onYear: (y: number
       <Card title={`1099-MISC forms for ${year}`}>
         <p>The general threshold applies to rents and other income. The threshold for attorney gross proceeds is {usd(r.attorneyProceedsThreshold)}.</p>
         {!r.yearEnded ? <p>The {year} forms are available after December 31, {year}.</p> : <>
-          <Table heads={['Recipient', 'TIN', ...r.miscBoxes.map((box: D) => box.label), 'Ready to file']} figures={[2, 3, 4]} empty={`No vendor reached a supported 1099-MISC box threshold in ${year}.`}>
-            {r.miscForms.map((f: D) => <tr key={f.id}><td>{f.name}</td><td className="nowrap">{f.tin ?? 'Missing'}</td>{r.miscBoxes.map((box: D) => <td key={box.code} className="fig">{f.box.code === box.code ? open(f.id, 'box1', f.amount, true) : '—'}</td>)}<td>{f.ready ? <Chip tone="good">Ready</Chip> : <Chip tone="bad">Review details and withholding</Chip>}</td></tr>)}
+          <Table heads={['Recipient', 'TIN', 'W-9 status', ...r.miscBoxes.map((box: D) => box.label), 'Ready to file']} figures={[3, 4, 5]} empty={`No vendor reached a supported 1099-MISC box threshold in ${year}.`}>
+            {r.miscForms.map((f: D) => <tr key={f.id}><td>{f.name}</td><td className="nowrap">{f.tin ?? 'Missing'}</td><td>{f.w9Certified ? 'Certified in Pantry' : 'No certification in Pantry'}</td>{r.miscBoxes.map((box: D) => <td key={box.code} className="fig">{f.box.code === box.code ? open(f.id, 'box1', f.amount, true) : '—'}</td>)}<td>{f.ready ? <Chip tone="good">Ready</Chip> : <Chip tone="bad">{f.unknownMethods ? 'Set payment methods' : 'Review details and withholding'}</Chip>}</td></tr>)}
           </Table>
-          {r.miscForms.length > 0 && (r.miscForms.every((f: D) => f.ready) ? <FilingDownloads year={year} wholeYear={!!r.dimension} form="1099-MISC" /> : <p className="hint">Resolve filing details and backup withholding before downloading the CSV.</p>)}
+          {r.miscUnknownMethods.length > 0 ? <p className="hint">Record payment methods before downloading the CSV: {r.miscUnknownMethods.map((v: D) => v.name).join(', ')}.</p>
+            : r.miscForms.length > 0 && (r.miscForms.every((f: D) => f.ready) ? <FilingDownloads year={year} wholeYear={!!r.dimension} form="1099-MISC" /> : <p className="hint">Resolve filing details and backup withholding before downloading the CSV.</p>)}
         </>}
       </Card>
     </>}
