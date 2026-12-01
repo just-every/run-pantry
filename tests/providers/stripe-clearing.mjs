@@ -1,11 +1,11 @@
 // Only Stripe's paid network edge is faked; callers use the real auth, API and D1.
-export function clearingProvider({ missingRefund = true } = {}) {
+export function clearingProvider({ missingRefund = true, disputeFee = false } = {}) {
   const epoch = day => Date.parse(`${day}T12:00:00Z`)/1000
   const payout={id:'po_clearing',object:'payout',amount:86500,currency:'usd',automatic:true,status:'paid',created:epoch('2026-09-09'),arrival_date:epoch('2026-09-11'),balance_transaction:'txn_payout'}
   const transaction=(id,type,amount,fee,day,source)=>({id,object:'balance_transaction',type,reporting_category:type,currency:'usd',amount,fee,net:amount-fee,created:epoch(day),available_on:epoch(day),source})
   const items=[transaction('txn_charge','charge',100000,3000,'2026-09-05',{id:'ch_clearing',object:'charge',payment_intent:'pi_external'}),
     transaction('txn_refund','refund',-10000,0,'2026-09-06',{id:'re_missing',object:'refund',charge:'ch_clearing'}),
-    transaction('txn_dispute_fee','stripe_fee',-500,0,'2026-09-07','fee_dispute'),
+    transaction('txn_dispute_fee',disputeFee?'dispute_fee':'stripe_fee',-500,0,'2026-09-07',disputeFee?'dp_clearing':'fee_dispute'),
     transaction('txn_payout','payout',-86500,0,'2026-09-09',payout)]
   const list=data=>Response.json({object:'list',has_more:false,data})
   const outbound=async request=>{

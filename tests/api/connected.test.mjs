@@ -310,6 +310,78 @@ test('PROC-003 / CLOSE-004 omitted refund remains a named dashboard and close ex
   assert.equal((await h.view('stripe/clearing')).ok,false)
 })
 
+test('AGENT-004 a retained Stripe dispute fee explains the exact clearing difference and posts once after approval', async t => {
+  const provider = clearingProvider({ missingRefund: false, disputeFee: true })
+  const h = await harness({ outbound: provider.outbound }); t.after(() => h.close())
+  const { acct } = await books(h)
+  const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Chase', accountId: acct['1000'], numberLast4: '4821', openingDate: '2026-01-01', openingBalance: '0.00' })
+  await h.command('stripe.connect', { secretKey: 'sk_test_' + 'syntheticclearingfixture0123456789' })
+  await h.command('stripe.payouts', { bankAccountId: bank.id, salesAccountId: acct['4000'], from: '2026-09-01' })
+  const clearing = await h.view('stripe/clearing')
+  assert.equal(clearing.complete, true)
+  assert.equal(clearing.ok, false)
+  assert.equal(clearing.differenceCents, 500)
+  const fee = clearing.disputeFee
+  assert.deepEqual([fee.id, fee.sourceId, fee.date, fee.amountCents, fee.ledgerCents, fee.providerCents],
+    ['txn_dispute_fee', 'dp_clearing', '2026-09-07', 500, 500, 0])
+  assert.equal(at(clearing.items, item => item.id === fee.id).entryId, null)
+  const before = (await h.view('journal')).entries
+  assert.ok(before.every(e => e.source_id !== fee.id))
+  const agent = await h.agent()
+  const observed = (await agent.call('context')).stripeDisputeFee
+  assert.deepEqual(observed, fee)
+  const input = { id: fee.id, revision: fee.revision }
+  const prepare = () => agent.call('proposals', { kind: 'journal',
+    payload: { action: 'stripe-dispute-fee', ...input, lines: [{ debit: '999.00' }] } })
+  const [p, repeated] = await Promise.all([prepare(), prepare()])
+  assert.equal(p.id, repeated.id)
+  assert.equal(p.status, 'proposed')
+  assert.deepEqual(p.refs[0], { kind: 'stripe-item', ...input })
+  assert.deepEqual([p.payload.evidence.id, p.payload.evidence.amountCents], [fee.id, 500])
+  assert.deepEqual(p.payload.lines.map(l => [l.accountId, l.debit, l.credit]),
+    [[fee.feeAccountId, '5.00', undefined], [fee.clearingAccountId, undefined, '5.00']])
+  const viewer = await h.member('dispute-viewer@example.test', 'viewer')
+  await h.command('proposal.stripe-dispute-fee', input, viewer, 403)
+  const bookkeeper = await h.member('dispute-bookkeeper@example.test', 'bookkeeper')
+  const effects = async proposal => (await h.command('proposal.preview', { id: proposal.id, revision: proposal.revision })).effects
+  const decision = (proposal, preview) => ({ id: proposal.id, revision: proposal.revision, decision: 'approve', previewToken: preview.token })
+  const preview = await effects(p)
+  assert.equal(preview.netIncome.after - preview.netIncome.before, -500)
+  await h.command('proposal.decide', decision(p, preview), bookkeeper, 403)
+  assert.deepEqual((await h.view('journal')).entries, before)
+
+  provider.drop()
+  await h.command('stripe.payouts-sync', {})
+  assert.equal((await h.view('stripe/clearing')).disputeFee, null)
+  await h.command('proposal.decide', decision(p, preview), h.owner, 409)
+  assert.equal((await agent.call(`proposals/${p.id}`)).status, 'stale')
+  assert.deepEqual((await h.view('journal')).entries, before)
+  provider.repair()
+  await h.command('stripe.payouts-sync', {})
+  const refreshed = await prepare()
+  assert.notEqual(refreshed.id, p.id)
+  await h.command('stripe.payouts-sync', {})
+  const approve = decision(refreshed, await effects(refreshed))
+  const decisions = await Promise.all([0, 1].map(() => h.send('/api/pantry/command/proposal.decide', approve, { cookie: h.owner })))
+  assert.deepEqual(decisions.map(result => result.status).sort(), [200, 409])
+  const approved = decisions.find(result => result.status === 200).value
+  assert.equal(approved.status, 'approved')
+  await h.command('stripe.payouts-sync', {})
+  const after = (await h.view('journal')).entries
+  assert.equal(after.length, before.length + 1)
+  const posted = after.filter(e => e.source_id === fee.id)
+  assert.equal(posted.length, 1)
+  assert.deepEqual([posted[0].id, posted[0].proposal_id, posted[0].status, posted[0].entry_date],
+    [approved.result_id, approved.id, 'posted', fee.date])
+  assert.deepEqual(lines(posted[0]), [['Stripe balance', 0, 500], ['Stripe fees', 500, 0]])
+  const tied = await h.view('stripe/clearing')
+  assert.equal(tied.ok, true)
+  assert.equal(tied.differenceCents, 0)
+  assert.equal(tied.disputeFee, null)
+  assert.equal(at(tied.items, item => item.id === fee.id).entryId, approved.result_id)
+  await h.command('proposal.stripe-dispute-fee', input, h.owner, 409)
+})
+
 test('PROC-003 a locked event and an incomplete Stripe inventory stay named and never claim a clearing tie',async t=>{
   const provider=clearingProvider({missingRefund:false})
   let incomplete=false

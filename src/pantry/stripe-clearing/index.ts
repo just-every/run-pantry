@@ -1,5 +1,6 @@
 import type { Data } from '../core'
 import { all, one } from '../db'
+import { clearingLedgerTotal, disputeFeeEvidence } from './dispute-fees'
 
 /** Recompute against today's posted journal, including manual corrections and reversals. */
 export async function clearingState(db: D1Database): Promise<Data | null> {
@@ -10,8 +11,7 @@ export async function clearingState(db: D1Database): Promise<Data | null> {
     : await one(db, 'SELECT * FROM pt_stripe_clearing_snapshot ORDER BY observed_at DESC LIMIT 1')
   if (!s && !snap) return null
   if (!s) s = { provider_account: snap!.account_id, ledger_id: snap!.ledger_account_id, name: snap!.account_name, payouts_error: '' }
-  const ledger = await one(db, `SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS cents FROM pt_journal_lines l
-    JOIN pt_journal_entries e ON e.id = l.entry_id WHERE l.account_id = ? AND e.status = 'posted'`, s.ledger_id)
+  const ledger = await one(db, `SELECT (${clearingLedgerTotal('?')}) AS cents`, s.ledger_id)
   const rows = await all(db, `SELECT i.*, e.status AS entry_status, e.reversed_by_id, f.status AS fee_status, f.reversed_by_id AS fee_reversed
     FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
     LEFT JOIN pt_journal_entries f ON f.id = i.fee_entry_id WHERE i.account_id = ? ORDER BY i.event_date, i.id`, s.provider_account)
@@ -28,6 +28,8 @@ export async function clearingState(db: D1Database): Promise<Data | null> {
   const complete = connected && !!snap?.complete && !s.payouts_error
   const exceptions = items.filter(i => !['posted', 'adopted', 'legacy-covered'].includes(i.status))
   const reason = !connected ? 'Retained Stripe reconciliation history; reconnect and configure Stripe before checking the current provider balance.' : s.payouts_error || snap?.reason || (!snap ? 'Stripe balance has not been read yet.' : !complete ? 'The Stripe provider inventory is incomplete.' : exceptions.length ? `${exceptions.length} Stripe item${exceptions.length === 1 ? '' : 's'} need review.` : providerCents === null ? 'Stripe did not provide a valid USD balance.' : differenceCents ? `Stripe balance differs from the ledger by ${differenceCents} cents; review missing provider items or historical opening activity.` : '')
+  const disputeFee = complete && differenceCents !== null && differenceCents > 0 && exceptions.length === 1
+    ? await disputeFeeEvidence(db) : null
   return { account: { id: s.ledger_id, name: s.name }, observedAt: snap?.observed_at ?? null, providerCents, ledgerCents, differenceCents, complete,
-    ok: complete && providerCents !== null && differenceCents === 0 && exceptions.length === 0, reason, items }
+    ok: complete && providerCents !== null && differenceCents === 0 && exceptions.length === 0, reason, items, disputeFee }
 }

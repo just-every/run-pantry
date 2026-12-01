@@ -37,7 +37,7 @@ function Payouts({ v, clearing, onDone }: { v: D; clearing: D | null; onDone: ()
   const owner = useShared().state.actor.can.owner, can = useShared().state.actor.can.record, s = v.settings
   if (!v.available) return <Card title="Stripe payouts"><ClearingStatus value={clearing} /><p className="hint">{v.reason}</p></Card>
   return <Card title="Stripe payouts" actions={s.bank && can && <Action run={async () => { await command('stripe.payouts-sync', {}); await onDone() }}>Read payouts now</Action>}>
-    <ClearingStatus value={clearing} />
+    <ClearingStatus value={clearing} canPrepare={can} />
     {s.bank ? <dl className="facts">
       <div><dt>Lands in</dt><dd>{s.bank.name} (…{s.bank.number_last4})</dd></div>
       <div><dt>Posted to</dt><dd>{s.sales.code} {s.sales.name} · {s.fees.code} {s.fees.name} · {s.refunds.code} {s.refunds.name}</dd></div>
@@ -50,7 +50,7 @@ function Payouts({ v, clearing, onDone }: { v: D; clearing: D | null; onDone: ()
       {v.payouts.map((p: D) => <tr key={p.id}><td className="nowrap">{day(p.arrival_date)}</td><td className="fig">{money(p.amount_cents, p.currency)}</td><td className="fig">{p.charges}</td><td className="fig">{money(p.gross_cents, p.currency)}{p.invoiced_cents ? <small className="sub"> {money(p.invoiced_cents, p.currency)} invoiced</small> : null}</td>
         <td className="fig">{money(p.fee_cents, p.currency)}</td><td className="fig">{money(p.refund_cents, p.currency)}</td><td><PayoutStatus p={p} /></td></tr>)}
     </Table>}
-    <Help label="How payouts are booked"><p>Stripe charges, fees, refunds and disputes post through Stripe clearing on their provider event dates. Each payout transfers clearing to the bank and matches its deposit when the bank line arrives. Reading the same provider item again never books it twice.</p></Help>
+    <Help label="How payouts are booked"><p>Stripe activity posts through clearing on its provider event date. Standalone dispute fees wait for review. Each payout transfers clearing to the bank and matches its deposit when the bank line arrives. Reading the same provider item again never books it twice.</p></Help>
   </Card>
 }
 

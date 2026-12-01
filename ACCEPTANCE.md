@@ -2180,8 +2180,8 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. Under the held company policy for external and commitment calls, seed an unrecorded Stripe dispute fee and a Gusto tax debit $41.20 above its journal.
 2. See both causes traced with provider evidence and a proposal for each; neither is written off before that policy’s approval.
 
-**Evidence.** `src/pantry/stripe-clearing/`, `src/pantry/gusto/`, `src/pantry/provider-match.ts`, `src/pantry/continuous/provider-rules.ts`, `tests/api/connected.test.mjs`
-**Gap.** Stripe independently inventories and posts provider events, compares clearing to provider balances and names missing items; Gusto ingestion holds unbalanced payrolls and matches supported debits. The agent does not yet trace the specified missing dispute fee and $41.20 payroll-tax difference to their causes with evidence-backed proposals, request detail until resolved, or cover Square/PayPal/Shopify and payroll liability reconciliation.
+**Evidence.** `src/pantry/stripe-clearing/`, `src/pantry/proposals.ts`, `src/pantry/gusto/`, `src/pantry/provider-match.ts`, `src/pantry/continuous/provider-rules.ts`, `tests/api/connected.test.mjs`, `tests/app/stripe-clearing.test.mjs`
+**Gap.** Stripe clearing identifies a retained standalone dispute fee that explains the full difference. Stripe settings and the books agent offer a balanced correction citing the provider item and exact amount. Synthetic replay proves the ledger stays unchanged through preparation and preview, and approval posts one linked entry that clears the difference. Gusto ingestion holds unbalanced payrolls and matches supported debits. The $41.20 Gusto tax-debit explanation and proposal, provider-detail follow-up, Square/PayPal/Shopify coverage and payroll liability reconciliation remain open.
 
 #### AGENT-005 — Close with only judgment calls left
 

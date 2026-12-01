@@ -8,6 +8,7 @@ import { entryStatements, type Line } from '../journal'
 import { syncCheckout } from '../stripe'
 import { categoryOf, intentOf, isPayout, sourceOf } from './provider'
 import { hold } from './store'
+import { DISPUTE_FEE_REVIEW, isDisputeFee } from './dispute-fees'
 
 const REFUNDS = new Set(['refund', 'refund_failure', 'payment_refund', 'payment_failure_refund', 'dispute', 'dispute_reversal', 'partial_capture_reversal'])
 const FEES = new Set(['fee', 'stripe_fee', 'stripe_fx_fee', 'fee_refund'])
@@ -23,7 +24,7 @@ export async function confirmInvoices(env: Bindings, db: D1Database) {
 }
 
 export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger: string, bankLedger: string, invoiceErrors: string[]) {
-  const item = await one(db, 'SELECT * FROM pt_stripe_clearing_items WHERE id = ?', bt.id)
+  const item = await one(db, 'SELECT * FROM pt_stripe_clearing_items WHERE id = ? AND account_id = ?', bt.id, s.account_id)
   if (!item || item.entry_id) return false
   const defer = async (reason: string) => { await hold(db, bt.id, reason); return false }
   if (item.currency !== 'usd') return defer(`Stripe item is in ${item.currency.toUpperCase()}; Pantry keeps US-dollar books.`)
@@ -32,6 +33,8 @@ export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger:
   const owned=await adoptStripeEventMovement(db,s,item,balanceLedger)
   if(owned!==null)return owned
   if(item.reason)return false
+  if (item.event_date >= s.payouts_from && item.net_cents < 0 && (item.amount_cents === 0 || item.fee_cents === 0)
+    && isDisputeFee(item.type, item.source_id)) return defer(DISPUTE_FEE_REVIEW)
   const dimensions = await processorDimensions(db)
   const category = categoryOf(bt), source = sourceOf(bt), intent = intentOf(bt)
   const isCharge = category === 'charge' || bt.type === 'charge' || bt.type === 'payment'

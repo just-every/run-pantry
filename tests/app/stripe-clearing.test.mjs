@@ -5,8 +5,8 @@ import { providerWorker } from './provider-worker.mjs'
 import { TOKEN } from './worker.mjs'
 import { clearingProvider } from '../providers/stripe-clearing.mjs'
 
-test('REPORT-005 / PROC-003 missing Stripe refund is named on close and settings, then disappears when repaired at 1440 and 390',async t=>{
-  const provider=clearingProvider(),app=await providerWorker({bindings:{},outbound:provider.outbound});t.after(()=>app.close())
+async function connectedStripe(t,provider){
+  const app=await providerWorker({bindings:{},outbound:provider.outbound});t.after(()=>app.close())
   const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']});t.after(()=>browser.close())
   const owner=await browser.newContext()
   assert.equal((await owner.request.post(`${app.origin}/auth/bootstrap`,{headers:{origin:app.origin},data:{token:TOKEN,displayName:'Rosa Rivera'},maxRedirects:0})).status(),303)
@@ -17,6 +17,11 @@ test('REPORT-005 / PROC-003 missing Stripe refund is named on close and settings
   const bank=await command('bank-account.save',{name:'Operating checking',institution:'Chase',accountId:acct['1000'],numberLast4:'4821',openingDate:'2026-01-01',openingBalance:'0.00'})
   await command('stripe.connect',{secretKey:'sk_test_'+'syntheticclearingfixture0123456789'})
   await command('stripe.payouts',{bankAccountId:bank.id,salesAccountId:acct['4000'],from:'2026-09-01'})
+  return {app,browser,owner}
+}
+
+test('REPORT-005 / PROC-003 missing Stripe refund is named on close and settings, then disappears when repaired at 1440 and 390',async t=>{
+  const provider=clearingProvider(),{app,browser,owner}=await connectedStripe(t,provider)
   const storageState=await owner.storageState()
   for(const repaired of [false,true]){
     if(repaired){
@@ -81,4 +86,25 @@ test('REPORT-005 / PROC-003 missing Stripe refund is named on close and settings
       assert.deepEqual(errors,[]);await context.close()
     }
   }
+})
+
+test('AGENT-004 Stripe settings leads from the named dispute fee to its approval and a clearing tie', async t => {
+  const { app, owner } = await connectedStripe(t, clearingProvider({ missingRefund: false, disputeFee: true }))
+  const page = await owner.newPage()
+  const path = '/app/settings/stripe'
+  await page.goto(app.origin + path)
+  const clearing = page.locator('.clearing-status')
+  await clearing.getByText('Unbooked Stripe dispute fee', { exact: true }).waitFor()
+  assert.match(await clearing.innerText(), /txn_dispute_fee.*\$5\.00.*full clearing difference/)
+  await clearing.getByRole('button', { name: 'Prepare correction' }).click()
+  await page.waitForURL('**/app/agents')
+  const proposal = page.locator('.card').filter({ hasText: 'Record Stripe dispute fee txn_dispute_fee for $5.00' })
+  await proposal.getByText(/txn_dispute_fee \(dp_clearing\).*\$5\.00 difference/).waitFor()
+  await proposal.getByRole('cell', { name: /Stripe fees/ }).waitFor()
+  await proposal.getByRole('cell', { name: /Stripe balance/ }).waitFor()
+  await proposal.getByRole('button', { name: 'Approve and post' }).click()
+  await page.getByRole('row').filter({ hasText: 'Record Stripe dispute fee txn_dispute_fee' }).getByText('Approved', { exact: true }).waitFor()
+  await page.goto(app.origin + path)
+  await clearing.getByText('Matches provider', { exact: true }).waitFor()
+  assert.equal(await clearing.getByRole('button', { name: 'Prepare correction' }).count(), 0)
 })

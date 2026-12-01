@@ -9,10 +9,12 @@ const KIND: Record<string, string> = { match: 'Bank match', journal: 'Journal en
 
 function ProposalBody({ p, accounts }: { p: D; accounts: D[] }) {
   const name = (id: string) => { const a = accounts.find(x => x.id === id); return a ? `${a.code} · ${a.name}` : id }
-  if (p.kind === 'journal' && p.payload.action) return <Details facts={{ Action: p.payload.action, Record: p.payload.id, Date: p.payload.date, ...(p.payload.allocations ? { Allocation: JSON.stringify(p.payload.allocations) } : {}) }} />
+  const fee = p.payload.action === 'stripe-dispute-fee' ? p.payload.evidence : null
+  if (p.kind === 'journal' && p.payload.action && !fee) return <Details facts={{ Action: p.payload.action, Record: p.payload.id, Date: p.payload.date, ...(p.payload.allocations ? { Allocation: JSON.stringify(p.payload.allocations) } : {}) }} />
   if (p.kind === 'journal') return <>
     <Table heads={['Account', 'Debit', 'Credit']} figures={[1, 2]}>{p.payload.lines.map((l: D, i: number) => <tr key={i}><td>{name(l.accountId)}</td><td className="fig">{l.debit ? usd(Math.round(Number(l.debit) * 100)) : ''}</td><td className="fig">{l.credit ? usd(Math.round(Number(l.credit) * 100)) : ''}</td></tr>)}</Table>
-    <blockquote className="evidence">{p.payload.passages.map((x: string, i: number) => <p key={i}>“{x}”</p>)}<footer>Quoted from the cited document. <a href={`/api/pantry/documents/${p.payload.documentId}`}>Open document</a></footer></blockquote>
+    {fee ? <p>Stripe item {fee.id}{fee.sourceId && <> ({fee.sourceId})</>} dated {day(fee.date)} explains the {usd(fee.amountCents)} difference between {usd(fee.ledgerCents)} in clearing and {usd(fee.providerCents)} at Stripe. <a href="/api/pantry/stripe/clearing" download="stripe-clearing.json">Download clearing evidence</a></p>
+      : <blockquote className="evidence">{p.payload.passages.map((x: string, i: number) => <p key={i}>“{x}”</p>)}<footer>Quoted from the cited document. <a href={`/api/pantry/documents/${p.payload.documentId}`}>Open document</a></footer></blockquote>}
   </>
   if (p.kind === 'close-packet' && p.payload.statementId) return <p>Statement balances and matched postings agree. <a href={`/app/bank?statement=${p.payload.statementId}`}>Review statement proof</a>. Approval records the reconciliation; it does not lock the period.</p>
   if (p.kind === 'close-packet') return <><p>{p.payload.notes}</p><ul>{p.payload.exceptions.map((e: string, i: number) => <li key={i}>{e}</li>)}</ul>{p.payload.monthClose && <Details facts={{ 'Mechanical work': JSON.stringify(p.payload.monthClose.mechanical), 'Statement work': JSON.stringify(p.payload.monthClose.reconciliations), 'Corrections': JSON.stringify(p.payload.monthClose.corrections), 'Schedule exceptions': JSON.stringify(p.payload.monthClose.scheduleExceptions), 'Judgment evidence': JSON.stringify(p.payload.monthClose.judgments) }} />}</>

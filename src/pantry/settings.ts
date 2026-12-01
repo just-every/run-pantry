@@ -6,6 +6,7 @@ import { memberRoles, memberPolicy, privacyView } from './access-policy/settings
 import { date, now, optionalText, requireThat, sha256, text, uid, Fault, type Data } from './core'
 import { all, audit, changed, one, q, run } from './db'
 import type { Command, Context } from './context'
+import { STRIPE_CLEARING_AGENT } from './stripe-clearing/dispute-fees'
 
 const ENTITY_TYPES = ['sole-proprietorship', 'single-member-llc', 'multi-member-llc', 's-corporation', 'c-corporation', 'partnership']
 const STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ')
@@ -175,7 +176,7 @@ export async function settingsView(c: Context): Promise<Data> {
     rolePrivacy: owner ? await privacyView(c.db) : [],
     entity: await entity(c.db),
     members: owner ? await all(c.db, 'SELECT * FROM pt_members ORDER BY email') : [],
-    agents: owner ? await all(c.db, 'SELECT id, name, created_by, created_at, active FROM pt_agents ORDER BY created_at') : [],
+    agents: owner ? await all(c.db, 'SELECT id, name, created_by, created_at, active FROM pt_agents WHERE id <> ? ORDER BY created_at', STRIPE_CLEARING_AGENT) : [],
     monthCloseSchedules: owner ? await all(c.db, 'SELECT agent_id, period, enabled FROM pt_month_close_schedules ORDER BY period, agent_id') : [],
     choices: { entityTypes: ENTITY_TYPES, states: STATES },
     // The owner address this install was set up with, which rer deploy gives a hosted Pantry unless .env.pantry names one.

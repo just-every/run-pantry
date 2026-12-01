@@ -9,7 +9,7 @@ export type Split = {
 }
 
 const REFUNDS = new Set(['refund', 'refund_failure', 'payment_refund', 'payment_failure_refund', 'dispute', 'dispute_reversal', 'partial_capture_reversal'])
-const FEES = new Set(['fee', 'stripe_fee', 'stripe_fx_fee', 'fee_refund'])
+const FEES = new Set(['fee', 'stripe_fee', 'stripe_fx_fee', 'fee_refund', 'dispute_fee'])
 const PAYOUTS = new Set(['payout', 'payout_cancel', 'payout_failure', 'payout_reversal'])
 const intentOf = (bt: Data) => typeof bt.source === 'object' && bt.source ? (typeof bt.source.payment_intent === 'object' ? bt.source.payment_intent?.id : bt.source.payment_intent) ?? null : null
 

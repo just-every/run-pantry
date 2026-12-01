@@ -7,8 +7,9 @@ import { ledgerBankAuthority } from './access-policy/banks'
 // approval re-checks every cited record, the period lock and the approver's
 // grants at that moment. Agents never post, approve or lock.
 import { authority, who, type Actor, type Agent } from './access'
-import { date, now, optionalText, requireThat, text, uid, Fault, type Data } from './core'
-import { all, approval, assertOpen, audit, changed, one, q, run, type Sql } from './db'
+import { date, now, optionalText, requireThat, text, uid, usd, Fault, type Data } from './core'
+import { all, approval, assertOpen, audit, changed, guard, one, q, run, type Sql } from './db'
+import { processorDimensions } from './dimensions/processor'
 import { entryStatements, parseLines } from './journal'
 import { matchInput, matchPlan } from './matching'
 import { closeState } from './close'
@@ -16,6 +17,7 @@ import { completion, reconciliationState, reconciliationFingerprint } from './re
 import type { Command, Context } from './context'
 import { projectedBooks } from './effects/projection'
 import { effectsGuard, previewEffects } from './effects/preview'
+import { disputeFeeEvidence, disputeFeeGuard, STRIPE_CLEARING_AGENT, STRIPE_DISPUTE_FEE_ACTION } from './stripe-clearing/dispute-fees'
 
 type Ref = { kind: string; id: string; revision?: string }
 const REF_TABLES: Record<string, { table: string; revision: boolean }> = {
@@ -48,6 +50,11 @@ async function citedRefs(db: D1Database, refs: Ref[]) {
 
 export async function stillCurrent(db: D1Database, refs: Ref[]) {
   for (const r of refs) {
+    if (r.kind === 'stripe-item') {
+      const evidence = await disputeFeeEvidence(db)
+      if (!evidence || evidence.id !== r.id || evidence.revision !== r.revision) return false
+      continue
+    }
     const t = REF_TABLES[r.kind]
     const row = await one(db, `SELECT ${t.revision ? 'revision' : "'' AS revision"} FROM ${t.table} WHERE id = ?`, r.id)
     if (!row || (t.revision && row.revision !== r.revision)) return false
@@ -101,15 +108,59 @@ async function checkPayload(db: D1Database, actor: Actor, kind: string, payload:
 }
 
 export async function fileProposal(db: D1Database, actor: Agent, b: Data) {
-  const kind = text(b.kind, 'Kind'), summary = text(b.summary, 'Summary', 300)
+  const kind = text(b.kind, 'Kind')
   requireThat(b.payload && typeof b.payload === 'object' && !Array.isArray(b.payload), 'Payload is an object')
   requireThat(JSON.stringify(b.payload).length <= 100_000, 'Payload is too large')
+  if (kind === 'journal' && b.payload.action === STRIPE_DISPUTE_FEE_ACTION) return prepareDisputeFee(db, actor, b.payload)
+  const summary = text(b.summary, 'Summary', 300)
   const checked = await checkPayload(db, actor, kind, b.payload)
   const refs = await citedRefs(db, [...checked.refs, ...(Array.isArray(b.refs) ? b.refs : [])])
   const id = uid()
   await run(db, [authority(actor, 'record'),
     q("INSERT INTO pt_proposals (id, agent_id, kind, summary, payload, refs, status, created_at, revision) VALUES (?, ?, ?, ?, ?, ?, 'proposed', ?, ?)", id, actor.id, kind, summary, JSON.stringify(b.payload), JSON.stringify(refs), now(), uid()),
     audit(who(actor), 'proposal.file', 'proposal', id, { kind, summary })])
+  return proposal(db, id)
+}
+
+async function prepareDisputeFee(db: D1Database, actor: Actor, b: Data) {
+  requireThat(actor.kind !== 'integration', 'A person or books agent must prepare the correction', 403)
+  const itemId = text(b.id, 'Stripe item')
+  const evidence = await disputeFeeEvidence(db)
+  requireThat(evidence && evidence.id === itemId && evidence.revision === b.revision,
+    'The retained Stripe dispute fee no longer explains the full clearing difference; refresh the evidence', 409)
+  const { revision, ...fee } = evidence
+  const dimensions = await processorDimensions(db)
+  const amount = (fee.amountCents / 100).toFixed(2)
+  const memo = `Stripe dispute fee ${fee.id}`
+  const payload = {
+    action: STRIPE_DISPUTE_FEE_ACTION, date: fee.date, memo, evidence: fee,
+    lines: [
+      { ...dimensions.coding('fees'), accountId: fee.feeAccountId, debit: amount },
+      { ...dimensions.coding('clearing'), accountId: fee.clearingAccountId, credit: amount },
+    ],
+  }
+  const lines = await parseLines(db, payload.lines)
+  const accounts = await citedRefs(db, lines.map(l => ({ kind: 'account', id: l.accountId })))
+  const refs = JSON.stringify([{ kind: 'stripe-item', id: fee.id, revision }, ...accounts])
+  const agentId = actor.kind === 'agent' ? actor.id : STRIPE_CLEARING_AGENT
+  const pending = "SELECT id FROM pt_proposals WHERE agent_id = ? AND status = 'proposed' AND refs = ?"
+  const scope = [authority(actor, 'record'), ...await ledgerBankAuthority(db, actor, [fee.clearingAccountId], 'record')]
+  const id = uid(), summary = `Record Stripe dispute fee ${fee.id} for ${usd(fee.amountCents)}`
+  const principal = actor.kind === 'person' ? [q(`INSERT INTO pt_agents (id, name, token_hash, created_by, created_at, active, revision)
+      VALUES (?, 'Pantry', ?, ?, ?, 0, ?) ON CONFLICT(id) DO NOTHING`, agentId, `disabled:${agentId}`, actor.email, now(), uid())] : []
+  try {
+    await run(db, [...scope, disputeFeeGuard(fee.id, revision), ...dimensions.guards,
+      guard(`NOT EXISTS (${pending})`, agentId, refs), ...principal,
+      q(`INSERT INTO pt_proposals (id, agent_id, kind, summary, payload, refs, status, created_at, revision)
+        VALUES (?, ?, 'journal', ?, ?, ?, 'proposed', ?, ?)`, id, agentId, summary, JSON.stringify(payload), refs, now(), uid()),
+      audit(who(actor), 'proposal.file', 'proposal', id, { kind: 'journal', summary, stripeItem: fee.id })])
+  } catch (error) {
+    if (!(error instanceof Fault) || error.status !== 409) throw error
+    const saved = await one(db, pending, agentId, refs)
+    if (!saved || !await stillCurrent(db, JSON.parse(refs))) throw error
+    await run(db, [...scope, disputeFeeGuard(fee.id, revision)])
+    return proposal(db, saved.id)
+  }
   return proposal(db, id)
 }
 
@@ -123,14 +174,22 @@ export async function proposal(db: D1Database, id: string) {
  * and audit timestamps differ. The approver's date applies to every new entry. */
 async function correctionPlan(db: D1Database, actor: Actor, p: Data, selectedDate?: string, preview = false) {
   const reading = preview ? await projectedBooks(db, [], { unlocked: true }) : db
-  if (p.kind === 'journal' && p.payload.action) return mechanicalActionPlan(reading, actor, p.payload, selectedDate)
+  const stripeFee = p.kind === 'journal' && p.payload.action === STRIPE_DISPUTE_FEE_ACTION
+  if (p.kind === 'journal' && p.payload.action && !stripeFee) return mechanicalActionPlan(reading, actor, p.payload, selectedDate)
   if (p.kind === 'journal') {
     const day = date(selectedDate ?? p.payload.date, 'Correction date')
     if (!preview) await assertOpen(db, day)
     const lines = await parseLines(db, p.payload.lines), id = uid()
     const approvalGuards = preview ? [] : [...approvalAuthority(actor, 'journal', lines.reduce((n, l) => n + l.debit, 0)), ...await ledgerBankAuthority(db, actor, lines.map(l => l.accountId), 'post')]
-    return { id, day, dates: [day], statements: [...approvalGuards, ...entryStatements({ id, date: day, memo: text(p.payload.memo, 'Description', 500), sourceKind: 'manual', sourceId: p.payload.correctsEntryId ?? null,
-      preparedBy: `agent:${p.agent_name}`, preparedKind: 'agent', proposalId: p.id, documentId: p.payload.documentId, lines }, actor.email)] }
+    const item = stripeFee ? p.refs.find((r: Ref) => r.kind === 'stripe-item') : null
+    if (stripeFee) requireThat(item?.revision, 'The correction is missing its Stripe citation', 409)
+    const sourceGuard = item && !preview ? [disputeFeeGuard(item.id, item.revision)] : []
+    const link = item && !preview ? [
+      q("UPDATE pt_stripe_clearing_items SET status = 'posted', reason = '', entry_id = ? WHERE id = ? AND account_id = ? AND entry_id IS NULL", id, item.id, p.payload.evidence.providerAccount),
+      changed(), audit(who(actor), 'stripe.clearing', 'stripe-item', item.id, { type: p.payload.evidence.type, net: -p.payload.evidence.amountCents, entryId: id, proposal: p.id }),
+    ] : []
+    return { id, day, dates: [day], statements: [...approvalGuards, ...sourceGuard, ...entryStatements({ id, date: day, memo: text(p.payload.memo, 'Description', 500), sourceKind: item ? 'bank' : 'manual', sourceId: item?.id ?? p.payload.correctsEntryId ?? null,
+      preparedBy: `agent:${p.agent_name}`, preparedKind: 'agent', proposalId: p.id, documentId: p.payload.documentId, lines }, actor.email), ...link] }
   }
   const input = matchInput(p.payload)
   const bankLines = await all(db, `SELECT posted_date FROM pt_bank_lines WHERE id IN (${input.bankLineIds.map(() => '?').join(',')})`, ...input.bankLineIds)
@@ -174,7 +233,7 @@ const decide: Command = { need: 'record', async run(c, b) {
   let effectGuard: Sql[] = []
   let correction: Awaited<ReturnType<typeof correctionPlan>> | undefined
   if (p.kind === 'journal' || p.kind === 'match') {
-    if (p.kind === 'journal' && !p.payload.action) requireThat(c.actor.kind === 'person' && (c.actor.role === 'owner' || c.actor.grants.post), 'Posting is not part of your role', 403)
+    if (p.kind === 'journal' && (!p.payload.action || p.payload.action === STRIPE_DISPUTE_FEE_ACTION)) requireThat(c.actor.kind === 'person' && (c.actor.role === 'owner' || c.actor.grants.post), 'Posting is not part of your role', 403)
     const effects = await proposalEffects(c.db, c.actor, p, b.date ? date(b.date, 'Correction date') : undefined)
     requireThat(b.previewToken === effects.token, 'The books, locks, issued reports or correction date changed; review the effects again before approving', 409)
     requireThat(!effects.locks.length, `Reopen ${effects.locks.map(l => l.name).join(', ')} before approving this correction, or choose an open correction date`, 409)
@@ -190,7 +249,7 @@ const decide: Command = { need: 'record', async run(c, b) {
   } else if (p.kind === 'match') {
     const plan = correction!
     await run(c.db, [authority(c.actor, 'record'), ...effectGuard, ...plan.statements, ...mark('approved', 'match', plan.id), audit(who(c.actor), 'proposal.approve', 'proposal', p.id, { kind: p.kind, match: plan.id, correctionDate: plan.day, previewToken: b.previewToken })])
-  } else if (p.kind === 'journal' && p.payload.action) {
+  } else if (p.kind === 'journal' && p.payload.action && p.payload.action !== STRIPE_DISPUTE_FEE_ACTION) {
     const plan = correction!
     await run(c.db, [...effectGuard, ...plan.statements, ...mark('approved', p.payload.action === 'allocate-payment' ? 'payment' : p.payload.action === 'post-bill' ? 'bill' : p.payload.action.includes('invoice') ? 'invoice' : 'journal', plan.id), audit(who(c.actor), 'proposal.approve', 'proposal', p.id, { action: p.payload.action, result: plan.id, previewToken: b.previewToken })])
   } else if (p.kind === 'journal') {
@@ -217,7 +276,11 @@ const decide: Command = { need: 'record', async run(c, b) {
   return proposal(c.db, p.id)
 } }
 
-export const proposalCommands: Record<string, Command> = { 'proposal.preview': preview, 'proposal.decide': decide }
+export const proposalCommands: Record<string, Command> = {
+  'proposal.preview': preview,
+  'proposal.decide': decide,
+  'proposal.stripe-dispute-fee': { need: 'record', run: (c, b) => prepareDisputeFee(c.db, c.actor, b) },
+}
 
 export async function proposalsView(db: D1Database) {
   const rows = await all(db, 'SELECT p.*, a.name AS agent_name FROM pt_proposals p JOIN pt_agents a ON a.id = p.agent_id ORDER BY CASE p.status WHEN \'proposed\' THEN 0 ELSE 1 END, p.created_at DESC, p.id LIMIT 200')
@@ -242,6 +305,7 @@ export async function agentContext(c: Context, period?: string) {
     documents,
     billsMissingEvidence: await all(c.db, "SELECT b.id, b.reference, b.bill_date, b.total_cents, b.revision FROM pt_bills b WHERE b.status = 'posted' AND b.evidence_waived IS NULL AND NOT EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind = 'bill' AND d.linked_id = b.id)"),
     close: period ? await closeState(c.db, period) : null,
+    stripeDisputeFee: await disputeFeeEvidence(c.db),
     proposals: (await proposalsView(c.db)).filter(p => p.agent_id === c.actor.id),
   }
 }
