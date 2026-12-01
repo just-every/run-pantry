@@ -23,14 +23,16 @@ test('INVOICE-007 timer survives a reload and bills 6.5 hours at the catalog rat
   const service = await call('item.save', { name: 'Brand design hour', kind: 'service', rate: '125.00', accountId: income, taxCategory: 'non-taxable' })
 
   const page = await owner.newPage()
-  await page.clock.install({ time: new Date('2026-10-21T08:59:00Z') })
-  await page.clock.pauseAt(new Date('2026-10-21T09:00:00Z'))
+  // It is already tomorrow in the browser when the timer starts in New York.
+  await page.clock.install({ time: new Date('2026-10-21T23:59:00Z') })
+  await page.clock.pauseAt(new Date('2026-10-22T00:00:00Z'))
   await page.goto(`${origin}/app/time`)
   await page.getByRole('button', { name: 'Use timer', exact: true }).click()
   const form = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Track time', exact: true }) })
   await form.getByLabel('Customer', { exact: true }).selectOption(customer.id)
   await form.getByLabel('Project', { exact: true }).selectOption(project.id)
   await form.getByLabel('Service item', { exact: true }).selectOption(service.id)
+  await form.getByLabel('Work notes', { exact: true }).fill('Private design notes')
   await form.getByRole('button', { name: 'Start timer', exact: true }).click()
   const elapsed = page.getByRole('timer', { name: 'Elapsed time' })
   await expect(elapsed).toHaveText('00:00:00')
@@ -41,14 +43,37 @@ test('INVOICE-007 timer survives a reload and bills 6.5 hours at the catalog rat
   await page.clock.fastForward('02:30:00')
   await expect(elapsed).toHaveText('06:30:00')
 
+  // Two concurrent requests submit the same stop. Neither answer reaches the tab.
+  let stop, stopResponses
+  const stopUrl = '**/command/time.save'
+  await page.route(stopUrl, async route => {
+    stop = route.request().postDataJSON()
+    stopResponses = await Promise.all([
+      route.fetch(),
+      owner.request.post(`${origin}/api/pantry/command/time.save`, { headers: { origin }, data: stop }),
+    ])
+    await route.abort()
+  })
+  await page.getByRole('button', { name: 'Stop and save timer', exact: true }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  for (const response of stopResponses) assert.equal(response.status(), 200, await response.text())
+  const committed = await stopResponses[0].json()
+  assert.deepEqual(await stopResponses[1].json(), committed)
+  await page.unroute(stopUrl)
+  await page.clock.fastForward('01:00:00')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Stopped timer', exact: true })).toBeVisible()
+  await expect(elapsed).toHaveText('06:30:00')
+
   const [saved] = await Promise.all([
     page.waitForResponse(r => r.url().endsWith('/command/time.save')),
-    page.getByRole('button', { name: 'Stop and save timer', exact: true }).click(),
+    page.getByRole('button', { name: 'Save stopped timer', exact: true }).click(),
   ])
   assert.equal(saved.status(), 200, await saved.text())
-  const entry = await saved.json(), stop = saved.request().postDataJSON()
-  assert.deepEqual([entry.person_email, entry.customer_id, entry.project_id, entry.item_id, entry.work_date, entry.minutes],
-    [state.actor.email, customer.id, project.id, service.id, '2026-10-21', 390])
+  const entry = await saved.json()
+  assert.deepEqual(entry, committed)
+  assert.deepEqual([entry.person_email, entry.customer_id, entry.project_id, entry.item_id, entry.work_date, entry.minutes, entry.note],
+    [state.actor.email, customer.id, project.id, service.id, '2026-10-21', 390, 'Private design notes'])
   const recorded = page.getByRole('row').filter({ hasText: service.name })
   await expect(recorded.getByRole('cell', { name: '6.50', exact: true })).toBeVisible()
   await expect(recorded.getByText('Waiting for invoice', { exact: true })).toBeVisible()
@@ -77,6 +102,11 @@ test('INVOICE-007 timer survives a reload and bills 6.5 hours at the catalog rat
   assert.match(billed[0].description, /Brand design hour · Brand refresh · 2026-10-21/)
   assert.deepEqual([billed[0].quantity_milli, billed[0].unit_cents, billed[0].amount_cents], [6500, 12500, 81250])
   await expect(page.getByText(billed[0].description, { exact: true })).toBeVisible()
+  await call('invoice.approve', { id: first.id, revision: first.revision })
+  const issued = await call('invoice.issue', { id: first.id })
+  assert.equal(issued.status, 'issued')
+  assert.deepEqual(issued.lines.filter(l => l.item_id === service.id), billed)
+  assert.ok(issued.lines.every(l => !l.description.includes('Private design notes')))
 
   assert.deepEqual(await call('time.save', stop), entry, 'retrying a completed stop returns the same entry even after invoicing')
   await call('time.save', { ...stop, elapsedMinutes: 391 }, 409)

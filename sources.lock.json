@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1e11d2933f85d78f63dbb7765b95e38f853c88f45b90f3a6e07a781e9139984a",
+      "sha256": "436ecf70b066c7a2be521bb37c7f50a1ec3281b8ef127310b2c0424df627aa97",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "dc771ec7035272ea5569d5d40f587a958fd5cb1da90f9f109d48626ba69f7ef7",
+      "sha256": "43631de67d14767688ac1e7b251947be8470b410496ba07a1a5087e1c29db24e",
       "executable": false
     },
     "DEMO.md": {
@@ -5932,7 +5932,7 @@
       "executable": false
     },
     "src/pantry/time/commands.ts": {
-      "sha256": "866c29341d9d7508db89db1a05221255cfb6a2a4d6c5acfec6b87f955b3f44bc",
+      "sha256": "55d712a9c5defb3f8b462484f206e888a926496246a480ddd15d6cdb6c51a1c8",
       "executable": false
     },
     "src/pantry/time/invoicing.ts": {
@@ -6972,7 +6972,7 @@
       "executable": false
     },
     "src/ui/time.tsx": {
-      "sha256": "0d7ae3da25e87e760612e400e3fb685bea2b99cbc951d2bd17ad6b70c19461ca",
+      "sha256": "fec7c9b2516f4ef75d6d2be91d05b00cf13a4a1d938b765b7d991f04efd611ef",
       "executable": false
     },
     "src/ui/tip.tsx": {
@@ -7572,7 +7572,7 @@
       "executable": false
     },
     "tests/app/time-timer.test.mjs": {
-      "sha256": "f1a8ca1310294166ae05b5d3492d859f8c87c83453000d1a8dad5fb3b0652a54",
+      "sha256": "32d44b0740f5e30300ba73fd75e46a24681357a628092fa3cf526b6892f87175",
       "executable": false
     },
     "tests/app/transfers.test.mjs": {

@@ -756,7 +756,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 3. Bring in Harvest time entries through INTEG-005 to INTEG-009 and see them wait on that customer's next invoice the same way.
 
 **Evidence.** `tests/app/time-timer.test.mjs`, `tests/app/access001-journey.mjs`, `tests/api/access001-journey.mjs`
-**Gap.** Time can be entered by hand or timed in the browser. A clock-controlled journey reloads a running timer, records 6.5 hours against the selected customer, project and service, and verifies billing at the catalog rate exactly once across two invoices. Bill and feed line markup and imported time from the named integrations remain open.
+**Gap.** Time can be entered by hand or timed in a browser tab. The timer uses the business calendar at start. A clock-controlled journey reloads a running timer, retries its stop after a lost response, and records 6.5 hours against the selected customer, project and service. It verifies one billed line at the catalog rate on the issued invoice and no repeat on the next draft. Bill and feed line markup and imported time from the named integrations remain open.
 
 #### INVOICE-008 — Statements, late fees, write-offs and refunds
 

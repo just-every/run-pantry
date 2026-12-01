@@ -52,8 +52,7 @@ function ActiveTimer({ timer, data, setTimer, reload }: { timer: Timer; data: D;
   </Card>
 }
 
-function TimeRecorder({ data, actor, reload }: { data: D; actor: D; reload: () => Promise<void> }) {
-  const storageKey = `pantry:time:${actor.email}`
+function TimeRecorder({ data, actor, storageKey, reload }: { data: D; actor: D; storageKey: string; reload: () => Promise<void> }) {
   const [timer, setTimerState] = useState(() => readTimer(storageKey))
   const [timerMode, setTimerMode] = useState(!!timer)
   const [customer, setCustomer] = useState(''), [saved, setSaved] = useState(0)
@@ -68,7 +67,9 @@ function TimeRecorder({ data, actor, reload }: { data: D; actor: D; reload: () =
     <Form key={saved} label={timerMode ? 'Start timer' : 'Record hours'} submit={async b => {
       if (!timerMode) return command('time.save', b)
       const { personEmail, customerId, projectId, itemId, note } = b
-      setTimer({ timerId: crypto.randomUUID(), startedAt: Date.now(), entry: { personEmail, customerId, projectId, itemId, date: today(), note } })
+      const startedAt = Date.now()
+      const date = new Intl.DateTimeFormat('en-CA', { timeZone: data.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(startedAt)
+      setTimer({ timerId: crypto.randomUUID(), startedAt, entry: { personEmail, customerId, projectId, itemId, date, note } })
     }} onDone={async () => {
       setCustomer('')
       if (!timerMode) { setSaved(n => n + 1); await reload() }
@@ -79,7 +80,7 @@ function TimeRecorder({ data, actor, reload }: { data: D; actor: D; reload: () =
       <Field key={customer} label="Project" name="projectId" empty="Choose project" options={choose(data.projects.filter((p: D) => p.customer_id === customer))} required />
       <Field label="Service item" name="itemId" empty="Choose service" options={choose(data.services)} required />
       {!timerMode && <Field label="Hours" name="hours" inputMode="decimal" required hint="Up to 24 hours per entry" />}
-      <Field label="Work notes" name="note" type="textarea" maxLength={500} />
+      <Field label="Work notes" name="note" type="textarea" maxLength={timerMode ? 500 : undefined} />
     </Form>
   </Card>
 }
@@ -87,9 +88,10 @@ function TimeRecorder({ data, actor, reload }: { data: D; actor: D; reload: () =
 export function Time() {
   const { state } = useShared(), { data, error, reload } = useView<D>('time')
   if (!data) return <Loading what="Time" error={error} />
+  const storageKey = `pantry:time:${data.recorderId}`
   return <>
     <PageHead title="Time" lead="Track or enter hours against a customer, project and service. Waiting hours join that customer's next invoice." />
-    <TimeRecorder key={state.actor.email} data={data} actor={state.actor} reload={reload} />
+    <TimeRecorder key={storageKey} data={data} actor={state.actor} storageKey={storageKey} reload={reload} />
     {state.actor.role !== 'time-only' && state.actor.can.record && <Card title="Add project"><Form label="Add project" submit={b => command('time-project.save', b)} onDone={reload} className="grid-form"><Field label="Customer" name="customerId" empty="Choose customer" options={choose(data.customers)} required /><Field label="Project name" name="name" required /></Form></Card>}
     <Card title="Recorded hours"><Table heads={['Date', 'Person', 'Customer / project', 'Service', 'Hours', 'Status']} empty="No time recorded yet.">{data.entries.map((t: D) => <tr key={t.id}><td>{t.work_date}</td><td>{data.people.find((p: D) => p.email === t.person_email)?.name ?? t.person_email}</td><td>{t.customer}<small className="sub">{t.project}</small></td><td>{t.service}{t.note && <small className="sub">{t.note}</small>}</td><td>{(t.minutes / 60).toFixed(2)}</td><td><Chip>{t.invoiced ? 'On invoice' : 'Waiting for invoice'}</Chip></td></tr>)}</Table></Card>
   </>
