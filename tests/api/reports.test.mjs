@@ -233,6 +233,7 @@ test('SALESTAX-002 state liability ties to the ledger and one filed return leave
   await h.command('sales-tax.save-deadline', { ...nyDates, dueDate: '2026-13-01' }, accountant, 400)
   let nyFiling = await h.command('sales-tax.save-deadline', nyDates, accountant)
   const njFiling = await h.command('sales-tax.save-deadline', njDates, accountant)
+  const november = await h.command('sales-tax.save-deadline', { ...nyDates, from: '2026-11-01', to: '2026-11-30', dueDate: '2026-12-20' }, accountant)
   await h.command('sales-tax.save-deadline', { ...nyDates, from: '2026-10-15' }, accountant, 409)
   nyFiling = await h.command('sales-tax.save-deadline', { id: nyFiling.id, revision: nyFiling.revision, basis: 'cash', dueDate: '2026-11-19' }, accountant)
   const beforeFiling = await h.view(calendarPath, viewer)
@@ -240,6 +241,7 @@ test('SALESTAX-002 state liability ties to the ledger and one filed return leave
   assert.deepEqual(beforeFiling.periods.map(p => [p.state, p.basis, p.due_date, p.owed, p.status]), [
     ['NY', 'cash', '2026-11-19', cash.states.find(s => s.state === 'NY').owed, 'overdue'],
     ['NJ', 'accrual', '2026-11-20', accrual.states.find(s => s.state === 'NJ').owed, 'due'],
+    ['NY', 'cash', '2026-12-20', 2797, 'upcoming'],
   ])
 
   // A remittance to the state shows as other movement; the tie still holds.
@@ -260,10 +262,12 @@ test('SALESTAX-002 state liability ties to the ledger and one filed return leave
   await h.command('sales-tax.record-return', { ...returnInput, revision: done.revision }, accountant, 409)
   await h.command('sales-tax.save-deadline', { id: done.id, revision: done.revision, dueDate: '2026-11-20', basis: 'cash' }, accountant, 409)
   const filed = await h.view(calendarPath)
-  assert.deepEqual(filed.periods.map(p => [p.state, p.owed, p.status, p.document_id, p.remittance_id]), [
+  assert.deepEqual(filed.periods.filter(p => p.id !== november.id).map(p => [p.state, p.owed, p.status, p.document_id, p.remittance_id]), [
     ['NJ', 994, 'due', null, null],
     ['NY', 2528, 'filed', done.document_id, remit.id],
   ])
+  const docs = (await h.view('documents')).documents.filter(d => d.linked_kind === 'sales-tax-filing')
+  assert.deepEqual(docs.map(d => [d.id, d.linked_id]), [[done.document_id, nyFiling.id]])
   const path = `/api/pantry/documents/${done.document_id}`
   assert.equal((await h.send(path)).status, 401)
   const download = await h.send(path, undefined, { cookie: accountant })

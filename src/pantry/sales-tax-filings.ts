@@ -1,10 +1,11 @@
 import { authority, who } from './access'
 import { basisOf, type Basis } from './basis'
 import type { Command, Context } from './context'
-import { date, now, requireThat, text, uid } from './core'
+import { date, requireThat, text, uid } from './core'
 import { all, audit, changed, guard, one, q, run, type Sql } from './db'
+import { businessDay, sendingSettings } from './delivery'
 import { documentStatements } from './documents'
-import { salesTaxOwedByState } from './sales-tax'
+import { salesTaxFilingLiabilities } from './sales-tax'
 import { STATES } from './states'
 
 type Filing = {
@@ -23,7 +24,7 @@ type Filing = {
 
 type Remittance = { id: string; number: number; entry_date: string; memo: string }
 
-const todayIso = () => now().slice(0, 10)
+const todayFor = async (db: D1Database) => businessDay((await sendingSettings(db)).time_zone)
 const STATE_CODE = 'EXISTS (SELECT 1 FROM pt_tax_codes WHERE state = ?)'
 const MAX_PDF_BYTES = 5_000_000
 
@@ -44,7 +45,7 @@ async function filing(db: D1Database, id: string) {
 }
 
 const liability = async (db: D1Database, row: Filing) =>
-  (await salesTaxOwedByState(db, row.period_start, row.period_end, row.basis)).get(row.state) ?? 0
+  (await salesTaxFilingLiabilities(db, [row])).get(row.id) ?? 0
 
 // A remittance is a posted, unreversed payment out of a bank or card account
 // against this state's tax liability accounts. Shared accounts are supported:
@@ -65,7 +66,7 @@ function remittanceQuery(row: Filing, owed: number, through: string, id: string 
 }
 
 export async function salesTaxCalendar(c: Context) {
-  const [rows, states] = await Promise.all([
+  const [rows, states, today] = await Promise.all([
     all<Filing & { document_name: string | null; remittance_number: number | null; remittance_reversed: string | null }>(c.db,
       `SELECT f.*, d.name AS document_name, e.number AS remittance_number, e.reversed_by_id AS remittance_reversed
        FROM pt_sales_tax_filings f
@@ -73,26 +74,20 @@ export async function salesTaxCalendar(c: Context) {
        LEFT JOIN pt_journal_entries e ON e.id = f.remittance_id
        ORDER BY f.filed_on IS NOT NULL, f.due_date, f.state, f.period_start`),
     all<{ state: string }>(c.db, "SELECT DISTINCT state FROM pt_tax_codes WHERE state <> '' ORDER BY state"),
+    todayFor(c.db),
   ])
-  const today = todayIso()
-  const totals = new Map<string, Map<string, number>>()
-  const periods = []
-  for (const row of rows) {
-    let owed = row.filed_liability_cents
-    if (owed === null) {
-      const key = `${row.period_start}|${row.period_end}|${row.basis}`
-      if (!totals.has(key)) totals.set(key, await salesTaxOwedByState(c.db, row.period_start, row.period_end, row.basis))
-      owed = totals.get(key)!.get(row.state) ?? 0
-    }
+  const totals = await salesTaxFilingLiabilities(c.db, rows.filter(row => !row.filed_on))
+  const periods = rows.map(row => {
+    const owed = row.filed_liability_cents ?? totals.get(row.id) ?? 0
     const status = row.filed_on ? 'filed' : row.due_date < today ? 'overdue' : row.due_date === today ? 'due' : 'upcoming'
-    periods.push({ ...row, owed, status })
-  }
+    return { ...row, owed, status }
+  })
   return { today, periods, states: states.map(s => s.state), canManage: canManage(c) }
 }
 
 export async function salesTaxRemittances(c: Context, id: string) {
   requireThat(canManage(c), 'Only the owner or an accountant can record a return', 403)
-  const row = await filing(c.db, id), today = todayIso()
+  const row = await filing(c.db, id), today = await todayFor(c.db)
   requireThat(!row.filed_on, 'This return is already recorded', 409)
   const owed = await liability(c.db, row)
   if (owed <= 0) return { owed, remittances: [] }
@@ -130,7 +125,7 @@ const recordReturn: Command = { need: 'record', async run(c, b) {
   requireThat(canManage(c), 'Only the owner or an accountant can record a return', 403)
   const row = await filing(c.db, text(b.id, 'Filing period'))
   requireThat(!row.filed_on && row.revision === b.revision, 'This filing period changed; reload the calendar', 409)
-  const filedOn = filingDate(b.filedOn, 'Date filed'), today = todayIso()
+  const filedOn = filingDate(b.filedOn, 'Date filed'), today = await todayFor(c.db)
   requireThat(filedOn >= row.period_end && filedOn <= today, 'Date filed must be between the period end and today')
   requireThat(await one(c.db, 'SELECT 1 FROM pt_tax_codes WHERE state = ? LIMIT 1', row.state), 'Add a sales tax code for this state or correct the filing period', 409)
   const name = text(b.name, 'PDF filename', 200)

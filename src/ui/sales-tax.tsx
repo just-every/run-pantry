@@ -2,7 +2,7 @@
 // columns when discounts were taken, and its tie to the ledger's sales tax
 // liability accounts. Every amount opens to the lines behind it.
 import { Link, useSearch } from '@tanstack/react-router'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { AskAccountant } from './ask-accountant'
 import { Chip, command, day, Field, FileInput, FileLink, Form, Loading, readFileBase64, Table, usd, useView, type D } from './kit'
 
@@ -32,7 +32,7 @@ function ReturnForm({ filing, today, onDone, onCancel }: { filing: D; today: str
   if (!v.data) return <><Loading error={v.error} what="posted remittances" />{cancel}</>
   const { owed, remittances } = v.data
   if (owed > 0 && !remittances.length) return <>
-    <p>Post the {usd(owed)} remittance against the {filing.state} sales tax liability account in Books, then return here to attach it.</p>
+    <p>Post the {usd(owed)} remittance against the {filing.state} sales tax liability account in <Link to="/app/books" search={{ tab: 'journal' }}>Journal entries</Link>, then return here to attach it.</p>
     {cancel}
   </>
   return <Form label="Record filed return" submit={async b => {
@@ -51,6 +51,8 @@ function ReturnForm({ filing, today, onDone, onCancel }: { filing: D; today: str
 function FilingCalendar({ r }: { r: D }) {
   const search = useSearch({ from: '/app/reports' }), v = useView<D>('sales-tax/calendar')
   const [editor, setEditor] = useState<{ mode: 'add' } | { mode: 'edit' | 'return'; id: string } | null>(null)
+  const editorHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (editor) editorHeading.current?.focus() }, [editor])
   const close = () => setEditor(null)
   const saved = async () => { close(); await v.reload() }
   if (!v.data) return <Loading error={v.error} what="the sales tax filing calendar" />
@@ -79,9 +81,12 @@ function FilingCalendar({ r }: { r: D }) {
     </Table>
     {canManage && !editor && (states.length ? <p><button type="button" className="btn btn-secondary" onClick={() => setEditor({ mode: 'add' })}>Add filing deadline</button></p>
       : <p className="hint">Add a state tax code under Books › Sales tax to schedule a deadline.</p>)}
-    {editor?.mode === 'add' && <DeadlineForm key="add" r={r} states={states} onDone={saved} onCancel={close} />}
-    {editor?.mode === 'edit' && filing && <DeadlineForm key={filing.id} r={r} filing={filing} states={states} onDone={saved} onCancel={close} />}
-    {editor?.mode === 'return' && filing && <ReturnForm key={filing.id} filing={filing} today={today} onDone={saved} onCancel={close} />}
+    {editor && <div className="gl-account">
+      <h4 ref={editorHeading} tabIndex={-1}>{editor.mode === 'add' ? 'New filing deadline' : editor.mode === 'edit' ? `Edit ${filing?.state} deadline` : `Record ${filing?.state} return`}</h4>
+      {editor.mode === 'add' && <DeadlineForm key="add" r={r} states={states} onDone={saved} onCancel={close} />}
+      {editor.mode === 'edit' && filing && <DeadlineForm key={filing.id} r={r} filing={filing} states={states} onDone={saved} onCancel={close} />}
+      {editor.mode === 'return' && filing && <ReturnForm key={filing.id} filing={filing} today={today} onDone={saved} onCancel={close} />}
+    </div>}
   </section>
 }
 

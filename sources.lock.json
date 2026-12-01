@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c0db4e456a163c0eaed3024ba934ddf789a6fe7e356340d611737235a4caaf94",
+      "sha256": "e52354631b3e2ebea4a84b67d373da1b772eeef934825d709fe6f965e2537140",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b771cae5c79a1e68acf1f0247f8f4d9a9256220b6a0ec2f178305fa0f8bc3d66",
+      "sha256": "8ffb862c407981e8dd3f3e6532f90e3c2feb61e38dd768d7554cd8f557ccd302",
       "executable": false
     },
     "DEMO.md": {
@@ -5760,11 +5760,11 @@
       "executable": false
     },
     "src/pantry/sales-tax-filings.ts": {
-      "sha256": "ab83d2c67cb8521557ecfee9f240330d80429ab4c8709bdf61f027ade138c1be",
+      "sha256": "5adba1d0a7060af5184db04480ee743246c70340e55337f025420d3b5b62b111",
       "executable": false
     },
     "src/pantry/sales-tax.ts": {
-      "sha256": "31b56c8ba02ed56b6219c83d25f1c1a33db2f39f394641236266986628636190",
+      "sha256": "a59285b6a6500b69f158ed22147ecb56471c2fdc0e99f43c8009e6fe3d6837e9",
       "executable": false
     },
     "src/pantry/scheduled.ts": {
@@ -6920,7 +6920,7 @@
       "executable": false
     },
     "src/ui/sales-tax.tsx": {
-      "sha256": "72e7e5b32d1601a9f5515a46f23192b2f0da303fc89180086e1057cdccd7e3b5",
+      "sha256": "5718bfde9c7f2fdd4019da2b12e2788965c9f297fdffd2c1205eb23ac3e02063",
       "executable": false
     },
     "src/ui/sales.tsx": {
@@ -7260,7 +7260,7 @@
       "executable": false
     },
     "tests/api/reports.test.mjs": {
-      "sha256": "f6f9b5e8fe3ebfb611bc93ca0c4ad7b4f22d0e5e7cc747d8e090373153dfb7d3",
+      "sha256": "34162a664343d0647cd3fb4025cf65cbb7b1c9a0d4baf8e69e0bd8b7fe87cae7",
       "executable": false
     },
     "tests/api/resources-journey.mjs": {
@@ -7549,6 +7549,10 @@
     },
     "tests/app/review.test.mjs": {
       "sha256": "8ac4743641871b808361153abfb7feba9d2b7b8707b5492cb2371d467a1d4a31",
+      "executable": false
+    },
+    "tests/app/sales-tax-filings.test.mjs": {
+      "sha256": "199668ea5d5af3d7ced7b5805af5d925c11d4e174570705d62df8f85635f99ec",
       "executable": false
     },
     "tests/app/search-journey.mjs": {
