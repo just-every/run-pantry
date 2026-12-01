@@ -7381,7 +7381,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "abd127a9356a24acaca362bf9c236da192fc396f370ea814dd5d8f19fdd2ca19",
+      "sha256": "b70da5b7da81b84145a193177412b1aed4d4f0a938f5582ea4e1430cb4067514",
       "executable": false
     },
     "tests/api/hosted-restore-flow.mjs": {
@@ -7985,7 +7985,7 @@
       "executable": false
     },
     "tests/start-worker.mjs": {
-      "sha256": "bbc26aa66542a6dfdc0e254dbaf17a29a34bc38a2c3e30c03ef1d2effadf5fe5",
+      "sha256": "11867afd1cf3fd91c96bdb7f4d46840549ab2c8582532493d56438acc40cfcc5",
       "executable": false
     },
     "tests/xlsx.mjs": {

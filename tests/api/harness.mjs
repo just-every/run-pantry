@@ -47,7 +47,13 @@ export async function harness({ bindings = {}, outbound, mailResponse, log, entr
 
     /** A request through the public door; `raw` sends a body as given (a form post) instead of JSON. */
     async function send(path, body, { cookie = '', method, headers = {}, raw } = {}) {
-      const r = await fetch(origin + path, { method: method ?? (body === undefined && raw === undefined ? 'GET' : 'POST'), headers: { ...(clock && !path.startsWith('/auth/') ? {'x-synthetic-pantry-clock':clock} : {}), host: new URL(origin).host, origin, 'content-type': 'application/json', cookie, ...headers }, ...(raw !== undefined ? { body: raw } : body === undefined ? {} : { body: JSON.stringify(body) }), redirect: 'manual' })
+      const fixtureHeaders = clock && !path.startsWith('/auth/') ? { 'x-synthetic-pantry-clock': clock } : {}
+      const r = await fetch(origin + path, {
+        method: method ?? (body === undefined && raw === undefined ? 'GET' : 'POST'),
+        headers: { ...fixtureHeaders, host: new URL(origin).host, origin, connection: 'close', 'content-type': 'application/json', cookie, ...headers },
+        body: raw === undefined && body !== undefined ? JSON.stringify(body) : raw,
+        redirect: 'manual',
+      })
       const text = await r.text()
       let value; try { value = JSON.parse(text) } catch { value = text }
       return { status: r.status, value, cookie: r.headers.get('set-cookie')?.split(';')[0], headers: r.headers }
@@ -98,7 +104,7 @@ export async function harness({ bindings = {}, outbound, mailResponse, log, entr
     }
     /** Deliver one email to the Worker's email handler, as Cloudflare Email Routing does. */
     async function email(raw, { from, to }) {
-      const r = await fetch(`${origin}/cdn-cgi/local/email?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, { method: 'POST', body: raw })
+      const r = await fetch(`${origin}/cdn-cgi/local/email?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, { method: 'POST', headers: { connection: 'close' }, body: raw })
       return { status: r.status, text: await r.text() }
     }
     /** Fire the Worker's Cron trigger. */

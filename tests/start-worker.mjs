@@ -9,13 +9,13 @@ export async function startWorker(optionsFor) {
   // its bindings with setOptions would release and then rebind the port.
   const connections = new Set()
   let workerPort, mf
-  const listener = createServer(socket => {
+  const listener = createServer({ noDelay: true }, socket => {
     if (!workerPort) return socket.destroy()
-    const upstream = connect(workerPort, host)
+    const upstream = connect({ port: workerPort, host, noDelay: true })
     connections.add(socket)
     socket.on('close', () => { connections.delete(socket); upstream.destroy() })
     socket.on('error', () => upstream.destroy())
-    upstream.on('close', () => socket.destroy())
+    upstream.on('close', () => socket.end())
     upstream.on('error', () => socket.destroy())
     socket.pipe(upstream).pipe(socket)
   })
