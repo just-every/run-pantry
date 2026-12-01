@@ -17,6 +17,7 @@ export async function learningJourney(t){
    await panel.getByLabel('Recognition expense account',{exact:true}).selectOption(expense.id);await panel.getByLabel('Check through',{exact:true}).fill('2026-10-01');await panel.getByRole('button',{name:'Check prior year',exact:true}).click()
    await panel.getByText('2026-01',{exact:true}).waitFor();assert.equal(await panel.getByText('$400.00',{exact:true}).count(),18)
    await panel.getByLabel('Maximum funding amount',{exact:true}).fill('1200.00');await panel.getByRole('button',{name:'Approve this vendor and materiality',exact:true}).click()
+   await panel.getByText('Pantry prepares drafts in Close when a newly posted payment for Synthetic Insurance funds Prepaid insurance, up to $1,200.00 per payment. Each draft needs its own posting approval.',{exact:true}).waitFor()
    await panel.getByLabel('Reviewed funding source',{exact:true}).selectOption(proposal.sources[0].id);await panel.getByRole('button',{name:'Prepare plan from payment',exact:true}).click();await panel.getByText('Human posting approval required',{exact:true}).waitFor()
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.equal(await page.locator('button').evaluateAll(buttons=>buttons.filter(b=>!b.textContent.trim()).length),0)
    if(process.env.PANTRY_PROOF_DIR){await mkdir(process.env.PANTRY_PROOF_DIR,{recursive:true});await panel.locator('h3').scrollIntoViewIfNeeded();await page.screenshot({path:`${process.env.PANTRY_PROOF_DIR}/learning-${width}.png`})}

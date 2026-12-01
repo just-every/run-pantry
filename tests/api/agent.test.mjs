@@ -180,6 +180,12 @@ test('AGENT-006 repeated resolutions yield a prior-year back-test and vendor-lim
  await h.command('learned.prepare',{id:p.id,revision:current.revision,sourceJournalId:current.sources[1].id},undefined,409)
 })
 
+test('AGENT-006 scheduled payments draft once in Close, post only with approval and stop drafting after revocation',async t=>{
+ const h=await harness({clock:'2026-10-05T12:00:00Z'});t.after(()=>h.close())
+ const {scheduledLearningJourney}=await import('./learning-journey.mjs')
+ await scheduledLearningJourney(h)
+})
+
 test('AGENT-001 100 lines obey exact standing scope, retain labels and undo, sample real actions and stop after revocation',async t=>{
  const h=await harness();t.after(()=>h.close());const {standingScenario}=await import('./standing-journey.mjs'),{bank,rule,permission}=await standingScenario(h)
  const lines=(await h.view('bank/lines')).lines

@@ -3,10 +3,11 @@ import { authority,who } from '../access'
 import { nativeApprovalAuthority } from '../access-policy/approvals'
 import { standingAuthority } from '../access-policy/banks'
 import type { Command,Context } from '../context'
-import { addDays,cents,date,now,requireThat,text,uid,type Data } from '../core'
+import { cents,date,now,requireThat,text,uid,type Data } from '../core'
 import { all,audit,changed,guard,one,q,run,type Sql } from '../db'
 import { payeeKey } from '../rules'
 import { saveRecognition } from '../recognition/commands'
+import { learnedPrepaid, monthEnd, recordApplication } from './prepaid'
 const normalized=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 function accountant(c:Context){requireThat(c.actor.kind==='person'&&['owner','accountant'].includes(c.actor.role),'An owner or accountant reviews learned schedules',403)}
 
@@ -24,7 +25,6 @@ async function history(db:D1Database):Promise<Data[]>{
 }
 async function proposal(db:D1Database,id:string){const p=await one(db,'SELECT * FROM pt_learned_recognition WHERE id=?',id);requireThat(p,'Learned recommendation not found',404);return p}
 const month=(day:string)=>Number(day.slice(0,4))*12+Number(day.slice(5,7))
-function monthEnd(day:string,n:number){const [y,m]=day.split('-').map(Number);return new Date(Date.UTC(y,m+n,0)).toISOString().slice(0,10)}
 
 export async function discoverLearning(db:D1Database){
  const rows=await history(db),groups=new Map<string,Data[]>()
@@ -63,6 +63,6 @@ const apply:Command={need:'record',async run(c,b){accountant(c);const p=await pr
  const source=(await history(c.db)).find(r=>r.vendor_id===p.vendor_id&&r.balance_account_id===p.balance_account_id&&r.source_journal_id===b.sourceJournalId);requireThat(source&&source.funded_cents<=p.max_cents,'Source is outside the approved vendor, account or materiality',409)
  const live=standingAuthority(p.approved_by,'journal',[],[p.balance_account_id,p.recognition_account_id]);requireThat(await one(c.db,`SELECT 1 WHERE ${live.sql}`,...live.params),'The recommendation approver no longer holds the posting grant',409)
  const fence=guard("EXISTS(SELECT 1 FROM pt_learned_recognition WHERE id=? AND revision=? AND status='approved' AND approved_revision=revision) AND ("+live.sql+')',p.id,p.revision,...live.params)
- const s=await saveRecognition(c,{kind:'prepaid',name:`Learned ${source.vendor_name} · ${source.posted_date}`,amount:(source.funded_cents/100).toFixed(2),startDate:monthEnd(source.posted_date,0),months:p.months,balanceAccountId:p.balance_account_id,recognitionAccountId:p.recognition_account_id,sourceJournalId:source.source_journal_id},s=>[fence,q('INSERT INTO pt_learned_applications VALUES(?,?,?,?,?)',p.id,s.id,source.source_journal_id,c.actor.email,now()),audit(who(c.actor),'learned-recognition.prepare','learned-recognition',p.id,{scheduleId:s.id,revision:s.revision,sourceJournalId:source.source_journal_id,needs:'Ordinary independent human CLOSE-002 posting approval'})]);return s
+ return saveRecognition(c,learnedPrepaid(p,source,source.posted_date),s=>[fence,...recordApplication(who(c.actor),p,s)])
 }}
 export const learningCommands:Record<string,Command>={'learned.check':check,'learned.preview':preview,'learned.approve':approve,'learned.revoke':revoke,'learned.prepare':apply}

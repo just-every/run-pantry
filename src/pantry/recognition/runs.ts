@@ -2,6 +2,7 @@ import { standingAuthority, standingFence } from '../access-policy/banks'
 import { Fault, now, requireThat, uid, type Data } from '../core'
 import { all, approval, audit, changed, guard, one, periodOpen, q, run, type AuditActor, type Sql } from '../db'
 import { entryStatements, parseLines, postStatements } from '../journal'
+import { learnedScheduler } from '../learning/prepaid'
 import { accountFences, inputLines, linesFor, schedule, snapshot, sourceFence, validateAccounts, type Installment, type Schedule } from './plan'
 
 const actor: AuditActor = { email: 'pantry:recognition', kind: 'system' }
@@ -64,7 +65,7 @@ export async function generateRecognition(db: D1Database, s: Schedule, p: Instal
   const id = uid(), revision = uid(), memo = `${s.name}: ${p.label}`
   const statements: Sql[] = [...fence(), ...approvalFences(s), ...accountFences(s), ...sourceFence(s), periodOpen(day),
     ...(origin ? [guard("EXISTS (SELECT 1 FROM pt_journal_entries WHERE id = ? AND status = 'posted' AND reversed_by_id IS NULL)", origin.id)] : []),
-    ...entryStatements({ id, revision, date: day, memo, sourceKind: origin ? 'reversal' : 'manual', sourceId: origin?.id ?? s.id, preparedBy: s.prepared_by, preparedKind: 'person', lines }),
+    ...entryStatements({ id, revision, date: day, memo, sourceKind: origin ? 'reversal' : 'manual', sourceId: origin?.id ?? s.id, preparedBy: s.prepared_by, preparedKind: s.prepared_by === learnedScheduler.email ? 'agent' : 'person', lines }),
     ...(origin ? [q('UPDATE pt_journal_entries SET reverses_id = ? WHERE id = ?', origin.id, id), changed()] : []),
     ...postStatements(id, actor.email),
     ...(origin ? [q('UPDATE pt_journal_entries SET reversed_by_id = ? WHERE id = ? AND reversed_by_id IS NULL', id, origin.id), changed()] : []),

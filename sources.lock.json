@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1c048aae78966351ec4475400e45421b98ae305508fa41c952b38de547f79069",
+      "sha256": "a31df52a1fb9fe7369c966c81bf4d6a63cbb33949852082757dddb73e24b213d",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a38c6429d7701ea0b85f2d2174e3a8ffafc152400cae16a54042c8323fe09160",
+      "sha256": "e2ef8c507a8f6e4fe8a922864bc216116121cbde61de8ddda3ad008387708168",
       "executable": false
     },
     "DEMO.md": {
@@ -164,7 +164,7 @@
       "executable": false
     },
     "docs/contract-mechanisms.md": {
-      "sha256": "8ab4fbf46ee93e3fbe21f6089b40eaffb6bb5aeb60407a1d259583098d3871ca",
+      "sha256": "e27682ff981105cba25077ab4a8812d28d9d6c228c5132468246e14dc0e83c32",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -4408,7 +4408,7 @@
       "executable": false
     },
     "src/pantry/access-policy/banks.ts": {
-      "sha256": "800d2a79afdcab34562f20df18aa4f04d7fc3ec44c2c7a3fcf7c6871564200ca",
+      "sha256": "263b92c435738e4832fa5dabbf3dc39c0d715790ad5b4c267982711c0a017615",
       "executable": false
     },
     "src/pantry/access-policy/doors.ts": {
@@ -4912,7 +4912,7 @@
       "executable": false
     },
     "src/pantry/due.ts": {
-      "sha256": "8f3f40193680110179dd84165a6bb7a9a30a2a81924260262e3c9e74c3c1baf2",
+      "sha256": "5666ae2b5024e41105c5277429f6df7e160a88387497d09d2716137e260ef314",
       "executable": false
     },
     "src/pantry/early-payment-table.ts": {
@@ -5308,7 +5308,15 @@
       "executable": false
     },
     "src/pantry/learning/index.ts": {
-      "sha256": "d48c2e32f520553abfa782aefe318e3c41809413e914bf0f02b083afba68e302",
+      "sha256": "5c7747184a3ff326c8cc7be00a75af3243e3a33bb037e5a058a0a7270cb65fbb",
+      "executable": false
+    },
+    "src/pantry/learning/prepaid.ts": {
+      "sha256": "145b568cab117a1a850cdbaf5737a3c924bbb7021eb0659a52dfe6f781e47a55",
+      "executable": false
+    },
+    "src/pantry/learning/scheduled.ts": {
+      "sha256": "6437cfb65fe61b682529d69beae8a7153597dd35b85cc5bf907ef55012401be1",
       "executable": false
     },
     "src/pantry/ledger-drill.ts": {
@@ -5560,7 +5568,7 @@
       "executable": false
     },
     "src/pantry/recognition/commands.ts": {
-      "sha256": "9a4dd2542b688aa96b0b62b42586c4281d854957a69edf58a9ed03988722c602",
+      "sha256": "4bfc300c07692c336da1338bec8d057fd759f66369f6a4a87565fd3ed935b915",
       "executable": false
     },
     "src/pantry/recognition/index.ts": {
@@ -5572,7 +5580,7 @@
       "executable": false
     },
     "src/pantry/recognition/runs.ts": {
-      "sha256": "a7cefdd811768a72efb99666ea3b5d9a76555923ecc5ba69357a4174b52d2e4d",
+      "sha256": "77da0ca9337253cb1a175e0439855a1bde34abdc7f8dcde26b34dbc84aa7e3fd",
       "executable": false
     },
     "src/pantry/recognition/view.ts": {
@@ -6736,7 +6744,7 @@
       "executable": false
     },
     "src/ui/learned-recognition.tsx": {
-      "sha256": "00ad6bbd98527c3a0d46131a06313c1125eae4f136dc399c5d3444bbb44aef54",
+      "sha256": "c8bb0bd8568a5b855f7a9d28cdab59aede39831efdf6278d521853f7f681721b",
       "executable": false
     },
     "src/ui/line-suggestions.tsx": {
@@ -7008,7 +7016,7 @@
       "executable": false
     },
     "tests/api/agent.test.mjs": {
-      "sha256": "d96c0e33582bd31f14bd496e49553b7804cf129b45ebe5c7ad1db8664f8e7d9f",
+      "sha256": "34079b917920bc539f2616b8f5e464dba7e01faad7497c228d6d9788f5461419",
       "executable": false
     },
     "tests/api/approved-write-off-journey.mjs": {
@@ -7168,7 +7176,7 @@
       "executable": false
     },
     "tests/api/learning-journey.mjs": {
-      "sha256": "ded3763f71e882d658969fef360f0a8db249dad2635a18b5e4a727a5e7fced12",
+      "sha256": "2791dfb6a3fd1389a659756a5b5462d8f92006d1fa55eed964ddc025d0dbb531",
       "executable": false
     },
     "tests/api/ledger.test.mjs": {
@@ -7480,7 +7488,7 @@
       "executable": false
     },
     "tests/app/learning-journey.mjs": {
-      "sha256": "8fd5acf5d241ce959e7ff669914563d168d3dfa29e7baab5ac08ce1e47b996f5",
+      "sha256": "7d5987f33c7ab5513dbc6ef2eeecadabf6bb393f6085e97a2a7eb6b3f5000ad3",
       "executable": false
     },
     "tests/app/mail-off-journey.mjs": {

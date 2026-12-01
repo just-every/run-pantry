@@ -22,7 +22,8 @@ function LearnedProposal({p,can,onDone}:{p:D;can:boolean;onDone:()=>Promise<void
  <Field label="Approved vendor" name="vendorId" options={[{value:p.vendor_id,label:p.vendor}]} defaultValue={p.vendor_id} required/>
  <Field label="Maximum funding amount" name="maxAmount" defaultValue={money(Math.max(...p.evidence.map((e:D)=>e.amount)))} required inputMode="decimal"/>
  </Form>}
- {can&&p.status==='approved'&&<><p>Approved only for {p.vendor}, up to {usd(p.max_cents)} per funding source. Preparing a plan does not approve its postings.</p>
+ {p.status==='approved'&&<p>Pantry prepares drafts in Close when a newly posted payment for {p.vendor} funds {p.balance_account}, up to {usd(p.max_cents)} per payment. Each draft needs its own posting approval.</p>}
+ {can&&p.status==='approved'&&<>
  <Form label="Prepare plan from payment" submit={b=>command('learned.prepare',{...b,id:p.id,revision:p.revision})} onDone={onDone}>
  <Field label="Reviewed funding source" name="sourceJournalId" options={p.sources.filter((s:D)=>!p.applications.some((a:D)=>a.source_journal_id===s.id)).map((s:D)=>({value:s.id,label:`${s.date} · ${usd(s.amount)}`}))} required/>
  </Form><Form label="Revoke this recommendation" submit={()=>command('learned.revoke',{id:p.id,revision:p.revision})} onDone={onDone} children={null}/></>}

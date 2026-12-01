@@ -22,13 +22,14 @@ export async function ledgerBankAuthority(db: D1Database, actor: Actor | AuditAc
   return bankAuthority(actor, banks.map(b => b.id), need)
 }
 
-export function standingAuthority(email: string, domain: 'bank' | 'journal' | 'invoice', bankIds: string[] = [], ledgerIds: string[] = []): Sql {
+export function standingAuthority(email: string, domain: 'bank' | 'journal' | 'invoice', bankIds: string[] = [], ledgerIds: string[] = [], journalAmount?: number): Sql {
   const roles = domain === 'invoice' ? "('bookkeeper','accountant','sales')" : "('bookkeeper','accountant')"
   return { sql: `EXISTS (SELECT 1 FROM oa_operators o WHERE lower(o.email)=lower(?) AND o.status='active'
     AND (o.role='owner' OR EXISTS (SELECT 1 FROM pt_members m WHERE lower(m.email)=lower(o.email) AND m.active=1 AND m.role IN ${roles}
       ${domain === 'bank' ? '' : 'AND m.can_post=1'}
+      ${journalAmount === undefined ? '' : 'AND (m.journal_limit_cents IS NULL OR m.journal_limit_cents >= ?)'}
       AND NOT EXISTS (SELECT 1 FROM pt_bank_accounts b WHERE (b.id IN (SELECT value FROM json_each(?)) OR b.account_id IN (SELECT value FROM json_each(?)))
         AND m.bank_accounts IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(m.bank_accounts) visible WHERE visible.value=b.id)))))`,
-    params: [email, JSON.stringify(bankIds), JSON.stringify(ledgerIds)] }
+    params: [email, ...(journalAmount === undefined ? [] : [journalAmount]), JSON.stringify(bankIds), JSON.stringify(ledgerIds)] }
 }
 export const standingFence = (condition: Sql) => guard(condition.sql, ...condition.params)

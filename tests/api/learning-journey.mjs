@@ -17,3 +17,77 @@ export async function learningScenario(h){
  const proposal=(await h.view('learned-recognition')).proposals.find(p=>p.vendor_id===vendor.id);assert.ok(proposal)
  return {acct,prepaid,expense,vendor,other,bank,proposal}
 }
+
+export async function scheduledLearningJourney(h) {
+ const {prepaid,expense,vendor,other,bank,proposal}=await learningScenario(h)
+ const asOf='2026-10-05',review={id:proposal.id,revision:proposal.revision,recognitionAccountId:expense.id,asOf}
+ const backtest=await h.command('learned.preview',review)
+ const approved=await h.command('learned.approve',{...review,vendorId:vendor.id,maxAmount:'1200',backtest:JSON.stringify(backtest)})
+ const current=approved.proposals.find(p=>p.id===proposal.id)
+ const recognition=()=>h.view('recognition?to=2026-11-30')
+ const ledger=()=>h.view('reports/trial-balance?to=2026-11-30&basis=accrual')
+ const applications=async()=>(await h.view('learned-recognition')).proposals.find(p=>p.id===proposal.id).applications
+ const cron=day=>h.cron(Date.parse(day))
+ const commandAt=async(at,action,body)=>{
+  const response=await h.send('/api/pantry/command/'+action,body,{cookie:h.owner,headers:{'x-synthetic-pantry-clock':at}})
+  assert.equal(response.status,200,JSON.stringify(response.value))
+  return response.value
+ }
+ async function recordPayments(at,opening,closing,rows){
+  const content='Date,Description,Amount\n'+rows.map(([date,name,amount])=>`${date},${name},-${amount}`).join('\n')
+  await commandAt(at,'statement.import',{bankAccountId:bank.id,fileName:'synthetic-prepaid.csv',content,opening,closing,start:rows[0][0],end:rows.at(-1)[0],confirmLast4:'4821'})
+  const {lines}=await h.view('bank/lines')
+  for(const [date,name,amount,accountId,contactId] of rows){
+   const line=lines.find(l=>l.posted_date===date&&l.description===name)
+   assert.ok(line)
+   await commandAt(at,'match.approve',{bankLineIds:[line.id],create:[{type:'fee',amount,accountId,contactId}]})
+  }
+ }
+
+ await cron('2026-10-05T12:00:05Z')
+ assert.equal((await recognition()).schedules.length,0,'historical examples still require manual preparation')
+ await recordPayments('2026-10-05T12:00:15Z','5200','899.99',[
+  ['2026-10-01',vendor.name,'1200.00',prepaid.id],
+  ['2026-10-02',vendor.name,'1200.01',prepaid.id,vendor.id],
+  ['2026-10-03',other.name,'1200.00',prepaid.id,other.id],
+  ['2026-10-04',vendor.name,'700.00',expense.id,vendor.id],
+ ])
+ const before=await ledger()
+ const original=(await recognition()).fundingSources.find(s=>s.entry_date==='2026-10-01'&&s.account_id===prepaid.id)
+ assert.ok(original,'the eligible payment is already posted before the scheduler runs')
+ await Promise.all([cron('2026-10-31T12:00:00Z'),cron('2026-10-31T12:00:00Z')])
+ await cron('2026-10-31T12:30:00Z')
+ const drafts=(await recognition()).schedules
+ assert.equal(drafts.length,1,'only the one payment within all approved bounds has a draft')
+ const [draft]=drafts
+ assert.equal(draft.source_journal_id,original.journal_id)
+ assert.equal(draft.source_line_id,original.line_id)
+ assert.equal(draft.balance_account_id,prepaid.id)
+ assert.equal(draft.recognition_account_id,expense.id)
+ assert.equal(draft.amount_cents,120000)
+ assert.equal(draft.kind,'prepaid')
+ assert.equal(draft.status,'awaiting-approval')
+ assert.equal(draft.approved_revision,null)
+ assert.deepEqual(draft.plan.map(p=>[p.date,p.amount_cents]),[['2026-10-31',40000],['2026-11-30',40000],['2026-12-31',40000]])
+ const applied=await applications()
+ assert.equal(applied.length,1)
+ assert.equal(applied[0].schedule_id,draft.id)
+ assert.equal(applied[0].applied_by,'pantry:learned-recognition')
+ assert.deepEqual(await ledger(),before,'draft preparation leaves the posted ledger intact')
+
+ await commandAt('2026-11-01T11:30:00Z','recognition.approve',{id:draft.id,revision:draft.revision})
+ await cron('2026-11-01T12:00:00Z')
+ const after=await ledger(),balance=(report,id)=>report.rows.find(row=>row.id===id)?.net??0
+ assert.equal(balance(after,prepaid.id),balance(before,prepaid.id)-40000)
+ assert.equal(balance(after,expense.id),balance(before,expense.id)+40000)
+ assert.deepEqual((await recognition()).schedules[0].runs_list.map(run=>run.entry_date),['2026-10-31'])
+
+ await commandAt('2026-11-02T12:00:00Z','learned.revoke',{id:current.id,revision:current.revision})
+ await recordPayments('2026-11-06T12:00:00Z','899.99','299.99',[['2026-11-05',vendor.name,'600.00',prepaid.id,vendor.id]])
+ await cron('2026-11-30T12:00:00Z')
+ const {schedules:final,fundingSources}=await recognition()
+ assert.ok(fundingSources.some(s=>s.entry_date==='2026-11-05'&&s.account_id===prepaid.id&&!s.allocated_schedule_id))
+ assert.deepEqual(final.map(s=>s.id),[draft.id],'revocation stops later payments from creating drafts')
+ assert.deepEqual(final[0].runs_list.map(run=>run.entry_date),['2026-10-31','2026-11-30'],'the independent approval still applies to the existing plan')
+ assert.equal((await applications()).length,1)
+}

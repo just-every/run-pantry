@@ -4,28 +4,34 @@ import { ledgerBankAuthority } from '../access-policy/banks'
 import { authority, who } from '../access'
 import { businessDay, sendingSettings } from '../delivery'
 import { date, now, optionalText, requireThat, text, uid, type Data } from '../core'
-import { approval, audit, changed, guard, one, q, run, type Sql } from '../db'
+import { approval, audit, changed, guard, one, q, run, type AuditActor, type Sql } from '../db'
 import type { Command, Context } from '../context'
 import { accountFences, parsePlan, schedule, snapshot, sourceFence, validateAccounts, type Schedule } from './plan'
 import { approvalFences, generateRecognition } from './runs'
 
 const today = async (db: D1Database) => businessDay((await sendingSettings(db)).time_zone)
 
-export async function saveRecognition(c:Context,b:Data,extra:Sql[]|((s:Schedule)=>Sql[]) = []) {
-  const p = await parsePlan(c.db, b), before = b.id ? await schedule(c.db, text(b.id, 'Schedule')) : null
+export function saveRecognition(c: Context, b: Data, extra: (s: Schedule) => Sql[] = () => []) {
+  return writeRecognition(c.db, who(c.actor), b, async s => [
+    authority(c.actor, 'record'), ...await ledgerBankAuthority(c.db, c.actor, [s.balance_account_id, s.recognition_account_id]),
+  ], extra)
+}
+
+/** Both request and scheduled writers supply the authority to check in the write batch. */
+export async function writeRecognition(db: D1Database, actor: AuditActor, b: Data, authorize: (s: Schedule) => Sql[] | Promise<Sql[]>, after: (s: Schedule) => Sql[]) {
+  const p = await parsePlan(db, b), before = b.id ? await schedule(db, text(b.id, 'Schedule')) : null
   if (before) {
     requireThat(before.revision === b.revision, 'Schedule changed; reload', 409)
-    requireThat(!await one(c.db, "SELECT 1 FROM pt_recognition_runs WHERE schedule_id = ? AND status = 'posted'", before.id), 'A schedule with successful postings cannot change; create a separate correcting or new plan', 409)
+    requireThat(!await one(db, "SELECT 1 FROM pt_recognition_runs WHERE schedule_id = ? AND status = 'posted'", before.id), 'A schedule with successful postings cannot change; create a separate correcting or new plan', 409)
   }
-  const s: Schedule = { ...p, id: before?.id ?? uid(), revision: uid(), prepared_by: c.actor.email, status: 'awaiting-approval' }
+  const s: Schedule = { ...p, id: before?.id ?? uid(), revision: uid(), prepared_by: actor.email, status: 'awaiting-approval' }
   const fields = [s.kind, s.name, s.balance_account_id, s.recognition_account_id, s.amount_cents, s.start_date, s.months, JSON.stringify(s.plan), s.source_journal_id, s.source_line_id, s.source_date, ...dimensionValues(s),s.prepared_by, s.revision, now()]
-  await run(c.db, [authority(c.actor, 'record'), ...await ledgerBankAuthority(c.db, c.actor, [s.balance_account_id, s.recognition_account_id]), ...accountFences(s), ...sourceFence(s),
+  await run(db, [...await authorize(s), ...accountFences(s), ...sourceFence(s),
     ...(before ? [guard("NOT EXISTS (SELECT 1 FROM pt_recognition_runs WHERE schedule_id = ? AND status = 'posted')", s.id),
       q("UPDATE pt_recognition_schedules SET kind = ?, name = ?, balance_account_id = ?, recognition_account_id = ?, amount_cents = ?, start_date = ?, months = ?, plan = ?, source_journal_id = ?, source_line_id = ?, source_date = ?, class_name=?,location_name=?,project_name=?,prepared_by = ?, revision = ?, updated_at = ?, status = 'awaiting-approval', approved_by = NULL, approved_revision = NULL, approved_snapshot = NULL WHERE id = ? AND revision = ?", ...fields, s.id, b.revision), changed()]
       : [q("INSERT INTO pt_recognition_schedules (kind, name, balance_account_id, recognition_account_id, amount_cents, start_date, months, plan, source_journal_id, source_line_id, source_date, class_name,location_name,project_name,prepared_by, revision, updated_at, id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'awaiting-approval', ?)", ...fields, s.id, now())]),
-    ...(typeof extra==='function'?extra(s):extra),
-    audit(who(c.actor), before ? 'recognition.edit' : 'recognition.create', 'recognition', s.id, { revision: s.revision, before, after: s })])
-  return schedule(c.db, s.id)
+    ...after(s), audit(actor, before ? 'recognition.edit' : 'recognition.create', 'recognition', s.id, { revision: s.revision, before, after: s })])
+  return schedule(db, s.id)
 }
 const save:Command={need:'record',run:saveRecognition}
 
