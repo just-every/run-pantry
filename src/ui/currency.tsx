@@ -56,21 +56,21 @@ function BillRevaluation({ bill, rates, accounts, reload }: { bill: D; rates: Ra
       <Form label="Review revaluation" submit={b => command('currency.revaluation-review', { ...b, id: bill.id })} onDone={setReview}>
         <Field label="Saved month-end rate" name="rateId" value={rateId} onChange={(e: ChangeEvent<HTMLSelectElement>) => { setRateId(e.target.value); setReview(null) }} required options={closingRates} />
         <Field label="Unrealized exchange gain or loss account" name="accountId" value={accountId} onChange={(e: ChangeEvent<HTMLSelectElement>) => { setAccountId(e.target.value); setReview(null) }} required options={accounts} />
-      </Form> : <p>{closingRates.length ? 'Add an income or expense account for unrealized exchange gains and losses to the chart.' : 'There is no unused saved month-end rate for this bill. An owner can save one above.'}</p>
+      </Form> : <p>{closingRates.length ? 'Add an income or expense account for unrealized exchange gains and losses to the chart.' : 'There is no unused saved month-end rate for this bill. An owner can save one under Dated source rate.'}</p>
       : <p>Revaluation requires a recorded bill whose confirmed foreign balance is still fully open.</p>}
     {pending && <section aria-label="Revaluation review">
       <p>{usd(pending.carryingCents)} at issue · {usd(pending.revaluedCents)} at month end · <strong>{gainLoss(pending.loss - pending.gain)}</strong></p>
       <p>{pending.rate.source}{pending.rate.override_reason ? ` · ${pending.rate.override_reason}` : ''}</p>
       {(pending.loss || pending.gain) > 0 && <>
-        <p role="status">Waiting for approval</p>
+        <p role="status">{pending.canApprove ? 'Waiting for approval' : pending.approvalBlock}</p>
         <ReviewJournal date={pending.date} title="Revaluation journal" lines={pending.lines} accounts={pending.accounts} />
         <ReviewJournal date={pending.reversalDate} title="Reversal journal" lines={pending.reversalLines} accounts={pending.accounts} />
-        {pending.canApprove ? <Action key={pending.revision} tone="primary" run={async () => {
+        {pending.canApprove && <Action key={pending.revision} tone="primary" run={async () => {
           await command('currency.revaluation-approve', { id: bill.id, rateId: pending.rate.id, accountId: pending.accounts[1].id, revision: pending.revision })
           setReview(null)
           setRateId('')
           await reload()
-        }}>Approve revaluation and reversal</Action> : <p>Approval requires a posting grant and sufficient journal approval limit.</p>}
+        }}>Approve revaluation and reversal</Action>}
       </>}
     </section>}
     {bill.revaluations.length > 0 && <Table heads={['Month end', 'Rate source', 'Exchange difference', 'Revaluation', 'Reversal']} caption="Approved revaluations">
@@ -80,6 +80,24 @@ function BillRevaluation({ bill, rates, accounts, reload }: { bill: D; rates: Ra
         <td>{day(p.reversal_date)} · <a href={`/app/reports?record=entry:${p.reversal_id}`}>Posted reversal {p.reversal_number}</a></td>
       </tr>)}
     </Table>}
+  </>
+}
+
+function RateComparison({ worksheet, rates, canAttest, reload }: {
+  worksheet: D; rates: RateOption[]; canAttest: boolean; reload: () => Promise<void>
+}) {
+  const [comparison, setComparison] = useState<D | null>(null)
+  return <>
+    <Form label={canAttest ? 'Retain rate comparison' : 'Preview rate comparison'} submit={b =>
+      command('currency.preview', { ...b, id: worksheet.id, retain: canAttest })
+    } onDone={async result => {
+      if (canAttest) await reload()
+      else setComparison(result)
+    }}>
+      <Field label="Comparison date" name="date" type="date" required />
+      <Field label="New dated rate" name="rateId" required options={rates} />
+    </Form>
+    {comparison && <p role="status">{day(comparison.date)} · {usd(comparison.newHomeCents)} at the saved rate · {gainLoss(-comparison.unrealizedGainCents)} · {comparison.source}</p>}
   </>
 }
 
@@ -118,10 +136,7 @@ export function Currency() {
           {d.changed && ' The original record changed since confirmation.'}</p>
         <a href={`/app/reports?record=${d.kind}:${d.target_id}`}>Open original record</a>
         {d.kind === 'bill' && <BillRevaluation bill={d} rates={matchingRates} accounts={accounts} reload={view.reload} />}
-        {data.canAttest && <Form label="Retain rate comparison" submit={b => command('currency.preview', { ...b, id: d.id, retain: true })} onDone={view.reload}>
-          <Field label="Comparison date" name="date" type="date" required />
-          <Field label="New dated rate" name="rateId" required options={matchingRates} />
-        </Form>}
+        <RateComparison worksheet={d} rates={matchingRates} canAttest={data.canAttest} reload={view.reload} />
         {d.previews.length > 0 && <><Table heads={['Comparison date', 'USD at new rate', 'Gain / loss', 'Reversal date']} caption="Retained rate comparisons">
           {d.previews.map((p: D) => <tr key={p.id}><td>{day(p.as_of)}</td><td>{usd(p.detail.newHomeCents)}</td><td>{gainLoss(-p.detail.unrealizedGainCents)}</td><td>{day(p.detail.revaluation.reversesOn)}</td></tr>)}
         </Table>{d.previews.map((p: D) => <Details key={p.id} facts={p.detail} />)}</>}

@@ -7,6 +7,11 @@ import type { Data } from './core'
 type Kind = 'receivable' | 'payable'
 const live = (p = 'p') => `(${p}.reversal_id IS NULL OR EXISTS (SELECT 1 FROM pt_journal_entries r WHERE r.id = ${p}.reversal_id AND r.entry_date > ?))`
 
+/** Keep a later-voided bill open on historical dates before its reversal. */
+export const billOpenAt = `(b.status = 'posted' OR (b.opening = 1 AND b.status <> 'void') OR
+  (b.status = 'void' AND EXISTS (SELECT 1 FROM pt_journal_entries j
+    JOIN pt_journal_entries r ON r.id = j.reversed_by_id WHERE j.id = b.journal_id AND r.entry_date > ?)))`
+
 /** Allocations counted against open items as of a date (a reversed payment or voided credit stops counting from its date). */
 export const appliedAsOf = (db: D1Database, kind: Kind, asOf: string) => all(db, `SELECT a.id, a.source_kind, a.source_id, a.target_id, a.amount_cents, a.allocation_date FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id
   WHERE a.target_kind = ? AND a.allocation_date <= ? AND (a.source_kind = 'credit' OR ${live()}) AND (a.voided_on IS NULL OR a.voided_on > ?) ORDER BY a.allocation_date, a.created_at, a.id`, kind === 'receivable' ? 'invoice' : 'bill', asOf, asOf, asOf)

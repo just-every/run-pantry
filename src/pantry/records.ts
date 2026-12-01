@@ -125,11 +125,16 @@ async function recordData(db: D1Database, kind: string, id: string) {
   }
   requireThat(kind === 'entry', 'Unknown record', 404)
   const e = await entry(db, id)
+  const revaluation = await one(db, `SELECT d.target_id AS bill_id FROM pt_currency_bill_revaluations x
+    JOIN pt_currency_documents d ON d.id = x.document_id WHERE x.journal_id = ? OR x.reversal_id = ?`, id, id)
   const source = e.source_kind === 'reversal' ? ref('entry', e.source_id, 'The entry this reverses')
     : labels.vendorCreditEntries.has(e.source_id) ? null : ['invoice', 'credit'].includes(e.source_kind) ? ref('invoice', e.source_id, 'Source record') : e.source_kind === 'bill' ? ref('bill', e.source_id, 'Source record') : e.source_kind === 'payment' ? ref('payment', e.source_id, 'Source record') : null
-  const links = [source, e.reversed_by_id ? ref('entry', e.reversed_by_id, 'Reversed by') : null].filter(Boolean)
+  const links = [source, e.reversed_by_id ? ref('entry', e.reversed_by_id, 'Reversed by') : null,
+    revaluation ? ref('bill', revaluation.bill_id, 'Bill used for the exchange revaluation') : null].filter(Boolean)
   return { kind, id, title: labels.label('entry', id), date: e.entry_date, status: e.status, total: e.lines.reduce((s: number, l: Data) => s + l.debit_cents, 0),
-    lines: [], entries: [await entryView(db, id)], links, documents: docs.forRecords([{ kind: 'entry', id }], e.document_id), bank: bank.forEntry(id) }
+    lines: [], entries: [await entryView(db, id)], links,
+    documents: docs.forRecords([{ kind: 'entry', id }, ...(revaluation ? [{ kind: 'bill' as const, id: revaluation.bill_id }] : [])], e.document_id),
+    bank: bank.forEntry(id) }
 }
 
 /** Report and export share the exact same transaction and evidence reader. */

@@ -2,8 +2,9 @@ import { allowed, who } from '../access'
 import { approvalAuthority, approvalRoute } from '../access-policy/approvals'
 import { controlAccount } from '../accounts'
 import type { Command, Context } from '../context'
-import { addDays, requireThat, sha256, text, uid, type Data } from '../core'
+import { addDays, monthName, requireThat, sha256, text, uid, type Data } from '../core'
 import { all, approval, assertOpen, audit, changed, guard, one, q, run } from '../db'
+import { dimensionRefusal } from '../dimensions'
 import { entryStatements, postStatements, type Line } from '../journal'
 import { bill } from '../payables'
 import { currencyReader, homeAmount, savedRate } from './worksheets'
@@ -63,13 +64,20 @@ async function review(c: Context, b: Data) {
     lines, reversalLines,
   }
   const revision = await sha256(JSON.stringify([preview, native.revision, payable.revision, account.revision]))
-  return { preview, revision, native, account, payable, canApprove: difference !== 0 && allowed(actor, 'post') && !approvalRoute(actor, 'journal', Math.abs(difference)) }
+  return { preview, revision, native, account, payable, actor, difference }
 }
 
 export const revaluationCommands: Record<string, Command> = {
   'currency.revaluation-review': { need: 'read', async run(c, b) {
-    const { preview, revision, canApprove } = await review(c, b)
-    return { ...preview, revision, canApprove }
+    const { preview, revision, actor, difference } = await review(c, b)
+    const locked = await all<{ id: string }>(c.db, `SELECT id FROM pt_periods WHERE status = 'locked'
+      AND (? BETWEEN start_date AND end_date OR ? BETWEEN start_date AND end_date) ORDER BY id`, preview.date, preview.reversalDate)
+    const coding = await dimensionRefusal(c.db, preview.lines.map(line => line.accountId), {})
+    const approvalBlock = locked.length ? `Reopen ${locked.map(period => monthName(period.id)).join(' and ')} before posting.`
+      : coding ? `${coding}. Select an unrealized exchange account that allows an unassigned posting.`
+      : !allowed(actor, 'post') || approvalRoute(actor, 'journal', Math.abs(difference))
+        ? 'Approval requires a posting grant and a sufficient journal approval limit.' : null
+    return { ...preview, revision, approvalBlock, canApprove: difference !== 0 && approvalBlock === null }
   } },
   'currency.revaluation-approve': { need: 'post', async run(c, b) {
     const { preview, revision, native, account, payable } = await review(c, b)

@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6eb19a780bae5a3dbebc0ea3e5778793480fbb666734365e5d30f2c162d582d7",
+      "sha256": "cb5724462c1c29dd25fc118a0664da2e992ef45b136056f0ec0d0a1731861b75",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b3a9ceb583c0b20041f23c199d55a78cb57a8e7d328a1272d677f8cba3237d2d",
+      "sha256": "1cf6a001d552b7d8633cff190b7c1207a67a3b16245bc4c3895d4890b6579682",
       "executable": false
     },
     "DEMO.md": {
@@ -933,6 +933,10 @@
     },
     "migrations/core/0126_currency_bill_revaluations.sql": {
       "sha256": "fe5dad4e3a559500f15299056e02bb1cc8e4f37ef2b05456632c78705a3a8b8b",
+      "executable": false
+    },
+    "migrations/core/0127_currency_revaluation_source.sql": {
+      "sha256": "99d369e52352db02da5f70024da78d064ae42b822e840ee7db87492ab3516a51",
       "executable": false
     },
     "migrations/rewrites.json": {
@@ -4660,7 +4664,7 @@
       "executable": false
     },
     "src/pantry/currency/revaluation.ts": {
-      "sha256": "5effabd9a7e81a7992b4903fceb85bfdb0694fe31be0206c32a429a3a123b2ea",
+      "sha256": "90f294f9398cf03f2f7ab55c2de7cc8b0c4035d3546786496fd7c8e9795d805a",
       "executable": false
     },
     "src/pantry/currency/worksheets.ts": {
@@ -4832,7 +4836,7 @@
       "executable": false
     },
     "src/pantry/db.ts": {
-      "sha256": "ec4bec3e0088871dd6c22a92df8558e45c90bd1d6a307cfca841e546e20edc79",
+      "sha256": "139536f66e0f4d898056316c4da8fd47ddb4bdd12e7acffa922970ef92fe131d",
       "executable": false
     },
     "src/pantry/dedicated-report-export.ts": {
@@ -4872,7 +4876,7 @@
       "executable": false
     },
     "src/pantry/dimensions/open-items.ts": {
-      "sha256": "db8382947fd8c040809fe9212db608f16f4659b14cd92524bb870e12ccacd9db",
+      "sha256": "6802618d50ef3121ba0176b5e3060b655cd7d7f189826f849e7098da5a77929b",
       "executable": false
     },
     "src/pantry/dimensions/processor.ts": {
@@ -5352,7 +5356,7 @@
       "executable": false
     },
     "src/pantry/open-items.ts": {
-      "sha256": "c5c0128a2b04e459516d5efb7ddc26789fa5a500dc77ae6ab7832acf2a130fa8",
+      "sha256": "cd7d1b172955cc998ea53ddf606e7316e576540f64aa76762767f1b79a42200c",
       "executable": false
     },
     "src/pantry/package-files.ts": {
@@ -5600,7 +5604,7 @@
       "executable": false
     },
     "src/pantry/record-evidence.ts": {
-      "sha256": "70acd074d5de057f4ab3e7b450b243633b371a9def591c3d8411e141755fd716",
+      "sha256": "5273446d1a89d4cd7d574d374ba59b3d5fdf668b211a00b67bbe2226bf45cec3",
       "executable": false
     },
     "src/pantry/recorded-payments.ts": {
@@ -5608,7 +5612,7 @@
       "executable": false
     },
     "src/pantry/records.ts": {
-      "sha256": "17d9193ff2e0475c9fbd51acf2a739ee07d61eedd41604857c7da5f2472c6654",
+      "sha256": "6b0c231bb7b1abefad385625b762a40e659ae04ecbc6135ad417b9418490b518",
       "executable": false
     },
     "src/pantry/recurring-bills.ts": {
@@ -5756,7 +5760,7 @@
       "executable": false
     },
     "src/pantry/reports.ts": {
-      "sha256": "fd760428188838115b9182db96ef7fc3f984184657a7c429fe79cb4cc8e9514a",
+      "sha256": "ae9bd1664b782d78b799017d1a0ea4aea8c0a98110a415d47df981e87131e3ab",
       "executable": false
     },
     "src/pantry/review.ts": {
@@ -6584,7 +6588,7 @@
       "executable": false
     },
     "src/ui/currency.tsx": {
-      "sha256": "cca0d0d3f1b92d7fc05b5290507a131bc6fbe34b4bf135950524689cb73e8c7a",
+      "sha256": "e6dd90e3d03505210b8695bfe8a432d89d1b5c9c95ac0d1ea9af0a3939b6aabe",
       "executable": false
     },
     "src/ui/custom-report-drill.tsx": {
@@ -7084,7 +7088,7 @@
       "executable": false
     },
     "tests/api/currency.test.mjs": {
-      "sha256": "a9d9626d44a25c746e3fccf0ad2f2acb91cc6d5b1cafaed32b12ff2aba23599a",
+      "sha256": "d8be2ce9b329d54abd6587fc0c806542e3d22958379e3a51e2d4c791d8e2f881",
       "executable": false
     },
     "tests/api/custom-reports.test.mjs": {
@@ -7432,7 +7436,7 @@
       "executable": false
     },
     "tests/app/currency.test.mjs": {
-      "sha256": "527ae56372bcb4139997cc1377b48a8dc3e63405380abe7d208a95ff763276d1",
+      "sha256": "0b47b6e63c299c55cf982cf8f760868f4f739e35395fe5ae075517e7d70ee680",
       "executable": false
     },
     "tests/app/custom-reports.test.mjs": {
@@ -7696,11 +7700,11 @@
       "executable": false
     },
     "tests/restore/journey.mjs": {
-      "sha256": "a81cf0944a03499aa0006b23bdc2137388120eb3ba19ec777fe6af5757f551bb",
+      "sha256": "5c1d85bd49c972b9cdd786c2979c1090c2a34be0a809ff46a501956d1066932e",
       "executable": false
     },
     "tests/restore/restore.test.mjs": {
-      "sha256": "1f88061234e11069006edc349533f05e5bc4b7a639619abf702a256ddbe6475e",
+      "sha256": "9461d7497fb6235cc7c55468d42cc2cf01f0b9283f7e584fdd3d5df40b3f5e5a",
       "executable": false
     },
     "tests/runtime.mjs": {

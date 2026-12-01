@@ -4,7 +4,7 @@
 import { all } from '../db'
 import { cashLines } from '../basis'
 import { afterTaxShares } from '../discounts'
-import { unappliedRows, appliedAsOf } from '../open-items'
+import { unappliedRows, appliedAsOf, billOpenAt } from '../open-items'
 import type { Data } from '../core'
 import { inDimension, type DimensionScope } from './scope'
 
@@ -26,7 +26,7 @@ export async function dimensionOpenItems(db:D1Database,kind:'receivable'|'payabl
   const lines=invoiceLines.filter(l=>l.invoice_id===i.id),after=afterTaxShares(lines,JSON.parse(i.discounts??'[]'),i.after_tax_discount_cents)
   add(i,i.kind,i.total_cents,lines.map((l,n)=>({...l,amount:l.amount_cents-(l.discount_cents??0)+l.tax_cents-(after[n]??0)})))
  }
- const bills=await all(db,"SELECT * FROM pt_bills WHERE (status='posted' OR (opening=1 AND status<>'void')) AND bill_date<=?",asOf)
+ const bills=await all(db,`SELECT b.* FROM pt_bills b WHERE ${billOpenAt} AND b.bill_date<=?`,asOf,asOf)
  const billLines=await all(db,'SELECT * FROM pt_bill_lines ORDER BY bill_id,line_no')
  for(const b of bills)add(b,'bill',b.total_cents,billLines.filter(l=>l.bill_id===b.id).map(l=>({...l,amount:l.amount_cents})))
  for(const v of await all(db,'SELECT * FROM pt_vendor_credits WHERE credit_date<=?',asOf))add(v,'vendor-credit',v.amount_cents,[{...v,amount:v.amount_cents}])
