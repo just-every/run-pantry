@@ -7508,7 +7508,7 @@
       "executable": false
     },
     "tests/app/move-in-journey.mjs": {
-      "sha256": "e921150da4ecfb14f7bb3a0e7b43835f060b6e9593d63d24aa3d5c63113e07f0",
+      "sha256": "5373a9204b73e388be979c3ee3b3218383c9775e64d91f33340b4a49593d4517",
       "executable": false
     },
     "tests/app/nexus.test.mjs": {

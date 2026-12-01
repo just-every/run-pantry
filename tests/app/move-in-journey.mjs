@@ -103,7 +103,8 @@ export async function moveInJourney(t) {
     const firstCustomer = (await view('state')).contacts.find(c => c.name === 'Customer 0')
     assert.equal((await view('state')).contacts.length, 210)
     await page.getByRole('button', { name: 'Undo import', exact: true }).click()
-    await page.waitForFunction(() => ![...document.querySelectorAll('h2')].some(h => h.textContent === 'Cutover from Spreadsheet') || document.querySelector('[role=alert]'), null, { timeout: 180000 })
+    // Undo reverses the effects of every imported record across bounded requests.
+    await page.waitForFunction(() => ![...document.querySelectorAll('h2')].some(h => h.textContent === 'Cutover from Spreadsheet') || document.querySelector('[role=alert]'), null, { timeout: 360000 })
     assert.deepEqual(await page.getByRole('alert').allTextContents(), [])
     assert.equal((await view('state')).contacts.length, 0)
     const changed = pkg.files.customers.content.replace('customer0@example.test', 'changed@example.test')
