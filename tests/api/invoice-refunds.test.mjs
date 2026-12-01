@@ -21,7 +21,7 @@ async function setup(t) {
     amount, bankAccountId: bank.id, allocations: [{ targetId: invoice.id, amount }] })
   const selection = (invoice, quantity) => ({ invoiceId: invoice.id, date: '2026-10-01', cashAccountId: cash.id,
     lines: [{ lineId: invoice.lines[0].id, quantity }] })
-  return { h, item, issue, pay, selection, tax }
+  return { h, bank, customer, item, issue, pay, selection, tax }
 }
 
 test('SALES-002 records an approved itemized cash refund without changing the paid invoice or aging', async t => {
@@ -61,6 +61,7 @@ test('SALES-002 records an approved itemized cash refund without changing the pa
   assert.deepEqual(journal.lines.map(l => [l.account_code, l.debit_cents, l.credit_cents]), [
     ['4000', 10000, 0], ['2200', 1000, 0], ['1010', 0, 11000],
   ])
+  await h.command('journal.reverse', { id: journal.id, date: '2026-10-01' }, h.owner, 409)
   assert.deepEqual(await aging(), before)
   const sales = await h.view('sales')
   assert.deepEqual(at(sales.invoiceRefunds, r => r.id === receipt.id), receipt)
@@ -68,6 +69,45 @@ test('SALES-002 records an approved itemized cash refund without changing the pa
   assert.deepEqual([paid.status, paid.open_cents, paid.total_cents, paid.revision], ['issued', 0, 25000, invoice.revision])
   const excess = await h.command('invoice-refund.prepare', selection(invoice, '1.001'), preparer, 409)
   assert.match(excess.error, /exceeds the remaining quantity/)
+})
+
+test('SALES-002 checks native bank scope, payment ceilings and the live credit limit at atomic self-approval', async t => {
+  const { h, bank, customer, item, issue, pay, selection } = await setup(t)
+  const invoice = await issue([item('Private order', '2', '100', 'exempt')])
+  await pay(invoice, '200')
+  const preparer = await h.member('refund-crew@example.test', 'bookkeeper', { canPost: true, paymentLimit: '125' })
+  const scoped = await h.member('scoped@example.test', 'accountant', { canPost: true, bankAccounts: [bank.id] })
+  const capped = await h.member('capped@example.test', 'accountant', { canPost: true, paymentLimit: '75' })
+  const request = selection(invoice, '1')
+  await h.command('invoice-refund.prepare', request, scoped, 403)
+  const draft = await h.command('invoice-refund.prepare', request, preparer)
+  const version = { id: draft.id, revision: draft.revision }
+  assert.deepEqual((await h.view('sales', scoped)).invoiceRefunds, [])
+  await h.command('invoice-refund.approve', version, scoped, 403)
+  await h.command('invoice-refund.approve', version, capped, 403)
+  const limitId = 'role:bookkeeper'
+  const setLimit = (credit, revision) => h.command('issuing-limit.save', { id: limitId, credit, revision })
+  const limit = async () => (await h.view('state', preparer)).settings.issuingLimits.effective.revision
+  await setLimit('150')
+  const staleLimit = await limit()
+  await h.command('invoice-refund.approve', { ...version, limitRevision: staleLimit }, preparer, 403)
+  await setLimit('80', staleLimit)
+  await h.command('invoice-refund.post', { ...version, limitRevision: staleLimit }, preparer, 409)
+  await h.command('invoice-refund.post', { ...version, limitRevision: await limit() }, preparer, 403)
+  assert.equal(at((await h.view('sales')).invoiceRefunds, r => r.id === draft.id).status, 'draft')
+  await setLimit('150', await limit())
+  const expectedLimit = await limit()
+  const recorded = await h.command('invoice-refund.post', { ...version, limitRevision: expectedLimit }, preparer)
+  assert.deepEqual([recorded.status, recorded.approved_by, recorded.number], ['recorded', 'refund-crew@example.test', 'RR-0001'])
+  const evidence = await h.db.prepare("SELECT at, approval_id, detail FROM pt_audit WHERE action = 'invoice-refund.post' AND subject_id = ?").bind(recorded.id).first()
+  assert.ok(evidence.approval_id)
+  assert.equal(JSON.parse(evidence.detail).selfApproval.limitRevision, expectedLimit)
+  const daily = await h.view(`self-approved?day=${evidence.at.slice(0, 10)}&person=refund-crew%40example.test`)
+  assert.equal(at(daily.documents, r => r.id === recorded.id).number, 'RR-0001')
+
+  const next = await h.command('invoice-refund.prepare', request, preparer)
+  const preview = await h.command('erasure.preview', { kind: 'contact', id: customer.id })
+  assert.equal(at(preview.blockers, b => b.id === next.id).kind, 'invoice-refund')
 })
 
 test('SALES-002 reserves quantities atomically and caps fractional refunds at discounted net and tax', async t => {

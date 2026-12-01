@@ -27,6 +27,7 @@ const FIELDS: Record<string, string[]> = {
   pt_stripe_payments: ['payer_email','method_brand','method_bank','return_reason'],
   pt_terminal_payments: ['description','tax_reason'],
   pt_customer_refunds: ['reason'],
+  pt_invoice_refunds: ['lines'],
   pt_estimate_deliveries: ['recipient','detail'],
   pt_customer_deposits: ['reference','memo'],
   pt_questions: ['title', 'question', 'why', 'facts', 'choices', 'pending', 'answer', 'emailed_to', 'email_detail'],
@@ -119,6 +120,10 @@ export async function eraseCopies(db: D1Database, input: Input) {
       const set: Data = {}
       for (const field of fields) {
         if (identity.includes(field)) { if (row[field] === input.id) set[field] = input.marker }
+        else if (table === 'pt_invoice_refunds' && field === 'lines') {
+          const lines = JSON.parse(row.lines) as Data[]
+          set.lines = JSON.stringify(lines.map(line => ({ ...line, description: scrub(line.description, input.values, input.marker) })))
+        }
         else set[field] = replacement(row[field], field, input)
       }
       if (table === 'pt_autopay_mail_controls') {

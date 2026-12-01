@@ -35,8 +35,10 @@ export function InvoiceRefunds({ invoice, receipts, onDone }: { invoice: D; rece
       <Field label="Cash account" name="cashAccountId" options={cashAccounts} required />
     </Form> : <p>Add a cash asset account to the chart of accounts to record a cash refund.</p>)}
     {receipts.map(r => {
-      const self = canSelfApprove(state, { ...r, kind: 'credit', total_cents: r.amount_cents })
-      const mayApprove = actor.role === 'owner' || (!correction && (r.prepared_by !== actor.email || self))
+      const withinPaymentLimit = actor.policy?.paymentLimit == null || r.amount_cents <= actor.policy.paymentLimit
+      const self = actor.role !== 'owner' && !correction && withinPaymentLimit
+        && canSelfApprove(state, { ...r, kind: 'credit', total_cents: r.amount_cents })
+      const mayApprove = withinPaymentLimit && (actor.role === 'owner' || (!correction && r.prepared_by !== actor.email))
       return <section key={r.id} className="details">
         <h3>{r.number ? `Refund receipt ${r.number}` : 'Cash refund'} <Chip>{r.status}</Chip></h3>
         <p>{r.customer_name} · {r.invoice_number} · {day(r.refund_date)} · {r.cash_account_name} · {usd(r.amount_cents)}</p>
@@ -46,9 +48,13 @@ export function InvoiceRefunds({ invoice, receipts, onDone }: { invoice: D; rece
         {r.journal_id && <a href={`/app/reports?record=${encodeURIComponent(`entry:${r.journal_id}`)}`}>View refund journal entry</a>}
         {mayManage && actor.can.post && <div className="row-actions">
           {r.status === 'draft' && (mayApprove
-            ? <Action run={() => change('approve', r, { limitRevision: state.settings.issuingLimits.effective?.revision })}>Approve item refund</Action>
-            : <span className="hint">A second person with the posting grant must approve this refund.</span>)}
-          {r.status === 'approved' && <><span className="hint">Record the refund after you return the cash.</span><Action run={() => change('post', r)}>Record cash refund</Action></>}
+            ? <Action run={() => change('approve', r)}>Approve item refund</Action>
+            : self ? <><span className="hint">Record the refund after you return the cash.</span><Action
+              run={() => change('post', r, { limitRevision: state.settings.issuingLimits.effective.revision })}>Approve and record cash refund</Action></>
+              : <span className="hint">{withinPaymentLimit ? 'A second person with the posting grant must approve this refund.' : 'Ask the owner to handle this refund.'}</span>)}
+          {r.status === 'approved' && (withinPaymentLimit
+            ? <><span className="hint">Record the refund after you return the cash.</span><Action run={() => change('post', r)}>Record cash refund</Action></>
+            : <span className="hint">Ask the owner to record this refund.</span>)}
           {['draft', 'approved'].includes(r.status) && <Action run={() => change('cancel', r)}>Cancel item refund</Action>}
         </div>}
       </section>

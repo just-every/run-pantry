@@ -11,9 +11,9 @@ An issued invoice never changes. To correct one, choose **Issue a credit**, whic
 
 ### Refund items on a paid invoice
 
-Open the paid invoice and choose **Refund invoice items**. Enter the quantities to return, select your cash-on-hand asset account, and choose **Prepare item refund**. Review the net and tax amounts calculated from the original sale, then approve the refund. For a team member without a self-approval allowance, a second person with the posting grant approves it.
+Open the paid invoice and choose **Refund invoice items**. Enter the quantities to return, select your cash-on-hand asset account, and choose **Prepare item refund**. Review the net and tax amounts calculated from the original sale. The owner or a second person with the posting grant approves the refund. If your credit limit covers the refund, you can approve and record it in one step. A correction to an invoice you self-approved requires another approver.
 
-After returning the cash, choose **Record cash refund**. Pantry issues an RR-numbered receipt on the invoice with a link to the journal entry. The invoice stays paid and its receivables aging is unchanged.
+After returning the cash, choose **Record cash refund** or **Approve and record cash refund**, as applicable. Pantry issues an RR-numbered receipt on the invoice with a link to the journal entry. The invoice stays paid and its receivables aging is unchanged. Ask the owner to handle a refund above your payment approval limit.
 
 ## Send it, and Pantry follows up
 

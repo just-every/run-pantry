@@ -54,6 +54,8 @@ export async function erasurePreview(c: Context, input: Data) {
     blockers.push(...credits.map(r=>({kind:'credit',id:r.id,reason:'unapplied open balance'})))
     blockers.push(...(await all(c.db,`SELECT DISTINCT r.id FROM pt_recurring_journals r,json_each(r.lines) l WHERE r.status IN ('active','awaiting-approval') AND (json_extract(l.value,'$.contactId')=? OR json_extract(l.value,'$.contact_id')=?)`,id,id)).map(r=>({kind:'recurring-journal',id:r.id,reason:'active recurring template'})))
     blockers.push(...(await all(c.db,"SELECT id FROM pt_customer_refunds WHERE customer_id=? AND status IN ('draft','approved','pending')",id)).map(r=>({kind:'customer-refund',id:r.id,reason:'refund requires completion or cancellation'})))
+    blockers.push(...(await all(c.db,`SELECT r.id FROM pt_invoice_refunds r JOIN pt_invoices i ON i.id = r.invoice_id
+      WHERE i.customer_id = ? AND r.status IN ('draft', 'approved')`,id)).map(r=>({kind:'invoice-refund',id:r.id,reason:'refund requires completion or cancellation'})))
     const pending = await all(c.db,"SELECT p.id FROM pt_stripe_payments p JOIN pt_invoices i ON i.id=p.invoice_id WHERE i.customer_id=? AND p.status IN ('creating','open','processing','pending')",id)
     blockers.push(...pending.map(p=>({kind:'provider-payment',id:p.id,reason:'pending provider payment'})))
     blockers.push(...(await all(c.db,"SELECT id FROM pt_terminal_payments WHERE customer_id=? AND status IN ('prepared','processing')",id)).map(p=>({kind:'terminal-payment',id:p.id,reason:'pending reader payment'})))

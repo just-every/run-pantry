@@ -49,5 +49,12 @@ export async function limitsView(db: D1Database, actor: Actor) {
   return { effective: await effectiveLimit(db, actor), rows: actor.kind === 'person' && actor.role === 'owner' ? await all(db, 'SELECT * FROM pt_issuing_limits ORDER BY id') : [] }
 }
 export async function selfApprovedDocuments(db: D1Database, day: string, person: string) {
-  return all(db, "SELECT id, number, kind, total_cents, prepared_by, self_approval FROM pt_invoices WHERE self_approval IS NOT NULL AND substr(json_extract(self_approval, '$.at'), 1, 10) = ? AND (? = '' OR prepared_by = ?) ORDER BY number", day, person, person)
+  return all(db, `SELECT id, number, kind, total_cents, prepared_by, self_approval FROM pt_invoices
+    WHERE self_approval IS NOT NULL AND substr(json_extract(self_approval, '$.at'), 1, 10) = ?1 AND (?2 = '' OR prepared_by = ?2)
+    UNION ALL
+    SELECT r.id, printf('RR-%04d', r.sequence), 'invoice-refund', r.amount_cents, r.prepared_by, json_extract(a.detail, '$.selfApproval')
+    FROM pt_audit a JOIN pt_invoice_refunds r ON r.id = a.subject_id
+    WHERE a.subject_kind = 'invoice-refund' AND a.action = 'invoice-refund.post' AND json_type(a.detail, '$.selfApproval') = 'object'
+      AND substr(json_extract(a.detail, '$.selfApproval.at'), 1, 10) = ?1 AND (?2 = '' OR r.prepared_by = ?2)
+    ORDER BY number`, day, person)
 }

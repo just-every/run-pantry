@@ -1,4 +1,5 @@
 import { who } from '../access'
+import { approvalAuthority } from '../access-policy/approvals'
 import { bankAuthority } from '../access-policy/banks'
 import type { Command, Context } from '../context'
 import { date, Fault, list, now, quantity, requireThat, scale, text, uid, type Data } from '../core'
@@ -23,7 +24,9 @@ const paidInvoice = `SELECT i.id, c.id AS discount_id, c.early_detail AS discoun
     AND c.early_discount = 1 AND c.early_reversal_id IS NULL AND c.void_date IS NULL AND c.status = 'issued'
   WHERE i.id = ?1 AND i.issue_date <= ?2 AND i.kind = 'invoice' AND i.status = 'issued'
     AND i.opening = 0 AND i.void_date IS NULL AND i.journal_id IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM pt_stripe_payments p WHERE p.invoice_id = i.id AND p.disputed_cents > 0)
+    AND EXISTS (SELECT 1 FROM pt_contacts customer WHERE customer.id = i.customer_id AND customer.erased_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM pt_stripe_payments p WHERE p.invoice_id = i.id AND (p.disputed_cents > 0 OR p.refunded_cents > 0))
+    AND NOT EXISTS (SELECT 1 FROM pt_customer_refunds r WHERE r.invoice_id = i.id AND r.status IN ('approved', 'pending', 'succeeded'))
     AND NOT EXISTS (SELECT 1 FROM pt_invoices other WHERE other.credit_for = i.id
       AND other.kind = 'credit' AND other.status = 'issued' AND other.void_date IS NULL AND other.early_discount = 0)
     AND i.total_cents > COALESCE(c.total_cents, 0)
@@ -38,7 +41,7 @@ const paidInvoice = `SELECT i.id, c.id AS discount_id, c.early_detail AS discoun
 
 async function paidSource(db: D1Database, invoiceId: string, day: string) {
   const source = await one<{ discount_id: string | null; discount_detail: string | null }>(db, paidInvoice, invoiceId, day)
-  requireThat(source, 'Choose an invoice paid by the refund date with no separate sales credits', 409)
+  requireThat(source, 'Choose an invoice paid by the refund date with no separate sales credits, disputes or other refunds', 409)
   return source
 }
 
@@ -64,6 +67,8 @@ export async function invoiceRefundsView(db: D1Database) {
 }
 
 const reservations = "SELECT id, lines FROM pt_invoice_refunds WHERE invoice_id = ? AND status IN ('approved', 'recorded') ORDER BY id"
+const reservationFence = (invoiceId: string, reserved: Data[]) =>
+  guard(`(SELECT json_group_array(id) FROM (${reservations})) = ?`, invoiceId, JSON.stringify(reserved.map(r => r.id)))
 
 async function quote(db: D1Database, invoiceId: string, day: string, selections: Selection[]) {
   const source = await paidSource(db, invoiceId, day)
@@ -107,7 +112,15 @@ async function quote(db: D1Database, invoiceId: string, day: string, selections:
 
 function access(c: Context, need: 'record' | 'post') {
   requireThat(c.actor.kind === 'person', 'A person records invoice refunds', 403)
+  requireThat(c.actor.role === 'owner' || c.actor.policy?.bankAccounts === null, 'Invoice refunds require access to all bank accounts', 403)
   return bankAuthority(c.actor, [], need)
+}
+
+async function reviewedQuote(db: D1Database, row: Data) {
+  const result = await quote(db, row.invoice_id, row.refund_date, readLines(row))
+  requireThat(result.source.discount_id === row.discount_credit_id && JSON.stringify(result.lines) === row.lines,
+    'Refund amounts changed; prepare the refund again', 409)
+  return result
 }
 
 const prepare: Command = { need: 'record', async run(c, b) {
@@ -134,21 +147,19 @@ const approve: Command = { need: 'post', async run(c, b) {
   const row = await receipt(c.db, text(b.id, 'Refund receipt'))
   requireThat(row.status === 'draft' && row.revision === b.revision, 'Refund changed; reload before approving', 409)
   await assertOpen(c.db, row.refund_date)
-  const { source, original, lines, reserved } = await quote(c.db, row.invoice_id, row.refund_date, readLines(row))
-  requireThat(source.discount_id === row.discount_credit_id && JSON.stringify(lines) === row.lines, 'Refund amounts changed; prepare the refund again', 409)
+  const paymentFences = approvalAuthority(c.actor, 'payment', row.amount_cents, 'post')
   const owner = c.actor.kind === 'person' && c.actor.role === 'owner'
-  const self = !owner && row.prepared_by === c.actor.email
-    ? await withinLimit(c.db, c.actor, { ...row, kind: 'credit', total_cents: row.amount_cents, credit_for: row.invoice_id }, b.limitRevision)
-    : null
+  requireThat(owner || row.prepared_by !== c.actor.email, 'A second person must approve, or use your credit limit to approve and record together', 403)
+  const { original, reserved } = await reviewedQuote(c.db, row)
   const correction = JSON.parse(original.self_approval ?? 'null')
   requireThat(owner || correction?.person !== c.actor.email, 'A second person must approve a correction of your self-approved invoice', 403)
-  await run(c.db, [...accessFences, ...(self?.fences ?? []), periodOpen(row.refund_date), guard(`EXISTS (${cashAccounts})`, row.cash_account_id),
+  await run(c.db, [...accessFences, ...paymentFences, periodOpen(row.refund_date), guard(`EXISTS (${cashAccounts})`, row.cash_account_id),
     paidFence(row.invoice_id, row.refund_date, row.discount_credit_id),
-    guard(`(SELECT json_group_array(id) FROM (${reservations})) = ?`, row.invoice_id, JSON.stringify(reserved.map(r => r.id))),
+    reservationFence(row.invoice_id, reserved),
     q("UPDATE pt_invoice_refunds SET status = 'approved', approved_by = ?, revision = ? WHERE id = ? AND revision = ? AND status = 'draft'",
       c.actor.email, uid(), row.id, row.revision), changed(),
-    approval(who(c.actor), 'invoice-refund', row.id, row.revision, 'approve', 'approved', self?.note ?? (owner ? 'Owner approval' : 'Second-person approval')),
-    audit(who(c.actor), 'invoice-refund.approve', 'invoice-refund', row.id, { amount: row.amount_cents, selfApproval: self?.detail ?? null }),
+    approval(who(c.actor), 'invoice-refund', row.id, row.revision, 'approve', 'approved', owner ? 'Owner approval' : 'Second-person approval'),
+    audit(who(c.actor), 'invoice-refund.approve', 'invoice-refund', row.id, { amount: row.amount_cents }),
   ])
   return receiptView(await receipt(c.db, row.id))
 } }
@@ -157,8 +168,14 @@ const post: Command = { need: 'post', async run(c, b) {
   const accessFences = access(c, 'post')
   const row = await receipt(c.db, text(b.id, 'Refund receipt'))
   if (row.status === 'recorded') return receiptView(row)
-  requireThat(row.status === 'approved' && row.revision === b.revision, 'Approve this version of the refund before recording', 409)
+  const selfApprove = row.status === 'draft' && b.limitRevision != null
+  requireThat((row.status === 'approved' || selfApprove) && row.revision === b.revision, 'Approve this version of the refund before recording', 409)
   await assertOpen(c.db, row.refund_date)
+  const paymentFences = approvalAuthority(c.actor, 'payment', row.amount_cents, 'post')
+  const self = selfApprove
+    ? await withinLimit(c.db, c.actor, { ...row, kind: 'credit', total_cents: row.amount_cents, credit_for: row.invoice_id }, b.limitRevision)
+    : null
+  const quoteFences = self ? [reservationFence(row.invoice_id, (await reviewedQuote(c.db, row)).reserved)] : []
   const source = await paidSource(c.db, row.invoice_id, row.refund_date)
   requireThat(source.discount_id === row.discount_credit_id, 'The original settlement changed; prepare the refund again', 409)
   const original = await invoice(c.db, row.invoice_id)
@@ -171,13 +188,16 @@ const post: Command = { need: 'post', async run(c, b) {
   }
   lines.push({ accountId: row.cash_account_id, debit: 0, credit: row.amount_cents, memo })
   try {
-    await run(c.db, [...accessFences, periodOpen(row.refund_date), guard(`EXISTS (${cashAccounts})`, row.cash_account_id),
+    await run(c.db, [...accessFences, ...paymentFences, ...(self?.fences ?? []), ...quoteFences,
+      periodOpen(row.refund_date), guard(`EXISTS (${cashAccounts})`, row.cash_account_id),
       paidFence(row.invoice_id, row.refund_date, row.discount_credit_id),
+      ...(self ? [approval(who(c.actor), 'invoice-refund', row.id, row.revision, 'approve-post', 'approved', self.note)] : []),
       ...entryStatements({ id: journalId, date: row.refund_date, memo, sourceKind: 'bank', sourceId: row.id,
         preparedBy: row.prepared_by, preparedKind: 'person', lines }, c.actor.email),
       q(`UPDATE pt_invoice_refunds SET status = 'recorded', sequence = (SELECT COALESCE(MAX(sequence), 0) + 1 FROM pt_invoice_refunds),
-        journal_id = ?, revision = ? WHERE id = ? AND revision = ? AND status = 'approved'`, journalId, uid(), row.id, row.revision), changed(),
-      audit(who(c.actor), 'invoice-refund.post', 'invoice-refund', row.id, { journalId, amount: row.amount_cents }),
+        journal_id = ?, approved_by = COALESCE(approved_by, ?), revision = ? WHERE id = ? AND revision = ? AND status = ?`,
+        journalId, c.actor.email, uid(), row.id, row.revision, row.status), changed(),
+      audit(who(c.actor), 'invoice-refund.post', 'invoice-refund', row.id, { journalId, amount: row.amount_cents, selfApproval: self?.detail ?? null }),
     ])
   } catch (error) {
     if (!(error instanceof Fault && error.status === 409)) throw error
