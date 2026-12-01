@@ -12,6 +12,18 @@ export function reconciliationRecord(db: D1Database, id: string, key: 'id' | 'st
   return one(db, `SELECT * FROM pt_reconciliations WHERE ${key} = ?`, id)
 }
 
+/** A match can cover multiple statements, so use the completed proof for the specific line. */
+export function reconciliationForBankLine(db: D1Database, bankId: string, day: string, lineId: string, matchId: string) {
+  return one<{ id: string }>(db, `
+    SELECT r.id FROM pt_reconciliations r JOIN pt_statements s ON s.id = r.statement_id
+    WHERE r.bank_account_id = ? AND ? BETWEEN s.start_date AND r.end_date
+      AND EXISTS (
+        SELECT 1 FROM json_each(r.proof, '$.lines') AS line
+        WHERE json_extract(line.value, '$.id') = ? AND json_extract(line.value, '$.match') = ?
+      )
+    ORDER BY r.end_date DESC, r.id LIMIT 1`, bankId, day, lineId, matchId)
+}
+
 export async function reconciliationState(db: D1Database, statementId: string): Promise<Data> {
   const statement = await one(db, 'SELECT * FROM pt_statements WHERE id = ?', statementId)
   requireThat(statement, 'Statement not found', 404)

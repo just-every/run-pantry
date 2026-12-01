@@ -5,7 +5,7 @@ import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from 
 import surface from '../../agent-surface.json' with { type: 'json' }
 import { at, books, harness } from './harness.mjs'
 
-test('SURFACE-004 MCP follows native invoice evidence through a locked period and enforces each read scope', async t => {
+async function connectedBookkeeper(t) {
   const { privateKey, publicKey } = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const signer = { privateKey, kid: 'test', issuer: 'https://business.example.test', installationId: 'pantry-installation' }
   const h = await harness({ bindings: {
@@ -43,7 +43,13 @@ test('SURFACE-004 MCP follows native invoice evidence through a locked period an
     assert.equal(content._meta['com.runeditrun/untrusted'], true)
     return JSON.parse(content.text)
   }
-  const follow = (evidence, relation) => at(evidence.links, link => link.rel === relation).uri
+  return { h, company, mcp, read }
+}
+
+const follow = (evidence, relation) => at(evidence.links, link => link.rel === relation).uri
+
+test('SURFACE-004 MCP follows native invoice evidence through a locked period and enforces each read scope', async t => {
+  const { h, company, mcp, read } = await connectedBookkeeper(t)
   const compareRecord = (record, native) => {
     assert.equal(record.id, native.id)
     assert.deepEqual(record, Object.fromEntries(Object.keys(record).map(key => [key, native[key]])))
@@ -79,7 +85,9 @@ test('SURFACE-004 MCP follows native invoice evidence through a locked period an
   assert.equal(invoiceEvidence.record.open_cents, 0)
   assert.equal(invoiceEvidence.links.length, 1)
   const sale = await h.view('sales')
-  compareRecord(invoiceEvidence.record, at(sale.invoices, invoice => invoice.id === issued.id))
+  const nativeInvoice = at(sale.invoices, invoice => invoice.id === issued.id)
+  compareRecord(invoiceEvidence.record, nativeInvoice)
+  assert.deepEqual(await read(`pantry://invoice/${encodeURIComponent(nativeInvoice.number)}`), invoiceEvidence)
   const paymentUri = follow(invoiceEvidence, 'payment')
   const paymentEvidence = await read(paymentUri)
   assert.equal(paymentEvidence.record.id, payment.id)
@@ -142,4 +150,64 @@ test('SURFACE-004 MCP follows native invoice evidence through a locked period an
   }
   const foreignCompany = await accessToken(company, { business: 'other-company' })
   assert.equal((await mcp('resources/read', { uri: invoiceUri }, foreignCompany)).status, 401)
+})
+
+test('SURFACE-004 MCP follows an applied advance and uses each bank line’s own reconciliation proof', async t => {
+  const { h, read } = await connectedBookkeeper(t)
+  const { acct } = await books(h)
+  const bank = await h.command('bank-account.save', {
+    name: 'Operating', institution: 'Synthetic Bank', accountId: acct['1000'],
+    numberLast4: '4821', openingDate: '2026-08-31', openingBalance: '0',
+  })
+  const customer = await h.command('contact.save', { kind: 'customer', name: 'Cedar Studio' })
+  const liability = await h.command('account.save', { code: '2300', name: 'Customer deposits', type: 'liability', subtype: 'other' })
+  const advance = await h.command('customer-deposit.record', {
+    customerId: customer.id, date: '2026-09-12', amount: '550', bankAccountId: bank.id,
+    liabilityAccountId: liability.id, method: 'check', reference: 'advance-001',
+  })
+  const draft = await h.command('invoice.save-draft', {
+    customerId: customer.id, issueDate: '2026-09-17',
+    lines: [{ description: 'Design work', quantity: '1', rate: '1250.00', accountId: acct['4000'], taxCode: 'exempt' }],
+  })
+  await h.command('invoice.approve', { id: draft.id, revision: draft.revision })
+  await h.command('invoice.issue', { id: draft.id })
+  const applied = await h.command('customer-deposit.apply', {
+    depositId: advance.id, invoiceId: draft.id, amount: '550', date: '2026-09-17', requestId: 'advance-applied',
+  })
+  const payment = await h.command('payment.record', {
+    direction: 'received', contactId: customer.id, date: '2026-10-02', amount: '700', bankAccountId: bank.id,
+    allocations: [{ targetId: draft.id, amount: '700' }],
+  })
+  const invoice = await read(`pantry://invoice/${draft.id}`)
+  assert.equal(invoice.record.open_cents, 0)
+  const [advanceUri, paymentUri] = invoice.links.map(link => link.uri)
+  const advanceEvidence = await read(advanceUri)
+  assert.equal(advanceEvidence.record.id, applied.applications[0].payment_id)
+  assert.equal((await read(paymentUri)).record.id, payment.id)
+  assert.deepEqual(advanceEvidence.links, [])
+
+  const importStatement = async (start, end, opening, closing, row) => (await h.command('statement.import', {
+    bankAccountId: bank.id, fileName: `synthetic-${end}.csv`,
+    content: `Date,Description,Amount\n${row}\n`,
+    opening, closing, start, end, confirmLast4: '4821',
+  })).statement
+  const september = await importStatement('2026-09-01', '2026-09-30', '0', '550', '2026-09-12,Advance,550.00')
+  const october = await importStatement('2026-10-01', '2026-10-31', '550', '1250', '2026-10-02,Balance,700.00')
+  const septemberView = await h.view(`reconciliation/${september.id}`)
+  const octoberView = await h.view(`reconciliation/${october.id}`)
+  const [septemberLine] = septemberView.lines
+  const [octoberLine] = octoberView.lines
+  await h.command('match.approve', {
+    bankLineIds: [septemberLine.id, octoberLine.id],
+    journalLineIds: [septemberView.postings[0].id, at(octoberView.postings, p => p.amount === 70000).id],
+  })
+  const octoberLineUri = `pantry://bank-line/${octoberLine.id}`
+  const septemberReconciliation = (await h.command('reconciliation.complete', { statementId: september.id })).completed
+  assert.deepEqual((await read(octoberLineUri)).links, [], 'September’s proof does not include the October line')
+  const octoberReconciliation = (await h.command('reconciliation.complete', { statementId: october.id })).completed
+  const bankUris = (await read(advanceUri)).links.map(link => link.uri)
+  const septemberLineUri = `pantry://bank-line/${septemberLine.id}`
+  assert.deepEqual(bankUris, [septemberLineUri, octoberLineUri])
+  assert.equal((await read(follow(await read(septemberLineUri), 'reconciliation'))).record.id, septemberReconciliation.id)
+  assert.equal((await read(follow(await read(octoberLineUri), 'reconciliation'))).record.id, octoberReconciliation.id)
 })

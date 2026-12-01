@@ -2341,7 +2341,7 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-003, BASE
 3. A supplier bill can hand off a missing W-9 request to the records clerk; its response attaches evidence to the same vendor and bill without posting a second bill.
 
 **Evidence.** `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/mcp-invoice-evidence.test.mjs`
-**Gap.** A connected MCP bookkeeper can follow a settled invoice through the applied payment, active bank match, completed reconciliation and its closing month's lock using separately scoped reads of native records. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved.
+**Gap.** A connected MCP bookkeeper can start with the invoice number and follow an applied payment or advance to matched bank lines, each line's completed reconciliation proof and the statement's closing-month lock through separately scoped reads. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved.
 
 #### SURFACE-005 — A stranger bookkeeper completes a seeded week
 
