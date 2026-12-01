@@ -770,6 +770,12 @@
       "name": "0125_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0126_bank_question_follow_ups.sql",
+      "sha256": "1fd341a00e87afb88bc01a857576c56398e410ef3352504c465cb522f68075d6",
+      "sql": "ALTER TABLE pt_books_agent ADD COLUMN follow_up_on INTEGER NOT NULL DEFAULT 0 CHECK (follow_up_on IN (0, 1));\nALTER TABLE pt_books_agent ADD COLUMN follow_up_days INTEGER NOT NULL DEFAULT 3 CHECK (follow_up_days BETWEEN 1 AND 89);\nALTER TABLE pt_books_agent ADD COLUMN escalate_days INTEGER NOT NULL DEFAULT 7 CHECK (escalate_days BETWEEN 2 AND 90);\n\nALTER TABLE pt_questions ADD COLUMN assigned_at TEXT;\nALTER TABLE pt_questions ADD COLUMN followed_up_at TEXT;\nALTER TABLE pt_questions ADD COLUMN escalated_at TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
