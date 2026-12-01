@@ -186,6 +186,12 @@ test('AGENT-006 scheduled payments draft once in Close, post only with approval 
  await scheduledLearningJourney(h)
 })
 
+test('AGENT-006 automatic drafting needs a current approval in these books',async t=>{
+ const h=await harness({clock:'2026-10-05T12:00:00Z'});t.after(()=>h.close())
+ const {localLearningAuthorityJourney}=await import('./learning-journey.mjs')
+ await localLearningAuthorityJourney(h)
+})
+
 test('AGENT-001 100 lines obey exact standing scope, retain labels and undo, sample real actions and stop after revocation',async t=>{
  const h=await harness();t.after(()=>h.close());const {standingScenario}=await import('./standing-journey.mjs'),{bank,rule,permission}=await standingScenario(h)
  const lines=(await h.view('bank/lines')).lines

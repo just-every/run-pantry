@@ -4,6 +4,17 @@ import type { Schedule } from '../recognition/plan'
 
 export const learnedScheduler = { email: 'pantry:learned-recognition', kind: 'system' } as const
 
+// The books carry the approval evidence through export. Sign-in identities
+// are local to an installation, so restoring the books cannot activate it.
+export const liveDraftApproval = `EXISTS (
+  SELECT 1 FROM oa_operators o
+  WHERE o.id = p.draft_approval_operator_id AND lower(o.email) = lower(p.approved_by) AND o.status = 'active'
+    AND (o.role = 'owner' OR EXISTS (
+      SELECT 1 FROM pt_members m WHERE lower(m.email) = lower(o.email)
+        AND m.active = 1 AND m.role = 'accountant' AND m.can_post = 1 AND m.bank_accounts IS NULL
+    ))
+)`
+
 export function monthEnd(day: string, offset: number) {
   const [year, month] = day.split('-').map(Number)
   return new Date(Date.UTC(year, month + offset, 0)).toISOString().slice(0, 10)

@@ -2,12 +2,13 @@ import { standingAuthority, standingFence } from '../access-policy/banks'
 import { Fault } from '../core'
 import { all, guard, one } from '../db'
 import { writeRecognition } from '../recognition/commands'
-import { learnedPrepaid, learnedScheduler, recordApplication } from './prepaid'
+import { learnedPrepaid, learnedScheduler, liveDraftApproval, recordApplication } from './prepaid'
 
 // The source must be a single posted bank payment funded in full by one prepaid
 // line. Prefer an explicitly recorded contact, otherwise require a unique exact
-// name or confirmed alias. The approval event sets the cutoff for new funding.
-const eligiblePayments = `
+// name or confirmed alias. Journal numbering gives the transaction order even
+// when the funding and the approval have the same timestamp.
+const eligiblePayments = (oneSource: boolean) => `
   WITH eligible AS (
     SELECT p.*, vendor.name AS vendor_name, m.id AS match_id, l.bank_account_id,
       j.id AS source_journal_id, j.entry_date, fund.id AS source_line_id, fund.debit_cents AS funded_cents,
@@ -23,12 +24,12 @@ const eligiblePayments = `
     JOIN pt_bank_lines l ON l.id = mb.bank_line_id AND l.amount_cents = -fund.debit_cents
     JOIN pt_bank_accounts ba ON ba.id = l.bank_account_id AND ba.id = m.bank_account_id AND ba.account_id = bank.account_id
     WHERE p.status = 'approved' AND p.approved_revision = p.revision
+      AND ${liveDraftApproval}
       AND fund.credit_cents = 0 AND fund.debit_cents BETWEEN p.months AND p.max_cents
       AND j.status = 'posted' AND j.reversed_by_id IS NULL AND j.reverses_id IS NULL AND j.entry_date <= ?
-      AND j.posted_at > (SELECT MAX(a.at) FROM pt_audit a WHERE a.actor_email = p.approved_by
-        AND a.subject_kind = 'learned-recognition' AND a.subject_id = p.id AND a.action = 'learned-recognition.approve')
-      AND fund.id = COALESCE(?, fund.id)
+      AND j.number > p.draft_approval_journal_number
       AND l.removed_at IS NULL AND l.excluded_at IS NULL AND l.posted_date <= ?
+      ${oneSource ? 'AND fund.id = ?' : ''}
       AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines x WHERE x.match_id = m.id AND x.active = 1 AND x.bank_line_id <> l.id)
       AND NOT EXISTS (SELECT 1 FROM pt_match_postings x WHERE x.match_id = m.id AND x.active = 1 AND x.journal_line_id <> bank.id)
       AND NOT EXISTS (SELECT 1 FROM pt_journal_lines x WHERE x.entry_id = j.id AND x.id NOT IN (fund.id, bank.id))
@@ -50,15 +51,15 @@ const eligiblePayments = `
 `
 
 export async function prepareDueLearnedRecognition(db: D1Database, today: string) {
-  const payments = await all(db, eligiblePayments + 'SELECT * FROM eligible WHERE matching_scopes = 1 ORDER BY entry_date, source_line_id', today, null, today)
+  const payments = await all(db, eligiblePayments(false) + 'SELECT * FROM eligible WHERE matching_scopes = 1 ORDER BY entry_date, source_line_id', today, today)
   for (const p of payments) {
     const live = standingAuthority(p.approved_by, 'journal', [p.bank_account_id], [p.balance_account_id, p.recognition_account_id], p.funded_cents)
     if (!await one(db, `SELECT 1 WHERE ${live.sql}`, ...live.params)) continue
     // Recompute scope, vendor identity and unallocated funding inside the same
     // batch as draft creation so revocation and concurrent preparation are safe.
-    const eligible = guard(`EXISTS (${eligiblePayments}
+    const eligible = guard(`EXISTS (${eligiblePayments(true)}
       SELECT 1 FROM eligible WHERE matching_scopes = 1 AND id = ? AND revision = ? AND match_id = ?)`,
-      today, p.source_line_id, today, p.id, p.revision, p.match_id)
+      today, today, p.source_line_id, p.id, p.revision, p.match_id)
     try {
       await writeRecognition(db, learnedScheduler, learnedPrepaid(p, p, p.entry_date),
         () => [eligible, standingFence(live)], schedule => recordApplication(learnedScheduler, p, schedule))

@@ -2218,13 +2218,14 @@ Each row declares possible classes, decided per call from its arguments, current
 
 *Tier:* Core · *Cites:* BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008 · *Rules:* D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** Repeatedly resolved exceptions produce a proposed rule, schedule or accrual with earlier examples and a prior-period back-test comparing its proposed postings with the actual ones. RL-102 keeps learning in the installation and revocable; each plan names its saved vendor, leaving unattributed facts unknown. For prepaid recommendations, the scheduler prepares one source-linked draft in Close when a newly posted bank payment funds the approved account in full and fits the approved vendor and per-payment amount limit. Recognition prepares CLOSE-002’s source-funded dated revision-bound plan, whose posting authority remains independent. Preparing a plan carries standard; adopting or posting it carries commitment, with materiality and vendor as policy facts. The company’s policy decides each call.
+**Requirement.** Repeatedly resolved exceptions produce a proposed rule, schedule or accrual with earlier examples and a prior-period back-test comparing its proposed postings with the actual ones. RL-102 keeps learning in the installation and revocable; each plan names its saved vendor, leaving unattributed facts unknown. For prepaid recommendations, the scheduler prepares one source-linked draft in Close when a bank payment posted after local approval funds the approved account in full and fits the approved vendor and per-payment amount limit. An earlier manual-only approval or an approval from another installation requires a fresh local review for automatic drafts. Recognition prepares CLOSE-002’s source-funded dated revision-bound plan, whose posting authority remains independent. Preparing a plan carries standard; adopting or posting it carries commitment, with materiality and vendor as policy facts. The company’s policy decides each call.
 
 **Acceptance.**
 1. Under the held company policy for standard and commitment calls, resolve the quarterly insurance question three times.
 2. Inspect the proposed one-vendor prepaid plan, cited examples, prior-year back-test and differences; adopt its reviewed vendor/materiality scope under that policy and see a different vendor remain an exception.
 3. Record a new matching payment and run the scheduler repeatedly. Find one source-linked draft in Close and verify that recognition posts only after the plan revision receives its own CLOSE-002 approval.
 4. Revoke the learning authority, record another matching payment and verify that the scheduler prepares no new draft.
+5. Confirm that a manual-only approval, an approval bound to a different installation's sign-in identity or loss of the required role prevents automatic preparation. A fresh local approval covers only payments posted after that approval.
 
 #### AGENT-007 — Ask the books
 

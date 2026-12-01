@@ -18,6 +18,17 @@ export async function learningScenario(h){
  return {acct,prepaid,expense,vendor,other,bank,proposal}
 }
 
+export async function recordLearningPayments(command,view,bank,opening,closing,rows) {
+ const content='Date,Description,Amount\n'+rows.map(([date,name,amount])=>`${date},${name},-${amount}`).join('\n')
+ await command('statement.import',{bankAccountId:bank.id,fileName:'synthetic-prepaid.csv',content,opening,closing,start:rows[0][0],end:rows.at(-1)[0],confirmLast4:'4821'})
+ const {lines}=await view('bank/lines')
+ for(const [date,name,amount,accountId,contactId] of rows){
+  const line=lines.find(l=>l.posted_date===date&&l.description===name)
+  assert.ok(line)
+  await command('match.approve',{bankLineIds:[line.id],create:[{type:'fee',amount,accountId,contactId}]})
+ }
+}
+
 export async function scheduledLearningJourney(h) {
  const {prepaid,expense,vendor,other,bank,proposal}=await learningScenario(h)
  const asOf='2026-10-05',review={id:proposal.id,revision:proposal.revision,recognitionAccountId:expense.id,asOf}
@@ -33,20 +44,11 @@ export async function scheduledLearningJourney(h) {
   assert.equal(response.status,200,JSON.stringify(response.value))
   return response.value
  }
- async function recordPayments(at,opening,closing,rows){
-  const content='Date,Description,Amount\n'+rows.map(([date,name,amount])=>`${date},${name},-${amount}`).join('\n')
-  await commandAt(at,'statement.import',{bankAccountId:bank.id,fileName:'synthetic-prepaid.csv',content,opening,closing,start:rows[0][0],end:rows.at(-1)[0],confirmLast4:'4821'})
-  const {lines}=await h.view('bank/lines')
-  for(const [date,name,amount,accountId,contactId] of rows){
-   const line=lines.find(l=>l.posted_date===date&&l.description===name)
-   assert.ok(line)
-   await commandAt(at,'match.approve',{bankLineIds:[line.id],create:[{type:'fee',amount,accountId,contactId}]})
-  }
- }
+ const recordPayments=(at,opening,closing,rows)=>recordLearningPayments((action,body)=>commandAt(at,action,body),h.view,bank,opening,closing,rows)
 
  await cron('2026-10-05T12:00:05Z')
  assert.equal((await recognition()).schedules.length,0,'historical examples still require manual preparation')
- await recordPayments('2026-10-05T12:00:15Z','5200','899.99',[
+ await recordPayments('2026-10-05T12:00:00Z','5200','899.99',[
   ['2026-10-01',vendor.name,'1200.00',prepaid.id],
   ['2026-10-02',vendor.name,'1200.01',prepaid.id,vendor.id],
   ['2026-10-03',other.name,'1200.00',prepaid.id,other.id],
@@ -90,4 +92,61 @@ export async function scheduledLearningJourney(h) {
  assert.deepEqual(final.map(s=>s.id),[draft.id],'revocation stops later payments from creating drafts')
  assert.deepEqual(final[0].runs_list.map(run=>run.entry_date),['2026-10-31','2026-11-30'],'the independent approval still applies to the existing plan')
  assert.equal((await applications()).length,1)
+}
+
+export async function localLearningAuthorityJourney(h) {
+ const {prepaid,expense,vendor,bank,proposal}=await learningScenario(h)
+ const review={id:proposal.id,revision:proposal.revision,recognitionAccountId:expense.id,asOf:'2026-10-05'}
+ const backtest=await h.command('learned.preview',review)
+ const recommendation=async()=>(await h.view('learned-recognition')).proposals.find(p=>p.id===proposal.id)
+ const schedules=async()=>(await h.view('recognition?to=2026-11-30')).schedules
+ const approve=async(current,cookie)=>h.command('learned.approve',{...review,revision:current.revision,vendorId:vendor.id,maxAmount:'1200',backtest:JSON.stringify(backtest)},cookie)
+ const record=(date,opening,closing)=>recordLearningPayments(h.command,h.view,bank,opening,closing,[[date,vendor.name,'600',prepaid.id,vendor.id]])
+ const cron=()=>h.cron(Date.parse('2026-10-31T12:00:00Z'))
+
+ // An approved row written before automatic preparation was available.
+ await h.db.prepare(`UPDATE pt_learned_recognition SET status='approved',approved_by='owner@example.test',approved_revision=revision,
+  max_cents=120000,recognition_account_id=?,backtest=? WHERE id=?`).bind(expense.id,JSON.stringify(backtest),proposal.id).run()
+ await record('2026-10-01','5200','4600')
+ await cron()
+ assert.equal((await recommendation()).automatic_drafts,0)
+ assert.deepEqual(await schedules(),[])
+ const manual=await h.command('learned.prepare',{id:proposal.id,revision:proposal.revision,sourceJournalId:proposal.sources[0].id})
+ assert.equal(manual.status,'awaiting-approval')
+
+ const email='learning-accountant@example.test'
+ const accountant=await h.member(email,'accountant',{canPost:true})
+ await approve(await recommendation(),accountant)
+ assert.equal((await recommendation()).automatic_drafts,1)
+ // An archive retains the operator ID from the source installation. Simulate
+ // that stored ID with no corresponding sign-in identity in these books.
+ await h.db.prepare("UPDATE pt_learned_recognition SET draft_approval_operator_id='different-installation' WHERE id=?").bind(proposal.id).run()
+ await record('2026-10-02','4600','4000')
+ await cron()
+ assert.equal((await recommendation()).automatic_drafts,0)
+ assert.deepEqual((await schedules()).map(s=>s.id),[manual.id])
+
+ await approve(await recommendation(),accountant)
+ await h.command('member.save',{email,name:'Learning Accountant',role:'bookkeeper',canPost:true})
+ await record('2026-10-03','4000','3400')
+ await cron()
+ assert.equal((await recommendation()).automatic_drafts,0,'a bookkeeper cannot retain an accountant-only draft authority')
+ assert.deepEqual((await schedules()).map(s=>s.id),[manual.id])
+
+ await approve(await recommendation())
+ await record('2026-10-04','3400','2800')
+ await cron()
+ const drafts=(await schedules()).filter(s=>s.id!==manual.id)
+ assert.equal(drafts.length,1,'only payments posted after local reapproval can create automatic drafts')
+ const [draft]=drafts
+ assert.equal(draft.source_date,'2026-10-04')
+
+ const reviewerEmail='posting-accountant@example.test'
+ const reviewer=await h.member(reviewerEmail,'accountant',{canPost:true,journalLimit:'200'})
+ await h.command('recognition.approve',{id:draft.id,revision:draft.revision},reviewer)
+ await h.command('member.save',{email:reviewerEmail,name:'Posting Accountant',role:'accountant',canPost:true,journalLimit:'199'})
+ await cron()
+ const [run]=(await schedules()).find(s=>s.id===draft.id).runs_list
+ assert.equal(run.status,'blocked','a reduced journal approval limit blocks recognition')
+ assert.equal(run.journal_id,null)
 }

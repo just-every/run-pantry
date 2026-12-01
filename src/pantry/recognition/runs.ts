@@ -6,9 +6,12 @@ import { learnedScheduler } from '../learning/prepaid'
 import { accountFences, inputLines, linesFor, schedule, snapshot, sourceFence, validateAccounts, type Installment, type Schedule } from './plan'
 
 const actor: AuditActor = { email: 'pantry:recognition', kind: 'system' }
+const recognitionApprover = (s: Schedule) => standingAuthority(s.approved_by ?? '', 'journal', [],
+  [s.balance_account_id, s.recognition_account_id], Math.max(...s.plan.map(p => p.amount_cents)))
+
 /** Approval is rechecked at preparation and in the final posting transaction. */
 export function approvalFences(s: Schedule): Sql[] {
-  return [guard("EXISTS (SELECT 1 FROM pt_recognition_schedules WHERE id = ? AND revision = ? AND approved_revision = ? AND approved_by = ? AND approved_snapshot = ? AND status IN ('active', 'ended'))", s.id, s.revision, s.revision, s.approved_by, snapshot(s)), standingFence(standingAuthority(s.approved_by ?? '', 'journal', [], [s.balance_account_id, s.recognition_account_id]))]
+  return [guard("EXISTS (SELECT 1 FROM pt_recognition_schedules WHERE id = ? AND revision = ? AND approved_revision = ? AND approved_by = ? AND approved_snapshot = ? AND status IN ('active', 'ended'))", s.id, s.revision, s.revision, s.approved_by, snapshot(s)), standingFence(recognitionApprover(s))]
 }
 
 export async function generateRecognition(db: D1Database, s: Schedule, p: Installment, today: string, options: { retry?: boolean; authority?: Sql } = {}) {
@@ -48,7 +51,7 @@ export async function generateRecognition(db: D1Database, s: Schedule, p: Instal
     const locked = await one(db, "SELECT id FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date", day)
     requireThat(!locked, `${day} is in locked period ${locked?.id}; reopen it before retrying`, 409)
     requireThat(s.approved_revision === s.revision && s.approved_snapshot === snapshot(s), 'Approve this exact schedule revision before posting', 409)
-    const approver = standingAuthority(s.approved_by ?? '', 'journal', [], [s.balance_account_id, s.recognition_account_id])
+    const approver = recognitionApprover(s)
     requireThat(s.approved_by && await one(db, `SELECT 1 AS ok WHERE ${approver.sql}`, ...approver.params), 'The schedule approver no longer holds the posting grant; approve this revision again', 409)
     await validateAccounts(db, s)
     if (s.kind !== 'accrual') {
