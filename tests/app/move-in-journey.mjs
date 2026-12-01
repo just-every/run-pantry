@@ -59,6 +59,31 @@ export async function moveInJourney(t) {
     const closeApp = async () => { if (appOpen) { appOpen = false; await app.close() } }; t.after(closeApp)
     const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 1000 } }); t.after(() => context.close())
     const page = await context.newPage(), errors = []; page.on('pageerror', e => errors.push(String(e)))
+    const waitForImport = async () => {
+      // The browser continues the job in separate requests. Bound the wait
+      // for each checkpoint so a slow import can finish while it is advancing.
+      let checkpoint = -1
+      while (true) {
+        const update = await page.waitForFunction(previous => {
+          const alert = document.querySelector('[role=alert]')
+          if (alert) return { error: alert.textContent }
+          if ([...document.querySelectorAll('button')].some(button => button.textContent?.trim() === 'Undo import')) return { complete: true }
+          for (const status of document.querySelectorAll('[role=status]')) {
+            const progress = status.textContent?.match(/^Importing (\d+) of (\d+) records…$/)
+            if (progress && Number(progress[1]) !== previous) return { checkpoint: Number(progress[1]), total: Number(progress[2]) }
+          }
+          return false
+        }, checkpoint, { timeout: 120000 })
+        const state = await update.jsonValue()
+        await update.dispose()
+        assert.equal(state.error, undefined, state.error)
+        if (state.complete) break
+        assert.ok(state.checkpoint > checkpoint && state.checkpoint <= state.total, 'the import checkpoint advances toward its total')
+        checkpoint = state.checkpoint
+      }
+      await page.getByRole('heading', { name: 'Cutover from Spreadsheet', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Undo import', exact: true }).waitFor()
+    }
     assert.equal((await context.request.post(app.origin + '/auth/bootstrap', { headers: { origin: app.origin }, data: { token: TOKEN, displayName: 'Synthetic Pantry Owner' }, maxRedirects: 0 })).status(), 303)
     assert.equal((await context.request.post(app.origin + '/setup', { headers: { origin: app.origin }, form: { confirm: 'yes' }, maxRedirects: 0 })).status(), 303)
     const cmd = async (op, data) => { const r = await context.request.post(app.origin + '/api/pantry/command/' + op, { headers: { origin: app.origin }, data }); assert.equal(r.status(), 200, await r.text()); return r.json() }
@@ -96,10 +121,7 @@ export async function moveInJourney(t) {
     await page.getByRole('heading', { name: 'Every row (292)', exact: true }).locator('../..').screenshot({ path: `${dir}/move-in-rows-${width}.png` })
     await page.getByLabel('Leave the 3 refused rows out of this import', { exact: true }).check()
     await page.getByRole('button', { name: 'Import spreadsheet records as staged', exact: true }).click()
-    await page.waitForFunction(() => [...document.querySelectorAll('h2')].some(h => h.textContent === 'Cutover from Spreadsheet') || document.querySelector('[role=alert]'), null, { timeout: 180000 })
-    assert.deepEqual(await page.getByRole('alert').allTextContents(), [])
-    // A cutover is written last; wait for the completed job so undo is offered.
-    await page.getByRole('button', { name: 'Undo import', exact: true }).waitFor({ timeout: 180000 })
+    await waitForImport()
     const firstCustomer = (await view('state')).contacts.find(c => c.name === 'Customer 0')
     assert.equal((await view('state')).contacts.length, 210)
     await page.getByRole('button', { name: 'Undo import', exact: true }).click()
@@ -114,7 +136,7 @@ export async function moveInJourney(t) {
     await page.getByRole('heading', { name: 'Refused spreadsheet rows (3)', exact: true }).waitFor()
     await page.getByLabel('Leave the 3 refused rows out of this import', { exact: true }).check()
     await page.getByRole('button', { name: 'Import spreadsheet records as staged', exact: true }).click()
-    await page.getByRole('button', { name: 'Undo import', exact: true }).waitFor({ timeout: 180000 })
+    await waitForImport()
     const again = await view('state'); assert.equal(again.contacts.length, 210); assert.equal(again.contacts.find(c => c.id === firstCustomer.id).email, 'changed@example.test')
     await page.getByRole('heading', { name: 'Cutover from Spreadsheet', exact: true }).locator('../..').screenshot({ path: `${dir}/move-in-staged-${width}.png` })
     await page.getByRole('button', { name: 'Accountant sign-off', exact: true }).click()
