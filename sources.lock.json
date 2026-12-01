@@ -6104,7 +6104,7 @@
       "executable": false
     },
     "src/routes/app.receipts.tsx": {
-      "sha256": "60073d90c1e48821722c7d43850e56494f2ba26df206e227974802d95d4b4ce7",
+      "sha256": "63da1eba39330ef2f1c6d8f0bc59d4cb3aa9d64429ae64d286f40118bf2381b8",
       "executable": false
     },
     "src/routes/app.reports.$slug.tsx": {
