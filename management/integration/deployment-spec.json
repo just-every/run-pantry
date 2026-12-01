@@ -779,6 +779,12 @@
     },
     {
       "binding": "DB",
+      "name": "0126_payroll_tie_out.sql",
+      "sha256": "518d1f0f3ae8cf13cfb3f59b377317563a59e19295ce67b78d5019c02b186562",
+      "sql": "-- One company per Pantry installation. Keep the aggregate provider evidence\n-- with its books, independently of the payroll provider connection.\nCREATE TABLE pt_payroll_evidence (\n  period TEXT PRIMARY KEY,\n  totals TEXT NOT NULL CHECK (json_valid(totals)),\n  file_name TEXT NOT NULL,\n  file_sha256 TEXT NOT NULL,\n  uploaded_by TEXT NOT NULL,\n  uploaded_at TEXT NOT NULL,\n  revision TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0127_bank_rule_import_pending.sql",
       "sha256": "6e3178602f412e49c274276fc1a2fa164f8f3a99f64b08bf99a2427d26dd489a",
       "sql": "-- Pending imports can be enabled by the owner. Retired rules stay retired.\nALTER TABLE pt_bank_rules ADD COLUMN import_pending INTEGER NOT NULL DEFAULT 0\n  CHECK (import_pending IN (0, 1) AND (import_pending = 0 OR (active = 0 AND import_source IS NOT NULL)));\n\nUPDATE pt_bank_rules SET import_pending = 1\nWHERE import_source IS NOT NULL AND active = 0 AND id NOT IN (\n  SELECT subject_id FROM pt_audit WHERE subject_kind = 'bank-rule' AND action = 'bank-rule.retire'\n);\n"

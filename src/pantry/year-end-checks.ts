@@ -3,6 +3,7 @@
 import { missingW9 } from './w9'
 import { all } from './db'
 import { contractors } from './contractors'
+import { isQuarterEnd, payrollTieOut } from './payroll-tie-out'
 import { prevDay } from './reports'
 import { requireThat, type Data } from './core'
 
@@ -37,6 +38,9 @@ export async function yearEndChecks(db: D1Database, year: number, startMonth: nu
   const totals = { gross: 0, employerTax: 0, withheld: 0, net: 0, debit: 0 }
   for (const p of payroll) { totals.gross += p.gross_cents; totals.employerTax += p.employer_tax_cents; totals.withheld += p.withheld_cents; totals.net += p.net_cents; totals.debit += p.debit_cents }
   const w9 = await missingW9(db,taxYear)
+  const payrollQuarters = await Promise.all(bounds.periods.filter(isQuarterEnd).map(period => payrollTieOut(db, period)))
+  const payrollExceptions = payrollQuarters.filter(q => !q.check.ok)
+  const activeQuarters = payrollQuarters.filter(q => q.active)
   const checks = [
     {key:'year-end-w9',title:'Paid vendors without a W-9',ok:w9.length===0,detail:`${w9.length} paid vendors lack a certified W-9. Review classification with the accountant.`,items:w9.map(v=>({kind:'vendor',id:v.id,label:`${v.name}: W-9 ${v.w9.status}`}))},
     { key: 'year-end-1099', title: `1099 readiness · calendar ${taxYear}`, ok: missing.length === 0 && unknown.length === 0 && tax.otherBoxes.length === 0 && !tax.contractors.some(c => c.backupWithholding),
@@ -46,5 +50,12 @@ export async function yearEndChecks(db: D1Database, year: number, startMonth: nu
       detail: payroll.length ? `${payroll.length} imported Gusto payrolls; ${payroll.filter(p => !p.ties).length} held, reversed or not tied. Compare these recorded totals with the provider’s year-end reports; no external filing is certified.` : 'No imported payroll records in this fiscal year. Review any payroll outside Pantry against provider reports; this is not verification that no payroll occurred.',
       items: payroll.filter(p => !p.ties).map(p => ({ kind: 'gusto-payroll', id: p.uuid, label: p.reason || 'Posted payroll does not tie to its imported totals' })) },
   ]
-  return { ...bounds, taxYear, tax, payroll, payrollTotals: totals, checks }
+  if (activeQuarters.length) checks.push({
+    key: 'year-end-payroll-tie-out', title: 'Quarterly payroll evidence reviewed for the fiscal year',
+    ok: payrollExceptions.length === 0,
+    detail: payrollExceptions.length ? payrollExceptions.map(q => `${q.period} · ${q.check.detail}`).join(' ')
+      : `${activeQuarters.length} quarters with payroll activity tie to provider evidence.`,
+    items: payrollExceptions.flatMap(q => q.check.items.length ? q.check.items : [{ kind: 'payroll-quarter', id: q.period, label: q.check.detail }]),
+  })
+  return { ...bounds, taxYear, tax, payroll, payrollTotals: totals, payrollQuarters, checks }
 }

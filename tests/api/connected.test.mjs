@@ -267,6 +267,146 @@ test('REPORT-005 / CLOSE-005 / CLOSE-004 / PAYROLL-001 a Gusto payroll posts as 
 })
 
 
+test('PAYROLL-002 three pay runs tie to quarterly provider evidence and a correcting journal releases close', async t => {
+  const [token, info, company, fixturePayrolls] = await Promise.all(['gusto/oauth-token.json', 'gusto/token-info.json', 'gusto/company.json', 'gusto/payrolls.json'].map(json))
+  const period = '2026-09', end = '2026-09-30'
+  const payDays = ['2026-09-11', '2026-09-23', end]
+  const payRuns = payDays.map((check_date, i) => ({
+    ...fixturePayrolls[0], uuid: `quarter-run-${i + 1}`, payroll_uuid: `quarter-run-${i + 1}`, check_date, processed_date: check_date,
+  }))
+  const h = await harness({
+    clock: '2026-10-02T15:00:00Z',
+    bindings: { GUSTO_CLIENT_ID: 'demo-client-id', GUSTO_CLIENT_SECRET: 'demo-client-secret', GUSTO_ENV: 'demo' },
+    outbound(request) {
+      const url = new URL(request.url)
+      switch (url.pathname) {
+        case '/oauth/token': return Response.json(token)
+        case '/v1/token_info': return Response.json(info)
+        case `/v1/companies/${company.uuid}`: return Response.json(company)
+        case `/v1/companies/${company.uuid}/payrolls`: return Response.json(url.searchParams.get('page') === '1' && url.searchParams.get('end_date') >= end ? payRuns : [])
+        default: throw new Error(`Unexpected payroll provider call ${url.pathname}`)
+      }
+    },
+  })
+  t.after(() => h.close())
+  const { acct, state } = await books(h), entity = state.settings.entity
+  await h.command('entity.save', { revision: entity.revision, legalName: entity.legal_name, entityType: entity.entity_type, state: entity.state,
+    fiscalYearStart: 10, taxMethod: entity.tax_method, booksStart: entity.books_start })
+  const bank = await h.command('bank-account.save', { name: 'Operating checking', institution: 'Chase', accountId: acct['1000'],
+    numberLast4: '4821', openingDate: '2026-08-31', openingBalance: '40000.00' })
+  const { statement } = await h.command('statement.import', { bankAccountId: bank.id, fileName: 'checking-2026-09.csv',
+    content: csvOf([...payDays.map((d, i) => [`09/${d.slice(-2)}/2026`, `GUSTO PAYROLL ${i + 1}`, -10003.43, 40000 - (i + 1) * 10003.43]),
+      ['09/30/2026', 'Benefits provider payment', -900, 9089.71]]),
+    opening: '40000.00', closing: '9089.71', start: '2026-09-01', end, confirmLast4: '4821' })
+  const { url } = await h.command('gusto.connect', {})
+  const oauth = await h.send(`/api/pantry/gusto/callback?code=demo&state=${new URL(url).searchParams.get('state')}`, undefined, { cookie: h.owner })
+  assert.equal(oauth.headers.get('location'), '/app/settings/payroll?gusto=connected')
+  const connected = (await h.view('connected')).gusto
+  assert.deepEqual(connected.payrolls.map(p => [p.uuid, p.status]).sort(), payRuns.map(p => [p.uuid, 'booked']))
+  const { wages, taxes, liabilities } = connected.connected.accounts
+  const chart = (await h.view('state')).accounts
+  const wageId = at(chart, a => a.code === wages.code).id, taxId = at(chart, a => a.code === taxes.code).id
+  const liabilityId = at(chart, a => a.code === liabilities.code).id
+  const stateWages = await h.command('account.save', { code: '6640', name: 'NY unemployment wages', type: 'expense' })
+  const stateTax = await h.command('account.save', { code: '6650', name: 'NY unemployment tax', type: 'expense' })
+  const accountant = await h.member('payroll-accountant@example.test', 'accountant', { canLock: true })
+  const bookkeeper = await h.member('payroll-bookkeeper@example.test', 'bookkeeper')
+  async function post(memo, lines, adjusting = false, date = end) {
+    const draft = await h.command('journal.save-draft', { date, memo, lines, adjusting }, accountant)
+    return h.command('journal.post', { id: draft.id, revision: draft.revision })
+  }
+  await post('Opening bank balance', [{ accountId: acct['1000'], debit: '40000.00' }, { accountId: acct['3000'], credit: '40000.00' }], false, '2026-08-31')
+  await post('Map state wage and unemployment amounts', [
+    { accountId: wageId, credit: '21000.00' }, { accountId: stateWages.id, debit: '21000.00' },
+    { accountId: taxId, credit: '128.00' }, { accountId: stateTax.id, debit: '128.00' },
+  ])
+  const payment = await post('Provider paid payroll benefits', [{ accountId: liabilityId, debit: '900.00' }, { accountId: acct['1000'], credit: '900.00' }])
+  const reconciliation = await h.view(`reconciliation/${statement.id}`)
+  await h.command('match.approve', { bankLineIds: [at(reconciliation.lines, l => l.description === 'Benefits provider payment').id],
+    journalLineIds: [at(payment.lines, l => l.account_id === acct['1000']).id] })
+  await h.command('reconciliation.complete', { statementId: statement.id })
+
+  const readClose = () => h.view(`close/${period}`, accountant)
+  const check = (c, key = 'payroll-tie-out') => at(c.checks, row => row.key === key)
+  let close = await h.command('close.tasks', { period })
+  for (const task of close.tasks) await h.command('close.task', { id: task.id, revision: task.revision, done: true })
+  close = await readClose()
+  assert.deepEqual(check(close).items.map(i => i.id), payRuns.map(p => p.uuid))
+  assert.match(check(close).detail, /Upload the quarter/)
+  assert.equal(close.ready, false)
+
+  const content = (stateAmount = '128.00', paymentAmount = '900.00') => [
+    'kind,state,account_codes,amount',
+    `941-wages,,${wages.code}|${stateWages.code},28350.00`,
+    `941-taxes,,${taxes.code},2207.29`,
+    `suta-wages,NY,${stateWages.code},21000.00`,
+    `suta-taxes,NY,${stateTax.code},${stateAmount}`,
+    ...(paymentAmount ? [`liability-payments,,${liabilities.code},${paymentAmount}`] : []),
+  ].join('\n')
+  const upload = (csv, revision, as = accountant, status = 200) => h.command('payroll.evidence-upload',
+    { period, revision, fileName: 'provider-q3.csv', content: csv }, as, status)
+  await upload(content(), undefined, bookkeeper, 403)
+  await upload(content(), undefined, '', 401)
+  await upload(content().replace('suta-wages', 'suta-taxes'), undefined, accountant, 400)
+  await upload(content().replace('amount\n', 'amount,employee_name\n'), undefined, accountant, 400)
+  await upload(content().replace(`${liabilities.code},900.00`, '2100,900.00'), undefined, accountant, 400)
+  let evidence = await upload(content('128.00', ''))
+  assert.match(evidence.check.detail, /Payment evidence is missing for/)
+  const firstSource = evidence.evidence.documentId
+  evidence = await upload(content('123.00', '875.00'), evidence.evidence.revision)
+  assert.deepEqual(evidence.totals.map(t => t.differenceCents), [0, 0, 0, 500, 2500])
+  const original = '\uFEFF' + content().replaceAll('\n', '\r\n') + '\r\n'
+  const clean = await upload(original, evidence.evidence.revision)
+  assert.equal(clean.check.ok, true)
+  await upload(content(), evidence.evidence.revision, accountant, 409)
+  const savedSource = await fetch(`${h.origin}/api/pantry/documents/${clean.evidence.documentId}`, { headers: { cookie: accountant } })
+  assert.equal(savedSource.status, 200)
+  assert.deepEqual(Buffer.from(await savedSource.arrayBuffer()), Buffer.from(original))
+  await h.view(`documents/${clean.evidence.documentId}`, '', 401)
+  assert.equal(await h.view(`documents/${firstSource}`, accountant), content('128.00', ''))
+  assert.equal((await h.view('documents')).documents.filter(d => d.linked_kind === 'payroll-evidence').length, 3)
+  assert.equal((await readClose()).ready, true)
+
+  const mixed = await post('Mixed liability reclass and cash payment', [
+    { accountId: liabilityId, debit: '100.00' },
+    { accountId: acct['1000'], credit: '50.00' },
+    { accountId: acct['3000'], credit: '50.00' },
+  ])
+  close = await readClose()
+  assert.equal(close.ready, false)
+  assert.equal(close.payrollTieOut.totals.at(-1).ledgerCents, null)
+  assert.match(check(close).detail, /mixed cash journal/)
+  await h.command('journal.reverse', { id: mixed.id, date: end, reason: 'Separate the liability reclass from the payment' })
+  assert.equal((await readClose()).ready, true)
+
+  const adjustment = await post('Year-end wage adjustment', [{ accountId: wageId, debit: '25.00' }, { accountId: acct['3000'], credit: '25.00' }], true)
+  assert.equal(adjustment.adjusting, true)
+  close = await readClose()
+  assert.equal(close.ready, false)
+  assert.deepEqual(close.payrollTieOut.totals.map(t => t.differenceCents), [2500, 0, 0, 0, 0])
+  assert.deepEqual(check(close).items.map(i => i.id), payRuns.map(p => p.uuid))
+  const blocked = await h.command('period.lock', { period }, accountant, 409)
+  assert.match(blocked.error, /Quarterly payroll ties to provider evidence/)
+  let yearEnd = await h.view('year-end/2026', accountant)
+  assert.deepEqual(at(yearEnd.payrollQuarters, q => q.period === period), close.payrollTieOut)
+  const pkg = await h.view(`package/${period}`, accountant)
+  assert.deepEqual(pkg.close.payrollTieOut, close.payrollTieOut)
+  assert.equal(check(yearEnd, 'year-end-payroll-tie-out').ok, false)
+  assert.match(check(yearEnd, 'year-end-payroll-tie-out').detail, /Form 941 wages/)
+
+  await post('Correct the year-end payroll adjustment', [{ accountId: wageId, credit: '25.00' }, { accountId: acct['3000'], debit: '25.00' }], true)
+  close = await readClose()
+  assert.ok(close.ready)
+  assert.deepEqual(close.payrollTieOut.totals.map(t => t.differenceCents), [0, 0, 0, 0, 0])
+  yearEnd = await h.view('year-end/2026', accountant)
+  assert.equal(check(yearEnd, 'year-end-payroll-tie-out').ok, true)
+  const recorded = at((await h.view('activity')).audit, a => a.action === 'payroll.evidence-upload' && a.subject_revision === clean.evidence.revision)
+  assert.equal(recorded.subject_id, period)
+  assert.equal(JSON.parse(recorded.detail).sha256, clean.evidence.sha256)
+  assert.equal((await h.command('period.lock', { period }, accountant)).status, 'locked')
+  await upload(content(), clean.evidence.revision, accountant, 409)
+})
+
 test('PROC-003 / CLOSE-004 omitted refund remains a named dashboard and close exception until event sync is repaired, without a balancing adjustment', async t => {
   const provider=clearingProvider(), h=await harness({outbound:provider.outbound});t.after(()=>h.close())
   const {acct}=await books(h)

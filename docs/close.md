@@ -14,6 +14,12 @@ Pantry calculates each check from your books; nobody ticks them by hand.
 
 A check that fails shows **Not yet** with a link to the screen where you fix it.
 
+## Quarterly payroll tie-out
+
+On **Close**, choose March, June, September or December. An owner or accountant can download the example CSV from **Quarterly payroll tie-out** and enter the selected quarter’s aggregate Form 941 wages and taxes, unemployment wages and taxes for each state, and cash payments by payroll liability account. Use dedicated ledger accounts on the same basis as the reports. Record payroll liability cash payments and refunds in entries separate from accruals and transfers.
+
+Upload the UTF-8 CSV to compare it with the posted ledger. Pantry keeps the original file and shows any differences alongside the quarter’s imported pay runs. The fiscal year-end review includes the comparisons for quarters ending in that fiscal year. Resolve differences before locking. To replace evidence for a locked quarter, request reopening of the quarter’s final month first.
+
 ## Receipts
 
 Every entry keeps its receipt. The **Receipts** card lists each expense paid from a bank account in the month that has no receipt, and each bill without a document. Choose **Photo** or **File** on its row to add the receipt right there, or, with the post grant, **No receipt needed** and say why (a bank fee shown on the statement, say). See [Receipts](/docs/receipts).

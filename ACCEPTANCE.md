@@ -8,10 +8,10 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 114 | 20 | 156 |
+| Core | 22 | 115 | 19 | 156 |
 | Agent surface | 0 | 0 | 5 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 22 | 114 | 25 | 161 |
+| Full target | 22 | 115 | 24 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -1117,7 +1117,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 
 #### PAYROLL-002 — Payroll liabilities reconciled
 
-Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
+Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 
 **Requirement.** Each payroll liability account is tied to the provider's tax and benefit payments. At quarter end, the provider's Form 941 wage and tax totals and its state unemployment totals are compared with the ledger's wage and tax accounts. A difference is a close exception naming the pay run. Each new filing, readiness or payroll-reconciliation capability here feeds CLOSE-005’s fiscal year-end checklist and evidence before shipping.
 
@@ -1125,8 +1125,8 @@ Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 1. Close a quarter with three Gusto pay runs and a manual correcting journal that breaks the tie.
 2. See the quarter-end comparison flag the difference and clear after the correction.
 
-**Evidence.** None.
-**Gap.** No implementation.
+**Evidence.** `src/pantry/payroll-tie-out.ts`, `src/pantry/close.ts`, `src/pantry/year-end-checks.ts`, `src/ui/payroll-tie-out.tsx`, `migrations/core/0126_payroll_tie_out.sql`, `tests/api/connected.test.mjs`, `tests/app/year-end.test.mjs`
+**Gap.** Owners and accountants upload aggregate payroll liability payment, Form 941 and state unemployment totals in Pantry’s CSV format. Pantry keeps each original CSV with its revision and compares the mapped accounts at quarter close and fiscal year-end. Differences show the quarter’s imported Gusto pay runs, and mixed cash entries require review. Three synthetic pay runs prove that a posted adjustment blocks close until a correcting journal restores the tie. Provider-native reports, Form 941 tax-basis mapping from the default Gusto postings and individual payment-to-run attribution remain open.
 
 ### US sales tax and 1099s
 
@@ -1519,7 +1519,7 @@ Core · target · **done** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** Year-end closes current earnings into retained earnings by calculation, never by a closing entry. Checks for 1099 readiness (TAXFORM-001, TAXFORM-002 and TAXFORM-003) and payroll year-end totals (PAYROLL-002) are added to the checklist. The accountant's adjusting entries are dated at year end, flagged as adjusting and listed in an adjusting-entries report, and the prior year is locked. The year is named by the calendar year in which its fiscal end falls. The flag belongs to the exact reviewed journal revision and is immutable after posting. Year locking atomically locks its twelve months only after each existing monthly close passes, including the final month’s named 1099 and payroll review tasks; existing monthly reopening requests and grants remain the correction route. Current 1099 readiness uses the calendar year ending inside the fiscal year, exposing missing filing details, unknown methods and paid vendors needing classification review. Current payroll checks list imported Gusto totals and held/reversed/untied journals, with an explicit task to compare the provider’s year-end reports; no external filing or payroll certification is claimed. Every capability added under TAXFORM-001, TAXFORM-002, TAXFORM-003 and PAYROLL-002 must feed these year-end checks before shipping.
+**Requirement.** Year-end closes current earnings into retained earnings by calculation, never by a closing entry. Checks for 1099 readiness (TAXFORM-001, TAXFORM-002 and TAXFORM-003) and payroll year-end totals (PAYROLL-002) are added to the checklist. The accountant's adjusting entries are dated at year end, flagged as adjusting and listed in an adjusting-entries report, and the prior year is locked. The year is named by the calendar year in which its fiscal end falls. The flag belongs to the exact reviewed journal revision and is immutable after posting. Year locking atomically locks its twelve months only after each existing monthly close passes, including the final month’s named 1099 and payroll review tasks; existing monthly reopening requests and grants remain the correction route. Current 1099 readiness uses the calendar year ending inside the fiscal year, exposing missing filing details, unknown methods and paid vendors needing classification review. Current payroll checks list imported Gusto totals and held/reversed/untied journals, with an explicit task to compare the provider’s year-end reports; no external filing or payroll certification is claimed. The fiscal checklist and evidence also show provider-to-ledger comparisons for calendar quarters ending in the fiscal year. Every capability added under TAXFORM-001, TAXFORM-002, TAXFORM-003 and PAYROLL-002 must feed these year-end checks before shipping.
 
 **Acceptance.**
 1. Close a fiscal year with two accountant adjusting entries.

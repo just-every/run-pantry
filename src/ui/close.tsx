@@ -12,6 +12,7 @@ import { RecognitionSchedules } from './recognition-schedules'
 import { RecurringJournals } from './recurring-journals'
 import { MonthQuestions } from './questions'
 import { ContinuousChecks } from './continuous-checks'
+import { PayrollTieOut } from './payroll-tie-out'
 
 /** Every entry keeps its receipt: spending and bills without one, each with "add receipt" right here. */
 function ReceiptsCard({ s, onChange }: { s: D; onChange: () => Promise<void> }) {
@@ -32,6 +33,7 @@ function ReceiptsCard({ s, onChange }: { s: D; onChange: () => Promise<void> }) 
 }
 
 const LINK: Record<string, string> = { 'stripe-clearing': '/app/settings/stripe', bank: '/app/bank', feeds: '/app/bank', drafts: '/app/books', evidence: '/app/sales', subledgers: '/app/reports', 'trial-balance': '/app/reports', proposals: '/app/agents', 'year-end-1099': '/app/reports?report=contractors', 'year-end-payroll': '/app/settings/payroll', questions: '/app/questions' }
+const CLOSE_ANCHORS: Record<string, string> = { recognition: '#recognition', 'payroll-tie-out': '#payroll-tie-out', 'year-end-payroll-tie-out': '#fiscal-year-end' }
 
 export function Close() {
   const shared = useShared(), who = useWho(), [period, setPeriod] = useState(() => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('period') ?? shared.state.overview.closing ?? thisMonth())
@@ -51,9 +53,10 @@ export function Close() {
         <Card title="Close checklist" actions={s.checks.every((c: D) => c.ok) ? <Chip tone="good">All checks passed</Chip> : <Chip tone="warn">{s.checks.filter((c: D) => !c.ok).length} to resolve</Chip>}>
           <Help label="Before locking"><p>Every check must pass and every review task be done before the period locks. A lock stops all changes dated in the period, by people and agents alike.</p></Help>
           <Table heads={['Check', 'Status', 'Details']}>
-            {s.checks.map((c: D) => <tr key={c.key}><td><strong>{c.title}</strong></td><td>{c.ok ? <Chip tone="good">Passed</Chip> : <Chip tone="bad">Not yet</Chip>}</td><td>{readableTimes(c.detail)} {!c.ok && (c.key === 'recognition' ? <a href="#recognition">Open</a> : <Link to={LINK[c.key]}>Open</Link>)}</td></tr>)}
+            {s.checks.map((c: D) => <tr key={c.key}><td><strong>{c.title}</strong></td><td>{c.ok ? <Chip tone="good">Passed</Chip> : <Chip tone="bad">Not yet</Chip>}</td><td>{readableTimes(c.detail)} {!c.ok && (CLOSE_ANCHORS[c.key] ? <a href={CLOSE_ANCHORS[c.key]}>Open</a> : <Link to={LINK[c.key]}>Open</Link>)}</td></tr>)}
           </Table>
         </Card>
+        {s.payrollTieOut && <PayrollTieOut key={period} value={s.payrollTieOut} locked={s.status === 'locked'} onChange={refresh} />}
         <ContinuousChecks />
         <RecurringJournals />
         <div id="recognition"><RecognitionSchedules to={s.end} onChange={refresh} /></div>
@@ -82,6 +85,6 @@ export function Close() {
         </Card>
       </div>
     </div>}
-    <YearEnd period={period} />
+    <YearEnd period={period} payrollRevision={s?.payrollTieOut?.evidence?.revision} />
   </>
 }

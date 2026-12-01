@@ -1,5 +1,6 @@
 import { assigneeGuard, closeAssignees, saveCloseTask, taskFields } from './close-workflow'
-import { YEAR_END_TASKS, yearEndChecks } from './year-end-checks'
+import { YEAR_END_TASKS, yearBounds, yearEndChecks } from './year-end-checks'
+import { isQuarterEnd, payrollCloseGuard, payrollTieOut, uploadPayrollEvidence } from './payroll-tie-out'
 import { recognitionCloseGuards, recognitionTies } from './recognition'
 import { feedCloseExceptions } from './feeds/health'
 import { clearingState } from './stripe-clearing'
@@ -92,7 +93,10 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
 
   const entity = await requireEntity(db)
   const yearEnd = Number(id.slice(5)) === (Number(entity.fiscal_year_start) + 10) % 12 + 1
-  if (yearEnd) checks.push(...(await yearEndChecks(db, Number(id.slice(0, 4)), entity.fiscal_year_start)).checks)
+  const yearChecks = yearEnd ? await yearEndChecks(db, Number(id.slice(0, 4)), entity.fiscal_year_start) : null
+  const payroll = isQuarterEnd(id) ? yearChecks?.payrollQuarters.find(q => q.period === id) ?? await payrollTieOut(db, id) : null
+  if (payroll?.active) checks.push(payroll.check)
+  if (yearChecks) checks.push(...yearChecks.checks)
   const tasks = await all(db, 'SELECT * FROM pt_close_tasks WHERE period = ? ORDER BY title, id', id)
   if (yearEnd) checks.push({ key: 'year-end-reviews', title: 'Year-end review tasks added', ok: YEAR_END_TASKS.every(title => tasks.some(t => t.title === title)), detail: 'Add the standard review tasks to include 1099 classification and payroll year-end review.' })
   const requests = await all(db, 'SELECT * FROM pt_reopen_requests WHERE period = ? ORDER BY requested_at DESC, id', id)
@@ -101,7 +105,7 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
   const ready = checks.every(x => x.ok) && tasks.length > 0 && tasks.every(t => t.status === 'done')
   // Every entry keeps its receipt: spending without one is listed here, to add one or say why none is needed.
   const receipts = { missing: await missingReceipts(db, start, end), waived: await all(db, 'SELECT w.*, e.memo, e.entry_date FROM pt_receipt_waivers w JOIN pt_journal_entries e ON e.id = w.entry_id WHERE e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date', start, end) }
-  return { id, start, end, status: p?.status ?? 'open', period: p, checks, tasks, requests, approvals, notes, ready, receipts, questions, assignees: await closeAssignees(db) }
+  return { id, start, end, status: p?.status ?? 'open', period: p, checks, tasks, requests, approvals, notes, ready, receipts, questions, payrollTieOut: payroll, assignees: await closeAssignees(db) }
 }
 
 const ensureTasks: Command = { need: 'record', async run(c, b) {
@@ -132,14 +136,17 @@ const completeTask: Command = { need: 'record', async run(c, b) {
 
 /** The batch that locks a period whose checks pass and whose tasks are done. */
 export async function lockPlan(db: D1Database, actor: Actor, id: string, note: string): Promise<Sql[]> {
-  await requireEntity(db)
+  const entity = await requireEntity(db)
   const state = await closeState(db, id)
   requireThat(state.status !== 'locked', 'Period is already locked', 409)
   const failing = state.checks.filter((x: Data) => !x.ok).map((x: Data) => x.title)
   requireThat(!failing.length, `Resolve before locking: ${failing.join('; ')}`, 409)
   requireThat(state.tasks.length && state.tasks.every((t: Data) => t.status === 'done'), 'Complete every review task before locking', 409)
   const revision = uid()
+  const fiscalEnd = (Number(entity.fiscal_year_start) + 10) % 12 + 1
+  const payrollPeriods = Number(id.slice(5)) === fiscalEnd ? yearBounds(Number(id.slice(0, 4)), entity.fiscal_year_start).periods : [id]
   return [
+    ...await Promise.all(payrollPeriods.filter(isQuarterEnd).map(period => payrollCloseGuard(db, period))),
     ...await recognitionCloseGuards(db, state.end),
     ...await clearingCloseGuards(db),
     // The checked state must still hold: no task reopened, no draft or posting added in the period meanwhile.
@@ -187,6 +194,7 @@ const decideReopen: Command = { need: 'reopen', async run(c, b) {
 } }
 
 export const closeCommands: Record<string, Command> = {
+  'payroll.evidence-upload': uploadPayrollEvidence,
   'close.tasks': ensureTasks,
   'close.task-save': saveCloseTask,
   'close.task': completeTask,

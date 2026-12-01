@@ -38,7 +38,7 @@ export async function yearEndState(db: D1Database, year: number): Promise<Data> 
     closingBalanceSheet: await balanceSheet(db, readiness.end, entity.fiscal_year_start),
     openingBalanceSheet: await balanceSheet(db, after, entity.fiscal_year_start),
     locked: months.every(m => m.status === 'locked'), ready: months.every(m => m.ready) && readiness.checks.every(c => c.ok),
-    revision: await sha256(new TextEncoder().encode(JSON.stringify([entity.revision, auditCount, readiness.payroll]))), auditCount, entityRevision: entity.revision }
+    revision: await sha256(new TextEncoder().encode(JSON.stringify([entity.revision, auditCount, readiness.payroll, readiness.payrollQuarters]))), auditCount, entityRevision: entity.revision }
 }
 
 const lockYear: Command = { need: 'lock', async run(c, b) {
