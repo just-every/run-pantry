@@ -4820,7 +4820,7 @@
       "executable": false
     },
     "src/pantry/data-services.ts": {
-      "sha256": "c3493e3004088b694774c5f26278d5de430a41c7befc1cbe5c276185e364ca64",
+      "sha256": "3856743b2543c481e2fda47f50ca79a8b3e0c934892d2752192347604addc4a9",
       "executable": false
     },
     "src/pantry/db.ts": {

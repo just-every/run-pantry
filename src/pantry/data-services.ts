@@ -9,7 +9,7 @@ export type Service = ConnectionDisclosure & { id: string; name: string; control
 export const PLAID_DISCLOSURE = {
   path: 'Own account. Connect directly through your Plaid account. You can also import CSV or OFX statements for free.',
   broker: 'Direct to Plaid. Pantry Connect is unavailable in this edition.',
-  fees: 'Sandbox test banks are free. For production, Plaid bills for each Transactions connection and any optional Statements usage under your Plaid agreement. Check that agreement for your rates and any minimums. Pantry charges no connection fee.',
+  fees: 'Sandbox test banks are free. For production, Plaid bills a per-connection fee for Transactions and charges for any optional Statements usage under your Plaid agreement. Check that agreement for your rates and any minimums. Pantry charges no connection fee.',
   biller: 'Plaid',
   pricing: 'https://plaid.com/pricing/',
   pricingDate: '2026-10-22',
