@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 import { worker, TOKEN } from './worker.mjs'
 import { spreadsheet } from '../xlsx.mjs'
@@ -95,9 +96,10 @@ test('ACCT-002 year-end lists unmapped accounts and downloads the completed Form
   await tax.getByText('All worksheet accounts are mapped.').waitFor()
   await tax.getByText('442 · Override').waitFor()
   await tax.getByText('212 · Suggested').waitFor()
-  const downloaded = await owner.request.get(`${app.origin}${await link.getAttribute('href')}`)
-  assert.equal(downloaded.status(), 200)
-  assert.deepEqual(spreadsheet(await downloaded.body()).slice(1), [
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()])
+  assert.equal(await download.failure(), null)
+  assert.equal(download.suggestedFilename(), 'pantry-ultratax-1120s-2025.xlsx')
+  assert.deepEqual(spreadsheet(await readFile(await download.path())).slice(1), [
     ['2500', 'Accrued expenses', '1', '442', -200.27],
     ['6200', 'Software and subscriptions', '1', '212', 200.27],
   ])

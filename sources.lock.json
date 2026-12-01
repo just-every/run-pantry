@@ -7604,7 +7604,7 @@
       "executable": false
     },
     "tests/app/year-end.test.mjs": {
-      "sha256": "127d9b6f818d386f0e401a4245c0cce7f8ed3005f7173d5bcd7a0dc05b40d6b7",
+      "sha256": "ab7dc9bd5a8e6d4bab09cfe1e46ad5ebf2702243a48d7d2aea3f350c4819495e",
       "executable": false
     },
     "tests/browser-home.mjs": {
