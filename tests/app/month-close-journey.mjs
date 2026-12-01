@@ -7,11 +7,12 @@ import { monthCloseScenario } from '../api/month-close-journey.mjs'
 // The existing close journey also reviews the coordinator's real proposals.
 export async function monthCloseBrowser(browser) {
   const app = await providerWorker({ bindings: {}, clock: true }), owner = await browser.newContext(), origin = app.origin
+  const headers = { origin, connection: 'close' }
   try {
-    await owner.request.post(`${origin}/auth/bootstrap`, { headers: { origin }, data: { token: TOKEN, displayName: 'Synthetic owner' }, maxRedirects: 0 })
-    await owner.request.post(`${origin}/setup`, { headers: { origin }, form: { confirm: 'yes' }, maxRedirects: 0 })
+    await owner.request.post(`${origin}/auth/bootstrap`, { headers, data: { token: TOKEN, displayName: 'Synthetic owner' }, maxRedirects: 0 })
+    await owner.request.post(`${origin}/setup`, { headers, form: { confirm: 'yes' }, maxRedirects: 0 })
     const json = async (path, data) => {
-      const r = data === undefined ? await owner.request.get(origin + path) : await owner.request.post(origin + path, { headers: { origin }, data })
+      const r = data === undefined ? await owner.request.get(origin + path, { headers }) : await owner.request.post(origin + path, { headers, data })
       assert.equal(r.status(), 200, await r.text()); return r.json()
     }
     // Trigger the real scheduled handler at the scenario's accounting date.
@@ -20,7 +21,7 @@ export async function monthCloseBrowser(browser) {
     const document = await h.command('document.upload', { name: 'synthetic-pantry-40.txt', mediaType: 'text/plain', base64: Buffer.from('Synthetic office allocation 17 dollars.').toString('base64') })
     await h.command('journal.save-draft', { date: '2026-09-25', memo: 'synthetic-pantry-41 supported close draft', documentId: document.id, lines: [{ accountId: seeded.acct['6000'], debit: '17.00' }, { accountId: seeded.acct['3000'], credit: '17.00' }] })
     const { token } = await h.command('agent.create', { name: 'synthetic-pantry-11' })
-    const response = await owner.request.post(`${origin}/api/pantry/agent/month-close`, { headers: { authorization: 'Bearer ' + token }, data: { period: '2026-09' } })
+    const response = await owner.request.post(`${origin}/api/pantry/agent/month-close`, { headers: { ...headers, authorization: 'Bearer ' + token }, data: { period: '2026-09' } })
     assert.equal(response.status(), 200, await response.text())
     const report = await response.json()
     assert.equal(report.judgments.length, 4)
@@ -49,7 +50,7 @@ export async function monthCloseBrowser(browser) {
         await page.getByText('Statement balances and matched postings agree.', { exact: false }).waitFor()
         const links = page.getByRole('link', { name: 'Open cited entry', exact: true })
         assert.ok(await links.count() >= 3)
-        const cited = await owner.request.get(origin + await links.first().getAttribute('href'))
+        const cited = await owner.request.get(origin + await links.first().getAttribute('href'), { headers })
         assert.equal(cited.status(), 200)
         assert.ok((await cited.json()).id)
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
