@@ -297,6 +297,37 @@ test('ACCESS-001 narrower roles, amount approval routing, bank privacy and time-
   await access001Journey(h)
 })
 
+test('SALES-001 receipt doors enforce current posting grants and installation boundaries', async t => {
+  const h = await harness()
+  t.after(() => h.close())
+  const { acct } = await books(h)
+  const clerk = await h.member('record-only@example.test', 'bookkeeper')
+  const accountant = await h.member('poster@example.test', 'accountant', { canPost: true })
+  const scoped = await h.member('bank-scoped@example.test', 'accountant', { canPost: true, bankAccounts: [] })
+  const viewer = await h.member('receipts-viewer@example.test', 'viewer')
+  const item = await h.command('item.save', { name: 'Counter service', kind: 'service', rate: '15', accountId: acct['4000'], taxCategory: 'non-taxable' })
+  const input = { requestId: crypto.randomUUID(), date: '2026-10-01', method: 'cash', lines: [{ itemId: item.id, quantity: '1' }] }
+  for (const person of [clerk, scoped, viewer]) {
+    await h.command('sales-receipt.preview', input, person, 403)
+    await h.command('sales-receipt.record', input, person, 403)
+  }
+  const calls = await Promise.all([h.command('sales-receipt.record', input, accountant), h.command('sales-receipt.record', input, accountant)])
+  assert.deepEqual(calls[0], calls[1])
+  const [receipt] = (await h.view('sales-receipts', viewer)).receipts
+  assert.equal(receipt.id, calls[0].id)
+  assert.equal((await h.view('journal')).entries.length, 1)
+  await h.view('sales-receipts', scoped, 403)
+  const pdf = 'sales-receipts/' + receipt.id + '/pdf'
+  assert.equal((await h.send('/api/pantry/' + pdf, undefined, { cookie: viewer })).status, 200)
+  await h.view(pdf, scoped, 403)
+  await h.command('member.save', { email: 'poster@example.test', name: 'Poster', role: 'accountant', canPost: false })
+  await h.command('sales-receipt.record', input, accountant, 403)
+  const other = await harness()
+  t.after(() => other.close())
+  assert.deepEqual(await other.view('sales-receipts'), { receipts: [], deposits: [] })
+  await other.view(pdf, other.owner, 404)
+})
+
 import { dimensionsJourney } from './dimensions-journey.mjs'
 test('DIM-001 native catalogue, required line coding, tied statement columns and project profitability', dimensionsJourney)
 

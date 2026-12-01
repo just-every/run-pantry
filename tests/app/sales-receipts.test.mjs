@@ -32,6 +32,9 @@ test('SALES-001 records cash and check sales, prints receipts and matches their 
   const tax = await command('tax-code.save', { name: 'New York City', rate: '8.875', accountId: acct['2200'] })
   const service = await command('item.save', { name: 'Design session', kind: 'service', rate: '50.00', accountId: acct['4000'], taxCategory: 'taxable', taxCode: tax.id })
   const goods = await command('item.save', { name: 'Workbooks', kind: 'non-inventory', rate: '30.00', accountId: goodsIncome.id, taxCategory: 'non-taxable' })
+  const templateInput = { name: 'Counter sales', layout: 'banner', accentColor: '#433b65', textColor: '#202234', termsDays: 30,
+    footer: 'Keep this receipt for your records.', fields: [{ key: 'order', label: 'Work order', defaultValue: 'Counter sale' }] }
+  const template = await command('invoice-template.save', templateInput)
 
   const page = await owner.newPage()
   const errors = []
@@ -57,8 +60,18 @@ test('SALES-001 records cash and check sales, prints receipts and matches their 
   await page.getByRole('button', { name: 'Add item' }).click()
   await page.getByLabel('Item 2').selectOption(goods.id)
   await page.getByLabel('Quantity 2').fill('1.5')
+  await page.getByLabel('Receipt template').selectOption(template.id)
+  await page.getByLabel('Work order').fill('Workshop 212')
+  await page.getByRole('button', { name: 'Preview receipt' }).click()
+  const preview = page.getByRole('link', { name: 'Download preview PDF' })
+  await preview.waitFor()
+  assert.ok(Buffer.from((await preview.getAttribute('href')).split(',')[1], 'base64').includes(Buffer.from('Workshop 212')))
+  assert.equal((await view('sales-receipts')).receipts.length, 1, 'previewing does not post')
+  const checkRequest = page.waitForRequest(r => r.url().endsWith('/sales-receipt.record') && r.method() === 'POST')
   await page.getByRole('button', { name: 'Record sales receipt' }).click()
   await page.getByText('Recorded SR-00002.').waitFor()
+  const checkInput = (await checkRequest).postDataJSON()
+  assert.match(checkInput.previewRevision, /^[a-f0-9]{64}$/)
   const receipts = await view('sales-receipts')
   const [check, cash] = receipts.receipts
   assert.deepEqual(receipts.receipts.map(r => [r.number, r.method, r.total_cents, r.status]), [
@@ -68,10 +81,16 @@ test('SALES-001 records cash and check sales, prints receipts and matches their 
   const pdf = await owner.request.get(app.origin + pdfHref)
   assert.equal(pdf.status(), 200)
   assert.equal(pdf.headers()['content-type'], 'application/pdf')
-  const pdfText = (await pdf.body()).toString('latin1')
-  for (const expected of ['%PDF-', 'SR-00002', 'Cedar Studio', 'Design session', 'Workbooks', 'Sales tax', '$4.44', '$99.44', '0057']) {
+  const pdfBytes = await pdf.body()
+  const pdfText = pdfBytes.toString('latin1')
+  for (const expected of ['%PDF-', 'SR-00002', 'Cedar Studio', 'Design session', 'Workbooks', 'Sales tax', '$4.44', '$99.44', '0057', 'Workshop 212', templateInput.footer]) {
     assert.ok(pdfText.includes(expected), expected)
   }
+  assert.ok(!pdfText.includes('Net 30'), 'a paid receipt has no invoice payment terms')
+  await command('contact.save', { id: customer.id, revision: customer.revision, kind: 'customer', name: 'Cedar Studio Updated' })
+  await command('invoice-template.save', { ...templateInput, id: template.id, revision: template.revision, footer: 'Updated footer.' })
+  await command('sales-receipt.record', { ...checkInput, requestId: crypto.randomUUID() }, 409)
+  assert.deepEqual(await (await owner.request.get(app.origin + pdfHref)).body(), pdfBytes, 'a posted receipt retains its exact PDF')
   assert.equal((await fetch(app.origin + pdfHref)).status, 401, 'a receipt PDF requires a native session')
   assert.equal((await fetch(`${app.origin}/api/pantry/command/sales-receipt.record`, {
     method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(replay),
@@ -135,4 +154,20 @@ test('SALES-001 records cash and check sales, prints receipts and matches their 
   assert.equal((await view('journal')).entries.length, afterDeposit.length, 'matching neither reposts income nor creates another deposit')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   assert.deepEqual(errors, [])
+
+  await command('journal.reverse', { id: deposit.journal_id, date: '2026-10-08' }, 409)
+  await command('match.undo', { id: matched.match_id, reason: 'Correct deposit date' })
+  await command('journal.reverse', { id: deposit.journal_id, date: '2026-10-08' })
+  assert.ok((await view('sales-receipts')).receipts.every(r => r.status === 'undeposited'))
+  await command('sales-receipt.deposit', { date: '2026-10-07', bankAccountId: bank.id, receiptIds: [cash.id, check.id] }, 409)
+  await command('journal.reverse', { id: sale(check.id).id, date: '2026-10-09' })
+  assert.deepEqual(await (await owner.request.get(app.origin + pdfHref)).body(), pdfBytes, 'a journal reversal leaves the issued receipt intact')
+  for (const basis of ['accrual', 'cash']) {
+    const range = `from=2026-10-08&to=2026-10-31&basis=${basis}`
+    const taxReport = await view(`reports/sales-tax?${range}`)
+    assert.deepEqual(taxReport.totals, { taxable: -5000, charged: -444, collected: -444, owed: -444 })
+    assert.ok(taxReport.ledger.ties)
+    const itemSales = await view(`reports/sales-by-item?${range}`)
+    assert.deepEqual(Object.fromEntries(itemSales.rows.map(r => [r.id, r.amount])), { [service.id]: -5000, [goods.id]: -4500 })
+  }
 })
