@@ -82,28 +82,49 @@ export async function reportDeliveryCalendar(t){
  const edits=await Promise.all([1,2].map(n=>h.send('/api/pantry/command/report-schedule.save',{...base,cadence:'weekly',id:existing.id,revision:existing.revision,name:'Synthetic concurrent '+n},{cookie:h.owner})))
  assert.deepEqual(edits.map(r=>r.status).sort(),[200,409],'Only one concurrent revision is accepted')
 }
-export async function reportDeliverySuppression(t){
- const h=await harness({bindings:{MAIL_PROVIDER:'development'}});t.after(h.close);await books(h)
- await allow(h);await h.command('report-schedule.save',base);await lock(h,'2026-09');await h.cron()
- const rows=await history(h);assert.equal(rows.length,1);assert.equal(rows[0].status,'development');assert.equal(h.mail.length,0)
- await h.cron();assert.equal((await history(h)).length,1)
-}
-export async function reportDeliveryUncertain(t){
- const attempts=[]
- const h=await harness({bindings:{MAIL_PROVIDER:'sendgrid'},outbound:async request=>{
-  assert.equal(new URL(request.url).hostname,'api.sendgrid.com');attempts.push(await request.json());return new Response(null,{status:503})
- }});t.after(h.close);await books(h);await allow(h)
- const allowed=await h.command('report-schedule.save',base)
- await lock(h,'2026-09');await h.cron()
- let rows=await history(h);assert.equal(rows.length,1);assert.equal(rows[0].status,'uncertain');assert.equal(attempts.length,1)
- assert.ok(attempts[0].attachments[0].content.length>0)
- await h.cron();assert.equal(attempts.length,1,'Uncertain provider outcomes never blindly resend')
- const outside=(await h.view('report-delivery')).allowlist[0]
- await h.command('report-recipient.allow',{email:lender,revision:outside.revision,note:'Owner withdrew lender access',active:false})
- await lock(h,'2026-10');await h.cron();rows=await history(h)
- assert.equal(rows.find(r=>r.occurrence!==rows.find(x=>x.status==='uncertain').occurrence).status,'blocked')
- assert.equal(attempts.length,1)
- await h.command('report-schedule.disable',allowed)
+export async function reportDeliveryWithoutResending() {
+  const cases = [
+    { provider: 'development', status: 'development', attemptCount: 0 },
+    { provider: 'sendgrid', status: 'uncertain', attemptCount: 1 },
+  ]
+  for (const { provider, status, attemptCount } of cases) {
+    const attempts = []
+    const h = await harness({ bindings: { MAIL_PROVIDER: provider }, outbound: async request => {
+      assert.equal(new URL(request.url).hostname, 'api.sendgrid.com')
+      attempts.push(await request.json())
+      return new Response(null, { status: 503 })
+    } })
+    try {
+      await books(h)
+      await allow(h)
+      const schedule = await h.command('report-schedule.save', base)
+      await lock(h, '2026-09')
+      await h.cron()
+      const [delivery, ...duplicates] = await history(h)
+      assert.equal(duplicates.length, 0)
+      assert.equal(delivery?.status, status, provider)
+      assert.equal(h.mail.length, 0, provider)
+      assert.equal(attempts.length, attemptCount, provider)
+      if (attemptCount) assert.ok(attempts[0].attachments[0].content.length > 0)
+
+      await h.cron()
+      assert.equal((await history(h)).length, 1, provider)
+      assert.equal(attempts.length, attemptCount, 'Cron does not resend a suppressed or uncertain delivery')
+
+      if (status === 'uncertain') {
+        const outside = (await h.view('report-delivery')).allowlist[0]
+        await h.command('report-recipient.allow', { email: lender, revision: outside.revision, note: 'Owner withdrew lender access', active: false })
+        await lock(h, '2026-10')
+        await h.cron()
+        const rows = await history(h)
+        assert.equal(rows.find(row => row.occurrence !== delivery.occurrence)?.status, 'blocked')
+        assert.equal(attempts.length, attemptCount)
+        await h.command('report-schedule.disable', schedule)
+      }
+    } finally {
+      await h.close()
+    }
+  }
 }
 export async function reportDeliveryRevokedOwner(t){
  const h=await harness();t.after(h.close);await books(h);await allow(h)

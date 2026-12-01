@@ -35,10 +35,14 @@ file groups and eight browser jobs. The long move-in and report suites each get
 their own API job; the remaining API files divide across three more jobs. Browser jobs 1–5 divide the literal top-level
 journeys in `tests/app/app.test.mjs`; jobs 6–8 divide every other browser test
 file. Branch pushes are the only automatic trigger for Verify. A manual run is
-available through `workflow_dispatch`. New registrations and matching files are included automatically, exactly
-once. Each browser job builds the real Worker before its journeys. The
+available through `workflow_dispatch`. New registrations and matching files
+are included automatically, exactly once. Each browser job builds the real Worker before its journeys. The
 15-minute job limit and final requirement that every shard and restore succeeds
 remain unchanged. Refresh the edition lock after an intentional plan change.
+
+`node scripts/test-budget.mjs` counts top-level `node:test` registrations in the
+API, browser and restore files selected by `rer-project.json`, including skipped
+cases. Verify checks the count and cap in `test-budget.json` in its source job.
 
 Browser partitions app-3 and app-4 run in separate jobs: their combined successful journeys exhausted the 15-minute job limit during completion. All eight browser partitions and the final requirement that every job succeeds remain unchanged.
 

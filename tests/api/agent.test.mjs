@@ -225,14 +225,14 @@ test('AGENT-008 five collection drafts require exact owner approval, stop at pro
  const viewer=await h.member('synthetic-pantry-20@example.test','viewer');await h.view('collections',viewer,403)
 })
 
-test('AGENT-007 book questions equal posted reports on both bases, explain comparisons and save as custom reports', async t => {
+test('AGENT-007 book questions respect financial authority and save answers tied to posted reports on both bases', async t => {
   const h=await harness();t.after(h.close)
   const {acct}=await books(h)
+  await questionAuthority(h, acct)
   const post=async(date,debit,credit,amount)=>{const e=await h.command('journal.save-draft',{date,memo:'synthetic-pantry-1',lines:[{accountId:debit,debit:amount},{accountId:credit,credit:amount}]});return h.command('journal.post',{id:e.id,revision:e.revision})}
   await post('2025-08-15',acct['6000'],acct['1000'],'100.00')
   await post('2026-08-15',acct['6000'],acct['1000'],'250.00')
   await post('2026-09-15',acct['1000'],acct['4000'],'1000.00')
-  await post('2026-10-15',acct['1000'],acct['4000'],'600.00')
   const customer=await h.command('contact.save',{kind:'customer',name:'synthetic-pantry-8',termsDays:30})
   const draft=await h.command('invoice.save-draft',{customerId:customer.id,issueDate:'2026-10-18',lines:[{description:'synthetic-pantry-9',quantity:'1',rate:'100.00',accountId:acct['4000'],taxCode:'exempt'}]})
   const approved=await h.command('invoice.approve',{id:draft.id,revision:draft.revision})
@@ -266,8 +266,7 @@ test('AGENT-007 book questions equal posted reports on both bases, explain compa
   }
 })
 
-test('AGENT-007 no-data and unsupported questions produce no invented figures and financial authority is enforced',async t=>{
-  const h=await harness();t.after(h.close);await books(h)
+async function questionAuthority(h, acct) {
   const a=await h.view('ask?'+new URLSearchParams({question:'why is net income down in October 2040?',basis:'cash'}))
   assert.equal(a.status,'no records');assert.equal(a.changeCents,null);assert.ok(a.figures.every(f=>f.records===0&&f.amountCents===0&&f.lines.length===0))
   await h.view('ask?question='+encodeURIComponent('What will revenue be next year?'),h.owner,400)
@@ -280,8 +279,7 @@ test('AGENT-007 no-data and unsupported questions produce no invented figures an
   await h.view('ask?question='+encodeURIComponent('net income in October 2026'),sales,403)
   const viewer=await h.member('synthetic-pantry-4@example.test','viewer')
   assert.equal((await h.view('ask?question='+encodeURIComponent('net income in October 2026'),viewer)).status,'no records')
-  const state=await h.view('state'), chart=Object.fromEntries(state.accounts.map(a=>[a.code,a.id]))
-  const entry=await h.command('journal.save-draft',{date:'2026-10-15',memo:'synthetic-pantry-7',lines:[{accountId:chart['1000'],debit:'600.00'},{accountId:chart['4000'],credit:'600.00'}]})
+  const entry=await h.command('journal.save-draft',{date:'2026-10-15',memo:'synthetic-pantry-7',lines:[{accountId:acct['1000'],debit:'600.00'},{accountId:acct['4000'],credit:'600.00'}]})
   await h.command('journal.post',{id:entry.id,revision:entry.revision})
   const bookkeeper=await h.member('synthetic-pantry-6@example.test','bookkeeper')
   const answer=await h.view('ask?question='+encodeURIComponent('net income in October 2026'),bookkeeper)
@@ -300,7 +298,7 @@ test('AGENT-007 no-data and unsupported questions produce no invented figures an
   await h.view('ask?question='+encodeURIComponent('net income in October 2026'),bookkeeper,403)
   const agent=await h.agent('synthetic-pantry-5')
   assert.equal((await h.send('/api/pantry/ask?question=net+income+October+2026',undefined,{headers:{authorization:'Bearer '+agent.token}})).status,401)
-})
+}
 
 import {readinessJourney} from './w9-journey.mjs'
 test('AGENT-009 tax readiness proposes W-9 requests, shows nexus and deadlines and packages open questions',readinessJourney)

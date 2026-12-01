@@ -72,7 +72,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "3af436e80332a500be0cc6c64ed25858d16d15490f1443c13faa2891546610dc",
+      "sha256": "f52c3c598df9224bd587d23209756c7960fbdaad4d1f460a730b93740d8f2d87",
       "executable": false
     },
     ".gitignore": {
@@ -88,7 +88,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1c048aae78966351ec4475400e45421b98ae305508fa41c952b38de547f79069",
+      "sha256": "6602d685de14294622880547cd052c311f23facc7fdfbbef02b3ba797878c2c5",
       "executable": false
     },
     "agent-surface.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a38c6429d7701ea0b85f2d2174e3a8ffafc152400cae16a54042c8323fe09160",
+      "sha256": "f212281ebeeaa2d1bc2a4341bf3f369a44aac65c544e59af5232b4f32d3009c3",
       "executable": false
     },
     "DEMO.md": {
@@ -2033,6 +2033,10 @@
     },
     "scripts/pantry-agent.mjs": {
       "sha256": "1b0a0d85a2512c88d2f0a25b9199671ad2053ebf2b19348fa940f2e8c90f9332",
+      "executable": false
+    },
+    "scripts/test-budget.mjs": {
+      "sha256": "acd493f23e373e82784a94c282a03fd064bbe421a53656c45bc2fa201caad56e",
       "executable": false
     },
     "scripts/verify.mjs": {
@@ -6999,6 +7003,10 @@
       "sha256": "0ae92dc46c3cea74eeb84f55ff76e3b5554a813a9c503a31c0a11e8664cd76d7",
       "executable": false
     },
+    "test-budget.json": {
+      "sha256": "7df9c9a0328a84dee5058912dcda2b3b82f14701d3f285c157605549c3f4f5b5",
+      "executable": false
+    },
     "tests/api/access001-journey.mjs": {
       "sha256": "0e796ccca774afea2e3b960a9e128065cf362ce3dc9fa28c5e57cc2a4a4d7cfd",
       "executable": false
@@ -7008,7 +7016,7 @@
       "executable": false
     },
     "tests/api/agent.test.mjs": {
-      "sha256": "d96c0e33582bd31f14bd496e49553b7804cf129b45ebe5c7ad1db8664f8e7d9f",
+      "sha256": "8bafce1fa48b4ad54c2826a3b1a7afb40bed78d6a46d57c511760b1acda666bc",
       "executable": false
     },
     "tests/api/approved-write-off-journey.mjs": {
@@ -7056,7 +7064,7 @@
       "executable": false
     },
     "tests/api/close.test.mjs": {
-      "sha256": "1785403cf54110e7035d169a61aeea85763def6e3294d92a75f5cc338284cd04",
+      "sha256": "1c3e9c79879d2c34fb4c766c9518a9a1d60e54583c411c9a1be81c4b89a3dc2e",
       "executable": false
     },
     "tests/api/collections-journey.mjs": {
@@ -7152,7 +7160,7 @@
       "executable": false
     },
     "tests/api/integrations.test.mjs": {
-      "sha256": "800da03e71ec9f575bc2d0b66daea9d20bb30a6cc9f238d195d0e608d3891d51",
+      "sha256": "02512c3cdcff2e1212acf9edee5ccdae1d92779058d9ed167aaf32b96c66551c",
       "executable": false
     },
     "tests/api/invoices-out.test.mjs": {
@@ -7244,7 +7252,7 @@
       "executable": false
     },
     "tests/api/report-delivery-journey.mjs": {
-      "sha256": "20dfce8d14f8e52daae65031ae1e8977e6bde93c4ec2bd9eff2c422638c7d571",
+      "sha256": "408f62abbd3d2fdbd2763d933ddc2a0cde555cc5e6ba5cc7ee984bd4e9d12d92",
       "executable": false
     },
     "tests/api/report-export-parity.mjs": {
@@ -7252,7 +7260,7 @@
       "executable": false
     },
     "tests/api/reports.test.mjs": {
-      "sha256": "f20edbebb078501d7616f30902c305f42cd47a81059d4880b3ac6d81161c1212",
+      "sha256": "81df736ca553f3f75307a5bbef53d85b175a07a55fa0f84cd6d7876ff25b8dba",
       "executable": false
     },
     "tests/api/resources-journey.mjs": {
@@ -7320,7 +7328,7 @@
       "executable": false
     },
     "tests/api/webhook-journey.mjs": {
-      "sha256": "8b77f972962dd00aec2892b07dea6d10456ab8dea3aded813f1f320b05afc2bc",
+      "sha256": "17fc0e2c1f815f0301e284e98acd0a736310c78432c744e1a5eebc4b894f33b2",
       "executable": false
     },
     "tests/api/worker.ts": {
@@ -7708,7 +7716,7 @@
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "d5286cc2c5bbf61002620f544df75485137f199b1420e59961dd179b94dbae4c",
+      "sha256": "9ac5cc40b8c2dbaddc7ea1aa637737bc2fbc8267ecece89b2d7e440334a6e494",
       "executable": false
     },
     "vite.config.ts": {

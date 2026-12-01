@@ -653,16 +653,11 @@ test('scoped vendor credits share native posting and allocation rules, replay on
 test('API-003 owner-only webhook consent emits atomic thin signed approval, posting, payment, match and lock events',async t=>{
   const {webhookLifecycle}=await import('./webhook-journey.mjs');await webhookLifecycle(t)
 })
-test('API-003 webhook retries persist every delay, stop after six attempts, rotate for 24 hours and honour disable, delete and erasure',async t=>{
+test('API-003 webhook timeouts, durable retries and secret rotation respect disable, delete and erasure',async t=>{
   const {webhookRetries}=await import('./webhook-journey.mjs');await webhookRetries(t)
 })
 
 
 test('API-001 record-type readers expose bounded native records with granular consent and safe projections',async t=>{
  const {journey}=await import('./resources-journey.mjs');await journey(t)
-})
-
-
-test('API-003 webhook transport times out a slow receiver without reading its response',async t=>{
- const {webhookTimeout}=await import('./webhook-journey.mjs');await webhookTimeout(t)
 })
