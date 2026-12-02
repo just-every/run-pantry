@@ -29,6 +29,9 @@ test('REPORT-008 dashboard shows calculated balances and every waiting-work link
   plaid.state.loginRequired = true; await command('feed.sync', { itemId: connection.id })
   const data = await (await owner.request.get(`${app.origin}/api/pantry/dashboard?to=2026-10-31`)).json()
   assert.ok(data.work.missingReceipts && data.work.billsToApprove && data.work.brokenConnections)
+  const homeData = await (await owner.request.get(`${app.origin}/api/pantry/home`)).json()
+  const question = homeData.questions.first
+  assert.ok(question, 'the dashboard has a question to open')
   const signedIn = await owner.storageState(), money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ storageState: signedIn, viewport: { width, height: width === 390 ? 844 : 900 } })
@@ -39,11 +42,15 @@ test('REPORT-008 dashboard shows calculated balances and every waiting-work link
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     // The figures line shows the books' calculated cash, and the first question is answerable in the first screen.
     await page.locator('.figures > div').filter({ hasText: 'Cash' }).getByText(data.cash.observed ? money.format(data.cash.total / 100) : 'No feed balance yet', { exact: true }).waitFor()
-    await expect(group(questionsTitle).locator('.attention-first').locator('button, label, textarea, select').filter({ visible: true }).first()).toBeInViewport()
+    const firstQuestion = group(questionsTitle).locator('.attention-first')
+    await expect(firstQuestion.locator('button, label, textarea, select').filter({ visible: true }).first()).toBeInViewport()
     await page.screenshot({ path: `/tmp/sx-pantry-r5-report008-dashboard-${width}.png`, fullPage: true })
+    await firstQuestion.getByRole('link', { name: question.title, exact: true }).click()
+    await expect(page).toHaveURL(url => url.pathname === '/app/questions' && url.searchParams.get('q') === question.id)
+    await expect(page.getByRole('heading', { name: question.title, exact: true, level: 2 })).toBeVisible()
+
     const destinations = [
       [() => group('Bank').getByRole('link', { name: /unmatched statement lines?$/ }), 'Transactions'],
-      [() => group(questionsTitle).getByRole('link').first(), questionsTitle],
       [() => group('Sales & bills').getByRole('link', { name: /bills? to approve$/ }), 'Bills'],
       [() => group('Bank').getByRole('link', { name: /needs you to sign in again/ }), 'Transactions'],
       [() => page.getByRole('link', { name: /Overdue receivables/ }), 'Receivables aging'],
@@ -53,8 +60,7 @@ test('REPORT-008 dashboard shows calculated balances and every waiting-work link
     ]
     for (const [link, heading] of destinations) {
       await home(); await link().click()
-      const escapedHeading = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      await page.getByRole('heading', { name: new RegExp('^' + escapedHeading) }).waitFor()
+      await page.getByRole('heading', { name: new RegExp('^' + heading) }).waitFor()
     }
     await home()
     const through = page.locator('.figures > div').filter({ hasText: /^Books (up to date|locked) through/ })
