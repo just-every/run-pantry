@@ -5,7 +5,7 @@ import { DimensionFields } from './dimensions'
 import { useState } from 'react'
 import { invoiceFieldValue } from '../pantry/invoice-fields'
 import { InvoiceDocumentPreview } from './invoice-templates'
-import { accountOptions, Card, command, contactOptions, Field, Table, today, usd, useShared, useView, type D } from './kit'
+import { accountOptions, Card, command, contactOptions, Field, Table, today, moneyText, useShared, useView, type D } from './kit'
 import { addressMatches, ADDRESS_TAX, taxAmount, type JurisdictionTax, type TaxAddress } from '../pantry/address-tax'
 
 export type Line = { description: string; quantity: string; rate: string; accountId: string; taxCode: string; itemId?: string; billableExpenseId?: string; expenseRevision?: string; className?:string;locationName?:string;projectName?:string }
@@ -132,8 +132,8 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
           <Table heads={['Expense', 'Cost', 'Markup', 'Charge', '']} figures={[1, 2, 3]}>
             {waiting.expenses.map((expense: D) => <tr key={expense.id}>
               <td><span>{expense.description}</span>{expense.project_name && <small className="sub block">{expense.project_name}</small>}</td>
-              <td className="fig">{usd(expense.cost_cents)}</td><td className="fig">{expense.markup_bps / 100}%</td>
-              <td className="fig">{usd(expense.charge_cents)}</td>
+              <td className="fig">{moneyText(expense.cost_cents)}</td><td className="fig">{expense.markup_bps / 100}%</td>
+              <td className="fig">{moneyText(expense.charge_cents)}</td>
               <td><button type="button" className="btn btn-secondary" disabled={keptExpenseIds.has(expense.id)}
                 onClick={() => addExpense(expense)}>{keptExpenseIds.has(expense.id) ? 'Added' : 'Add expense'}</button></td>
             </tr>)}
@@ -145,7 +145,7 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
         <Card title="Memo"><Field label="Memo on the invoice" name="memo" type="textarea" defaultValue={invoice?.memo} wide /></Card>
       </div>
       <Card title={kind === 'credit' ? 'Credit summary' : 'Invoice summary'}>
-        <dl className="summary"><div><dt>Subtotal</dt><dd>{usd(subtotal)}</dd></div><div><dt>Sales tax</dt><dd>{usd(tax)}</dd></div><div className="total"><dt>Total</dt><dd>{usd(subtotal + tax)}</dd></div></dl>
+        <dl className="summary"><div><dt>Subtotal</dt><dd>{moneyText(subtotal)}</dd></div><div><dt>Sales tax</dt><dd>{moneyText(tax)}</dd></div><div className="total"><dt>Total</dt><dd>{moneyText(subtotal + tax)}</dd></div></dl>
         {missing > 0 && (invoice || lines.some(l => l.description.trim() || l.rate.trim() || l.itemId)) && <div className="callout callout-warn" role="status"><strong>Tax treatment needed before approval</strong><span>{missing} line{missing === 1 ? ' is' : 's are'} missing a sales tax code. Choose a code or mark the line exempt.</span></div>}
         <div className="form-end column"><button className="btn btn-primary btn-block" disabled={busy || !documents}>{busy ? 'Saving…' : 'Save draft'}</button><button type="button" className="btn btn-secondary btn-block" disabled={busy} onClick={onCancel}>Cancel</button>{error && <p role="alert" className="error">{error}</p>}</div>
       </Card>
@@ -189,7 +189,7 @@ export function ServiceLines({ lines, setLines, validateTax = true, taxPrompt = 
         <td data-label="Item and description"><div className="stack" style={{ gap: 6 }}>{l.billableExpenseId ? <small>Billable expense</small> : <select aria-label={`Line ${i + 1} product or service`} value={l.itemId ?? ''} onChange={e => pick(i, e.target.value)}><option value="">No item</option>{items.filter(it => it.active || it.id === l.itemId).map(it => <option key={it.id} value={it.id}>{it.name}{it.sku ? ` · ${it.sku}` : ''}{it.active ? '' : ' (inactive)'}</option>)}</select>}<input aria-label={`Line ${i + 1} description`} value={l.description} readOnly={!!l.billableExpenseId} onChange={e => set(i, { description: e.target.value })} required /><DimensionFields line={l} index={i} onChange={patch=>set(i,patch)} /></div></td>
         <td data-label="Quantity"><input aria-label={`Line ${i + 1} quantity`} className="fig narrow" inputMode="decimal" value={l.quantity} readOnly={!!l.billableExpenseId} onChange={e => set(i, { quantity: e.target.value })} required /></td>
         <td data-label="Rate"><input aria-label={`Line ${i + 1} rate`} className="fig narrow" inputMode="decimal" value={l.rate} readOnly={!!l.billableExpenseId} onChange={e => set(i, { rate: e.target.value })} required /></td>
-        <td data-label="Amount" className="fig">{usd(amounts[i])}</td>
+        <td data-label="Amount" className="fig">{moneyText(amounts[i])}</td>
         <td data-label="Account and tax" className="line-account-tax"><div className="stack" style={{ gap: 6 }}><label className="field"><span>Income account</span><select aria-label={`Line ${i + 1} income account`} disabled={!!l.itemId} value={l.accountId} onChange={e => set(i, { accountId: e.target.value })} required><option value="">Choose…</option>{income.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
           <label className="field"><span>Sales tax code</span><select aria-label={`Line ${i + 1} sales tax code`} disabled={items.find(it => it.id === l.itemId)?.tax_category === 'non-taxable'} className={needsDecision ? 'needs-decision' : ''} aria-invalid={needsDecision || undefined} value={choice} onChange={e => set(i, { taxCode: e.target.value })}>
             {!addressTax && <option value="">{taxPrompt}</option>}

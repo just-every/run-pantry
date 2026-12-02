@@ -1,7 +1,7 @@
 import { DimensionSplitPicker, DimensionSplits } from './dimension-splits'
 import { useState } from 'react'
 import { Link, useSearch, useNavigate } from '@tanstack/react-router'
-import { Card, Chip, Field, Form, Loading, Table, amountText, command, monthName, usd, useShared, useView, type D } from './kit'
+import { Card, Chip, Field, Form, Loading, Table, amountText, command, monthName, moneyText, useShared, useView, type D } from './kit'
 
 type Cell = { accountId: string; month: string; amount: string;className?:string;locationName?:string }
 function Editor({ selected, done, cancel }: { selected?: D; done: (saved: D) => Promise<void>; cancel: () => void }) {
@@ -24,7 +24,7 @@ function Editor({ selected, done, cancel }: { selected?: D; done: (saved: D) => 
         {mode === 'actuals' && <Field label="Percentage change" name="percentChange" defaultValue="5" inputMode="decimal" hint="Each prior-year account/month amount is adjusted and rounded to cents." />}
       </div>
       {(mode === 'csv' || mode === 'easel') && <>
-        <p className="hint">{mode === 'csv' ? 'CSV columns: Account,Month,Amount, with optional Class and Location. Use chart codes, YYYY-MM and signed USD amounts. Each account/month/class/location occurs once.' : 'Save the JSON from your Easel installation’s /api/easel/scenario/SCENARIO-ID response. Only USD plans are accepted; map lines to accounts and optionally departments to classes or locations; matching cells are summed.'}</p>
+        <p className="hint">{mode === 'csv' ? 'CSV columns: Account,Month,Amount, with optional Class and Location. Use chart codes, YYYY-MM and signed amounts in the book currency. Each account/month/class/location occurs once.' : 'Save the JSON from your Easel installation’s /api/easel/scenario/SCENARIO-ID response. Only plans in the book currency are accepted; map lines to accounts and optionally departments to classes or locations; matching cells are summed.'}</p>
         <Field label="Import file" name="file" type="file" accept={mode === 'csv' ? '.csv,text/csv' : '.json,application/json'} onChange={async (e: any) => { const file = e.target.files?.[0]; if (!file) return; const content = await file.text(); setSource(content); try { setPlan(JSON.parse(content)) } catch { setPlan(null) } }} />
         <Field label={mode === 'csv' ? 'CSV contents' : 'Easel scenario JSON'} name="source" type="textarea" value={source} onChange={(e: any) => { setSource(e.target.value); try { setPlan(JSON.parse(e.target.value)) } catch { setPlan(null) } }} required />
         {mode === 'easel' && plan?.lines?.map((line: D) => <Field key={line.id} label={`Account for ${line.name}`} name={`map-${line.id}`} required value={mapping[line.id] ?? ''} onChange={(e: any) => setMapping(m => ({ ...m, [line.id]: e.target.value }))} options={accounts.map((a: D) => ({ value: a.id, label: `${a.code} · ${a.name}` }))} />)}
@@ -34,7 +34,7 @@ function Editor({ selected, done, cancel }: { selected?: D; done: (saved: D) => 
         </div>)}
       </>}
       {mode === 'entered' && <>
-        <p className="hint">Amounts are signed USD in the account’s natural direction. Blank months are zero. Changing a budget never changes posted books.</p>
+        <p className="hint">Amounts are signed, in the book currency, in the account’s natural direction. Blank months are zero. Changing a budget never changes posted books.</p>
         {cells.map((cell, i) => <div className="grid-form line" key={i}>
           <Field label={`Budget line ${i + 1} account`} name={`account-${i}`} required value={cell.accountId} onChange={(e: any) => setCells(rows => rows.map((row, j) => j === i ? { ...row, accountId: e.target.value } : row))} options={accounts.map((a: D) => ({ value: a.id, label: `${a.code} · ${a.name}` }))} />
           <Field label={`Budget line ${i + 1} month`} name={`month-${i}`} required value={cell.month} onChange={(e: any) => setCells(rows => rows.map((row, j) => j === i ? { ...row, month: e.target.value } : row))} options={months.map(m => ({ value: m, label: monthName(m) }))} />
@@ -68,7 +68,7 @@ function Detail({ id, from, to, basis, edit }: { id: string; from: string; to: s
       <p className="row-actions">{['pdf','xlsx'].map(format=><a key={format} className="btn btn-secondary" download href={`/api/pantry/reports/budget-actual/export?budget=${id}&from=${from}&to=${to}&basis=${basis}${dimensionQuery}&format=${format}`}>Download budget {format==='xlsx'?'Excel':'PDF'} · {basis}</a>)}</p>
       <a className="btn btn-secondary" href={`/api/pantry/budgets/${id}/report.csv?from=${from}&to=${to}&basis=${basis}${dimensionQuery}`} download>Download budget CSV · {basis}</a>
       {search.split?<><p className="row-actions">{['csv','pdf','xlsx'].map(format=><a key={format} className="btn btn-secondary" download href={`/api/pantry/budgets/${id}/splits/export?from=${from}&to=${to}&basis=${basis}&split=${search.split}&format=${format}`}>Download budget split {format==='xlsx'?'Excel':format.toUpperCase()}</a>)}</p><DimensionSplits slug="budget-actual" from={from} to={to} basis={basis} path={`budgets/${id}/splits`} extra={{budget:id}} /></>:<Table heads={['Account', 'Budget', 'Actual', 'Variance', 'Variance %']} figures={[1, 2, 3, 4]} empty="No planned or posted amounts in this range.">
-        {[...[...report.rows, { id: 'net-income', code: '', name: 'Net income', ...report.netIncome }].map((r: D) => <tr key={r.id} className={r.id === 'net-income' ? 'total' : undefined}><td>{r.code ? `${r.code} · ` : ''}{r.name}</td><td className="fig">{open(r.id, 'budget', usd(r.budget))}</td><td className="fig">{open(r.id, 'actual', usd(r.actual))}</td><td className="fig">{open(r.id, 'variance', usd(r.variance))}</td><td className="fig">{open(r.id, 'percent', pct(r.percent))}</td></tr>)]}
+        {[...[...report.rows, { id: 'net-income', code: '', name: 'Net income', ...report.netIncome }].map((r: D) => <tr key={r.id} className={r.id === 'net-income' ? 'total' : undefined}><td>{r.code ? `${r.code} · ` : ''}{r.name}</td><td className="fig">{open(r.id, 'budget', moneyText(r.budget))}</td><td className="fig">{open(r.id, 'actual', moneyText(r.actual))}</td><td className="fig">{open(r.id, 'variance', moneyText(r.variance))}</td><td className="fig">{open(r.id, 'percent', pct(r.percent))}</td></tr>)]}
       </Table>}
     </>}
   </Card>

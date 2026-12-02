@@ -1,7 +1,7 @@
 import { authority, must, who } from '../access'
 import { assertDoor } from '../access-policy/doors'
 import type { Command, Context } from '../context'
-import { date, daysBetween, now, requireThat, scale, text, uid, usd, type Data } from '../core'
+import { date, daysBetween, now, requireThat, scale, text, uid, moneyText, type Data } from '../core'
 import { assertOpen, audit, guard, one, periodOpen, q, run } from '../db'
 import { exemptionDay, exemptionFence } from '../exemptions'
 import { documentSelectionStatements } from '../invoice-documents'
@@ -49,7 +49,7 @@ export const prepareFee: Command = { need: 'record', async run(c, b) {
   const fee = policy.method === 'percentage' ? scale(basis, policy.percentageMilli!, 100000) : policy.flatCents!
   requireThat(fee > 0, 'The late fee rounds to zero; no charge was prepared')
   await assertOpen(c.db, day)
-  const memo = `Late fee on invoice ${source.number}, due ${source.due_date}. Open balance on ${day}: ${usd(basis)}. Policy revision ${policy.revision}.`
+  const memo = `Late fee on invoice ${source.number}, due ${source.due_date}. Open balance on ${day}: ${moneyText(basis)}. Policy revision ${policy.revision}.`
   const p = await parseInvoice(c.db, { customerId: source.customer_id, issueDate: day,
     destinationState: source.destination_state, memo,
     lines: [{ description: `Late fee on invoice ${source.number}`, quantity: '1', rate: (fee / 100).toFixed(2),

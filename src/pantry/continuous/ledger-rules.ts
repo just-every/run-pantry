@@ -1,6 +1,6 @@
 // CLOSE-004 rules that read the books themselves: reconciliation age, the review
 // queue, balances on the wrong side and suspense balances.
-import { daysBetween, longDay, usd } from '../core'
+import { daysBetween, longDay, moneyText } from '../core'
 import { all } from '../db'
 import type { CheckSettings } from './settings'
 import type { CitedLine, Finding } from './types'
@@ -60,7 +60,7 @@ export async function wrongSide(db: D1Database, today: string, s: CheckSettings)
     const receivable = r.subtype === 'receivable'
     if (receivable ? r.net >= 0 : r.net <= 0) continue
     out.push({ rule: 'wrong-side', subject: r.id, title: `${r.code} ${r.name} has a ${receivable ? 'credit' : 'debit'} balance`,
-      detail: `${r.name} (${r.code}) is ${usd(Math.abs(r.net))} ${receivable ? 'credit' : 'debit'}; ${receivable ? 'receivables should not run a credit balance' : 'a card or line of credit should not run a debit balance'}. The most recent postings are listed.`,
+      detail: `${r.name} (${r.code}) is ${moneyText(Math.abs(r.net))} ${receivable ? 'credit' : 'debit'}; ${receivable ? 'receivables should not run a credit balance' : 'a card or line of credit should not run a debit balance'}. The most recent postings are listed.`,
       ruleText: receivable ? 'A credit balance in receivables.' : 'A debit balance in a card or line-of-credit account.', setting: {},
       lines: [{ kind: 'account', id: r.id, label: `${r.code} ${r.name}`, amountCents: r.net }, ...await recentLines(db, r.id, today)], extra: { balance: r.net, postings: r.n } })
   }
@@ -82,8 +82,8 @@ export async function suspense(db: D1Database, today: string, s: CheckSettings):
       else if (since === null) since = postings[i].entry_date
     }
     if (balance === 0 || since === null || daysBetween(since, today) <= s.suspenseDays) continue
-    out.push({ rule: 'suspense', subject: a.id, title: `${usd(Math.abs(balance))} stands in ${a.name}`,
-      detail: `${a.name} (${a.code}) has held a ${balance > 0 ? 'debit' : 'credit'} balance of ${usd(Math.abs(balance))} since ${longDay(since)}, more than ${plural(s.suspenseDays, 'day')}; move it to its real account or ask the accountant.`,
+    out.push({ rule: 'suspense', subject: a.id, title: `${moneyText(Math.abs(balance))} stands in ${a.name}`,
+      detail: `${a.name} (${a.code}) has held a ${balance > 0 ? 'debit' : 'credit'} balance of ${moneyText(Math.abs(balance))} since ${longDay(since)}, more than ${plural(s.suspenseDays, 'day')}; move it to its real account or ask the accountant.`,
       ruleText: 'A balance older than the set number of days in an account marked suspense or "ask my accountant".', setting: { suspenseDays: s.suspenseDays },
       lines: [{ kind: 'account', id: a.id, label: `${a.code} ${a.name}`, amountCents: balance }, ...postings.filter(p => p.entry_date >= since!).slice(-CITE_LIMIT).map(p => ({ kind: 'entry' as const, id: p.id, label: `Journal entry ${p.number}: ${p.memo}`, date: p.entry_date, amountCents: p.net }))],
       extra: { balance, since } })

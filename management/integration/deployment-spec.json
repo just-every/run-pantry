@@ -857,6 +857,12 @@
     },
     {
       "binding": "DB",
+      "name": "0126_workspace_currency.sql",
+      "sha256": "1a97bc5b0e77d14c995728c5066bf6e44bec6dedf33d60f003f83172b0e1fcda",
+      "sql": "-- The workspace currency: a business keeps its books in the currency it chose at set-up (a two-decimal ISO 4217\n-- code), not only USD. Amounts stay integer cents; no stored amount changes, and existing books stay USD.\n-- Additive only, so archives made before this migration still import: 0014's pt_entity.currency keeps its\n-- CHECK (currency = 'USD'), since widening a CHECK would need a table rebuild. book_currency is the workspace\n-- currency the application reads and writes.\nALTER TABLE pt_entity ADD COLUMN book_currency TEXT NOT NULL DEFAULT 'USD' CHECK (length(book_currency) = 3 AND book_currency GLOB '[A-Z][A-Z][A-Z]');\n"
+    },
+    {
+      "binding": "DB",
       "name": "0127_bank_question_follow_up_mail_authority.sql",
       "sha256": "b3bc102b7f62f5eb8084b90ffb820fddf4dadb6d6e8bf0a646a025b20bfa8430",
       "sql": "-- Installation-local authority for outbound reminders. Restore clears it.\nALTER TABLE pt_books_agent ADD COLUMN follow_up_mail_owner_id TEXT;\n"

@@ -9,7 +9,7 @@ import { dimensionTags } from './dimensions'
 // deposit received at issue becomes a payment applied to the invoice when it is
 // issued.
 import { authority, who } from './access'
-import { cents, date, longDay, now, optionalText, requireThat, scale, text, uid, usd, type Data } from './core'
+import { cents, date, longDay, now, optionalText, requireThat, scale, text, uid, moneyText, type Data } from './core'
 import { all, audit, guard, one, q, run, type Sql } from './db'
 import { METHODS } from './contractors'
 import type { Command } from './context'
@@ -61,7 +61,7 @@ export function applyDiscounts(raw: unknown, lines: Priced[], credit: boolean): 
     const base = remaining.reduce((s, x) => s + x, 0)
     const value = type === 'percent' ? milliPercent(d.value, `${label} percentage`) : cents(d.value, `${label} amount`)
     const amount = type === 'percent' ? scale(base, value, 100000) : value
-    requireThat(amount > 0 && amount <= base, `${label} is more than zero and no more than the ${usd(base)} it applies to`)
+    requireThat(amount > 0 && amount <= base, `${label} is more than zero and no more than the ${moneyText(base)} it applies to`)
     if (afterTaxDiscount) afterTax += amount
     else spreadByWeight(remaining, amount).forEach((share, i) => { lines[targets[i] - 1].discount += share })
     const scope = chosen === null ? 'subtotal' : `line${targets.length > 1 ? 's' : ''} ${targets.join(', ')}`
@@ -98,7 +98,7 @@ export async function parseDeposit(db: D1Database, raw: unknown, issueDate: stri
   requireThat(!credit, 'A credit carries no deposit')
   const d = raw as Data
   const amount = cents(d.amount, 'Deposit amount')
-  requireThat(amount <= total, `The deposit is no more than the invoice total of ${usd(total)}`)
+  requireThat(amount <= total, `The deposit is no more than the invoice total of ${moneyText(total)}`)
   const method = text(d.method, 'Deposit method')
   requireThat((METHODS as readonly string[]).includes(method), 'Deposit method is check, ACH, wire, cash, card or a payment network')
   const day = date(d.date ?? issueDate, 'Deposit date')

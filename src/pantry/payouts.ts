@@ -2,7 +2,7 @@
 // are recognized independently at each Stripe balance transaction event.
 import type { Bindings } from '../auth.server'
 import { authority, who } from './access'
-import { date, Fault, now, requireThat, text, uid, usd, type Data } from './core'
+import { date, Fault, now, requireThat, text, uid, moneyText, type Data } from './core'
 import { all, audit, changed, one, q, run, type Sql } from './db'
 import { accountInsert } from './accounts'
 import { nextCode, stripeSettings } from './stripe'
@@ -84,7 +84,7 @@ export async function matchPayouts(db: D1Database) {
   const open = await all(db, `SELECT p.id, p.arrival_date, p.amount_cents, p.entry_id FROM pt_stripe_payouts p WHERE p.status = 'booked' AND p.arrival_date >= ?
     AND NOT EXISTS (SELECT 1 FROM pt_journal_lines l JOIN pt_match_postings m ON m.journal_line_id = l.id WHERE l.entry_id = p.entry_id)`, new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10))
   let matched = 0
-  for (const p of open) if (await matchEntry(db, { entryId: p.entry_id, bankAccountId: s.payout_bank_account_id, day: p.arrival_date, before: 1, after: 4, hint: /stripe/i, note: `Matched automatically: Stripe payout ${p.id} of ${usd(p.amount_cents)}` })) matched++
+  for (const p of open) if (await matchEntry(db, { entryId: p.entry_id, bankAccountId: s.payout_bank_account_id, day: p.arrival_date, before: 1, after: 4, hint: /stripe/i, note: `Matched automatically: Stripe payout ${p.id} of ${moneyText(p.amount_cents)}` })) matched++
   return matched
 }
 

@@ -5,7 +5,7 @@ import type { Command,Context } from '../context'
 import { businessDay,deliver,sendingSettings } from '../delivery'
 import { customerRecipients } from '../customer-profile'
 import { invoice } from '../invoices'
-import { date,now,requireThat,text,uid,type Data } from '../core'
+import { date,moneyText,now,requireThat,text,uid,type Data } from '../core'
 import { all,audit,changed,guard,one,q,run } from '../db'
 import { installmentCommands, installmentViews } from './installments'
 const owner=(c:Context)=>must(c.actor,'owner')
@@ -34,7 +34,7 @@ const prepare:Command={need:'owner',async run(c){owner(c);const today=businessDa
   if(!recipients.length)continue
   if(await one(c.db,"SELECT target_id FROM pt_integration_requests WHERE target_id=? AND target_kind='invoice'",i.id))continue
   const history=await all(c.db,"SELECT p.payment_date,p.amount_cents,p.reference FROM pt_payments p WHERE p.contact_id=? AND p.direction='received' AND p.reversal_id IS NULL ORDER BY p.payment_date DESC,p.id LIMIT 12",i.customer_id),correspondence=await all(c.db,'SELECT id,subject,status,at FROM pt_deliveries WHERE invoice_id=? ORDER BY at DESC,id LIMIT 12',i.id)
-  const evidence={invoiceId:i.id,number:i.number,dueDate:i.due_date,openCents:i.open_cents,paymentHistory:history,correspondence},subject=`Checking in on invoice ${i.number}`,body=`Hello,\n\n${history.length?'Thank you for your previous payments. ':''}${correspondence.find(m=>m.status==='accepted')?'Following up on our earlier invoice correspondence. ':''}Our records show invoice ${i.number}, due ${i.due_date}, with $${(i.open_cents/100).toFixed(2)} still open. Could you confirm the expected payment date? If you have already paid or need to discuss it, please reply so we can check our records.\n\nThank you.`
+  const evidence={invoiceId:i.id,number:i.number,dueDate:i.due_date,openCents:i.open_cents,paymentHistory:history,correspondence},subject=`Checking in on invoice ${i.number}`,body=`Hello,\n\n${history.length?'Thank you for your previous payments. ':''}${correspondence.find(m=>m.status==='accepted')?'Following up on our earlier invoice correspondence. ':''}Our records show invoice ${i.number}, due ${i.due_date}, with ${moneyText(i.open_cents)} still open. Could you confirm the expected payment date? If you have already paid or need to discuss it, please reply so we can check our records.\n\nThank you.`
   const revision=uid()
   await run(c.db,[authority(c.actor,'owner'),...(old?[q("UPDATE pt_collection_cases SET status='draft',subject=?,body=?,recipient=?,evidence=?,promise_date=NULL,invoice_revision=?,open_cents=?,approved_by=NULL,approved_revision=NULL,revision=?,updated_at=? WHERE invoice_id=? AND revision=?",subject,body,recipients[0],JSON.stringify(evidence),i.revision,i.open_cents,revision,now(),i.id,old.revision),changed()]:[q("INSERT INTO pt_collection_cases(invoice_id,status,subject,body,recipient,evidence,invoice_revision,open_cents,revision,updated_at)VALUES(?,'draft',?,?,?,?,?,?,?,?)",i.id,subject,body,recipients[0],JSON.stringify(evidence),i.revision,i.open_cents,revision,now())]),audit(who(c.actor),'collections.draft','invoice',i.id,{revision,openCents:i.open_cents,historyCount:history.length,correspondenceCount:correspondence.length})])
  }

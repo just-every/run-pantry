@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react'
 import { useAddressTab } from './address-tabs'
 import { Outlet, useChildMatches, useLocation, useParams } from '@tanstack/react-router'
 import { GuardProvider, RecordSplit, useNarrow, useTrackPrevious } from './record-layout'
-import { Action, Card, Chip, command, contactOptions, Details, Field, Form, Loading, Metrics, PageHead, Table, Tabs, accountOptions, day, today, usd, useShared, useView, useWho, type D } from './kit'
+import { Action, Card, Chip, command, contactOptions, Details, Field, Form, Loading, Metrics, PageHead, Table, Tabs, accountOptions, day, today, moneyText, useShared, useView, useWho, type D } from './kit'
 import { canSelfApprove } from './issuing-limits'
 import { Bills } from './bills'
 import { InvoiceTemplates } from './invoice-templates'
@@ -44,20 +44,20 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
   const selfAllowed = canSelfApprove(state, i) && !(i.kind === 'credit' && data.invoices.some((target: D) => target.id === i.credit_for && target.self_approval && JSON.parse(target.self_approval).person === state.actor.email))
   const untaxed = i.lines.filter((l: D) => !l.tax_code).length
   return <Card title={<>{i.customer_name} — {i.number}</>} actions={<Chip tone={tone}>{label}</Chip>}>
-    <p>{i.kind === 'credit' ? 'Credit' : 'Invoice'} for {usd(i.total_cents)}{i.kind === 'invoice' && ['issued','void'].includes(i.status) ? `, ${usd(i.open_cents)} open, due ` : ', due '}{day(i.due_date)}.</p>
-    {i.estimate_id && <div className="callout"><strong><a href={`/app/sales?tab=estimates&estimate=${encodeURIComponent(i.estimate_id)}`}>View accepted estimate</a></strong><span>Previously billed: {usd(i.estimate_billed_before_cents)} · This invoice: {usd(i.total_cents)} · Remaining: {usd(i.estimate_remaining_cents)}</span><span>This invoice keeps the accepted estimate's pricing.</span></div>}
+    <p>{i.kind === 'credit' ? 'Credit' : 'Invoice'} for {moneyText(i.total_cents)}{i.kind === 'invoice' && ['issued','void'].includes(i.status) ? `, ${moneyText(i.open_cents)} open, due ` : ', due '}{day(i.due_date)}.</p>
+    {i.estimate_id && <div className="callout"><strong><a href={`/app/sales?tab=estimates&estimate=${encodeURIComponent(i.estimate_id)}`}>View accepted estimate</a></strong><span>Previously billed: {moneyText(i.estimate_billed_before_cents)} · This invoice: {moneyText(i.total_cents)} · Remaining: {moneyText(i.estimate_remaining_cents)}</span><span>This invoice keeps the accepted estimate's pricing.</span></div>}
     <ExemptionCitation invoice={i} />
     {i.tax_address && <p className="hint">{i.tax_address.source === 'service' ? 'Service address for tax' : 'Ship-to address for tax'} · {i.tax_address.street}, {i.tax_address.city}, {i.tax_address.state} {i.tax_address.postalCode}</p>}
     {!!i.write_off && <p>Bad-debt write-off · {i.memo}</p>}
     {untaxed > 0 && <div className="callout callout-warn"><strong>Tax treatment needed before approval</strong><span>{untaxed} line{untaxed === 1 ? '' : 's'} without a sales tax code.</span></div>}
-    {i.lines.length > 0 && <Table heads={['Description', 'Quantity', 'Amount', 'Tax']} figures={[1, 2, 3]}>{i.lines.map((l: D) => <tr key={l.id}><td>{l.description}</td><td className="fig">{l.quantity_milli / 1000}</td><td className="fig">{usd(l.amount_cents)}</td><td className="fig">
-      {l.tax_code === 'exempt' ? 'Exempt' : l.tax_code ? usd(l.tax_cents) : 'Needed'}
-      {l.tax_jurisdictions?.map((part: JurisdictionTax) => <small className="sub" key={part.kind}>{part.name} · {(part.rateMilliPercent / 1000).toFixed(3)}% · {usd(part.taxCents)}</small>)}
+    {i.lines.length > 0 && <Table heads={['Description', 'Quantity', 'Amount', 'Tax']} figures={[1, 2, 3]}>{i.lines.map((l: D) => <tr key={l.id}><td>{l.description}</td><td className="fig">{l.quantity_milli / 1000}</td><td className="fig">{moneyText(l.amount_cents)}</td><td className="fig">
+      {l.tax_code === 'exempt' ? 'Exempt' : l.tax_code ? moneyText(l.tax_cents) : 'Needed'}
+      {l.tax_jurisdictions?.map((part: JurisdictionTax) => <small className="sub" key={part.kind}>{part.name} · {(part.rateMilliPercent / 1000).toFixed(3)}% · {moneyText(part.taxCents)}</small>)}
     </td></tr>)}</Table>}
     <div className="row-actions">
       {['draft','approved'].includes(i.status) && !i.estimate_id && !i.write_off && !i.early_detail?.honoredAfterWindow && state.actor.can.record && <button type="button" className="btn btn-secondary" onClick={onEdit}>Edit</button>}
       {i.status === 'draft' && i.estimate_id && (i.early_terms || i.early_offer) && state.actor.can.record && <Action run={async () => { await command('estimate.refresh-invoice', { id: i.estimate_id, invoiceId: i.id, revision: i.revision }); await onChange() }}>Refresh early-payment treatment</Action>}
-      {i.self_approval && <p className="hint">Self-approved within limit · {usd(JSON.parse(i.self_approval).limit)} · {JSON.parse(i.self_approval).source}</p>}
+      {i.self_approval && <p className="hint">Self-approved within limit · {moneyText(JSON.parse(i.self_approval).limit)} · {JSON.parse(i.self_approval).source}</p>}
       {i.status === 'draft' && selfAllowed && <Action tone="primary" run={async () => { await command('invoice.approve-issue', { id: i.id, revision: i.revision, limitRevision: state.settings.issuingLimits.effective.revision }); await onChange() }}>Approve and issue within limit</Action>}
       {i.status === 'draft' && (mayApprove ? <Action tone="primary" run={async () => { await command('invoice.approve', { id: i.id, revision: i.revision }); await onChange() }}>Approve</Action> : <span className="hint">Approval needs the posting grant and a different person from the preparer, unless an issuing limit permits self-approval.</span>)}
       {i.status === 'approved' && state.actor.can.record && (!(i.write_off || i.early_detail?.honoredAfterWindow) || state.actor.can.post) && <Action tone="primary" run={async () => { await command('invoice.issue', { id: i.id }); await onChange() }}>Issue</Action>}
@@ -68,7 +68,7 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
     {i.kind === 'invoice' && i.status === 'issued' && state.actor.can.record && <details className="details"><summary>Payment receipts and notices</summary><PaymentNoticeHistory notices={(data.paymentNotices??[]).filter((n:D)=>n.invoice_id===i.id)} />{data.payments.filter((p:D)=>!p.reversal_id&&p.direction==='received'&&p.allocations.some((a:D)=>a.target_id===i.id&&!a.voided_by)).map((p:D)=><SendPaymentReceipt key={p.id} paymentId={p.id} invoiceId={i.id} onChange={onChange} />)}</details>}
     {i.kind === 'invoice' && i.status === 'issued' && <SendPanel i={i} data={data} onChange={onChange} />}
     {i.kind === 'invoice' && i.status === 'issued' && i.open_cents > 0 && state.actor.can.record && ['owner', 'accountant', 'bookkeeper'].includes(state.actor.role) && state.actor.policy?.bankAccounts == null && <details className="details"><summary>Prepare a write-off</summary>
-      <p>Prepare a marked bad-debt credit for {usd(i.open_cents)}. Review and approve the exact credit before issuing it. Bulk write-offs keep their separate ceiling.</p>
+      <p>Prepare a marked bad-debt credit for {moneyText(i.open_cents)}. Review and approve the exact credit before issuing it. Bulk write-offs keep their separate ceiling.</p>
       <Form label="Prepare write-off credit" submit={b => command('write-off.prepare', { ...b, invoiceId: i.id })} onDone={async result => { await onChange(); window.location.assign(`/app/sales?invoice=${encodeURIComponent(result.id)}`) }}>
         <Field label="Write-off date" name="date" type="date" defaultValue={today()} required />
         <Field label="Bad-debt account" name="accountId" required options={accountOptions(state.accounts, a => a.subtype === 'other' && ['income', 'expense'].includes(a.type))} />
@@ -77,7 +77,7 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
       </Form>
     </details>}
     {i.kind === 'invoice' && i.status === 'issued' && i.early_offer && !i.early_withdrawn_by && !data.invoices.some((credit: D) => credit.credit_for === i.id && credit.early_discount && !credit.early_reversal_id) && state.actor.can.record && ['owner', 'accountant', 'bookkeeper'].includes(state.actor.role) && state.actor.policy?.bankAccounts == null && <details className="details"><summary>Honor a late discount</summary>
-      <p>Prepare the approved early-payment discount of {usd(i.early_offer.discount + i.early_offer.reduction)} as a credit honored after window. Normal credit approval is required.</p>
+      <p>Prepare the approved early-payment discount of {moneyText(i.early_offer.discount + i.early_offer.reduction)} as a credit honored after window. Normal credit approval is required.</p>
       <Form label="Prepare late discount credit" submit={b => command('early-discount.prepare-late', { ...b, invoiceId: i.id })} onDone={async result => { await onChange(); window.location.assign(`/app/sales?invoice=${encodeURIComponent(result.id)}`) }}>
         <Field label="Honor date" name="date" type="date" defaultValue={today()} required />
         <Field label="Reason for honoring the discount" name="reason" required />
@@ -102,7 +102,7 @@ function ApplyCustomerCredit({ credit, invoices, onDone }: { credit: D; invoices
   const [alloc, setAlloc] = useState<Record<string, string>>({})
   const open = invoices.filter(i => i.kind === 'invoice' && i.status === 'issued' && i.customer_id === credit.customer_id && i.open_cents > 0)
   return <details className="details"><summary>Apply customer credit</summary>
-    <p>{usd(credit.open_cents)} is available for this customer's invoices. This applies an existing credit; it does not send money.</p>
+    <p>{moneyText(credit.open_cents)} is available for this customer's invoices. This applies an existing credit; it does not send money.</p>
     <Form label="Apply customer credit" submit={b => command('customer-credit.allocate', { ...b, creditId: credit.id, allocations: Object.entries(alloc).filter(([, amount]) => amount).map(([targetId, amount]) => ({ targetId, amount })) })} onDone={onDone}>
       <Field label="Credit application date" name="date" type="date" defaultValue={today()} required />
       <OpenItems open={open} alloc={alloc} setAlloc={setAlloc} legend="Apply credit to these invoices" />
@@ -121,7 +121,7 @@ function Invoices({ data, reload }: { data: D; reload: () => Promise<void> }) {
   if (editing) return <InvoiceEditor {...editing} invoices={invoices} onCancel={() => setEditing(null)} onDone={async saved => { await reload(); setSelected(saved.id); setEditing(null) }} />
   const groups: [string, (i: D) => boolean][] = [['Draft', i => i.status === 'draft'], ['Approved', i => i.status === 'approved'], ['Issued', i => i.status === 'issued' && i.open_cents === i.total_cents], ['Part paid', i => i.status === 'issued' && i.open_cents > 0 && i.open_cents < i.total_cents], ['Paid', i => i.status === 'issued' && i.open_cents === 0]]
   return <>
-    <Metrics items={groups.map(([label, f]) => ({ label, value: usd(sum(f)), note: `${count(f)} invoice${count(f) === 1 ? '' : 's'}` }))} />
+    <Metrics items={groups.map(([label, f]) => ({ label, value: moneyText(sum(f)), note: `${count(f)} invoice${count(f) === 1 ? '' : 's'}` }))} />
     <div className="split split-wide-left">
       <Card title="Invoices" actions={<>
         {invoices.length > 0 && <a className="btn btn-secondary" href="/api/pantry/sales/invoices.csv" download>Download invoice CSV</a>}
@@ -129,7 +129,7 @@ function Invoices({ data, reload }: { data: D; reload: () => Promise<void> }) {
       </>}>
         <Table heads={['Customer', 'Number', 'Issue date', 'Due date', 'Amount', 'Open balance', 'Status']} figures={[4, 5]} empty={state.contacts.some((c: D) => c.kind === 'customer') ? 'No invoices yet.' : 'Add a customer first, then create an invoice.'}>
           {invoices.map(i => { const [label, tone] = invoiceStatus(i); return <tr key={i.id} className={selected === i.id ? 'selected' : ''} tabIndex={0} onClick={() => setSelected(i.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(i.id) }}>
-            <td>{i.customer_name}</td><td><span className="nowrap">{i.number}</span>{invoiceFields(i).filter(field => field.value).map(({ key, label, value }) => <small className="sub block" key={key}>{label}: {value}</small>)}</td><td>{day(i.issue_date)}</td><td>{day(i.due_date)}</td><td className="fig">{i.kind === 'credit' ? '−' : ''}{usd(i.total_cents)}</td><td className="fig">{['issued','void'].includes(i.status) ? usd(i.open_cents) : '—'}</td><td><Chip tone={tone}>{label}</Chip>{i.viewed_at ? <small className="sub"> · Viewed</small> : i.sent_at ? <small className="sub"> · Sent</small> : null}</td></tr> })}
+            <td>{i.customer_name}</td><td><span className="nowrap">{i.number}</span>{invoiceFields(i).filter(field => field.value).map(({ key, label, value }) => <small className="sub block" key={key}>{label}: {value}</small>)}</td><td>{day(i.issue_date)}</td><td>{day(i.due_date)}</td><td className="fig">{i.kind === 'credit' ? '−' : ''}{moneyText(i.total_cents)}</td><td className="fig">{['issued','void'].includes(i.status) ? moneyText(i.open_cents) : '—'}</td><td><Chip tone={tone}>{label}</Chip>{i.viewed_at ? <small className="sub"> · Viewed</small> : i.sent_at ? <small className="sub"> · Sent</small> : null}</td></tr> })}
         </Table>
       </Card>
       {current ? <InvoicePanel key={current.id + current.revision} i={current} data={data} onChange={reload} onEdit={() => setEditing({ invoice: current })} onCredit={() => setEditing({ creditFor: current })} /> : <Card title="Invoice"><p>Choose an invoice to review, approve or issue it.</p></Card>}
@@ -143,7 +143,7 @@ const openFor = (data: D, direction: string, contact: string): D[] => direction 
   : (data.bills as D[]).filter(b => b.status !== 'void' && b.status !== 'draft' && b.open_cents > 0 && b.vendor_id === contact)
 
 function OpenItems({ open, alloc, setAlloc, legend = 'Apply to open items' }: { open: D[]; alloc: Record<string, string>; setAlloc: (f: (a: Record<string, string>) => Record<string, string>) => void; legend?: string }) {
-  return <fieldset className="allocations"><legend>{legend}</legend>{open.map(o => <div className="field" key={o.id}><label htmlFor={`al-${o.id}`}>{o.number ?? o.reference} — {usd(o.open_cents)} open</label><input id={`al-${o.id}`} inputMode="decimal" value={alloc[o.id] ?? ''} onChange={e => setAlloc(a => ({ ...a, [o.id]: e.target.value }))} /></div>)}</fieldset>
+  return <fieldset className="allocations"><legend>{legend}</legend>{open.map(o => <div className="field" key={o.id}><label htmlFor={`al-${o.id}`}>{o.number ?? o.reference} — {moneyText(o.open_cents)} open</label><input id={`al-${o.id}`} inputMode="decimal" value={alloc[o.id] ?? ''} onChange={e => setAlloc(a => ({ ...a, [o.id]: e.target.value }))} /></div>)}</fieldset>
 }
 
 /** Apply what is still unapplied of a recorded payment (one recorded from a bank line, say) to open invoices or bills. */
@@ -153,8 +153,8 @@ function ApplyPayment({ p, data, onDone }: { p: D; data: D; onDone: () => Promis
     return exact.length === 1 ? { [exact[0].id]: (p.unallocated_cents / 100).toFixed(2) } : {}
   })
   const what = p.direction === 'received' ? 'invoices' : 'bills'
-  return <Card title={`Apply the ${usd(p.amount_cents)} payment ${p.direction === 'received' ? 'from' : 'to'} ${p.contact_name}`}>
-    <p>{usd(p.unallocated_cents)} of it is not applied to any of their {what} yet{p.allocations.length ? `; ${usd(p.amount_cents - p.unallocated_cents)} already is` : ''}.</p>
+  return <Card title={`Apply the ${moneyText(p.amount_cents)} payment ${p.direction === 'received' ? 'from' : 'to'} ${p.contact_name}`}>
+    <p>{moneyText(p.unallocated_cents)} of it is not applied to any of their {what} yet{p.allocations.length ? `; ${moneyText(p.amount_cents - p.unallocated_cents)} already is` : ''}.</p>
     {open.length ? <Form label="Apply payment" submit={() => command('payment.allocate', { paymentId: p.id, allocations: Object.entries(alloc).filter(([, v]) => v).map(([targetId, amount]) => ({ targetId, amount })) })} onDone={onDone}>
       <OpenItems open={open} alloc={alloc} setAlloc={setAlloc} legend={`Pays these open ${what}`} />
     </Form> : <p className="hint">{p.contact_name} has no open {what}. Record the {p.direction === 'received' ? 'invoice' : 'bill'} first, then apply this payment to it here.</p>}
@@ -185,7 +185,7 @@ function Payments({ data, reload }: { data: D; reload: () => Promise<void> }) {
     <Card title="Payments recorded">
       <p className="hint">Payments received at your bank, paid online from an invoice link through your Stripe account, or made to vendors. Approve customer balance refunds here, including returns through Stripe. Choose a payment with an unapplied amount to apply it to an invoice or bill.</p>
       <Table heads={['Date', 'Direction', 'Customer or vendor', 'Bank', 'Amount', 'Unapplied']} figures={[4, 5]} empty="No payments recorded yet.">
-        {(data.payments as D[]).map(p => <tr key={p.id} className={p.reversal_id ? 'muted' : selected === p.id ? 'selected' : ''} tabIndex={0} onClick={() => setSelected(p.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(p.id) }}><td>{day(p.payment_date)}</td><td>{p.direction === 'received' ? 'Received' : 'Paid'}{p.reversal_id ? ' (reversed)' : ''}</td><td>{p.contact_name}</td><td>{p.bank_name}<small className="sub block">{p.method}{p.card_last4 ? ` · …${p.card_last4}` : ''}{p.reference ? ` · ${p.reference}` : ''}</small></td><td className="fig">{usd(p.amount_cents)}</td><td className="fig">{usd(p.unallocated_cents)}{!p.reversal_id && p.unallocated_cents > 0 && state.actor.can.record && <> <button type="button" className="btn btn-link" onClick={() => setSelected(p.id)}>Apply</button></>}</td></tr>)}
+        {(data.payments as D[]).map(p => <tr key={p.id} className={p.reversal_id ? 'muted' : selected === p.id ? 'selected' : ''} tabIndex={0} onClick={() => setSelected(p.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(p.id) }}><td>{day(p.payment_date)}</td><td>{p.direction === 'received' ? 'Received' : 'Paid'}{p.reversal_id ? ' (reversed)' : ''}</td><td>{p.contact_name}</td><td>{p.bank_name}<small className="sub block">{p.method}{p.card_last4 ? ` · …${p.card_last4}` : ''}{p.reference ? ` · ${p.reference}` : ''}</small></td><td className="fig">{moneyText(p.amount_cents)}</td><td className="fig">{moneyText(p.unallocated_cents)}{!p.reversal_id && p.unallocated_cents > 0 && state.actor.can.record && <> <button type="button" className="btn btn-link" onClick={() => setSelected(p.id)}>Apply</button></>}</td></tr>)}
       </Table>
     </Card>
     <div className="stack">
@@ -219,10 +219,10 @@ function VendorCredits({ data, reload }: { data: D; reload: () => Promise<void> 
   const open = current ? openFor(data, 'paid', current.vendor_id) : []
   return <Card title="Vendor credits">
     <Table heads={['Vendor', 'Reference', 'Credit', 'Unapplied']} figures={[2, 3]} empty="No vendor credits recorded.">
-      {credits.map(c => <tr key={c.id}><td>{c.vendor_name}</td><td>{c.reference}</td><td className="fig">{usd(c.amount_cents)}</td><td className="fig">{usd(c.unallocated_cents)}{c.unallocated_cents > 0 && state.actor.can.record && <button type="button" className="btn btn-link" onClick={() => { setSelected(c.id); setAlloc({}) }}>Apply credit</button>}</td></tr>)}
+      {credits.map(c => <tr key={c.id}><td>{c.vendor_name}</td><td>{c.reference}</td><td className="fig">{moneyText(c.amount_cents)}</td><td className="fig">{moneyText(c.unallocated_cents)}{c.unallocated_cents > 0 && state.actor.can.record && <button type="button" className="btn btn-link" onClick={() => { setSelected(c.id); setAlloc({}) }}>Apply credit</button>}</td></tr>)}
     </Table>
     {current && state.actor.can.record && <Form label="Apply vendor credit" submit={b => command('vendor-credit.allocate', { ...b, creditId: current.id, allocations: Object.entries(alloc).filter(([, amount]) => amount).map(([targetId, amount]) => ({ targetId, amount })) })} onDone={async () => { setSelected(''); setAlloc({}); await reload() }}>
-      <p>{current.vendor_name} · {current.reference}: {usd(current.unallocated_cents)} available.</p>
+      <p>{current.vendor_name} · {current.reference}: {moneyText(current.unallocated_cents)} available.</p>
       <Field label="Application date" name="date" type="date" defaultValue={today()} required />
       <OpenItems open={open} alloc={alloc} setAlloc={setAlloc} legend="Apply credit to these bills" />
     </Form>}

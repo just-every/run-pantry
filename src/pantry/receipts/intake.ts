@@ -3,6 +3,7 @@
 // reads it if it can, and it waits for a person, unless a rule the business
 // set attaches it.
 import type { Bindings } from '../../auth.server'
+import { homeCurrency } from '../../money'
 import { now, uid, type Data } from '../core'
 import { all, audit, one, q, run, type AuditActor, type Sql } from '../db'
 import { documentStatements, type NewDocument } from '../documents'
@@ -36,7 +37,8 @@ export function pdfEvidence(r: Data): PdfEvidence | undefined {
 export async function readWith(db: D1Database, env: Bindings, input: ReceiptInput | string, options: { localPdf?: boolean } = {}): Promise<ReadOutcome> {
   const state = await readerState(db, env)
   if (options.localPdf && !('config' in state) && typeof input !== 'string' && input.kind === 'pdf') {
-    const local = await readPdf(input.bytes)
+    const profile = await one<{ state: string | null }>(db, 'SELECT state FROM pt_entity WHERE id = 1')
+    const local = await readPdf(input.bytes, profile ? !!profile.state : homeCurrency() === 'USD')
     if (local) {
       const { evidence, ...fields } = local
       return { status: 'read', note: '', model: null, pdf: evidence, reading: { ...fields, receipt: true, tax: null, category: null, note: '' } }

@@ -1,9 +1,10 @@
 import { authority, who } from './access'
-import { cents, monthBounds, now, requireThat, text, usd } from './core'
+import { cents, moneyText, monthBounds, now, requireThat, text } from './core'
 import { all, assertOpen, audit, guard, one, periodOpen, q, run } from './db'
 import { documentStatements } from './documents'
 import { STATES } from './states'
 import { csvRows } from './statement-files'
+import { requireEntity } from './settings'
 import type { Command } from './context'
 
 const TITLES = {
@@ -153,7 +154,7 @@ function comparePayroll(period: string, snapshot: Snapshot) {
     ...(!evidence && active ? ['Upload the quarter’s payroll payment, Form 941 and state unemployment totals.'] : []),
     ...missingPayments.map(a => `Payment evidence is missing for ${a.code} ${a.name}.`),
     ...mismatches.map(t => t.differenceCents === null ? `${t.label} · ${t.accounts.join(', ')} · ${t.issue}.`
-      : `${t.label} · ${t.accounts.join(', ')} · ledger ${usd(t.ledgerCents!)}, provider ${usd(t.providerCents)}, difference ${usd(t.differenceCents)}.`),
+      : `${t.label} · ${t.accounts.join(', ')} · ledger ${moneyText(t.ledgerCents!)}, provider ${moneyText(t.providerCents)}, difference ${moneyText(t.differenceCents)}.`),
   ]
   const affectedRuns = runs.filter(p => p.problem || problems.length)
   const items = affectedRuns.map(p => ({ kind: 'gusto-payroll', id: p.id, label: `${p.date} · ${p.id}${p.problem ? ` · ${p.problem}` : ''}` }))
@@ -214,6 +215,7 @@ async function evidenceTotals(db: D1Database, content: string) {
 
 export const uploadPayrollEvidence: Command = { need: 'record', async run(c, b) {
   requireThat(c.actor.kind === 'person' && ['owner', 'accountant'].includes(c.actor.role), 'Only the owner or accountant uploads payroll evidence', 403)
+  requireThat((await requireEntity(c.db)).book_currency === 'USD', 'US payroll evidence requires USD books', 409)
   const period = text(b.period, 'Quarter end'), { end } = quarterBounds(period)
   const fileName = text(b.fileName, 'CSV filename', 160), content: unknown = b.content
   requireThat(/^[^/\\\r\n]+\.csv$/i.test(fileName), 'Choose a CSV file')
@@ -226,6 +228,7 @@ export const uploadPayrollEvidence: Command = { need: 'record', async run(c, b) 
   const source = await documentStatements(c.actor.email, { name: fileName, mediaType: 'text/csv', bytes, linkedKind: 'payroll-evidence', linkedId: period })
   const revision = source.id
   await run(c.db, [authority(c.actor, 'record'), periodOpen(end),
+    guard("EXISTS (SELECT 1 FROM pt_entity WHERE id = 1 AND book_currency = 'USD')"),
     guard('(SELECT revision FROM pt_payroll_evidence WHERE period = ?) IS ?', period, previous),
     guard('NOT EXISTS (SELECT 1 FROM json_each(?) r LEFT JOIN pt_accounts a ON a.id = r.key WHERE a.revision IS NOT r.value)',
       JSON.stringify(Object.fromEntries(revisions))),

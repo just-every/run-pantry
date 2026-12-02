@@ -1,6 +1,6 @@
 import { Help } from './help'
 import { useState } from 'react'
-import { Action, api, Card, command, Field, Form, usd, type D } from './kit'
+import { Action, api, Card, command, Field, Form, moneyText, type D } from './kit'
 export function AskBooks() {
   const [answer, setAnswer] = useState<D | null>(null)
   return (
@@ -41,20 +41,20 @@ export function AskBooks() {
           <p>{answer.scope}</p>
           <p>
             {answer.basis} basis ·{' '}
-            {answer.changeCents === null ? 'Comparison has no records' : `Change: ${usd(answer.changeCents)}`}
+            {answer.changeCents === null ? 'Comparison has no records' : `Change: ${moneyText(answer.changeCents)}`}
           </p>
           <p>Account movements explain the change:</p>
           <ul>
             {answer.movements.map((m: D) => (
               <li key={m.accountId}>
-                {m.accountName}: {usd(m.changeCents)}
+                {m.accountName}: {moneyText(m.changeCents)}
               </li>
             ))}
           </ul>
           {answer.figures.map((f: D, i: number) => (
             <section key={f.from}>
               <h4>
-                {f.from} to {f.to}: {f.records ? usd(f.amountCents) : 'No records'}
+                {f.from} to {f.to}: {f.records ? moneyText(f.amountCents) : 'No records'}
               </h4>
               <a href={answer.citations[i].href}>{answer.citations[i].label}</a>
               <details>
@@ -63,7 +63,7 @@ export function AskBooks() {
                   {f.lines.map((l: D, j: number) => (
                     <li key={j}>
                       <a href={l.href}>
-                        {l.date} · {l.memo || 'Journal entry'} · {usd(l.amountCents)}
+                        {l.date} · {l.memo || 'Journal entry'} · {moneyText(l.amountCents)}
                       </a>
                     </li>
                   ))}

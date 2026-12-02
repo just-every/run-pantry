@@ -1,7 +1,7 @@
 // Deposits naming an invoice number or its customer payment reference clear automatically.
 // Both paths record, allocate and match atomically, with an undoable receipt.
 import { pantry } from './access'
-import { Fault, usd, type Data } from './core'
+import { Fault, moneyText, type Data } from './core'
 import { all, one, run } from './db'
 import { matchPlan } from './matching'
 import { recordedPaymentCandidates } from './recorded-payments'
@@ -44,7 +44,7 @@ export function judge(line: Data, invoices: Candidate[]): { invoice?: Candidate;
   if (!byNumber.length && byCustomer.length === 1) return { invoice: byCustomer[0], namedInvoice: true, possible: same }
   if (!byNumber.length && !byCustomer.length && same.length === 1) return { invoice: same[0], possible: same }
   const named = byNumber.length ? byNumber : byCustomer
-  if (named.length > 1) return { possible: named, reason: `${named.length} open invoices of ${usd(line.amount_cents)} fit this deposit (${named.map(i => i.number).join(', ')}); choose the one it pays` }
+  if (named.length > 1) return { possible: named, reason: `${named.length} open invoices of ${moneyText(line.amount_cents)} fit this deposit (${named.map(i => i.number).join(', ')}); choose the one it pays` }
   return { possible: same, reason: `Same amount as ${same.map(i => `${i.number} (${i.customer_name})`).join(', ')}, but the deposit names neither the invoice nor the customer's bank reference; confirm it` }
 }
 
@@ -101,7 +101,7 @@ export async function matchRecorded(db: D1Database, lineIds: string[]) {
     if (p.direction === 'paid' && p.method === 'card') continue
     try {
       const plan = await matchPlan(db, pantry('auto-match'), { bankLineIds: [line.id], journalLineIds: [p.journalLineId], create: [],
-        note: `Matched automatically: the ${usd(Math.abs(line.amount_cents))} payment ${p.direction === 'paid' ? 'to' : 'from'} ${p.vendor} recorded on ${p.payment_date}` }, { automatic: true })
+        note: `Matched automatically: the ${moneyText(Math.abs(line.amount_cents))} payment ${p.direction === 'paid' ? 'to' : 'from'} ${p.vendor} recorded on ${p.payment_date}` }, { automatic: true })
       await run(db, plan.statements)
       matched.push({ lineId: line.id, matchId: plan.id, payment: p.paymentId, contact: p.vendor, amount: line.amount_cents })
     } catch (error) { if (!(error instanceof Fault)) throw error }

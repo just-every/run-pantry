@@ -4,7 +4,7 @@ import { dimensionTags } from '../dimensions'
 // bytes, and the native rows each accepted record becomes.
 import { Buffer } from 'node:buffer'
 import { canonicalJson, sha256, type SourceBundle, type ImportMapping } from '../../modules/import-kit/src/d1/index'
-import { requireThat, text, usd, type Data } from '../core'
+import { requireThat, text, moneyText, type Data } from '../core'
 import { workbookReport } from './spreadsheet-files'
 import { idsFor, type Package, type Parsed, type Rec, type Source } from './source'
 
@@ -39,9 +39,9 @@ export function checks(r: Parsed): Checks {
   const invoices = ok('invoice').reduce((s, x) => s + x.payload.open, 0), bills = ok('bill').reduce((s, x) => s + x.payload.open, 0)
   const ar = tbNet('receivable'), ap = -tbNet('payable')
   const out: Checks = [
-    { key: 'tb', title: 'Trial balance balances', ok: debit === credit && debit > 0, detail: `Debits ${usd(debit)}, credits ${usd(credit)}` },
-    { key: 'ar', title: 'Open invoices equal receivables', ok: invoices === ar, detail: `Open invoices ${usd(invoices)}; trial balance receivables ${usd(ar)}` },
-    { key: 'ap', title: 'Unpaid bills equal payables', ok: bills === ap, detail: `Unpaid bills ${usd(bills)}; trial balance payables ${usd(ap)}` },
+    { key: 'tb', title: 'Trial balance balances', ok: debit === credit && debit > 0, detail: `Debits ${moneyText(debit)}, credits ${moneyText(credit)}` },
+    { key: 'ar', title: 'Open invoices equal receivables', ok: invoices === ar, detail: `Open invoices ${moneyText(invoices)}; trial balance receivables ${moneyText(ar)}` },
+    { key: 'ap', title: 'Unpaid bills equal payables', ok: bills === ap, detail: `Unpaid bills ${moneyText(bills)}; trial balance payables ${moneyText(ap)}` },
   ]
   const groupedBanks=new Map<string,{account:string;debit:number;credit:number}>()
   for(const t of r.tbRows.filter(x=>r.accountNames.get(x.account.toLowerCase())?.subtype==='bank')){const previous=groupedBanks.get(t.account);if(previous){previous.debit+=t.debit;previous.credit+=t.credit}else groupedBanks.set(t.account,{...t})}
@@ -49,7 +49,7 @@ export function checks(r: Parsed): Checks {
   for (const t of tbBanks) {
     const b = ok('bank').find(x => x.payload.account === t.account)
     out.push({ key: `bank:${t.account}`, title: `${t.account} agrees to its reconciled statement`, ok: !!b && b.payload.statementBalance === t.debit - t.credit,
-      detail: b ? `Statement ${usd(b.payload.statementBalance)}; trial balance ${usd(t.debit - t.credit)}` : 'Enter this account\'s bank, last four digits and reconciled statement balance at cutover' })
+      detail: b ? `Statement ${moneyText(b.payload.statementBalance)}; trial balance ${moneyText(t.debit - t.credit)}` : 'Enter this account\'s bank, last four digits and reconciled statement balance at cutover' })
   }
   const roles = [...r.accountNames.values()]
   const single = (subtype: string) => new Set(roles.filter(a => a.subtype === subtype).map(a => a.name)).size
@@ -91,8 +91,8 @@ export function mapping(source: Source, r: Parsed, preparedBy: string): ImportMa
     if (rec.kind === 'account') return { effects: [{ targetKind: 'chart', targetId: ids.account(x.name), value: { code: code.get(x.name)!, name: x.name, type: x.type, subtype: x.subtype, description: x.description || x.detail, active: 1 } }] }
     if (rec.kind === 'customer' || rec.kind === 'vendor') return { effects: [{ targetKind: 'counterparty', targetId: ids.contact(rec.kind, x.name), value: { kind: rec.kind, name: x.name, email: x.email, terms_days: 30, external_ref: from, active: 1 } }] }
     if (rec.kind === 'bank') return { effects: [{ targetKind: 'bank', targetId: ids.bank(x.account), value: { name: x.account, account_id: ids.account(x.account), institution: x.institution, number_last4: x.last4, routing: '', opening_date: day, opening_cents: x.statementBalance } }] }
-    if (rec.kind === 'invoice') return { effects: [{ targetKind: 'invoice', targetId: ids.invoice(x.num), value: { kind: 'invoice', number: x.num, customer_id: ids.contact('customer', x.party), issue_date: x.date, due_date: x.due, status: 'issued', memo: `Opening item from ${from}; original amount ${usd(x.original)}`, credit_for: null, subtotal_cents: x.open, tax_cents: 0, total_cents: x.open, opening: 1, journal_id: null, prepared_by: preparedBy, approved_by: null, approved_revision: null, issued_by: null, created_at: day } }] }
-    if (rec.kind === 'bill') return { effects: [{ targetKind: 'bill', targetId: ids.bill(x.party, x.num), value: { vendor_id: ids.contact('vendor', x.party), reference: x.num, bill_date: x.date, due_date: x.due, status: 'posted', memo: `Opening item from ${from}; original amount ${usd(x.original)}`, total_cents: x.open, opening: 1, evidence_waived: null, journal_id: null, prepared_by: preparedBy, created_at: day } }] }
+    if (rec.kind === 'invoice') return { effects: [{ targetKind: 'invoice', targetId: ids.invoice(x.num), value: { kind: 'invoice', number: x.num, customer_id: ids.contact('customer', x.party), issue_date: x.date, due_date: x.due, status: 'issued', memo: `Opening item from ${from}; original amount ${moneyText(x.original)}`, credit_for: null, subtotal_cents: x.open, tax_cents: 0, total_cents: x.open, opening: 1, journal_id: null, prepared_by: preparedBy, approved_by: null, approved_revision: null, issued_by: null, created_at: day } }] }
+    if (rec.kind === 'bill') return { effects: [{ targetKind: 'bill', targetId: ids.bill(x.party, x.num), value: { vendor_id: ids.contact('vendor', x.party), reference: x.num, bill_date: x.date, due_date: x.due, status: 'posted', memo: `Opening item from ${from}; original amount ${moneyText(x.original)}`, total_cents: x.open, opening: 1, evidence_waived: null, journal_id: null, prepared_by: preparedBy, created_at: day } }] }
     if (rec.kind === 'cutover') {
       const entryId = `${ids.cutover(day)}-entry`
       return { effects: [{ targetKind: 'cutover', targetId: ids.cutover(day), value: {

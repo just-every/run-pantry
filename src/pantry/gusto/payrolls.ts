@@ -5,7 +5,7 @@ import { dimensionTags } from '../dimensions'
 // when they arrive. A payroll is posted once however often it is read again.
 import type { Bindings } from '../../auth.server'
 import { pantry } from '../access'
-import { addDays, Fault, now, uid, usd, type Data } from '../core'
+import { addDays, Fault, now, uid, moneyText, type Data } from '../core'
 import { all, audit, changed, one, q, run, type Sql } from '../db'
 import { entryStatements } from '../journal'
 import { entryMatch, matchEntry } from '../provider-match'
@@ -116,7 +116,7 @@ export async function matchPayrolls(db: D1Database) {
   const open_ = await all(db, `SELECT p.uuid, p.check_date, p.debit_cents, p.entry_id FROM pt_gusto_payrolls p WHERE p.status = 'booked' AND p.check_date >= ?
     AND NOT EXISTS (SELECT 1 FROM pt_journal_lines l JOIN pt_match_postings m ON m.journal_line_id = l.id WHERE l.entry_id = p.entry_id)`, addDays(today(), -120))
   let matched = 0
-  for (const p of open_) if (await matchEntry(db, { entryId: p.entry_id, bankAccountId: g.bank_account_id, day: p.check_date, before: 6, after: 2, hint: /gusto/i, note: `Matched automatically: Gusto payroll paid ${p.check_date}, ${usd(p.debit_cents)} debited` })) matched++
+  for (const p of open_) if (await matchEntry(db, { entryId: p.entry_id, bankAccountId: g.bank_account_id, day: p.check_date, before: 6, after: 2, hint: /gusto/i, note: `Matched automatically: Gusto payroll paid ${p.check_date}, ${moneyText(p.debit_cents)} debited` })) matched++
   return matched
 }
 

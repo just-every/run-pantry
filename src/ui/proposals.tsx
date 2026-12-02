@@ -2,7 +2,7 @@
 // Every approval carries the exact date and the server's freshly calculated
 // effects token. A changed date immediately withdraws the previous approval.
 import { useEffect, useState, type ReactNode } from 'react'
-import { Action, command, day, Field, Table, usd, type D } from './kit'
+import { Action, command, day, Field, Table, moneyText, type D } from './kit'
 
 type Pair = { label: string; before: number; after: number }
 const pair = (label: string, before: number, after: number): Pair => ({ label, before: before ?? 0, after: after ?? 0 })
@@ -13,7 +13,7 @@ function rows(before: D[], after: D[], field = 'amount'): Pair[] {
 }
 function Figures({ values, caption }: { values: Pair[]; caption: string }) {
   return <Table heads={['Figure', 'Before', 'After', 'Change']} figures={[1, 2, 3]} caption={caption}>
-    {values.map((r, i) => <tr key={i}><td>{r.label}</td><td className="fig">{usd(r.before)}</td><td className="fig"><strong>{usd(r.after)}</strong></td><td className="fig">{r.after === r.before ? '—' : usd(r.after - r.before)}</td></tr>)}
+    {values.map((r, i) => <tr key={i}><td>{r.label}</td><td className="fig">{moneyText(r.before)}</td><td className="fig"><strong>{moneyText(r.after)}</strong></td><td className="fig">{r.after === r.before ? '—' : moneyText(r.after - r.before)}</td></tr>)}
   </Table>
 }
 
@@ -31,7 +31,7 @@ export function ProposalEffects({ effects, onReopen }: { effects: D; onReopen: (
     { title: `Next opening balances · ${a.nextOpening.date}`, values: rows(b.nextOpening.rows, a.nextOpening.rows, 'net') },
   ]
   return <section aria-label="Effects before approval" className="change">
-    <p><strong>Net income before {usd(b.profitAndLoss.netIncome)} → after {usd(a.profitAndLoss.netIncome)}</strong><br /><span className="hint">{effects.period} · correction dated {effects.date}. Original records stay. This approval applies to the date and effects shown.</span></p>
+    <p><strong>Net income before {moneyText(b.profitAndLoss.netIncome)} → after {moneyText(a.profitAndLoss.netIncome)}</strong><br /><span className="hint">{effects.period} · correction dated {effects.date}. Original records stay. This approval applies to the date and effects shown.</span></p>
     <Field label="Preview basis" name="effects-basis" value={basis} onChange={(e: any) => setBasis(e.target.value)} options={[{ value: 'accrual', label: 'Accrual' }, { value: 'cash', label: 'Cash' }]} />
     <Figures caption="Report totals before and after" values={[
       pair('Net income', b.profitAndLoss.netIncome, a.profitAndLoss.netIncome), pair('Balance sheet · assets', b.balanceSheet.totalAssets, a.balanceSheet.totalAssets), pair('Balance sheet · liabilities', b.balanceSheet.totalLiabilities, a.balanceSheet.totalLiabilities), pair('Balance sheet · equity', b.balanceSheet.totalEquity, a.balanceSheet.totalEquity), pair('Net cash change', b.cashFlow.netChange, a.cashFlow.netChange), pair('Sales tax liability', taxLiability(b), taxLiability(a)), pair('1099 contractor total', b.contractors.total, a.contractors.total),
@@ -86,7 +86,7 @@ export function QuestionApproval({ q, answer, label, onDone, folded }: { q: D; a
   // Folded (the Overview's first item): the answer, its net income change and date, then the
   // decision; every report effect waits under its disclosure, opened by itself when a lock blocks the yes.
   if (folded) return <div className="answer-inline">
-    <div className="answer-text">{folded.lead}{effects ? <p className="hint">Net income {usd(effects.netIncome.before)} → {usd(effects.netIncome.after)} · correction dated {day(effects.date)}</p> : status}</div>
+    <div className="answer-text">{folded.lead}{effects ? <p className="hint">Net income {moneyText(effects.netIncome.before)} → {moneyText(effects.netIncome.after)} · correction dated {day(effects.date)}</p> : status}</div>
     <div className="row-actions">{approve}{folded.also}</div>
     <details className="details" open={!!effects?.locks.length}><summary>Report effects</summary>{dateField}{effects && <ProposalEffects effects={effects} onReopen={() => setRefresh(r => r + 1)} />}{again}</details>
   </div>

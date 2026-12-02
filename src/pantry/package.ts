@@ -23,7 +23,7 @@ export async function accountantPackage(db: D1Database, period: string, basis: B
     generatedAt: new Date().toISOString(),
     // Ledger reports read on this basis; ageing lists open items, which only the accrual books carry.
     basis: BASIS_LABEL[basis],
-    entity: { legalName: entity.legal_name, entityType: entity.entity_type, state: entity.state, currency: entity.currency, bookBasis: entity.book_basis, declaredTaxMethod: entity.tax_method, policies: entity.policies, fiscalYearStart: entity.fiscal_year_start },
+    entity: { legalName: entity.legal_name, entityType: entity.entity_type, state: entity.state, currency: entity.book_currency, bookBasis: entity.book_basis, declaredTaxMethod: entity.tax_method, policies: entity.policies, fiscalYearStart: entity.fiscal_year_start },
     period: { id: period, start, end },
     close: await closeState(db, period),
     stripeClearing: await clearingState(db),

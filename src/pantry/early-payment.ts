@@ -10,7 +10,7 @@
 // takes the settlements back below that amount reverses the credit with it.
 import { dimensionTags, dimensionValues } from './dimensions'
 import { authority, who } from './access'
-import { addDays, daysBetween, longDay, now, optionalText, requireThat, scale, text, uid, usd, date, type Data } from './core'
+import { addDays, daysBetween, longDay, now, optionalText, requireThat, scale, text, uid, moneyText, date, type Data } from './core'
 import { all, audit, changed, guard, one, q, run, type AuditActor, type Sql } from './db'
 import { milliPercent, percentLabel, spreadByWeight } from './discounts'
 import { suggestionFor, SUGGESTIONS, TREATMENT_TABLE_NOTE, TREATMENT_TABLE_VERSION } from './early-payment-table'
@@ -84,10 +84,10 @@ export function offerText(offer: Offer): [string, string] {
     row.tax += l.tax; row.reduction += l.reduction; byCode.set(l.code.id, row)
   }
   const reduce = [...byCode.values()].some(c => c.reduce)
-  const effect = !reduce ? `Sales tax stays ${usd(tax)}.`
-    : byCode.size === 1 ? `Sales tax on the discounted price: ${usd(tax - offer.reduction)}.`
-    : [...byCode.values()].map(c => c.reduce ? `${c.name}: sales tax on the discounted price ${usd(c.tax - c.reduction)}` : `${c.name}: sales tax stays ${usd(c.tax)}`).join('; ') + '.'
-  return [`Early-payment discount: ${percentLabel(offer.percentMilli)} if paid by ${longDay(offer.windowEnd)}. Pay ${usd(offer.payBy)} by then.`, effect]
+  const effect = !reduce ? `Sales tax stays ${moneyText(tax)}.`
+    : byCode.size === 1 ? `Sales tax on the discounted price: ${moneyText(tax - offer.reduction)}.`
+    : [...byCode.values()].map(c => c.reduce ? `${c.name}: sales tax on the discounted price ${moneyText(c.tax - c.reduction)}` : `${c.name}: sales tax stays ${moneyText(c.tax)}`).join('; ') + '.'
+  return [`Early-payment discount: ${percentLabel(offer.percentMilli)} if paid by ${longDay(offer.windowEnd)}. Pay ${moneyText(offer.payBy)} by then.`, effect]
 }
 
 const parse = <T>(v: unknown): T | null => typeof v === 'string' ? JSON.parse(v) : (v as T) ?? null

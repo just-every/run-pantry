@@ -1,26 +1,26 @@
 import { useState, type ChangeEvent } from 'react'
-import { Action, Card, Details, Field, Form, Loading, PageHead, Table, amountText, command, day, usd, useView, type D } from './kit'
+import { Action, Card, Details, Field, Form, Loading, PageHead, Table, amountText, command, day, moneyText, useView, type D } from './kit'
 
 type Option = { value: string; label: string }
 type RateOption = Option & { currency: string; date: string; monthEnd: boolean }
 
 const rateText = (value: number) => (value / 100000000).toFixed(8).replace(/0+$/, '').replace(/\.$/, '')
 const gainLoss = (difference: number) => difference
-  ? `${usd(Math.abs(difference))} ${difference > 0 ? 'loss' : 'gain'}`
+  ? `${moneyText(Math.abs(difference))} ${difference > 0 ? 'loss' : 'gain'}`
   : 'No exchange gain or loss'
 
-function ConfirmForeignAmount({ bills, rates, reload }: { bills: D[]; rates: RateOption[]; reload: () => Promise<void> }) {
+function ConfirmForeignAmount({ bills, currency, rates, reload }: { bills: D[]; currency: string; rates: RateOption[]; reload: () => Promise<void> }) {
   const [kind, setKind] = useState('bill'), [selected, setSelected] = useState('')
   const bill = bills.find(b => b.id === selected)
   return <Card title="Confirm an existing record">
-    <p>Use the original foreign amount and its issue-date rate. The existing record keeps its USD total.</p>
+    <p>Use the original foreign amount and its issue-date rate. The existing record keeps its {currency} total. Invoice PDFs and approval limits still use {currency}.</p>
     <Form label="Confirm foreign amount worksheet" submit={b => command('currency.link', {
       ...b, kind, ...(kind === 'bill' ? { targetId: selected, revision: bill?.revision } : {}), confirm: b.confirm === 'on',
     })} onDone={async () => { setSelected(''); await reload() }}>
       <Field label="Record type" name="kind" required value={kind} onChange={(e: ChangeEvent<HTMLSelectElement>) => setKind(e.target.value)}
         options={[{ value: 'invoice', label: 'Invoice' }, { value: 'bill', label: 'Bill' }]} />
       {kind === 'bill' ? <Field label="Recorded bill" name="bill" required value={selected} onChange={(e: ChangeEvent<HTMLSelectElement>) => setSelected(e.target.value)}
-        options={bills.map(b => ({ value: b.id, label: `${b.reference} · ${b.vendor} · ${b.bill_date} · ${usd(b.total_cents)}` }))}
+        options={bills.map(b => ({ value: b.id, label: `${b.reference} · ${b.vendor} · ${b.bill_date} · ${moneyText(b.total_cents)}` }))}
         empty={bills.length ? 'Choose…' : 'No unconfirmed recorded bills'} /> : kind === 'invoice' && <>
         <Field label="Record reference" name="targetId" required />
         <Field label="Current version" name="revision" required />
@@ -38,8 +38,8 @@ function ReviewJournal({ date, title, lines, accounts }: { date: string; title: 
     <Table heads={['Account', 'Debit', 'Credit']} figures={[1, 2]} caption={title}>
       {lines.map((line, i) => <tr key={line.accountId}>
         <td>{accounts[i].code} · {accounts[i].name}</td>
-        <td className="fig">{line.debit ? usd(line.debit) : '—'}</td>
-        <td className="fig">{line.credit ? usd(line.credit) : '—'}</td>
+        <td className="fig">{line.debit ? moneyText(line.debit) : '—'}</td>
+        <td className="fig">{line.credit ? moneyText(line.credit) : '—'}</td>
       </tr>)}
     </Table>
   </>
@@ -59,7 +59,7 @@ function BillRevaluation({ bill, rates, accounts, reload }: { bill: D; rates: Ra
       </Form> : <p>{closingRates.length ? 'Add an income or expense account for unrealized exchange gains and losses to the chart.' : 'There is no unused saved month-end rate for this bill. An owner can save one under Dated source rate.'}</p>
       : <p>Revaluation requires a recorded bill whose confirmed foreign balance is still fully open.</p>}
     {pending && <section aria-label="Revaluation review">
-      <p>{usd(pending.carryingCents)} at issue · {usd(pending.revaluedCents)} at month end · <strong>{gainLoss(pending.loss - pending.gain)}</strong></p>
+      <p>{moneyText(pending.carryingCents)} at issue · {moneyText(pending.revaluedCents)} at month end · <strong>{gainLoss(pending.loss - pending.gain)}</strong></p>
       <p>{pending.rate.source}{pending.rate.override_reason ? ` · ${pending.rate.override_reason}` : ''}</p>
       {(pending.loss || pending.gain) > 0 && <>
         <p role="status">{pending.canApprove ? 'Waiting for approval' : pending.approvalBlock}</p>
@@ -97,48 +97,48 @@ function RateComparison({ worksheet, rates, canAttest, reload }: {
       <Field label="Comparison date" name="date" type="date" required />
       <Field label="New dated rate" name="rateId" required options={rates} />
     </Form>
-    {comparison && <p role="status">{day(comparison.date)} · {usd(comparison.newHomeCents)} at the saved rate · {gainLoss(-comparison.unrealizedGainCents)} · {comparison.source}</p>}
+    {comparison && <p role="status">{day(comparison.date)} · {moneyText(comparison.newHomeCents)} at the saved rate · {gainLoss(-comparison.unrealizedGainCents)} · {comparison.source}</p>}
   </>
 }
 
 export function Currency() {
   const view = useView<D>('currency'), [quote, setQuote] = useState<D | null>(null)
   if (!view.data) return <Loading error={view.error} what="foreign amount worksheets" />
-  const data = view.data
+  const data = view.data, currency = data.homeCurrency
   const rates: RateOption[] = data.rates.map((r: D) => ({
     value: r.id, currency: r.currency, date: r.rate_date, monthEnd: r.monthEnd,
-    label: `${r.currency} · ${r.rate_date} · ${rateText(r.usd_per_unit)} USD · ${r.source}`,
+    label: `${r.currency} · ${r.rate_date} · ${rateText(r.usd_per_unit)} ${currency} · ${r.source}`,
   }))
   const accounts: Option[] = data.revaluationAccounts.map((a: D) => ({ value: a.id, label: `${a.code} · ${a.name}` }))
   return <>
-    <PageHead title="Foreign amount worksheets" lead="Use saved exchange rates to review foreign amounts in USD and approve month-end revaluations of open bills." />
+    <PageHead title="Foreign amount worksheets" lead={`Use saved exchange rates to review foreign amounts in ${currency} and approve month-end revaluations of open bills.`} />
     {data.canAttest && <Card title="Dated source rate">
       <Form label="Retain dated rate" submit={b => command('currency.rate', b)} onDone={view.reload}>
         <Field label="Foreign currency" name="currency" options={data.supportedCurrencies.map((value: string) => ({ value, label: value }))} />
         <Field label="Rate date" name="date" type="date" required />
-        <Field label="USD per foreign unit" name="usdPerUnit" required />
+        <Field label={`${currency} per foreign unit`} name="usdPerUnit" required />
         <Field label="Named rate source" name="source" required />
         <Field label="Override reason, if overridden" name="overrideReason" />
       </Form>
     </Card>}
     <Card title="Convert an original amount">
-      <Form label="Calculate USD equivalent" submit={b => command('currency.quote', b)} onDone={setQuote}>
+      <Form label={`Calculate ${currency} equivalent`} submit={b => command('currency.quote', b)} onDone={setQuote}>
         <Field label="Dated rate" name="rateId" required options={rates} />
         <Field label="Original foreign amount" name="amount" required />
       </Form>
-      {quote && <p>{quote.currency} {amountText(quote.foreignCents)} = {usd(quote.homeCents)} USD. {quote.rounding}.</p>}
+      {quote && <p>{quote.currency} {amountText(quote.foreignCents)} = {moneyText(quote.homeCents)} {currency}. {quote.rounding}.</p>}
     </Card>
-    {data.canAttest && <ConfirmForeignAmount bills={data.billsToConfirm} rates={rates} reload={view.reload} />}
+    {data.canAttest && <ConfirmForeignAmount bills={data.billsToConfirm} currency={currency} rates={rates} reload={view.reload} />}
     {data.documents.map((d: D) => {
       const matchingRates = rates.filter(r => r.currency === d.currency)
       return <Card key={d.id} title={`${d.currency} ${amountText(d.foreign_cents)} · ${d.nativeNumber}`}>
-        <p>{usd(d.home_cents)} USD at issue · {usd(d.currentOpen)} currently due · {d.source}, {day(d.rate_date)}.
+        <p>{moneyText(d.home_cents)} {currency} at issue · {moneyText(d.currentOpen)} currently due · {d.source}, {day(d.rate_date)}.
           {d.changed && ' The original record changed since confirmation.'}</p>
         <a href={`/app/reports?record=${d.kind}:${d.target_id}`}>Open original record</a>
         {d.kind === 'bill' && <BillRevaluation bill={d} rates={matchingRates} accounts={accounts} reload={view.reload} />}
         <RateComparison worksheet={d} rates={matchingRates} canAttest={data.canAttest} reload={view.reload} />
-        {d.previews.length > 0 && <><Table heads={['Comparison date', 'USD at new rate', 'Gain / loss', 'Reversal date']} caption="Retained rate comparisons">
-          {d.previews.map((p: D) => <tr key={p.id}><td>{day(p.as_of)}</td><td>{usd(p.detail.newHomeCents)}</td><td>{gainLoss(-p.detail.unrealizedGainCents)}</td><td>{day(p.detail.revaluation.reversesOn)}</td></tr>)}
+        {d.previews.length > 0 && <><Table heads={['Comparison date', `${currency} at new rate`, 'Gain / loss', 'Reversal date']} caption="Retained rate comparisons">
+          {d.previews.map((p: D) => <tr key={p.id}><td>{day(p.as_of)}</td><td>{moneyText(p.detail.newHomeCents)}</td><td>{gainLoss(-p.detail.unrealizedGainCents)}</td><td>{day(p.detail.revaluation.reversesOn)}</td></tr>)}
         </Table>{d.previews.map((p: D) => <Details key={p.id} facts={p.detail} />)}</>}
       </Card>
     })}

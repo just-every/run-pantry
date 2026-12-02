@@ -34,7 +34,7 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
   for (const tb of [s.opening,s.closing]) { decimal(tb.debit); decimal(tb.credit); for (const r of tb.rows) { decimal(r.net); decimal(r.debitBalance); decimal(r.creditBalance) } }
   const manifest = {
     format: 'pantry-destination-export/1', destination, generatedAt: new Date().toISOString(),
-    entity: { legalName:s.entity.legal_name,currency:s.entity.currency,fiscalYearStart:s.entity.fiscal_year_start,booksStart:s.entity.books_start },
+    entity: { legalName:s.entity.legal_name,currency:s.entity.book_currency,fiscalYearStart:s.entity.fiscal_year_start,booksStart:s.entity.books_start },
     period: { year:s.year,from:s.start,to:s.end,basis:'accrual',transportFrom:s.entity.books_start,scope:'All posted history through year end, including prior years needed to reproduce the closing trial balance.' },
     close: s.periods.map(p => ({ id:p.id,status:p.status,revision:p.revision,lockedAt:p.locked_at })),
     openingTrialBalance: balance(s.opening), closingTrialBalance: balance(s.closing),
@@ -52,7 +52,7 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
     { name:'transport/schema.json',data:JSON.stringify(transportSchema,null,2) },
     { name:'README.txt',data:[
       `${s.entity.legal_name}: ${destination.toUpperCase()} destination export for fiscal year ending ${s.end}.`,
-      'All source money is integer USD cents. Transport $decimal values must become exact unquoted JSON decimal tokens; source JSON retains original text and integer amounts.',
+      `All source money is integer ${s.entity.book_currency} cents. Transport $decimal values must become exact unquoted JSON decimal tokens; source JSON retains original text and integer amounts.`,
       `Status: ${manifest.status}. There is no claim that a destination accepted this package. Resolve every blocker and mapping before financial ingestion.`,
       'transport/plan.json is the native provider request plan, in master, document, payment and journal order. Dependencies name actual IDs or codes from provider read or create receipts, never Pantry IDs.',
       'Read the existing destination chart before creating accounts. Explicitly map an existing account only when its code and financial class agree; otherwise resolve the conflict before ingestion. Skip create operations for master records explicitly mapped to an actual destination ID. Never rename or overwrite the destination chart automatically.',

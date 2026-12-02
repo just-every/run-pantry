@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
-import { Card, Chip, command, Field, Form, Loading, Table, Tabs, usd, useShared, useView, type D } from './kit'
+import { Card, Chip, command, Field, Form, Loading, Table, Tabs, moneyText, useShared, useView, type D } from './kit'
 import { CustomReportEditor } from './custom-report-editor'
 import { Sharing } from './report-layout-editor'
 import { CustomReportDrill } from './custom-report-drill'
@@ -16,7 +16,7 @@ export function CustomReportPreview({ report }: { report: D }) {
     if (amount === null) return 'undefined'
     if (typeof amount !== 'number') return amount ?? ''
     const unit = row.kind === 'formula' && !['share', 'percent'].includes(column.id) ? row.unit : column.unit
-    return unit === 'money' ? usd(amount) : unit === 'percent' ? `${amount.toFixed(2)}%` : `${amount.toFixed(2)} ratio`
+    return unit === 'money' ? moneyText(amount) : unit === 'percent' ? `${amount.toFixed(2)}%` : `${amount.toFixed(2)} ratio`
   }
   return <><Card title={<>{report.name} <Chip tone="info">{report.basisLabel}</Chip></>}>
     <p>{report.range}{!customReportsOnly(state.actor) && <> · <a href={`/app/reports?${new URLSearchParams({ report: report.source, from: report.from, to: report.to, basis: report.basis, ...report.sourceQuery })}`}>Open source report</a></>}</p>

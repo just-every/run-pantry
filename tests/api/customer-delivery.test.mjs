@@ -245,9 +245,10 @@ test('INVOICE-001 branded templates, owner sequence, customer defaults and real-
 })
 
 
-test('INVOICE-001 imported opening invoice PDF previews preserve staged move-in undo and reimport', async t => {
+test('INVOICE-001 imported opening invoice PDF previews preserve staged move-in undo and reimport, in the workspace currency', async t => {
   const h = await harness(); t.after(() => h.close())
-  await h.command('entity.save', { legalName: 'Juniper Lane Design LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2026-09-01' })
+  // An Australian business: its own currency, no US state or US entity type.
+  await h.command('entity.save', { legalName: 'Juniper Lane Joinery Pty Ltd', entityType: 'other', state: '', currency: 'AUD', fiscalYearStart: 7, taxMethod: 'cash', booksStart: '2026-09-01' })
   const files = {}
   for (const [key, name] of Object.entries({ accounts: 'account-list.csv', customers: 'customer-contact-list.csv', vendors: 'vendor-contact-list.csv', trialBalance: 'trial-balance.csv', openInvoices: 'open-invoices.csv', unpaidBills: 'unpaid-bills.csv', generalLedger: 'general-ledger.csv' })) files[key] = { name, content: await fixture(`quickbooks-online/${name}`) }
   const pkg = { files, banks: [{ account: 'Operating Checking', institution: 'Chase', last4: '4821', statementBalance: '24813.52' }] }
@@ -257,6 +258,7 @@ test('INVOICE-001 imported opening invoice PDF previews preserve staged move-in 
   const document = await h.view(`invoice-documents/${invoice.id}/preview`)
   assert.equal(document.basis, 'import')
   assert.match(document.document.lines[0].description, /Opening balance imported/)
+  assert.ok(document.document.totals.length && document.document.totals.every(([, amount]) => /^-?A\$\d/.test(amount)), JSON.stringify(document.document.totals))
   assert.equal(createHash('sha256').update(Buffer.from(document.pdfBase64, 'base64')).digest('hex'), document.sha256)
   const pdf = await h.send(`/api/pantry/invoice-documents/${invoice.id}/pdf`, undefined, { cookie: h.owner })
   assert.equal(pdf.status, 200)

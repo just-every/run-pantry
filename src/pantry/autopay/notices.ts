@@ -3,7 +3,7 @@ import type { Bindings } from '../../auth.server'
 import { runtimeBindings } from '../../auth.server'
 import { operatorMail } from '../../mail.server.mjs'
 import { ownerEmail, pantry } from '../access'
-import { now, uid, usd, type Data } from '../core'
+import { now, uid, moneyText, type Data } from '../core'
 import { all, audit, changed, one, q, run } from '../db'
 import { customerRecipients } from '../customer-profile'
 import { sendingSettings } from '../delivery'
@@ -48,7 +48,7 @@ export async function sendAutopayNotices(env: Bindings, db: D1Database) {
           continue
         }
         const entity = await one(db, 'SELECT legal_name FROM pt_entity WHERE id=1'), days = JSON.parse(fresh.policy!.retry_days), next = days[notice.sequence]
-        const body = renderNotice(fresh.policy!.notice_template,{business:entity?.legal_name??'The business',invoice:inv.number,amount:usd(notice.amount_cents),next_retry:next===undefined?'Automatic retries are exhausted; ordinary invoice reminders will follow.':`The next retry is scheduled ${next} days after the first attempt.`})
+        const body = renderNotice(fresh.policy!.notice_template,{business:entity?.legal_name??'The business',invoice:inv.number,amount:moneyText(notice.amount_cents),next_retry:next===undefined?'Automatic retries are exhausted; ordinary invoice reminders will follow.':`The next retry is scheduled ${next} days after the first attempt.`})
         const subject = renderNotice(fresh.policy!.notice_subject,{invoice:inv.number})
         const mailer = operatorMail(runtimeBindings(env)) as unknown as { send(message: Data): Promise<{ status: string; provider: string; providerMessageId?: string | null; code?: string }> } | undefined
         if (!mailer || !env.MAIL_FROM) { status = 'failed'; detail = 'The configured mail route is unavailable' }

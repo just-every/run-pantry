@@ -48,7 +48,7 @@ import { authority, agent, must, person, who, type Actor } from './access'
 import { cents, date, Fault, monthBounds, requireThat, text, type Data } from './core'
 import { all, one, run } from './db'
 import type { Command, Context } from './context'
-import { settingsCommands, settingsView } from './settings'
+import { loadHomeCurrency, settingsCommands, settingsView } from './settings'
 import { accountCommands } from './accounts'
 import { contactCommands } from './contacts'
 import { journalCommands, journalView } from './journal'
@@ -169,6 +169,7 @@ export const api = new Hono<{ Bindings: Bindings }>()
 // Ordinary requests also run due work (reminders, recurring invoices, Stripe follow-up) after they answer.
 api.use('*', async (c, next) => {
   await upgradeTins(c.env)
+  await loadHomeCurrency(c.env.DB)
   await next()
   if (c.req.method !== 'GET' && c.res.status < 400) await drainDocumentObjects(c.env.DB, c.env.PANTRY_DOCUMENTS)
   if(c.req.method!=='GET')c.executionCtx.waitUntil(runWebhooks(c.env).catch(()=>console.error('Webhook dispatch failed')))

@@ -2,7 +2,7 @@
 // all sales invoices and all bills (CSV exports, one row per line item), and
 // the Trial Balance and Account Transactions reports saved as CSV. Each row is
 // parsed into one import record. See MOVE-IN.md.
-import { date, requireThat, text, usd } from '../core'
+import { date, requireThat, text, moneyText } from '../core'
 import type { Checks } from './plan'
 import { amount, asOf, exportDate, periodEnd, report as readReport, type Row } from './report'
 import { bankRecords, collector, type Account, type Left, type Package, type Parsed, type Source, type TbRow } from './source'
@@ -101,14 +101,14 @@ function parse(p: Package): Parsed {
       requireThat(status, `Status "${cell('status')}" is not a Xero ${kind} status`)
       const day = exportDate(cell('invoicedate'), 'Date'), due = amount(cell('invoiceamountdue'), 'Amount due'), total = amount(cell('total'), 'Total')
       if (/credit/i.test(cell('type'))) {
-        requireThat(!(status === 'open' && due > 0 && day <= cutoverDate), `Credit note ${d.num} has ${usd(due)} of credit left; apply or refund it in Xero before the cutover date (credits are not brought in as open items)`)
+        requireThat(!(status === 'open' && due > 0 && day <= cutoverDate), `Credit note ${d.num} has ${moneyText(due)} of credit left; apply or refund it in Xero before the cutover date (credits are not brought in as open items)`)
         count.credits++; return { skip: 'credit' }
       }
       if (status !== 'open' || due === 0) { count[status === 'open' ? 'paid' : status]++; return { skip: status } }
       if (day > cutoverDate) { count.after++; return { skip: 'after' } }
       requireThat(known.has(d.party.toLowerCase()), `Contact "${d.party}" is not in the Contacts export`)
-      requireThat(due > 0 && due <= total, `Amount due ${usd(due)} must be above zero and at most the total ${usd(total)}`)
-      const num = text(d.num || `${day} ${usd(total)}`, `${kind === 'invoice' ? 'Invoice' : 'Bill'} number`, 80)
+      requireThat(due > 0 && due <= total, `Amount due ${moneyText(due)} must be above zero and at most the total ${moneyText(total)}`)
+      const num = text(d.num || `${day} ${moneyText(total)}`, `${kind === 'invoice' ? 'Invoice' : 'Bill'} number`, 80)
       return { party: d.party, num, date: day, due: cell('duedate') ? exportDate(cell('duedate'), 'Due date') : day, open: due, original: total }
     }, () => d.key)
     leave(`Paid ${what}`, count.paid, 'Settled before you moved; their effect is in the trial balance, and they stay in Xero.')
@@ -168,7 +168,7 @@ function parse(p: Package): Parsed {
     extraChecks.push({ key: `history:${t.account}`, title: `${t.account} transactions run to its trial balance`, ok,
       detail: !f ? 'Include this account in the Account Transactions export'
         : end !== cutoverDate ? `The export runs to ${end ?? 'no date'}; run it to the cutover date ${cutoverDate}`
-        : `Opening ${usd(f.opening)} + ${f.lines} ${f.lines === 1 ? 'line' : 'lines'} ${usd(f.moves)} = ${usd(reaches)}${f.closing === null ? '' : `; closing ${usd(f.closing)}`}; trial balance ${usd(book)}` })
+        : `Opening ${moneyText(f.opening)} + ${f.lines} ${f.lines === 1 ? 'line' : 'lines'} ${moneyText(f.moves)} = ${moneyText(reaches)}${f.closing === null ? '' : `; closing ${moneyText(f.closing)}`}; trial balance ${moneyText(book)}` })
   }
   leave('Bank transactions as ledger entries', history, 'They come in as read-only history lines for reference; the trial balance carries their effect, so posting them again would count them twice.')
   left.push({ what: 'Attachments', count: 0, why: 'Xero’s exports carry none. After importing, connect Xero to bring over the files on open invoices and bills.' })

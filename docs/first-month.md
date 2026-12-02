@@ -2,7 +2,7 @@
 
 ## The five steps
 
-1. **Set up the business.** In **Settings → Business details**, the owner records the legal name, entity type, state of organization, the month the fiscal year starts, the date the books start and the tax accounting method you declared with your accountant.
+1. **Set up the business.** In **Settings → Business details**, the owner records the legal name, entity type, the currency the books are kept in (it locks once entries are posted), the US state of organization (left empty for a business outside the US), the month the fiscal year starts, the date the books start and the tax accounting method you declared with your accountant.
 2. **Chart of accounts and opening balances.** In **Books**, start from the service-business chart or add your own accounts. Enter opening balances as one journal entry dated the day before your first bank statement starts; as the owner you can post it yourself, or leave it as a draft for your accountant to post. If you are coming from QuickBooks Online, use [the move-in kit](/docs/move-in) instead.
 3. **Customers and vendors.** In **Sales & bills**, add the people you invoice and the vendors you pay, with their payment terms.
 4. **Bank statements.** In **Bank**, add each bank account with its opening statement balance as of the day before that statement starts, then import a statement and reconcile it. See [Reconcile a bank statement](/docs/reconcile).

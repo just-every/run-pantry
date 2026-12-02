@@ -1,7 +1,7 @@
 import { BillableExpense } from './billable-expense'
 import { DimensionFields } from './dimensions'
 import { useRef, useState } from 'react'
-import { Action, Card, Chip, command, contactOptions, Field, Form, Table, accountOptions, day, readFileBase64, today, usd, useShared, type D } from './kit'
+import { Action, Card, Chip, command, contactOptions, Field, Form, Table, accountOptions, day, readFileBase64, today, moneyText, useShared, type D } from './kit'
 import { CaptureApprovalRules } from './capture-approval-rules'
 import { BillWorkflow, CapturedBills, RecurringBills, nextBillStep } from './bill-workflow'
 import { VendorHistory } from './vendor-history'
@@ -38,7 +38,7 @@ export function Bills({ data, reload, initialBillId }: { data: D; reload: () => 
     <div className="stack"><Card title="Bills">
       <Table caption="Bill inbox" heads={['Vendor', 'Reference / evidence', 'Due', 'Amount', 'Open', 'State', 'Next step']} figures={[3, 4]} empty="No bills yet.">
         {(data.bills as D[]).map(b => <tr key={b.id} className={selected === b.id ? 'selected' : ''} tabIndex={0} onClick={() => { setSelected(b.id); setEditing(false) }} onKeyDown={k => { if (k.key === 'Enter') setSelected(b.id) }}>
-          <td>{b.vendor_name}</td><td><span>{b.reference}</span><small className="sub block">{b.documents.length ? <Chip tone="good">Attached</Chip> : b.evidence_waived ? <Chip>Reason recorded</Chip> : <Chip tone="warn">Missing</Chip>}</small></td><td>{day(b.due_date)}</td><td className="fig">{usd(b.total_cents)}</td><td className="fig">{usd(b.open_cents)}</td>
+          <td>{b.vendor_name}</td><td><span>{b.reference}</span><small className="sub block">{b.documents.length ? <Chip tone="good">Attached</Chip> : b.evidence_waived ? <Chip>Reason recorded</Chip> : <Chip tone="warn">Missing</Chip>}</small></td><td>{day(b.due_date)}</td><td className="fig">{moneyText(b.total_cents)}</td><td className="fig">{moneyText(b.open_cents)}</td>
           <td><Chip tone={['Paid', 'Reconciled'].includes(b.lifecycle.stage) ? 'good' : 'neutral'}>{b.lifecycle.stage}</Chip></td><td>{nextBillStep(b.lifecycle.nextActor)}</td></tr>)}
       </Table>
     </Card>
@@ -47,10 +47,10 @@ export function Bills({ data, reload, initialBillId }: { data: D; reload: () => 
       {current && <Card title={`${current.vendor_name} ${current.reference}`}>
         {current.ownerApprovalRequired && <p className="callout callout-warn">This amount exceeds your bill approval limit. The owner must approve it.</p>}
         <BillWorkflow bill={current} reload={reload} />
-        <p>{usd(current.total_cents)} due {day(current.due_date)}; {usd(current.open_cents)} open.</p>
+        <p>{moneyText(current.total_cents)} due {day(current.due_date)}; {moneyText(current.open_cents)} open.</p>
         {!!current.received && <p><Chip tone="good">Received</Chip> {current.ready_to_pay ? <Chip tone="good">Ready to pay</Chip> : <Chip>Not ready to pay</Chip>}</p>}
         {current.status === 'draft' && current.capture_receipt_id && <a href={`/app/receipts#receipt-${current.capture_receipt_id}`}>Review and approve document draft</a>}
-        <Table heads={['Description', 'Account', 'Amount']} figures={[2]}>{current.lines.map((l: D) => <tr key={l.id}><td>{l.description}{(l.expense_eligible || l.expense_revision) && <BillableExpense source={l} reload={reload} />}</td><td>{state.accounts.find((a: D) => a.id === l.account_id)?.name}</td><td className="fig">{usd(l.amount_cents)}</td></tr>)}</Table>
+        <Table heads={['Description', 'Account', 'Amount']} figures={[2]}>{current.lines.map((l: D) => <tr key={l.id}><td>{l.description}{(l.expense_eligible || l.expense_revision) && <BillableExpense source={l} reload={reload} />}</td><td>{state.accounts.find((a: D) => a.id === l.account_id)?.name}</td><td className="fig">{moneyText(l.amount_cents)}</td></tr>)}</Table>
         {current.class_name && <p>Class: {current.class_name}</p>}
         {current.status === 'draft' && !current.capture_receipt_id && <>
           <p>{current.approved_revision === current.revision ? `This revision was approved by ${current.approved_by}.` : current.owner_required ? 'Owner approval required before posting this revision.' : 'No owner-only rule matches this revision.'}</p>

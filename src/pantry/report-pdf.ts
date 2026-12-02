@@ -1,3 +1,4 @@
+import { currencySymbol, homeCurrency } from '../money'
 import { pdfDocument, pdfLiteral, pdfTextWidth, pdfWrap } from './pdf-document'
 
 export type ReportPdfRow = { description: string; amount: number }
@@ -9,10 +10,24 @@ export type ReportPdfDocument = {
   rows: ReportPdfRow[]
   totals?: ReportPdfRow[]
   notes?: string[]
+  currency?: string
+}
+
+export function pdfAmountFormatter(currency: string) {
+  const symbol = currencySymbol(currency)
+  // WinAnsi cannot render every currency symbol, so use the ISO code when needed.
+  const prefix = pdfLiteral(symbol).includes('?') ? currency + ' ' : symbol
+  return (cents: number) => {
+    if (!Number.isSafeInteger(cents)) throw new Error('Report PDF amounts must be integer cents')
+    const digits = String(Math.abs(cents))
+    const whole = (digits.slice(0, -2) || '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+    return `${cents < 0 ? '-' : ''}${prefix}${whole}.${digits.padStart(3, '0').slice(-2)}`
+  }
 }
 
 /** Amounts are integer cents. Every page repeats the report identity and basis. */
 export function reportPdf(doc: ReportPdfDocument): Uint8Array<ArrayBuffer> {
+  const amount = pdfAmountFormatter(doc.currency ?? homeCurrency())
   const pages: string[][] = []
   let y = 738
   const page = () => pages[pages.length - 1]
@@ -35,11 +50,6 @@ export function reportPdf(doc: ReportPdfDocument): Uint8Array<ArrayBuffer> {
     y -= 7; rule(); y -= 18
   }
   const room = (height: number) => { if (y - height < 58) newPage() }
-  const amount = (cents: number) => {
-    if (!Number.isSafeInteger(cents)) throw new Error('Report PDF amounts must be integer cents')
-    const digits = String(Math.abs(cents)), dollars = (digits.slice(0, -2) || '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-    return `${cents < 0 ? '-' : ''}$${dollars}.${digits.padStart(3, '0').slice(-2)}`
-  }
   const row = (r: ReportPdfRow, bold = false) => {
     const formatted = amount(r.amount), lines = pdfWrap(r.description, 350, bold ? 11 : 10)
     // Keep normal rows together; very long rows continue line by line.

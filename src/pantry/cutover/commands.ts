@@ -3,7 +3,7 @@
 // posts the opening balances, and undo while nothing has been posted.
 import { applyD1ImportBatches, createD1ImportJob, planD1Import, undoD1Import, type D1ImportContext } from '../../modules/import-kit/src/d1/index'
 import { authority, authorityCondition, who, type Actor, type Need } from '../access'
-import { now, requireThat, text, uid, Fault, usd, type Data } from '../core'
+import { now, requireThat, text, uid, Fault, moneyText, type Data } from '../core'
 import { all, approval, audit, changed, guard, one, q, run } from '../db'
 import { ageing } from '../reports'
 import { requireEntity } from '../settings'
@@ -111,8 +111,8 @@ const accept: Command = { need: 'post', async run(c, b) {
   const lines = await all(c.db, 'SELECT l.*, a.subtype FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id WHERE l.entry_id = ?', entry.id)
   const net = (subtype: string) => lines.filter(l => l.subtype === subtype).reduce((s, l) => s + l.debit_cents - l.credit_cents, 0)
   const ar = await ageing(c.db, 'receivable', cut.cutover_date), ap = await ageing(c.db, 'payable', cut.cutover_date)
-  requireThat(ar.itemsTotal === net('receivable'), `Open invoices ${usd(ar.itemsTotal)} no longer equal opening receivables ${usd(net('receivable'))}`, 409)
-  requireThat(ap.itemsTotal === -net('payable'), `Unpaid bills ${usd(ap.itemsTotal)} no longer equal opening payables ${usd(-net('payable'))}`, 409)
+  requireThat(ar.itemsTotal === net('receivable'), `Open invoices ${moneyText(ar.itemsTotal)} no longer equal opening receivables ${moneyText(net('receivable'))}`, 409)
+  requireThat(ap.itemsTotal === -net('payable'), `Unpaid bills ${moneyText(ap.itemsTotal)} no longer equal opening payables ${moneyText(-net('payable'))}`, 409)
   for (const bank of await all(c.db, 'SELECT * FROM pt_bank_accounts')) requireThat(lines.filter(l => l.account_id === bank.account_id).reduce((s, l) => s + l.debit_cents - l.credit_cents, 0) === bank.opening_cents, `${bank.name}'s opening balance no longer equals its statement balance`, 409)
   await run(c.db, [authority(c.actor, 'post'),
     guard("NOT EXISTS (SELECT 1 FROM ik_jobs WHERE destination = 'books' AND state IN ('queued', 'applying', 'failed', 'undoing'))"),

@@ -4,14 +4,22 @@ import { authority, who } from './access'
 import { limitsView } from './issuing-limits'
 import { memberRoles, memberPolicy, privacyView } from './access-policy/settings'
 import { date, now, optionalText, requireThat, sha256, text, uid, Fault, type Data } from './core'
-import { all, audit, changed, one, q, run } from './db'
+import { all, audit, changed, guard, one, q, run, type Sql } from './db'
 import type { Command, Context } from './context'
+import { setHomeCurrency, workspaceCurrency, WORKSPACE_CURRENCIES } from '../money'
 
-const ENTITY_TYPES = ['sole-proprietorship', 'single-member-llc', 'multi-member-llc', 's-corporation', 'c-corporation', 'partnership']
+// The US legal profile: these entity types and states are US law. A business outside the US chooses
+// 'other' and no state; its currency is the workspace currency below, never implied by the profile.
+const ENTITY_TYPES = ['sole-proprietorship', 'single-member-llc', 'multi-member-llc', 's-corporation', 'c-corporation', 'partnership', 'other']
 const STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ')
 
 export async function entity(db: D1Database) {
   return await one(db, 'SELECT * FROM pt_entity WHERE id = 1')
+}
+
+/** Load the workspace currency for this request, Cron tick or email before any amount is formatted. */
+export async function loadHomeCurrency(db: D1Database) {
+  setHomeCurrency((await one(db, 'SELECT book_currency FROM pt_entity WHERE id = 1'))?.book_currency)
 }
 
 export async function requireEntity(db: D1Database) {
@@ -25,8 +33,10 @@ const saveEntity: Command = { need: 'owner', async run(c, b) {
   const legal = text(b.legalName, 'Legal name', 200)
   const entityType = text(b.entityType, 'Entity type')
   requireThat(ENTITY_TYPES.includes(entityType), 'Choose an entity type')
-  const state = text(b.state, 'State')
-  requireThat(STATES.includes(state), 'Choose the state the business is organized in')
+  const state = optionalText(b.state, 'US state of organization')
+  requireThat(state === '' || STATES.includes(state), 'Choose the US state the business is organized in, or none for a business outside the US')
+  const currency = (optionalText(b.currency, 'Currency', 3) || current?.book_currency || 'USD').toUpperCase()
+  requireThat(workspaceCurrency(currency), `Currency is one of ${WORKSPACE_CURRENCIES.join(', ')}`)
   const fy = Number(b.fiscalYearStart)
   requireThat(Number.isInteger(fy) && fy >= 1 && fy <= 12, 'Fiscal year start must be a month (1–12)')
   const taxMethod = text(b.taxMethod, 'Tax accounting method')
@@ -36,14 +46,27 @@ const saveEntity: Command = { need: 'owner', async run(c, b) {
   const revision = uid(), at = now()
   if (current) {
     requireThat(b.revision === current.revision, 'Business settings changed; reload', 409)
-    requireThat(current.books_start === booksStart || !(await one(c.db, "SELECT 1 FROM pt_journal_entries WHERE status = 'posted' LIMIT 1")), 'Books start cannot move once entries are posted', 409)
+    const posted = await one(c.db, "SELECT 1 FROM pt_journal_entries WHERE status = 'posted' LIMIT 1")
+    requireThat(current.books_start === booksStart || !posted, 'Books start cannot move once entries are posted', 409)
+    // Amounts are stored as this currency's cents; changing it later would relabel every posted amount,
+    // and dated foreign-amount rates are book-currency units per foreign unit.
+    requireThat(current.book_currency === currency || !posted, 'Currency cannot change once entries are posted', 409)
+    requireThat(current.book_currency === currency || !(await one(c.db, 'SELECT 1 FROM pt_currency_rates LIMIT 1')), 'Currency cannot change once foreign-amount rates are kept', 409)
   }
-  await run(c.db, [authority(c.actor, 'owner'),
+  // The same conditions hold inside the write, so a posting or Stripe connection that lands meanwhile refuses it.
+  const fences: Sql[] = []
+  if (current && current.book_currency !== currency) fences.push(guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'posted') AND NOT EXISTS (SELECT 1 FROM pt_currency_rates)"))
+  if (currency !== 'USD') {
+    requireThat(!(await one(c.db, 'SELECT 1 FROM pt_stripe WHERE id = 1')), 'Online payment through Stripe is US-dollar only today: disconnect Stripe before keeping the books in another currency', 409)
+    fences.push(guard('NOT EXISTS (SELECT 1 FROM pt_stripe WHERE id = 1)'))
+  }
+  await run(c.db, [authority(c.actor, 'owner'), ...fences,
     current
-      ? q('UPDATE pt_entity SET legal_name = ?, entity_type = ?, state = ?, fiscal_year_start = ?, tax_method = ?, policies = ?, books_start = ?, revision = ?, updated_by = ?, updated_at = ? WHERE id = 1 AND revision = ?', legal, entityType, state, fy, taxMethod, policies, booksStart, revision, c.actor.email, at, current.revision)
-      : q("INSERT INTO pt_entity (id, legal_name, entity_type, state, currency, fiscal_year_start, book_basis, tax_method, policies, books_start, revision, updated_by, updated_at) VALUES (1, ?, ?, ?, 'USD', ?, 'accrual', ?, ?, ?, ?, ?, ?)", legal, entityType, state, fy, taxMethod, policies, booksStart, revision, c.actor.email, at),
+      ? q('UPDATE pt_entity SET legal_name = ?, entity_type = ?, state = ?, book_currency = ?, fiscal_year_start = ?, tax_method = ?, policies = ?, books_start = ?, revision = ?, updated_by = ?, updated_at = ? WHERE id = 1 AND revision = ?', legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at, current.revision)
+      : q("INSERT INTO pt_entity (id, legal_name, entity_type, state, book_currency, fiscal_year_start, book_basis, tax_method, policies, books_start, revision, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?, 'accrual', ?, ?, ?, ?, ?, ?)", legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at),
     changed(),
-    audit(who(c.actor), current ? 'entity.update' : 'entity.create', 'entity', '1', { legalName: legal, entityType, state, fiscalYearStart: fy, taxMethod, before: current, after: { id: 1, legal_name: legal, entity_type: entityType, state, currency: 'USD', fiscal_year_start: fy, book_basis: 'accrual', tax_method: taxMethod, policies, books_start: booksStart, revision, updated_by: c.actor.email, updated_at: at } })])
+    audit(who(c.actor), current ? 'entity.update' : 'entity.create', 'entity', '1', { legalName: legal, entityType, state, currency, fiscalYearStart: fy, taxMethod, before: current, after: { id: 1, legal_name: legal, entity_type: entityType, state, book_currency: currency, fiscal_year_start: fy, book_basis: 'accrual', tax_method: taxMethod, policies, books_start: booksStart, revision, updated_by: c.actor.email, updated_at: at } })])
+  setHomeCurrency(currency)
   return (await entity(c.db))!
 } }
 
@@ -177,7 +200,7 @@ export async function settingsView(c: Context): Promise<Data> {
     members: owner ? await all(c.db, 'SELECT * FROM pt_members ORDER BY email') : [],
     agents: owner ? await all(c.db, 'SELECT id, name, created_by, created_at, active FROM pt_agents ORDER BY created_at') : [],
     monthCloseSchedules: owner ? await all(c.db, 'SELECT agent_id, period, enabled FROM pt_month_close_schedules ORDER BY period, agent_id') : [],
-    choices: { entityTypes: ENTITY_TYPES, states: STATES },
+    choices: { entityTypes: ENTITY_TYPES, states: STATES, currencies: WORKSPACE_CURRENCIES },
     // The owner address this install was set up with, which rer deploy gives a hosted Pantry unless .env.pantry names one.
     setupOwner: owner ? String(runtimeBindings(c.env).OWNER_EMAIL ?? '').toLowerCase() : null,
   }

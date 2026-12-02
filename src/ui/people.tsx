@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Action, Card, Chip, command, Field, Form, ROLE_LABEL, Table, useShared, type D } from './kit'
 import { Icon } from './icons'
 import { Help } from './help'
+import { homeCurrency } from '../money'
 
 export function People() {
   const { state, reload } = useShared(), members = state.settings.members
@@ -25,9 +26,9 @@ export function People() {
         <label><input type="checkbox" name="canLock" defaultChecked={!!editing?.can_lock} /> Lock periods</label>
         <label><input type="checkbox" name="canReopen" defaultChecked={!!editing?.can_reopen} /> Approve reopening</label>
       </fieldset>
-      <Field label="Bill approval limit (USD)" name="billLimit" inputMode="decimal" defaultValue={editing?.bill_limit_cents == null ? '' : (editing.bill_limit_cents / 100).toFixed(2)} hint="Blank keeps the posting grant unrestricted by amount; zero permits no amount" />
-      <Field label="Payment approval limit (USD)" name="paymentLimit" inputMode="decimal" defaultValue={editing?.payment_limit_cents == null ? '' : (editing.payment_limit_cents / 100).toFixed(2)} />
-      <Field label="Journal approval limit (USD)" name="journalLimit" inputMode="decimal" defaultValue={editing?.journal_limit_cents == null ? '' : (editing.journal_limit_cents / 100).toFixed(2)} />
+      <Field label={`Bill approval limit (${homeCurrency()})`} name="billLimit" inputMode="decimal" defaultValue={editing?.bill_limit_cents == null ? '' : (editing.bill_limit_cents / 100).toFixed(2)} hint="Blank keeps the posting grant unrestricted by amount; zero permits no amount" />
+      <Field label={`Payment approval limit (${homeCurrency()})`} name="paymentLimit" inputMode="decimal" defaultValue={editing?.payment_limit_cents == null ? '' : (editing.payment_limit_cents / 100).toFixed(2)} />
+      <Field label={`Journal approval limit (${homeCurrency()})`} name="journalLimit" inputMode="decimal" defaultValue={editing?.journal_limit_cents == null ? '' : (editing.journal_limit_cents / 100).toFixed(2)} />
       <fieldset className="checks bank-visibility"><legend>Bank visibility</legend><Field label="Accounts they may see" name="bankAccess" defaultValue={editing?.bank_accounts == null ? 'all' : 'selected'} options={[{ value: 'all', label: 'All bank accounts' }, { value: 'selected', label: 'Only checked accounts' }]} />{state.bankAccounts.map((a: D) => <label key={a.id}><input type="checkbox" name={'bank:' + a.id} defaultChecked={editing?.bank_accounts != null && JSON.parse(editing.bank_accounts).includes(a.id)} /> {a.name}</label>)}
         <Help label="Who can see which accounts"><p>Choose only checked accounts to limit access. No checks means no bank accounts. Sales and time roles always have no banking access.</p></Help></fieldset>
       <Field label="Time may be recorded for" name="timePeople" defaultValue={editing?.time_people ? JSON.parse(editing.time_people).join(', ') : ''} hint="The person can always record their own time. Add other people's email addresses, separated by commas." />

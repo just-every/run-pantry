@@ -3,6 +3,7 @@
 import { addDays } from '../core'
 import { all } from '../db'
 import { hasDocument, vendorLikeness } from './attachments'
+import { homeCurrency } from '../../money'
 
 export type MatchFacts = { tip?: number | null; chargedUsd?: number | null; cardLast4?: string | null }
 export type Candidate = { kind: 'bankline' | 'bill' | 'payment' | 'journal'; id: string; date: string; amount_cents: number; label: string; detail: string; entry_id: string | null; record: boolean; score: number }
@@ -11,10 +12,10 @@ export function matchFacts(r: Record<string, any>): MatchFacts {
   return r.read_match_fields ? JSON.parse(r.read_match_fields) : {}
 }
 
-export async function candidates(db: D1Database, total: number | null, day: string | null, vendor: string | null, currency: string | null = 'USD', facts: MatchFacts = {}): Promise<Candidate[]> {
+export async function candidates(db: D1Database, total: number | null, day: string | null, vendor: string | null, currency: string | null = homeCurrency(), facts: MatchFacts = {}): Promise<Candidate[]> {
   if (!total || !day || (!vendor && !facts.cardLast4)) return []
-  const foreign = !!currency && currency !== 'USD'
-  // Never infer an exchange rate. A printed or person-entered USD charge is
+  const foreign = !!currency && currency !== homeCurrency()
+  // Never infer an exchange rate. A printed or person-entered book-currency charge is
   // required; one percent covers conversion fees/rounding, rounded down.
   const expected = foreign ? facts.chargedUsd : total
   if (!expected) return []
@@ -32,7 +33,7 @@ export async function candidates(db: D1Database, total: number | null, day: stri
     const cardFits = !!facts.cardLast4 && facts.cardLast4 === l.number_last4
     if (!vendorFits && !cardFits) continue
     out.push({ kind: 'bankline', id: l.id, date: l.posted_date, amount_cents: -l.amount_cents, label: l.description,
-      detail: `${l.bank} · ${l.entry_id ? 'matched in the books' : 'not in the books yet'} · ${cardFits ? 'card last four match' : 'vendor match'}${foreign ? ' · USD charge within 1%' : tolerance ? ' · within printed tip' : ' · exact amount'}`,
+      detail: `${l.bank} · ${l.entry_id ? 'matched in the books' : 'not in the books yet'} · ${cardFits ? 'card last four match' : 'vendor match'}${foreign ? ` · ${homeCurrency()} charge within 1%` : tolerance ? ' · within printed tip' : ' · exact amount'}`,
       entry_id: l.entry_id, record: !l.entry_id, score: 0 })
   }
   if (!foreign) {

@@ -4,7 +4,7 @@
 import branding from '../branding.json'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { Action, Chip, command, usd, useShared, type D } from './kit'
+import { Action, Chip, command, moneyText, sourceMoneyText, useShared, type D } from './kit'
 import { Icon } from './icons'
 import { shortMonth } from './display-time'
 import { relink } from './bank-feeds'
@@ -43,16 +43,16 @@ export function NeedsAttention({ home: h, onDone }: { home: D; onDone: () => Pro
       h.unmatchedLines > 0 && <Row key="lines" to="/app/bank">{plural(h.unmatchedLines, 'unmatched statement line')}</Row>,
     ] },
     (h.invoiceDrafts.total > 0 || h.billsToApprove > 0) && { title: 'Sales & bills', count: h.billsToApprove ? undefined : h.invoiceDrafts.total, rows: [
-      ...h.invoiceDrafts.rows.map((i: D) => <Row key={i.id} to="/app/sales" search={{ invoice: i.id }} figure={usd(i.total_cents)} state={i.status === 'draft' ? 'Draft' : 'Approved'}>{i.customer} <span className="sub">{i.number}</span></Row>),
+      ...h.invoiceDrafts.rows.map((i: D) => <Row key={i.id} to="/app/sales" search={{ invoice: i.id }} figure={moneyText(i.total_cents)} state={i.status === 'draft' ? 'Draft' : 'Approved'}>{i.customer} <span className="sub">{i.number}</span></Row>),
       h.invoiceDrafts.total > h.invoiceDrafts.rows.length && <More key="more" to="/app/sales">{plural(h.invoiceDrafts.total - h.invoiceDrafts.rows.length, 'more invoice draft')}</More>,
       h.billsToApprove > 0 && <Row key="bills" to="/app/sales" search={{ tab: 'bills' }}>{plural(h.billsToApprove, 'bill')} to approve</Row>,
     ] },
     h.receipts.total > 0 && { title: 'Receipts', count: h.receipts.total, rows: [
-      ...h.receipts.rows.map((r: D) => <Row key={r.id} to="/app/receipts" figure={r.total_cents === null ? undefined : usd(r.total_cents)}>{r.vendor || r.file}</Row>),
+      ...h.receipts.rows.map((r: D) => <Row key={r.id} to="/app/receipts" figure={r.total_cents === null ? undefined : sourceMoneyText(r.total_cents, r.currency)}>{r.vendor || r.file}</Row>),
       h.receipts.total > h.receipts.rows.length && <More key="more" to="/app/receipts">{plural(h.receipts.total - h.receipts.rows.length, 'more receipt')}</More>,
     ] },
     h.journalDrafts.total > 0 && { title: 'Books', count: h.journalDrafts.total, rows: [
-      ...h.journalDrafts.rows.map((e: D) => <Row key={e.id} to="/app/books" search={{ tab: 'journal' }} figure={usd(e.total_cents)} state="Draft">{e.memo}</Row>),
+      ...h.journalDrafts.rows.map((e: D) => <Row key={e.id} to="/app/books" search={{ tab: 'journal' }} figure={moneyText(e.total_cents)} state="Draft">{e.memo}</Row>),
       h.journalDrafts.total > h.journalDrafts.rows.length && <More key="more" to="/app/books">{plural(h.journalDrafts.total - h.journalDrafts.rows.length, 'more draft')}</More>,
     ] },
     h.proposals.total > 0 && { title: 'Agent work', count: h.proposals.total, rows: [

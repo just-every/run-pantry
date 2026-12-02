@@ -5,7 +5,7 @@ import branding from './branding.json'
 import site from '../deploy-site.json'
 
 export const identity: EditionIdentity = {
-  product: branding.name,
+  product: 'Pantry',
   deployment: branding.name,
   purpose: '{deployment} keeps one business\'s books: ledger, bank reconciliation and the month-end close.',
   tagline: 'Know where every dollar went. Free, open source accounting for US small businesses.',

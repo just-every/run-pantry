@@ -1,5 +1,5 @@
 import { canSelfApprove } from './issuing-limits'
-import { accountOptions, Action, Chip, command, day, Field, Form, Table, today, usd, useShared, type D } from './kit'
+import { accountOptions, Action, Chip, command, day, Field, Form, Table, today, moneyText, useShared, type D } from './kit'
 
 export function InvoiceRefunds({ invoice, receipts, onDone }: { invoice: D; receipts: D[]; onDone: () => Promise<void> }) {
   const { state } = useShared()
@@ -41,9 +41,9 @@ export function InvoiceRefunds({ invoice, receipts, onDone }: { invoice: D; rece
       const mayApprove = withinPaymentLimit && (actor.role === 'owner' || (!correction && r.prepared_by !== actor.email))
       return <section key={r.id} className="details">
         <h3>{r.number ? `Refund receipt ${r.number}` : 'Cash refund'} <Chip>{r.status}</Chip></h3>
-        <p>{r.customer_name} · {r.invoice_number} · {day(r.refund_date)} · {r.cash_account_name} · {usd(r.amount_cents)}</p>
+        <p>{r.customer_name} · {r.invoice_number} · {day(r.refund_date)} · {r.cash_account_name} · {moneyText(r.amount_cents)}</p>
         <Table heads={['Item', 'Quantity', 'Net', 'Tax']} figures={[1, 2, 3]}>
-          {r.lines.map((line: D) => <tr key={line.lineId}><td>{line.description}</td><td className="fig">{line.quantityMilli / 1000}</td><td className="fig">{usd(line.netCents)}</td><td className="fig">{usd(line.taxCents)}</td></tr>)}
+          {r.lines.map((line: D) => <tr key={line.lineId}><td>{line.description}</td><td className="fig">{line.quantityMilli / 1000}</td><td className="fig">{moneyText(line.netCents)}</td><td className="fig">{moneyText(line.taxCents)}</td></tr>)}
         </Table>
         {r.journal_id && <a href={`/app/reports?record=${encodeURIComponent(`entry:${r.journal_id}`)}`}>View refund journal entry</a>}
         {mayManage && actor.can.post && <div className="row-actions">

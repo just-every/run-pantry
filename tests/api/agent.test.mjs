@@ -207,12 +207,13 @@ test("AGENT-008 binds collection drafts and installment proposals to owner revie
 ]))
 
 async function agentFiveCollectionDraftsRequireExactOwnerApproval(t) {
- const h=await harness();t.after(()=>h.close());const {collectionsScenario}=await import('./collections-journey.mjs'),{bank,invoices,customers}=await collectionsScenario(h)
+ const h=await harness();t.after(()=>h.close());const {collectionsScenario}=await import('./collections-journey.mjs'),{bank,invoices,customers}=await collectionsScenario(h, 'AUD')
  const rows=()=>h.view('collections'),before=await h.view('reports/trial-balance?to=2026-12-31&basis=accrual'),mailCount=h.mail.length
  let cases=(await rows()).cases;const firstSentId=cases[0].invoice_id;assert.equal(cases.length,5);assert.ok(cases.every(c=>c.status==='draft'&&c.evidence.invoiceId===c.invoice_id&&Array.isArray(c.evidence.paymentHistory)&&Array.isArray(c.evidence.correspondence)))
  await h.command('collections.send',{id:cases[0].invoice_id,revision:cases[0].revision},undefined,409)
  for(const c of cases.slice(0,2)){await h.command('collections.approve',{id:c.invoice_id,revision:c.revision});const sent=await h.command('collections.send',{id:c.invoice_id,revision:c.revision});assert.equal(sent.delivery.status,'accepted')}
  assert.equal(h.mail.length,mailCount+2);assert.ok(h.mail.at(-1).text.includes('Could you confirm the expected payment date?'))
+ assert.match(h.mail.at(-1).text, /A\$100\.00 still open/)
  assert.deepEqual(await h.view('reports/trial-balance?to=2026-12-31&basis=accrual'),before)
  const today=(await rows()).today,promise=new Date(today+'T12:00:00Z');promise.setUTCDate(promise.getUTCDate()+(5-promise.getUTCDay()+7)%7)
  const paused=cases[2];await h.command('collections.hold',{id:paused.invoice_id,revision:paused.revision,status:'promise',promiseDate:promise.toISOString().slice(0,10),note:'Customer replied: I will pay Friday'})

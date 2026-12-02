@@ -21,7 +21,7 @@ export function yearBounds(year: number, startMonth: number) {
 
 export const YEAR_END_TASKS = ['Review 1099 classifications and filing readiness', 'Review payroll year-end totals with provider reports']
 
-export async function yearEndChecks(db: D1Database, year: number, startMonth: number) {
+export async function yearEndChecks(db: D1Database, year: number, startMonth: number, currency: string) {
   const bounds = yearBounds(year, startMonth)
   // The one calendar year ending in this fiscal year. 1099s always use calendar years.
   const taxYear = Number(bounds.end.slice(0, 4)) - (bounds.end.slice(5) === '12-31' ? 0 : 1)
@@ -41,7 +41,7 @@ export async function yearEndChecks(db: D1Database, year: number, startMonth: nu
   const totals = { gross: 0, employerTax: 0, withheld: 0, net: 0, debit: 0 }
   for (const p of payroll) { totals.gross += p.gross_cents; totals.employerTax += p.employer_tax_cents; totals.withheld += p.withheld_cents; totals.net += p.net_cents; totals.debit += p.debit_cents }
   const w9 = await missingW9(db,taxYear)
-  const payrollQuarters = await Promise.all(bounds.periods.filter(isQuarterEnd).map(period => payrollTieOut(db, period)))
+  const payrollQuarters = currency === 'USD' ? await Promise.all(bounds.periods.filter(isQuarterEnd).map(period => payrollTieOut(db, period))) : []
   const payrollExceptions = payrollQuarters.filter(q => !q.check.ok)
   const activeQuarters = payrollQuarters.filter(q => q.active)
   const checks = [

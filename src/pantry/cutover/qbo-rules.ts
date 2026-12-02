@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { authority, who } from '../access'
 import type { Command, Context } from '../context'
-import { Fault, requireThat, sha256, type Data } from '../core'
+import { Fault, moneyText, requireThat, sha256, type Data } from '../core'
 import { all, audit, guard, run } from '../db'
 import { importedRuleInsert, ruleCatalogue, ruleInput } from '../rules'
 import { qboRule, readRuleExport } from './qbo-rule-export'
@@ -71,7 +71,7 @@ async function prepare(c: Context, b: Data) {
       results.push({ ...base, priority, status: 'ready', mapping, mode: input.mode, splits: rule.splits, splitMode: input.splitMode,
         payee: catalogue.contacts.find(contact => contact.id === input.contactId)?.name, memo: input.memo,
         condition: [rule.bank, input.direction === 'any' ? '' : `Money ${input.direction}`, input.descriptionContains && `Description ${input.descriptionMode} “${input.descriptionContains}”`,
-          input.amountMin && `Amount ${(input.amountMin / 100).toFixed(2)}`].filter(Boolean).join(' · ') })
+          input.amountMin && `Amount ${moneyText(input.amountMin)}`].filter(Boolean).join(' · ') })
     } catch (e) {
       if (!(e instanceof Fault)) throw e
       results.push({ ...base, status: 'refused', note: e.message })

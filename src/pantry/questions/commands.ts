@@ -1,6 +1,6 @@
 // The Questions page: the agent's questions and their threads, answering in
 // the app, "Check now", and the owner's settings for how Pantry asks.
-import { requireThat, text, now, uid, optionalText, cents, usd } from '../core'
+import { requireThat, text, now, uid, optionalText, cents, moneyText } from '../core'
 import { authority, ownerEmail, who } from '../access'
 import { all, audit, changed, q, run } from '../db'
 import type { Command, Context } from '../context'
@@ -82,7 +82,7 @@ const saveSettings: Command = { need: 'owner', async run(c, b) {
       follow_up_on = ?, follow_up_days = ?, escalate_days = ?, follow_up_mail_owner_id = ?, updated_by = ?, updated_at = ?, revision = ? WHERE id = 1 AND revision = ?`,
       fields.emailOn ? 1 : 0, fields.perDay, fields.depositDays, fields.fileDays, fields.receipt, reminderDays,
       followUpOn ? 1 : 0, followUpDays, escalateDays, mailOwner, c.actor.email, now(), uid(), s.revision), changed(),
-    audit(who(c.actor), 'books-agent.settings', 'books-agent', '1', { emailOn: fields.emailOn, perDay: fields.perDay, depositDays: fields.depositDays, fileDays: fields.fileDays, receipt: usd(fields.receipt), reminderDays, followUpOn, followUpDays, escalateDays, followUpEmail: !!mailOwner })])
+    audit(who(c.actor), 'books-agent.settings', 'books-agent', '1', { emailOn: fields.emailOn, perDay: fields.perDay, depositDays: fields.depositDays, fileDays: fields.fileDays, receipt: moneyText(fields.receipt), reminderDays, followUpOn, followUpDays, escalateDays, followUpEmail: !!mailOwner })])
   return agentView(c)
 } }
 

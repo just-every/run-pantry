@@ -1,5 +1,5 @@
 import { Link, useSearch } from '@tanstack/react-router'
-import { Table, day, usd, useShared } from './kit'
+import { Table, day, moneyText, useShared } from './kit'
 
 export const COLUMN_MODES = [
   ['single', 'Single period'], ['prior-period', 'Prior period'], ['prior-year', 'Prior year'],
@@ -28,7 +28,7 @@ export function ColumnPicker({ mode, kind, onChange }: { mode: ColumnMode; kind:
 }
 
 const percent = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
-const value = (n: number | null, column: Column) => n === null ? '—' : column.unit === 'percent' ? `${percent.format(n)}%` : usd(n)
+const value = (n: number | null, column: Column) => n === null ? '—' : column.unit === 'percent' ? `${percent.format(n)}%` : moneyText(n)
 const grand = (row: Row) => ['net-income', 'liabilities-and-equity'].includes(row.id)
 
 export function StatementColumns({ report: r }: { report: ColumnStatement }) {

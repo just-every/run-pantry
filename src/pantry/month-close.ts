@@ -2,7 +2,7 @@
 // approval doors; it never grants standing authority, posts, sends or locks.
 import { authority, who, type Agent } from './access'
 import type { Command } from './context'
-import { monthBounds, now, requireThat, text, usd, type Data } from './core'
+import { monthBounds, now, requireThat, text, moneyText, type Data } from './core'
 import { all, audit, one, q, run } from './db'
 import { openBalance } from './invoices'
 import { refunded } from './refunds/store'
@@ -109,7 +109,7 @@ export async function prepareMonthClose(db: D1Database, actor: Agent, period: st
     const prior = rows.filter(r => r.entry_date < start).reduce((n, r) => n + amount(r), 0)
     if (current === prior) continue
     const citations = [...new Set(rows.map(r => r.id))]
-    const body = `${account.code} · ${account.name}: ${usd(current)} in ${period}, versus ${usd(prior)} in ${priorEnd.slice(0, 7)}; change ${usd(current - prior)}. Posted entries: ${[...new Map(rows.map(r => [r.id, r.memo])).values()].join('; ')}. These entries explain the arithmetic; the accountant reviews the business cause.`
+    const body = `${account.code} · ${account.name}: ${moneyText(current)} in ${period}, versus ${moneyText(prior)} in ${priorEnd.slice(0, 7)}; change ${moneyText(current - prior)}. Posted entries: ${[...new Map(rows.map(r => [r.id, r.memo])).values()].join('; ')}. These entries explain the arithmetic; the accountant reviews the business cause.`
     const p = await prepare(db, actor, { kind: 'variance-note', summary: `${period} variance · ${account.code}`, payload: { period, body, citations }, refs: rows.map(r => ({ kind: 'journal', id: r.id, revision: r.revision })) })
     variances.push({ accountId: id, currentCents: current, priorCents: prior, changeCents: current - prior, citations, proposalId: p.id })
   }

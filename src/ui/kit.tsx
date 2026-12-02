@@ -2,6 +2,8 @@
 // stack into label/value blocks on a phone.
 import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { Icon } from './icons'
+import { formatMoney, homeCurrency } from '../money'
+export { homeCurrency } from '../money'
 
 export type D = Record<string, any>
 
@@ -41,12 +43,15 @@ export function useWho() {
   return (email?: string | null) => email ? names[email.toLowerCase()] ?? email : '—'
 }
 
-export function usd(c: number | null | undefined) {
-  if (c === null || c === undefined) return '—'
-  const sign = c < 0 ? '−' : '', abs = Math.abs(c)
-  return `${sign}$${Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(abs % 100).padStart(2, '0')}`
+export function moneyText(c: number | null | undefined) {
+  return c === null || c === undefined ? '—' : formatMoney(c, '−')
 }
 export const amountText = (c: number) => (c / 100).toFixed(2)
+
+/** Receipt and document amounts may be evidence in a currency other than the books. */
+export function sourceMoneyText(c: number | null | undefined, currency?: string | null) {
+  return c != null && currency && currency !== homeCurrency() ? `${amountText(c)} ${currency}` : moneyText(c)
+}
 /** Today on this computer's calendar, as YYYY-MM-DD. */
 export const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
 export const thisMonth = () => today().slice(0, 7)

@@ -3,7 +3,7 @@
 // it, and read the review notes left on entries.
 import { DimensionFormFields } from './dimensions'
 import { useState } from 'react'
-import { Action, Card, command, day, Field, Form, Loading, Table, accountOptions, today, usd, useShared, useView, type D } from './kit'
+import { Action, Card, command, day, Field, Form, Loading, Table, accountOptions, today, moneyText, useShared, useView, type D } from './kit'
 
 const when = (iso: string) => <>{day(iso.slice(0, 10))} {iso.slice(11, 16)} UTC</>
 const ACTION: Record<string, string> = { 'journal.draft': 'Drafted entry', 'journal.edit': 'Edited draft', 'journal.post': 'Posted entry', 'journal.reverse': 'Reversed entry', 'journal.discard': 'Discarded draft', 'journal.reclassify': 'Reclassified lines', 'journal.review-note': 'Left a review note', 'write-off.bulk': 'Wrote off small balances', 'credit.issue': 'Issued credit' }
@@ -24,7 +24,7 @@ function Reclassify({ onDone }: { onDone: () => Promise<void> }) {
     {from && <Table heads={['', 'Date', 'Entry', 'Description', 'Amount']} figures={[4]} empty="No posted lines on this account can be reclassified." caption="Lines to reclassify">
       {movable.length > 0 && <tr><td><input type="checkbox" aria-label="Select all lines" checked={picked.size === movable.length} onChange={e => setPicked(e.target.checked ? new Set(movable.map((l: D) => l.id)) : new Set())} /></td><td colSpan={4}>Select all ({movable.length})</td></tr>}
       {movable.map((l: D) => <tr key={l.id}><td><input type="checkbox" aria-label={`Reclassify ${l.entry.memo}`} checked={picked.has(l.id)} onChange={() => toggle(l.id)} /></td>
-        <td>{day(l.entry.entry_date)}</td><td>{l.entry.number}</td><td>{l.entry.memo}<small className="sub block">{[l.class_name,l.location_name,l.project_name].filter(Boolean).join(' · ')}</small></td><td className="fig">{usd(l.debit_cents || -l.credit_cents)}</td></tr>)}
+        <td>{day(l.entry.entry_date)}</td><td>{l.entry.number}</td><td>{l.entry.memo}<small className="sub block">{[l.class_name,l.location_name,l.project_name].filter(Boolean).join(' · ')}</small></td><td className="fig">{moneyText(l.debit_cents || -l.credit_cents)}</td></tr>)}
     </Table>}
     {picked.size > 0 && <Form label={`Reclassify ${picked.size} line${picked.size === 1 ? '' : 's'}`} submit={b => command('journal.reclassify', { ...b,...(mode==='account'?{}:{dimensionKind:mode}), lineIds: [...picked] })} onDone={async () => { setPicked(new Set()); await journal.reload(); await onDone() }} className="grid-form">
       {mode==='account'?<Field label="To account" name="toAccountId" required options={accountOptions(state.accounts, a => ordinary(a) && a.id !== from)} />:<Field label={`To ${mode}`} name="toDimensionName" required options={state.dimensions.values.filter((v:D)=>v.kind===mode&&v.active).map((v:D)=>({value:v.name,label:v.name}))} />}
@@ -38,14 +38,14 @@ function WriteOff({ limit, onDone }: { limit: number; onDone: () => Promise<void
   const v = useView<D>(/^\d+(\.\d{1,2})?$/.test(ceiling) ? `write-offs/candidates?kind=${kind}&ceiling=${ceiling}` : null), [done, setDone] = useState<D | null>(null)
   const items: D[] = v.data?.items ?? []
   return <Card title="Write off small balances">
-    <p className="hint">Each open {kind === 'invoice' ? 'invoice' : 'bill'} with a balance above zero and at most the amount below is settled by its own posted {kind === 'invoice' ? 'credit note' : 'vendor credit'} on the account you choose, all in one batch. Write-offs are bad debts, not returns: sales tax and the nexus watch keep the sale. The owner’s limit is {usd(limit)} per item.</p>
+    <p className="hint">Each open {kind === 'invoice' ? 'invoice' : 'bill'} with a balance above zero and at most the amount below is settled by its own posted {kind === 'invoice' ? 'credit note' : 'vendor credit'} on the account you choose, all in one batch. Write-offs are bad debts, not returns: sales tax and the nexus watch keep the sale. The owner’s limit is {moneyText(limit)} per item.</p>
     <div className="grid-form">
       <Field label="Balances of" name="kind" value={kind} onChange={(e: any) => { setKind(e.target.value); setDone(null) }} options={[{ value: 'invoice', label: 'Customers (receivables)' }, { value: 'bill', label: 'Vendors (payables)' }]} />
       <Field label="Up to ($)" name="ceiling" value={ceiling} onChange={(e: any) => { setCeiling(e.target.value); setDone(null) }} inputMode="decimal" />
     </div>
     {done && <p className="tone-good">Wrote off {done.items.length} balance{done.items.length === 1 ? '' : 's'} to {done.account.code} · {done.account.name}.</p>}
     <Table heads={[kind === 'invoice' ? 'Invoice' : 'Bill', kind === 'invoice' ? 'Customer' : 'Vendor', 'Date', 'Open balance']} figures={[3]} empty="Nothing open at or under this amount." caption="Balances to write off">
-      {items.map((i: D) => <tr key={i.id}><td>{i.reference}</td><td>{i.name}</td><td>{day(i.day)}</td><td className="fig">{usd(i.open)}</td></tr>)}
+      {items.map((i: D) => <tr key={i.id}><td>{i.reference}</td><td>{i.name}</td><td>{day(i.day)}</td><td className="fig">{moneyText(i.open)}</td></tr>)}
     </Table>
     {items.length > 0 && <Form label={`Write off ${items.length} balance${items.length === 1 ? '' : 's'}`} submit={b => command('write-off.bulk', { ...b, kind, ceiling })} onDone={async r => { setDone(r); await v.reload(); await onDone() }} className="grid-form">
       <Field label="Write-off account" name="accountId" required options={accountOptions(state.accounts, a => a.subtype === 'other' && ['income', 'expense'].includes(a.type))} />
@@ -64,7 +64,7 @@ export function Review() {
       {state.actor.can.post && <><Reclassify onDone={v.reload} /><WriteOff limit={r.writeOffLimit} onDone={v.reload} /></>}
       <Card title="Write-offs">
         <Table heads={['When', 'By', 'Balances', 'Items', 'Account', 'Total']} figures={[3, 5]} empty="No write-offs yet.">
-          {r.writeOffs.map((w: D) => <tr key={w.id}><td>{when(w.at)}</td><td>{w.by}</td><td>{w.kind === 'invoice' ? 'Customers' : 'Vendors'}</td><td className="fig">{w.count}</td><td>{w.account}</td><td className="fig">{usd(w.total)}</td></tr>)}
+          {r.writeOffs.map((w: D) => <tr key={w.id}><td>{when(w.at)}</td><td>{w.by}</td><td>{w.kind === 'invoice' ? 'Customers' : 'Vendors'}</td><td className="fig">{w.count}</td><td>{w.account}</td><td className="fig">{moneyText(w.total)}</td></tr>)}
         </Table>
         {state.actor.role === 'owner' && <Form label="Set limit" submit={b => command('write-off.limit', b)} onDone={v.reload} className="grid-form">
           <Field label="Write-off limit per item ($)" name="limit" defaultValue={(r.writeOffLimit / 100).toFixed(2)} required inputMode="decimal" />
@@ -72,7 +72,7 @@ export function Review() {
       </Card>
       <Card title="Reclassifications">
         <Table heads={['When', 'By', 'Lines', 'To', 'Amount']} figures={[2, 4]} empty="No reclassifications yet.">
-          {r.reclassifications.map((b: D) => <tr key={b.batch_id}><td>{when(b.created_at)}</td><td>{b.created_by}</td><td className="fig">{b.lines}</td><td>{b.to_code} · {b.to_name}</td><td className="fig">{usd(b.amount_cents)}</td></tr>)}
+          {r.reclassifications.map((b: D) => <tr key={b.batch_id}><td>{when(b.created_at)}</td><td>{b.created_by}</td><td className="fig">{b.lines}</td><td>{b.to_code} · {b.to_name}</td><td className="fig">{moneyText(b.amount_cents)}</td></tr>)}
         </Table>
       </Card>
     </div>
