@@ -1,6 +1,6 @@
 // Overview: the business and its figures in one quiet line, then everything waiting for a
 // person as one list whose first item is done right here. Setup steps follow while setup is open.
-import branding from '../branding.json'
+import { name as brandName } from '../branding.json'
 import { Link } from '@tanstack/react-router'
 import { Card, Chip, Loading, today, useShared, useView, type D } from './kit'
 import { Figures, Overdue } from './home-figures'
@@ -29,7 +29,7 @@ export function Overview() {
   const { data, error, reload: again } = useView<D>(`home?to=${today()}`)
   const refresh = async () => { await again(); await reload() }
   return <>
-    <div className="home-head"><h1>{entity?.legal_name ?? (prefill?.name ? branding.name : `Get started with ${branding.name}`)}</h1>{data && <Figures f={data.figures} />}</div>
+    <div className="home-head"><h1>{entity?.legal_name ?? (prefill?.name ? brandName : `Get started with ${brandName}`)}</h1>{data && <Figures f={data.figures} />}</div>
     {data ? <><NeedsAttention home={data} onDone={refresh} /><Overdue overdue={data.overdue} asOf={data.asOf} /></> : <Loading error={error} what="what needs attention" />}
     {steps.some((s: D) => !s.done) && <SetupSteps steps={steps} prefilled={Boolean(prefill?.name)} />}
   </>

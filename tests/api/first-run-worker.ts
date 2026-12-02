@@ -1,6 +1,6 @@
 import { withFirstRun } from '@runeditrun/rer/modules/first-run'
 import type { Bindings } from '../../src/auth.server'
-import { applyFirstRun } from '../../src/pantry/first-run'
+import { applyFirstRun, firstRunContent } from '../../src/pantry/first-run'
 import worker from './worker'
 
 const content = { email: 'billing@example.test', timeZone: 'America/Los_Angeles' }
@@ -15,4 +15,4 @@ export default withFirstRun({
     }
     return worker.fetch(request, env, ctx)
   },
-}, { content, apply: applyFirstRun })
+}, { content: firstRunContent ?? content, apply: applyFirstRun })

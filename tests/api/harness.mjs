@@ -18,11 +18,19 @@ const BOOTSTRAP = 'local-test-bootstrap-token-0123456789'
 export const fixture = (path) => readFile(new URL(`../../fixtures/${path}`, import.meta.url), 'utf8')
 
 /** `bindings` extend the Worker's; `outbound` answers any request not bound for the mail provider; `entry` swaps the Worker entry. */
-export async function harness({ bindings = {}, outbound, log, entry = 'tests/api/worker.ts', beforeMigration, clock, sessionClock, r2Buckets = {} } = {}) {
+export async function harness({ bindings = {}, outbound, log, entry = 'tests/api/worker.ts', beforeMigration, clock, sessionClock, r2Buckets = {}, company } = {}) {
   let mf,origin
   const dir = await mkdtemp(join(tmpdir(), 'pantry-test-'))
   const mail = []
-  const bundle = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', logLevel: 'error' })
+  const plugins = company ? [{
+    name: 'company-answers',
+    setup(build) {
+      build.onLoad({ filter: /\/src\/first-run\.json$/ }, () => ({
+        loader: 'json', contents: JSON.stringify({ content: company }),
+      }))
+    },
+  }] : []
+  const bundle = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', logLevel: 'error', plugins })
   const optionsFor = origin => ({ ...convertV4MiniflareOptions({
     host: '127.0.0.1', port:0, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], ...(log ? { log } : {}),
     d1Databases: { DB: 'pantry' }, r2Buckets: { PANTRY_DOCUMENTS: 'pantry-documents', ...r2Buckets }, unsafeTriggerHandlers: true,

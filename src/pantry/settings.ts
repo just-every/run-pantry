@@ -36,7 +36,10 @@ const saveEntity: Command = { need: 'owner', async run(c, b) {
   requireThat(ENTITY_TYPES.includes(entityType), 'Choose an entity type')
   const state = optionalText(b.state, 'US state of organization')
   requireThat(state === '' || STATES.includes(state), 'Choose the US state the business is organized in, or none for a business outside the US')
-  const currency = (optionalText(b.currency, 'Currency', 3) || current?.currency || 'USD').toUpperCase()
+  const prefill = !current && c.env.RER_DEMO !== '1' ? accountingPrefill() : null
+  const chosenCurrency = optionalText(b.currency, 'Currency', 3)
+  if (!chosenCurrency && prefill?.unsupportedCurrency) throw new Fault(400, `${prefill.unsupportedCurrency} is unavailable. Choose a supported currency.`)
+  const currency = (chosenCurrency || current?.currency || prefill?.currency || 'USD').toUpperCase()
   requireThat(workspaceCurrency(currency), `Currency is one of ${WORKSPACE_CURRENCIES.join(', ')}`)
   const fy = Number(b.fiscalYearStart)
   requireThat(Number.isInteger(fy) && fy >= 1 && fy <= 12, 'Fiscal year start must be a month (1–12)')

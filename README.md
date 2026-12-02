@@ -27,7 +27,7 @@ It clones Pantry into a `run-pantry` folder, installs it (a few minutes the firs
 
 The first time, confirm the owner on **Finish setup**, and Pantry opens **Overview** with five setup steps: the business, the chart and opening balances, customers and vendors, your bank, and your first close ([Your first month](https://run-pantry.com/docs/first-month)).
 
-For a company installation, pass a `company` object to `rer setup --answers FILE`. Pantry prefills the name and currency for the owner's review and sets the invoice reminder time zone and reply-to address on untouched sending settings. The signed-out home guides customers to their invoice links and publishes the supplied company email for billing help while it matches the invoice reply-to. Use a public billing mailbox for `company.email`. The owner still chooses the accounting details, brings in the chart and balances, and assigns staff access.
+For a company installation, pass a `company` object to `rer setup --answers FILE`. Pantry prefills the name and currency for the owner's review. Before the books are set up, Pantry sets the invoice reminder time zone and reply-to address on untouched sending settings. The signed-out home guides customers to their invoice links and publishes the supplied company email for billing help while it matches the invoice reply-to. Use a public billing mailbox for `company.email`. The owner still chooses the accounting details, brings in the chart and balances, and assigns staff access.
 
 Stop Pantry with `rer dev --stop`. To start it again, run `cd run-pantry && rer dev`. If the first start says it could not find a free port, run `cd run-pantry && rer dev` again.
 

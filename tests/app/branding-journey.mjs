@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { chromium } from '@playwright/test'
+
+const company = {
+  email: 'billing@example.test', phone: '+1 416 555 0123', address: '100 Ashgrove Test Way',
+  currency: 'CAD', timeZone: 'America/Toronto',
+}
 
 export async function brandedCheckout(name) {
   const root = process.cwd(), checkout = await mkdtemp(join(tmpdir(), 'pantry-branding-'))
@@ -16,10 +21,19 @@ export async function brandedCheckout(name) {
     await symlink(join(root, 'node_modules'), join(checkout, 'node_modules'), 'dir')
     const path = join(checkout, 'src/branding.json')
     const branding = JSON.parse(await readFile(path, 'utf8'))
-    await writeFile(path, JSON.stringify({ ...branding, name }))
+    const { email, phone, address, currency, timeZone } = company
+    await writeFile(path, JSON.stringify({ ...branding, name, currency, timeZone, contact: { email, phone, address } }))
+    const firstRun = join(checkout, 'src/first-run.json')
+    const declaration = JSON.parse(await readFile(firstRun, 'utf8'))
+    await writeFile(firstRun, JSON.stringify({ ...declaration, content: { name, ...company } }))
     execFileSync(process.execPath, [join(checkout, 'node_modules/vite/bin/vite.js'), 'build', '--logLevel', 'warn'], {
       cwd: checkout, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
     })
+    const client = join(checkout, 'dist/client')
+    for (const file of (await readdir(client, { recursive: true })).filter(path => path.endsWith('.js'))) {
+      const source = await readFile(join(client, file), 'utf8')
+      assert.ok([email, phone, address].every(value => !source.includes(value)), `company contact data in public asset ${file}`)
+    }
     return checkout
   } catch (error) {
     await rm(checkout, { recursive: true, force: true })
@@ -37,12 +51,31 @@ export async function brandingJourney(origin, name, token) {
       headers: { origin }, data: { token, displayName: 'Ashgrove Owner' }, maxRedirects: 0,
     })
     assert.equal(bootstrap.status(), 303)
+    const customer = await browser.newPage()
+    await customer.goto(origin)
+    const billing = customer.locator('a[href^="mailto:"]')
+    assert.equal(await billing.getAttribute('href'), `mailto:${company.email}`)
+    assert.equal(await customer.getByRole('link', { name: 'Staff sign in' }).getAttribute('href'), '/signin')
+    assert.equal((await customer.request.get(origin + '/api/pantry/state')).status(), 401)
     await page.goto(origin + '/app')
     await page.getByRole('checkbox').check()
     await page.getByRole('button', { name: 'Finish setup' }).click()
     await page.waitForURL(origin + '/app')
     const appBrand = await page.locator('header .brand').innerText()
     assert.deepEqual([signInBrand, appBrand, await page.title()], [name, name, name])
+    await page.goto(origin + '/app/settings/business')
+    assert.equal(await page.getByLabel('Legal name').inputValue(), name)
+    assert.equal(await page.getByLabel('Currency', { exact: true }).inputValue(), company.currency)
+    const settings = await (await page.request.get(origin + '/api/pantry/invoicing')).json()
+    assert.equal(settings.sending.time_zone, company.timeZone)
+    const save = await page.request.post(origin + '/api/pantry/command/sending.save', {
+      headers: { origin }, data: { revision: settings.sending.revision, remindersOn: true, reminderDays: '-3,0,7', timeZone: company.timeZone, replyTo: 'private@example.test' },
+    })
+    assert.equal(save.status(), 200)
+    await customer.reload()
+    assert.equal(await billing.count(), 0)
+    const body = await customer.locator('body').innerText()
+    assert.ok(!body.includes(company.email) && !body.includes('private@example.test'))
   } finally {
     await browser.close()
   }

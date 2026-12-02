@@ -1,4 +1,4 @@
-import branding from '../branding.json'
+import { name as brandName } from '../branding.json'
 import { AgentPermissions } from './agent-permissions'
 import { LearnedRecognition } from './learned-recognition'
 // Questions from Pantry: what doesn't add up in the books, asked one plain
@@ -106,7 +106,7 @@ function ReceiptUpload({ q, onDone }: { q: D; onDone: () => Promise<void> }) {
 function AgentStatus({ agent, open, onRun }: { agent: D; open: number; onRun: () => Promise<void> }) {
   const can = useShared().state.actor.can.record, r = agent.lastRun
   const mail = agent.mail === 'ready' ? (agent.settings.emailOn ? `Emails new questions to ${agent.owner}, up to ${agent.settings.perDay} a day.` : 'Email is off; questions wait here.') : agent.mail === 'local' ? 'This computer sends no email, so questions wait here.' : 'No mail provider is set up, so questions wait here.'
-  return <Card title={`How ${branding.name} checks`}>
+  return <Card title={`How ${brandName} checks`}>
     <ul className="plain">
       <li><strong>{r ? <>Last checked {day(r.at)}</> : 'Not checked yet'}</strong>{r && <span className="hint"> · {r.found} {r.found === 1 ? 'thing' : 'things'} to ask about; {open} open now</span>}</li>
       <li>{mail}</li>
@@ -119,7 +119,7 @@ function AgentStatus({ agent, open, onRun }: { agent: D; open: number; onRun: ()
 
 function AgentSettings({ agent, onSaved }: { agent: D; onSaved: () => Promise<void> }) {
   const s = agent.settings, [error, setError] = useState(''), [saved, setSaved] = useState(false)
-  return <Card title={`How ${branding.name} asks`}>
+  return <Card title={`How ${brandName} asks`}>
     <form className="form" onSubmit={async e => {
       e.preventDefault(); setError(''); setSaved(false)
       const f = Object.fromEntries(new FormData(e.currentTarget))
@@ -148,7 +148,7 @@ export function Questions({ focus }: { focus?: string }) {
   const current = focused ?? data.open.find((x: D) => x.id === picked) ?? data.open.find((x: D) => x.status === 'confirm') ?? data.open[0]
   const rest = data.open.filter((x: D) => x.id !== current?.id)
   return <>
-    <PageHead title={`Questions from ${branding.name}`} chip={data.open.length ? <Chip tone="warn">{data.open.length} open</Chip> : <Chip tone="good">All answered</Chip>}
+    <PageHead title={`Questions from ${brandName}`} chip={data.open.length ? <Chip tone="warn">{data.open.length} open</Chip> : <Chip tone="good">All answered</Chip>}
  />
     <AgentPermissions/>
     <LearnedRecognition/>
@@ -180,7 +180,7 @@ export function Questions({ focus }: { focus?: string }) {
 /** At close: the month's questions as one thread to work through, the next open one first. */
 export function MonthQuestions({ questions, month, onDone }: { questions: D[]; month: string; onDone: () => Promise<void> }) {
   const who = useWho(), open = questions.filter(x => x.status === 'open' || x.status === 'confirm'), next = open.find(x => x.status === 'confirm') ?? open[0]
-  return <Card title={<><Icon name="agent" /> {branding.name}’s questions</>} actions={questions.length ? <span className="progress-count">{questions.length - open.length} of {questions.length} answered</span> : null}>
+  return <Card title={<><Icon name="agent" /> {brandName}’s questions</>} actions={questions.length ? <span className="progress-count">{questions.length - open.length} of {questions.length} answered</span> : null}>
     {open.length > 0 && <p className="hint">{open.length} open question{open.length === 1 ? '' : 's'}. Answer every question before locking the month.</p>}
     {!questions.length ? <p>Pantry has asked nothing about {month}.</p> : <>
       {next && <QuestionCard key={next.id} q={next} onDone={onDone} compact />}
