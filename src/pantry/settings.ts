@@ -43,6 +43,7 @@ const saveEntity: Command = { need: 'owner', async run(c, b) {
   requireThat(['cash', 'accrual', 'undeclared'].includes(taxMethod), 'Tax method is cash, accrual or undeclared (decided with your accountant)')
   const booksStart = date(b.booksStart, 'Books start date')
   const policies = optionalText(b.policies, 'Book and report policies', 5000)
+  const noQboImport = "NOT EXISTS (SELECT 1 FROM ik_jobs WHERE destination = 'books' AND namespace = 'qbo-cutover' AND state NOT IN ('rolled_back', 'undone'))"
   const revision = uid(), at = now()
   if (current) {
     requireThat(b.revision === current.revision, 'Business settings changed; reload', 409)
@@ -50,12 +51,13 @@ const saveEntity: Command = { need: 'owner', async run(c, b) {
     requireThat(current.books_start === booksStart || !posted, 'Books start cannot move once entries are posted', 409)
     // Amounts are stored as this currency's cents; changing it later would relabel every posted amount,
     // and dated foreign-amount rates are book-currency units per foreign unit.
+    if (current.currency !== currency) requireThat((await one(c.db, `SELECT ${noQboImport} AS ok`))?.ok, 'Undo the QuickBooks move-in before changing its book currency', 409)
     requireThat(current.currency === currency || !posted, 'Currency cannot change once entries are posted', 409)
     requireThat(current.currency === currency || !(await one(c.db, 'SELECT 1 FROM pt_currency_rates LIMIT 1')), 'Currency cannot change once foreign-amount rates are kept', 409)
   }
   // The same conditions hold inside the write, so a posting or Stripe connection that lands meanwhile refuses it.
   const fences: Sql[] = []
-  if (current && current.currency !== currency) fences.push(guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'posted') AND NOT EXISTS (SELECT 1 FROM pt_currency_rates)"))
+  if (current && current.currency !== currency) fences.push(guard(`NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'posted') AND NOT EXISTS (SELECT 1 FROM pt_currency_rates) AND ${noQboImport}`))
   if (currency !== 'USD') {
     requireThat(!(await one(c.db, 'SELECT 1 FROM pt_stripe WHERE id = 1')), 'Online payment through Stripe is US-dollar only today: disconnect Stripe before keeping the books in another currency', 409)
     fences.push(guard('NOT EXISTS (SELECT 1 FROM pt_stripe WHERE id = 1)'))

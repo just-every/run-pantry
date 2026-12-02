@@ -13,6 +13,11 @@ async function cutoverPackage(overrides = {}) {
 }
 const count = async (h, table) => Number((await h.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n)
 
+import { reviewReports, reviewReversal, reviewConcurrentCommit } from './qbo-review.mjs'
+test('PAN-16 simultaneous QuickBooks submissions share one receipt', t => reviewConcurrentCommit(t, cutoverPackage))
+test('PAN-16 review of QuickBooks report accounting and ownership', t => reviewReports(t, cutoverPackage))
+test('PAN-16 review of QuickBooks reversal across requests', reviewReversal)
+
 test('PAN-16 native QuickBooks workbooks reconcile every row and replay without changes', async t => {
   const h = await harness(); t.after(() => h.close())
   await (await import('./qbo-workbooks.mjs')).qboWorkbookJourney(h, t)

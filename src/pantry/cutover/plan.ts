@@ -1,3 +1,4 @@
+import { homeCurrency } from '../../money'
 import { dimensionTags } from '../dimensions'
 // A source's parsed records → the reviewed import plan: the tie-outs a person
 // and accountant review, the import kit's source bundle with the exact uploaded
@@ -49,6 +50,10 @@ export function checks(r: Parsed): Checks {
   ]
   const groupedBanks=new Map<string,{account:string;debit:number;credit:number}>()
   for(const t of r.tbRows.filter(x=>r.accountNames.get(x.account.toLowerCase())?.subtype==='bank')){const previous=groupedBanks.get(t.account);if(previous){previous.debit+=t.debit;previous.credit+=t.credit}else groupedBanks.set(t.account,{...t})}
+  for (const bank of ok('bank')) {
+    const name = bank.payload.account
+    if (!groupedBanks.has(name)) groupedBanks.set(name, { account: name, debit: 0, credit: 0 })
+  }
   const tbBanks=[...groupedBanks.values()]
   for (const t of tbBanks) {
     const b = ok('bank').find(x => x.payload.account === t.account)
@@ -76,17 +81,19 @@ export function bundle(source: Source, p: Package, list: Rec[]): SourceBundle {
   return { records, diagnostics: [], artifacts: artifacts.filter((a, i) => artifacts.findIndex(b => b.name === a.name && b.sha256 === a.sha256) === i).map(a => ({ name: a.name, sha256: a.sha256, size: a.bytes.length, original: { status: 'available' as const, base64: a.base64 } })) }
 }
 
-export const mappingVersion = (source: Source, day: string) => `${source.prefix}-cutover-v${source.key === 'quickbooks-online' ? 2 : 1}:${day}`
+export const mappingVersion = (source: Source, day: string) =>
+  source.key === 'quickbooks-online' ? `qbo-cutover-v2:${day}:${homeCurrency()}` : `${source.prefix}-cutover-v1:${day}`
 
 /** Native values: exactly the columns the target adapter reads back. */
 export function mapping(source: Source, r: Parsed, preparedBy: string): ImportMapping {
   const day = r.cutoverDate, ids = idsFor(source.prefix), from = source.name
   const code = new Map<string, string>(), used = new Set<string>()
+  const reserved = new Set([...r.accountNames.values()].map(a => a.code).filter(Boolean))
   const prefix: Record<string, number> = { asset: 1000, liability: 2000, equity: 3000, income: 4000, expense: 6000 }
   for (const a of [...r.accountNames.values()]) {
     if (code.has(a.name)) continue
     let c = a.code
-    if (!c || used.has(c)) { let n = prefix[a.type]; while (used.has(String(n))) n += 10; c = String(n); prefix[a.type] = n + 10 }
+    if (!c || used.has(c)) { let n = prefix[a.type]; while (used.has(String(n)) || reserved.has(String(n))) n += 10; c = String(n); prefix[a.type] = n + 10 }
     used.add(c); code.set(a.name, c)
   }
   return { version: mappingVersion(source, day), map(rec) {

@@ -3,17 +3,18 @@
 // (grouped reports put a group heading row before each group and a "Total …"
 // row after it), a total row and sometimes a footer. See MOVE-IN.md.
 import { cents, Fault, requireThat } from '../core'
+import { csvSheet } from './spreadsheet-files'
 import { csvRows } from '../statement-files'
 
 export type Row = { row: number; group: string; cells: Record<string, string>; error?: string; links?: string[] }
-export type Report = { title: string[]; header: string[]; rows: Row[] }
+export type Report = { title: string[]; header: string[]; rows: Row[]; totals: Row[] }
 
 /** Header cells compared without case or the asterisk Xero puts on required columns. */
 const lower = (s: string) => s.trim().toLowerCase().replace(/^\*/, '')
 const EXPORTED_AT = /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [a-z]+ \d{1,2}, \d{4} \d{1,2}:\d{2} [AP]M(?: .+)?$/i
 
 export function report(source: string, required: (string | string[])[], label: string, hint: string, mode?: 'list' | 'balance' | 'grouped'): Report {
-  return reportRows(csvRows(source).map((cells, i) => ({ cells, row: i + 1 })), required, label, hint, mode)
+  return reportRows(mode ? csvSheet(source) : csvRows(source).map((cells, i) => ({ cells, row: i + 1 })), required, label, hint, mode)
 }
 
 export function reportRows(all: { row: number; cells: string[]; error?: string; links?: string[] }[], required: (string | string[])[], label: string, hint: string, mode?: 'list' | 'balance' | 'grouped'): Report {
@@ -24,26 +25,33 @@ export function reportRows(all: { row: number; cells: string[]; error?: string; 
     const named = header.filter(Boolean)
     requireThat(!all[at].error && new Set(named).size === named.length, `${label}: invalid or duplicate report headers`)
   }
-  const rows: Row[] = []
+  const rows: Row[] = [], totals: Row[] = []
   let group = ''
   for (let i = at + 1; i < all.length; i++) {
     const { cells: r, row, error, links } = all[i]
     const first = (r[0] ?? '').trim(), rest = r.slice(1).every(c => !c?.trim())
     const footer = rest && (/^(?:cash|accrual) basis\b/i.test(first) && /\d{4}/.test(first) || !!mode && EXPORTED_AT.test(first))
-    const total = mode ? /^total$/i.test(first) && mode !== 'list' || mode === 'grouped' && /^total for /i.test(first) : /^total\b/i.test(first)
-    if (!error && !links && (total || footer)) continue
-    if (!error && !links && rest && first && (!mode || mode === 'grouped' && !/^\d{1,4}[-/]/.test(first))) {
+    const grouped = mode === 'grouped'
+    const summaryCells = r.slice(1).every((v, i) => !v?.trim() || /amount|balance|debit|credit/i.test(header[i + 1] ?? ''))
+    const isSummary = !rest && summaryCells && (mode === 'balance' || grouped) && (
+      /^total$/i.test(first) || grouped && group && first.toLowerCase() === 'total for ' + group.toLowerCase()
+    )
+    if (!mode && !error && !links && /^total\b/i.test(first)) continue
+    if (!error && !links && footer) continue
+    if (isSummary && grouped && !error && !links) { group = ''; continue }
+    if (!error && !links && rest && first && (!mode || grouped && (header[0] !== 'date' || !/^\d{1,4}[-/]/.test(first)))) {
       group = first; continue
     }
     if (!error && !links && r.every(c => !c?.trim())) continue
     const width = Math.max(r.length, header.length)
-    rows.push({ row, group, error, links, cells: Object.fromEntries(Array.from({ length: width }, (_, j) => [header[j] || (j === 0 ? '' : `column ${j + 1}`), mode ? (r[j] ?? '') : (r[j] ?? '').trim()])) })
+    const target = isSummary && mode === 'balance' ? totals : rows
+    target.push({ row, group, error, links, cells: Object.fromEntries(Array.from({ length: width }, (_, j) => [header[j] || (j === 0 ? '' : `column ${j + 1}`), mode ? (r[j] ?? '') : (r[j] ?? '').trim()])) })
   }
-  return { title: all.slice(0, at).map(r => r.cells.join(',').trim()).filter(Boolean), header, rows }
+  return { title: all.slice(0, at).map(r => r.cells.join(',').trim()).filter(Boolean), header, rows, totals }
 }
 
 /** A report amount: "1,234.56", "$1,234.56", "(1,234.56)" or "-1,234.56"; blank is zero. */
-export const amount = (v: string, label: string) => v.trim() === '' ? 0 : cents(v.replace(/\$/g, '').replace(/^\((.*)\)$/, '-$1'), label, { signed: true, zero: true })
+export const amount = (v: string, label: string) => v.trim() === '' ? 0 : cents(v.trim().replace(/^\((.*)\)$/, '-$1').replace(/^(-?)\$(?=\d)/, '$1'), label, { signed: true, zero: true })
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 const month = (name: string) => MONTHS.findIndex(m => m === name.toLowerCase() || (name.length === 3 && m.startsWith(name.toLowerCase())))

@@ -1,7 +1,7 @@
 // Read downloaded XLSX cells without importing the application's writer.
 import assert from 'node:assert/strict'
 import { inflateRawSync } from 'node:zlib'
-export function spreadsheet(bytes) {
+export function workbookFiles(bytes) {
   const archive = Buffer.from(bytes), files = new Map()
   for (let at = 0; archive.readUInt32LE(at) === 0x04034b50;) {
     const method = archive.readUInt16LE(at + 8), size = archive.readUInt32LE(at + 18)
@@ -12,6 +12,11 @@ export function spreadsheet(bytes) {
     at = start + size
   }
   assert.ok(files.has('[Content_Types].xml')); assert.ok(files.has('xl/workbook.xml'))
+  return files
+}
+
+export function spreadsheet(bytes) {
+  const files = workbookFiles(bytes)
   const xml = files.get('xl/worksheets/sheet1.xml'); assert.ok(xml)
   assert.doesNotMatch(xml, /<f[ >]/, 'labels and notes never execute as formulas')
   const unescape = text => text.replace(/&(#13|quot|gt|lt|amp);/g, (_, key) => ({ '#13': '\r', quot: '"', gt: '>', lt: '<', amp: '&' })[key])

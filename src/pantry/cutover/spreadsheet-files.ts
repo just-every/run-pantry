@@ -2,6 +2,7 @@
 // stale cached results. ZIP and worksheet bounds apply before inflation/allocation.
 import { inflateRawSync } from 'node:zlib'
 import { Buffer } from 'node:buffer'
+import { currencySymbol, homeCurrency } from '../../money'
 import { Fault, requireThat, type Data } from '../core'
 
 export type Sheet = { headers: string[]; rows: { row: number; cells: string[]; error?: string }[] }
@@ -16,7 +17,7 @@ const attr = (s: string, name: string) => decode(new RegExp(`(?:^|\\s)${name}\\s
 const text = (s: string) => [...s.matchAll(/<(?:\w+:)?t\b[^>]*>([\s\S]*?)<\/(?:\w+:)?t>/g)].map(m => decode(m[1])).join('')
 
 
-function csvSheet(source: string): { row: number; cells: string[] }[] {
+export function csvSheet(source: string): { row: number; cells: string[] }[] {
   const rows: { row: number; cells: string[] }[] = []
   const input = source.replace(/^\uFEFF/, '')
   let cells: string[] = [], value = '', quoted = false, closed = false, line = 1, start = 1
@@ -72,6 +73,20 @@ function zip(bytes: Uint8Array): Map<string, string> {
   return files
 }
 
+// Excel puts currency or just locale inside [$...-...]. A locale alone
+// does not identify the currency of the stored number.
+function currencyFormatError(format: string, currency: string, symbol: string) {
+  const label = format.replace(/\[\$([^\]\-]*)(?:-[^\]]+)?\]/g, '$1').replace(/\\/g, '')
+  const currencies = label.match(/\b[A-Z]{3}\b/g) ?? []
+  const foreignCode = currencies.find(code => code !== currency && ISO_CURRENCIES.has(code))
+  const foreignSymbol = [...label.matchAll(/\p{Sc}/gu)].find(([mark]) => !symbol.includes(mark))?.[0]
+  const qualifiedDollar = label.match(/\b([A-Za-z]{1,3})\$/)
+  const wrongDollar = qualifiedDollar && !currency.startsWith(qualifiedDollar[1].toUpperCase()) && qualifiedDollar[0] !== currencySymbol(currency).trim()
+  const foreign = foreignCode ?? foreignSymbol ?? (wrongDollar ? qualifiedDollar[0] : undefined)
+  if (foreign) return `Excel cell currency ${foreign} differs from the book currency ${currency}`
+}
+const ISO_CURRENCIES = new Set<string>(Intl.supportedValuesOf('currency'))
+
 type WorkbookRow = { row: number; cells: string[]; error?: string; links?: string[] }
 
 function xlsx(bytes: Uint8Array, requested?: string, report = false): WorkbookRow[] {
@@ -91,7 +106,12 @@ function xlsx(bytes: Uint8Array, requested?: string, report = false): WorkbookRo
   const shared = [...(files.get('xl/sharedStrings.xml') ?? '').matchAll(/<(?:\w+:)?si\b[^>]*>([\s\S]*?)<\/(?:\w+:)?si>/g)].map(m => text(m[1]))
   const styles = files.get('xl/styles.xml') ?? '', formats = new Map([...styles.matchAll(/<numFmt\b([^>]*?)\/?\s*>/g)].map(m => [Number(attr(m[1], 'numFmtId')), attr(m[1], 'formatCode')]))
   const cellXfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles)?.[1] ?? ''
-  const dates = [...cellXfs.matchAll(/<xf\b([^>]*?)\/?\s*>/g)].map(m => { const id = Number(attr(m[1], 'numFmtId')); return (id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58) || /[yd]/i.test((formats.get(id) ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')) })
+  const formatIds = [...cellXfs.matchAll(/<xf\b([^>]*?)\/?\s*>/g)].map(m => Number(attr(m[1], 'numFmtId')))
+  const currency = homeCurrency()
+  const symbol = new Intl.NumberFormat('en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+    .formatToParts(0).find(p => p.type === 'currency')!.value
+  const currencyErrors = report ? formatIds.map(id => currencyFormatError(formats.get(id) ?? '', currency, symbol)) : []
+  const dates = formatIds.map(id => (id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58) || /[yd]/i.test((formats.get(id) ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')))
   const epoch = /date1904\s*=\s*["'](?:1|true)["']/i.test(workbook) ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30)
   const rows: WorkbookRow[] = [], links = new Map<number, string[]>()
   if (report) for (const link of xml.matchAll(/<(?:\w+:)?hyperlink\b([^>]*?)\/?\s*>/g)) {
@@ -115,6 +135,8 @@ function xlsx(bytes: Uint8Array, requested?: string, report = false): WorkbookRo
       if (!raw && type !== 'inlineStr' && !/<(?:\w+:)?f\b/.test(body)) continue
       requireThat(col <= 100, 'A spreadsheet may have at most 100 columns')
       if (/<(?:\w+:)?f\b/.test(body)) error = 'Formula cell: replace formulas with values before importing'
+      const currencyError = currencyErrors[Number(attr(cell[1], 's'))]
+      if ((!type || type === 'n') && currencyError) error = currencyError
       if (type === 'e') error = `Excel error cell: ${raw}`
       if (type === 's') { requireThat(/^\d+$/.test(raw) && Number(raw) < shared.length, 'Invalid shared-string reference'); cells[col - 1] = shared[Number(raw)] }
       else if (type === 'inlineStr') cells[col - 1] = text(body)
@@ -125,7 +147,9 @@ function xlsx(bytes: Uint8Array, requested?: string, report = false): WorkbookRo
       } else if (report && raw && (!type || type === 'n') && Number.isFinite(Number(raw))) {
         // Excel's numeric precision is 15 significant digits. Discard binary
         // serialization noise before the report's exact cents validator.
-        cells[col - 1] = Number(Number(raw).toPrecision(15)).toString()
+        const number = Number(Number(raw).toPrecision(15)).toString()
+        const format = formats.get(formatIds[Number(attr(cell[1], 's'))]) ?? ''
+        cells[col - 1] = /^0{2,255}$/.test(format) && /^\d+$/.test(number) ? number.padStart(format.length, '0') : number
       } else cells[col - 1] = raw
     }
     const linked = links.get(row)

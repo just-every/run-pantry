@@ -77,7 +77,7 @@ export async function qboWorkbookJourney(h, t) {
     ['Report fields', 'customers', 5], ['Zero balance row', 'trialBalance', 11],
     ['Workbook links', 'openInvoices', 6], ['Invoice report memo', 'openInvoices', 6], ['Prior settlement', 'openInvoices', 6],
   ])
-  assert.ok(preview.notImported.some(x => x.what === 'Staff access' && /Manage Users/.test(x.why)))
+  assert.ok(preview.notImported.some(x => x.what === 'Staff access' && x.count === 0))
   assert.equal((await h.view('state')).contacts.length, 0)
   const duplicate = structuredClone(pkg)
   duplicate.files.openInvoices = { name: 'duplicates.csv', content: 'Customer,Date,Num,Open balance,Amount\nÉlan Navigation 船舶,08/01/2026,DUP,10,10\nÉlan Navigation — West,08/02/2026,DUP,10,10\n' }
@@ -96,8 +96,13 @@ export async function qboWorkbookJourney(h, t) {
   assert.equal(result.job.state, 'completed')
   const before = await checkBook(h.view)
   assert.deepEqual(before.moveIn.reports[0].cameIn, counts)
-  const original = await h.db.prepare('SELECT sha256 FROM ik_originals WHERE job_id=? AND name=?').bind(result.job.id, pkg.files.openInvoices.name).first()
-  assert.equal(original.sha256, createHash('sha256').update(Buffer.from(pkg.files.openInvoices.base64, 'base64')).digest('hex'))
+  const { results: originals } = await h.db.prepare(`SELECT o.name, o.sha256, c.bytes FROM ik_originals o
+    JOIN ik_d1_original_chunks c USING (job_id, kind, original_key) WHERE o.job_id=? ORDER BY o.name, c.ordinal`).bind(result.job.id).all()
+  for (const file of Object.values(pkg.files)) {
+    const chunks = originals.filter(o => o.name === file.name)
+    assert.equal(chunks.map(c => c.bytes).join(''), file.base64, file.name)
+    assert.equal(chunks[0].sha256, createHash('sha256').update(Buffer.from(file.base64, 'base64')).digest('hex'))
+  }
   const replay = await h.command('move-in.commit', reviewed)
   assert.equal(replay.job.id, result.job.id)
   assert.equal(replay.replayed, true)

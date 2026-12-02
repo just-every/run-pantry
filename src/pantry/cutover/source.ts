@@ -20,6 +20,7 @@ export type Parsed = {
   nativeIds?: Record<string, string>
   snapshots?: Record<string, string>
   nativeValues?: Record<string, Data>
+  inputCounts?: Record<string, number>
   listOnly?: boolean
   notImported: Left[]
 }
@@ -62,12 +63,16 @@ export function collector() {
 
 /** The bank details a person types at review: one per Bank account on the trial balance. */
 export function bankRecords(c: ReturnType<typeof collector>, banks: Data[], accountNames: Map<string, Account>, sourceName: string) {
+  const seen = new Set<string>()
   for (const [i, b] of banks.entries()) c.attempt('bank', 'banks', i + 1, () => {
     const name = text(b.account, `Bank account (${sourceName} name)`, 200)
     const account = accountNames.get(name.toLowerCase())
     requireThat(account && account.subtype === 'bank', `"${name}" is not a Bank account in the ${sourceName} chart of accounts`)
+    requireThat(!seen.has(account.name), 'Duplicate bank details for this account')
     const last4 = text(b.last4, 'Last four digits', 4)
     requireThat(/^\d{4}$/.test(last4), 'Enter the last four digits of the account number')
-    return { account: account.name, institution: text(b.institution, 'Bank', 120), last4, statementBalance: cents(b.statementBalance, 'Reconciled statement balance at cutover', { signed: true, zero: true }) }
-  }, () => b.account)
+    const bank = { account: account.name, institution: text(b.institution, 'Bank', 120), last4, statementBalance: cents(b.statementBalance, 'Reconciled statement balance at cutover', { signed: true, zero: true }) }
+    seen.add(account.name)
+    return bank
+  }, () => b?.account ?? '')
 }
