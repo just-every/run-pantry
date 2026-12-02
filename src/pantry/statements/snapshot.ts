@@ -1,6 +1,7 @@
 import { addDays, requireThat, type Data } from '../core'
 import { customerHistory } from '../customer-history'
 import { all, one } from '../db'
+import { homeCurrency } from '../../money'
 
 export type StatementMode = 'open-items' | 'balance-forward' | 'transaction-list'
 
@@ -49,7 +50,7 @@ export async function statementSnapshot(db: D1Database, customerId: string, mode
   let running = openingBalance
   for (const row of rows) { running += row.amount_cents; row.running_balance_cents = running }
   return { customer_id: customerId, customer_name: (history.customer as Data).name, business_name: String(entity?.legal_name ?? ''),
-    mode, from, to, as_of: to, currency: 'USD', rows, opening_balance_cents: openingBalance, closing_balance_cents: closingBalance,
+    mode, from, to, as_of: to, currency: homeCurrency(), rows, opening_balance_cents: openingBalance, closing_balance_cents: closingBalance,
     open_invoice_cents: history.summary.open_invoice_cents, unallocated_payment_cents: history.summary.unallocated_payment_cents,
     unallocated_credit_cents: history.summary.unallocated_credit_cents, ageing_items: history.summary.ageing_items,
     ageing_totals: history.summary.ageing_totals, ageing_href: history.summary.ageing_href }

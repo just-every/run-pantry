@@ -1,5 +1,22 @@
 # Agent instructions
 
+## Regions and currency
+
+Pantry supports US businesses fully today. Before adapting it, read the business's country and currency:
+
+- **Currency is an installation setting.** Set it at set-up with the business details (`entity.save` with
+  `currency`, a two-decimal ISO 4217 code such as `AUD`; **Settings → Business details → Currency** for the
+  owner). Every amount renders, exports and is labelled in it. It locks once entries are posted, and Pantry
+  never converts the books. `pantry.setup.status` on `/mcp` reports `currency` and `usState`.
+- **The US legal profile stays US.** US entity types and state of organization (`state`, empty outside the US),
+  state sales tax and nexus, 1099 and W-9, US check printing and bank routing numbers, Gusto payroll, and Stripe
+  card, ACH, Terminal and autopay (US dollars only; connecting Stripe is refused for non-USD books). A business
+  outside the US chooses entity type `other`, no state, and leaves these unused.
+- **What you change for another country.** Set the currency; do not pick a US state or entity type to get past
+  set-up. Add the country's own pieces as the business needs them: its sales tax (GST, VAT) codes and returns,
+  its bank file formats and its payment provider. Do not relabel US forms as local ones.
+
+
 ## Launch for review
 
 When asked to launch, run or review this app, run this from the checkout root

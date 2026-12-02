@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useId, useState } from 'react'
-import { Card, Chip, FileInput, Table, command, type D } from './kit'
+import { Card, Chip, FileInput, Table, command, moneyText, type D } from './kit'
 import { uploadSpreadsheet } from './move-in-sources'
 
 export function MoveInQboRules() {
@@ -50,7 +50,7 @@ export function MoveInQboRules() {
       {preview.rows.map((rule: D) => <tr key={rule.row}>
         <td>{rule.row}</td><td>{rule.name || '—'}</td><td>{rule.priority ?? '—'}</td><td>{rule.condition ?? '—'}</td>
         <td>{rule.mode === 'automatic' ? 'Add automatically' : rule.mode === 'suggest' ? 'Suggest only' : '—'}</td>
-        <td>{rule.splits?.map((split: D) => `${split.category} (${split.amount == null ? split.percent + '%' : '$' + split.amount})`).join(', ') ?? '—'}
+        <td>{rule.splits?.map((split: D) => `${split.category} (${split.amount == null ? split.percent + '%' : moneyText(Math.round(Number(split.amount) * 100))})`).join(', ') ?? '—'}
           {rule.payee && <small className="sub">Payee {rule.payee}</small>}
           {rule.memo && <small className="sub">Memo “{rule.memo}”</small>}</td>
         <td>{rule.status === 'ready' ? <Chip tone="good">Ready · disabled on import</Chip> : rule.note}</td>

@@ -3,7 +3,7 @@ import { BankOpening } from './bank-opening'
 // postings, a match being built (or an agent's proposal to approve), and
 // Finish, which stays unavailable until the proof holds.
 import { useState } from 'react'
-import { Action, Card, Chip, command, Details, Field, Loading, Metrics, accountOptions, contactOptions, day, monthName, usd, useShared, useView, useWho, type D } from './kit'
+import { Action, Card, Chip, command, Details, Field, Loading, Metrics, accountOptions, contactOptions, day, monthName, moneyText, useShared, useView, useWho, type D } from './kit'
 import { RecordedPaymentProposal } from './recorded-payment-proposal'
 import { DepositProposal } from './deposit-proposal'
 import { ReconciliationUndo } from './reconciliation-undo'
@@ -49,8 +49,8 @@ export function MatchPanel({ lines, postings, bankId, clear, onDone, suggestedCa
   const add = (type: string) => setItems(xs => [...xs, { type, amount: Math.abs(statement - ledger) ? (Math.abs(statement - ledger) / 100).toFixed(2) : '', direction: statement - ledger >= 0 ? 'in' : 'out' }])
   return <Card title="Match review" className="match-panel">
     <div className="match-grid">
-      <div><h3>Statement line{lines.length === 1 ? '' : 's'}</h3>{lines.length ? lines.map(l => <p key={l.id} className="pair"><span>{day(l.posted_date)} {l.description}</span><strong>{usd(l.amount_cents)}</strong></p>) : <p className="hint">Choose the statement lines to match.</p>}</div>
-      <div><h3>Ledger postings</h3>{postings.map(p => <p key={p.id} className="pair"><span>{day(p.entry_date)} {p.memo}</span><strong>{usd(Number(p.amount))}</strong></p>)}
+      <div><h3>Statement line{lines.length === 1 ? '' : 's'}</h3>{lines.length ? lines.map(l => <p key={l.id} className="pair"><span>{day(l.posted_date)} {l.description}</span><strong>{moneyText(l.amount_cents)}</strong></p>) : <p className="hint">Choose the statement lines to match.</p>}</div>
+      <div><h3>Ledger postings</h3>{postings.map(p => <p key={p.id} className="pair"><span>{day(p.entry_date)} {p.memo}</span><strong>{moneyText(Number(p.amount))}</strong></p>)}
         {items.map((it, k) => <div className="new-item" key={k}>
           <strong>{KINDS.find(k => k[0] === it.type)![2]}</strong>
           <div className="grid-form">
@@ -73,8 +73,8 @@ export function MatchPanel({ lines, postings, bankId, clear, onDone, suggestedCa
         <div className="row-actions small">{KINDS.map(([t, label]) => <button key={t} type="button" className="btn btn-secondary btn-small" onClick={() => add(t)}>{label}</button>)}</div>
       </div>
       <div className="match-totals">
-        <p className="pair"><span>Statement</span><strong>{usd(statement)}</strong></p><p className="pair"><span>Ledger</span><strong>{usd(ledger)}</strong></p>
-        <p className={`pair ${statement === ledger ? 'tone-good' : 'tone-bad'}`}><span>Difference</span><strong>{usd(statement - ledger)}</strong></p>
+        <p className="pair"><span>Statement</span><strong>{moneyText(statement)}</strong></p><p className="pair"><span>Ledger</span><strong>{moneyText(ledger)}</strong></p>
+        <p className={`pair ${statement === ledger ? 'tone-good' : 'tone-bad'}`}><span>Difference</span><strong>{moneyText(statement - ledger)}</strong></p>
         <button type="button" className="btn btn-primary btn-block" disabled={busy || !lines.length || statement !== ledger || (needsPayments && !sales)} onClick={async () => {
           setBusy(true); setError('')
           const create = items.map(({ allocations, ...i }) => ({ ...i, allocations: Object.entries(i.type === 'receipt' || i.type === 'payment' ? applies({ ...i, allocations }) : {}).filter(([, v]) => v).map(([targetId, amount]) => ({ targetId, amount })) }))
@@ -93,7 +93,7 @@ function Applies({ it, open, applied, onChange }: { it: NewItem; open: D[]; appl
   const what = it.type === 'receipt' ? 'invoices' : 'bills', any = Object.values(applied).some(v => v)
   if (!open.length) return <p className="hint">No open {what} for them; the payment is recorded as unapplied.</p>
   return <fieldset className="allocations"><legend>Pays these open {what}</legend>
-    {open.map(o => <div className="field" key={o.id}><label htmlFor={`ap-${o.id}`}>{o.number ?? o.reference} — {usd(o.open_cents)} open</label>
+    {open.map(o => <div className="field" key={o.id}><label htmlFor={`ap-${o.id}`}>{o.number ?? o.reference} — {moneyText(o.open_cents)} open</label>
       <input id={`ap-${o.id}`} inputMode="decimal" value={applied[o.id] ?? ''} onChange={e => onChange({ ...applied, [o.id]: e.target.value })} /></div>)}
     {!any && <p className="hint">Not applied yet: enter what it pays, or it stays unapplied until you apply it under Sales &amp; bills › Payments.</p>}
   </fieldset>
@@ -122,10 +122,10 @@ export function Reconcile({ statementId, back }: { statementId: string; back: ()
     <div className="page-head"><div><button type="button" className="btn btn-link back" onClick={back}>← Bank</button><h1>Reconcile {r.bank.name} — {monthName(r.statement.end_date.slice(0, 7))}</h1><p className="lead">Statement {day(r.statement.start_date)} to {day(r.statement.end_date)}, imported from {r.statement.source_name}.</p></div></div>
     <div className="proof">
       <Metrics items={[
-        { label: 'Statement opening balance', value: usd(r.opening), icon: 'bank' },
-        { label: 'Statement closing balance', value: usd(r.closing), icon: 'bank' },
-        { label: 'Cleared in Pantry', value: usd(r.cleared), note: <>Book {usd(r.book)} less {usd(r.outstandingTotal)} not yet on a statement</>, icon: 'ok' },
-        { label: 'Difference', value: usd(r.difference), tone: r.difference === 0 ? 'good' : 'bad', icon: r.difference === 0 ? 'ok' : 'alert' },
+        { label: 'Statement opening balance', value: moneyText(r.opening), icon: 'bank' },
+        { label: 'Statement closing balance', value: moneyText(r.closing), icon: 'bank' },
+        { label: 'Cleared in Pantry', value: moneyText(r.cleared), note: <>Book {moneyText(r.book)} less {moneyText(r.outstandingTotal)} not yet on a statement</>, icon: 'ok' },
+        { label: 'Difference', value: moneyText(r.difference), tone: r.difference === 0 ? 'good' : 'bad', icon: r.difference === 0 ? 'ok' : 'alert' },
       ]} />
       <div className="finish">
         {finished ? <><Chip tone="good">Reconciled</Chip><p>By {who(r.completed.completed_by)}, {day(r.completed.completed_at)}</p></>
@@ -137,24 +137,24 @@ export function Reconcile({ statementId, back }: { statementId: string; back: ()
       <p>{r.statement.source_kind === 'typed' ? 'Balances entered by a person from their statement. The attached record is a local record of those entries.' : r.statement.source_kind === 'plaid' ? 'Original statement PDF downloaded from Plaid. Balances entered by a person from the PDF.' : 'Imported statement file.'}</p>
       <p><a href={`/api/pantry/documents/${r.statement.document_id}`} target="_blank" rel="noreferrer">Open statement evidence</a></p>
       <Details facts={{ 'SHA-256': r.statement.source_sha256 }} />
-      {r.feedBalances.map((f: D) => <p key={f.id}>Bank reports {usd(f.balance_cents)}{f.kind.startsWith('credit') ? ' owed' : ''} · {f.balance_as_of ? `as of ${f.balance_as_of}` : `observed ${f.balance_observed_at ?? 'at an unknown time'}; bank gave no as-of time`}. {f.balance_as_of?.slice(0, 10) === r.statement.end_date ? 'Dated to statement end; must agree with the closing balance.' : 'Context only; does not replace the statement balance or block completion.'}</p>)}
+      {r.feedBalances.map((f: D) => <p key={f.id}>Bank reports {moneyText(f.balance_cents)}{f.kind.startsWith('credit') ? ' owed' : ''} · {f.balance_as_of ? `as of ${f.balance_as_of}` : `observed ${f.balance_observed_at ?? 'at an unknown time'}; bank gave no as-of time`}. {f.balance_as_of?.slice(0, 10) === r.statement.end_date ? 'Dated to statement end; must agree with the closing balance.' : 'Context only; does not replace the statement balance or block completion.'}</p>)}
     </Card>
-    {!finished && shared.state.actor.can.record && <Card title="Opening statement balance"><p>{usd(r.bank.opening_cents)} as of {day(r.bank.opening_date)}. This is the balance before the first statement’s activity. <a href="/app/books?tab=journal">Post opening balances in one journal entry</a>.</p><BankOpening bank={r.bank} onDone={refresh} /></Card>}
+    {!finished && shared.state.actor.can.record && <Card title="Opening statement balance"><p>{moneyText(r.bank.opening_cents)} as of {day(r.bank.opening_date)}. This is the balance before the first statement’s activity. <a href="/app/books?tab=journal">Post opening balances in one journal entry</a>.</p><BankOpening bank={r.bank} onDone={refresh} /></Card>}
     <ReconciliationUndo info={r.undo} history={r.history} statementId={statementId} onDone={refresh} />
     {!finished && r.blockers.length > 0 && <div className="callout callout-warn" role="status"><Icon name="alert" /><div><strong>Before you can finish</strong><ul>{r.blockers.map((b: D) => <li key={b.kind}>{b.message}</li>)}</ul></div></div>}
     <div className="split even">
       <Card title="Statement lines" actions={lineIds.length > 0 && <Chip tone="info">{lineIds.length} selected</Chip>}>
         <div className="table-wrap"><table className="ledger selectable"><thead><tr><th><span className="sr-only">Select</span></th><th>Date</th><th>Description</th><th className="fig">Amount</th><th>Status</th></tr></thead>
           <tbody>{r.lines.map((l: D) => { const picked = lineIds.includes(l.id); return <tr key={l.id} className={picked ? 'selected' : proposedLines.has(l.id) && !l.match_id ? 'proposed' : ''}>
-            <td data-label="Select"><input type="checkbox" aria-label={`Select ${l.description} ${usd(l.amount_cents)}`} checked={picked} disabled={!!l.match_id || finished} onChange={() => toggle(lineIds, setLineIds, l.id)} /></td>
-            <td data-label="Date">{day(l.posted_date)}</td><td data-label="Description">{l.description}{l.automatic ? <small className="sub block">{l.match_note}</small> : !l.match_id && r.depositNotes[l.id] ? <small className="sub block">{r.depositNotes[l.id]}</small> : null}</td><td data-label="Amount" className="fig">{usd(l.amount_cents)}</td>
+            <td data-label="Select"><input type="checkbox" aria-label={`Select ${l.description} ${moneyText(l.amount_cents)}`} checked={picked} disabled={!!l.match_id || finished} onChange={() => toggle(lineIds, setLineIds, l.id)} /></td>
+            <td data-label="Date">{day(l.posted_date)}</td><td data-label="Description">{l.description}{l.automatic ? <small className="sub block">{l.match_note}</small> : !l.match_id && r.depositNotes[l.id] ? <small className="sub block">{r.depositNotes[l.id]}</small> : null}</td><td data-label="Amount" className="fig">{moneyText(l.amount_cents)}</td>
             <td data-label="Status">{l.automatic ? <><Chip tone="good">Matched automatically</Chip>{!finished && shared.state.actor.can.record && <Action run={async () => { await command('match.undo', { id: l.match_id, reason: 'Automatic match undone by a person' }); await refresh() }}>Undo</Action>}</> : l.match_id ? <><Chip tone="good">Matched</Chip>{!finished && shared.state.actor.can.record && <Action run={async () => { await command('match.undo', { id: l.match_id }); await refresh() }}>Undo</Action>}</> : proposedLines.has(l.id) ? <Chip tone="agent">Proposed by agent</Chip> : <><Chip tone="warn">Unmatched</Chip><RecordedPaymentProposal offers={r.recordedPayments?.[l.id]} canRecord={!finished && shared.state.actor.can.record} onDone={refresh} /><DepositProposal proposal={r.depositProposals[l.id]} canRecord={!finished && shared.state.actor.can.record} onDone={refresh} /></>}</td></tr> })}</tbody></table></div>
       </Card>
       <Card title="Ledger postings">
         <div className="table-wrap"><table className="ledger selectable"><thead><tr><th><span className="sr-only">Select</span></th><th>Date</th><th>Entry</th><th className="fig">Amount</th><th>Status</th></tr></thead>
           <tbody>{r.postings.length ? r.postings.map((p: D) => { const picked = postingIds.includes(p.id); return <tr key={p.id} className={picked ? 'selected' : ''}>
-            <td data-label="Select"><input type="checkbox" aria-label={`Select ${p.memo} ${usd(Number(p.amount))}`} checked={picked} disabled={matchedPostings.has(p.id) || finished} onChange={() => toggle(postingIds, setPostingIds, p.id)} /></td>
-            <td data-label="Date">{day(p.entry_date)}</td><td data-label="Entry">{p.number} · {p.memo}</td><td data-label="Amount" className="fig">{usd(Number(p.amount))}</td><td data-label="Status">{p.match_id ? <Chip tone="good">Cleared</Chip> : <Chip>Not yet on a statement</Chip>}</td></tr> }) : <tr className="empty"><td colSpan={5}>No postings in this bank account for the statement period.</td></tr>}</tbody></table></div>
+            <td data-label="Select"><input type="checkbox" aria-label={`Select ${p.memo} ${moneyText(Number(p.amount))}`} checked={picked} disabled={matchedPostings.has(p.id) || finished} onChange={() => toggle(postingIds, setPostingIds, p.id)} /></td>
+            <td data-label="Date">{day(p.entry_date)}</td><td data-label="Entry">{p.number} · {p.memo}</td><td data-label="Amount" className="fig">{moneyText(Number(p.amount))}</td><td data-label="Status">{p.match_id ? <Chip tone="good">Cleared</Chip> : <Chip>Not yet on a statement</Chip>}</td></tr> }) : <tr className="empty"><td colSpan={5}>No postings in this bank account for the statement period.</td></tr>}</tbody></table></div>
       </Card>
     </div>
     {waiting.map((p: D) => <Proposed key={p.id} p={p} onDone={refresh} />)}

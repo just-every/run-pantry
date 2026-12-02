@@ -3,7 +3,7 @@
 // runs so far (with the reason for any that failed).
 import { canSelfApprove } from './issuing-limits'
 import { useState } from 'react'
-import { Action, Card, Chip, command, contactOptions, Field, Table, day, today, usd, useShared, useWho, type D } from './kit'
+import { Action, Card, Chip, command, contactOptions, Field, Table, day, today, moneyText, useShared, useWho, type D } from './kit'
 import { blank, lineTotals, ServiceLines, type Line } from './invoice-editor'
 
 const SCHEDULES: Record<string, { label: string; every: number; unit: string }> = {
@@ -48,7 +48,7 @@ function Editor({ t, priceOnly = false, onDone, onCancel }: { t?: D; priceOnly?:
         {!priceOnly && <Card title="Memo"><Field label="Memo on each invoice" name="memo" type="textarea" defaultValue={t?.memo} wide /></Card>}
       </div>
       <Card title="Each invoice">
-        <dl className="summary"><div><dt>Subtotal</dt><dd>{usd(subtotal)}</dd></div><div><dt>Sales tax</dt><dd>{usd(tax)}</dd></div><div className="total"><dt>Total</dt><dd>{usd(subtotal + tax)}</dd></div></dl>
+        <dl className="summary"><div><dt>Subtotal</dt><dd>{moneyText(subtotal)}</dd></div><div><dt>Sales tax</dt><dd>{moneyText(tax)}</dd></div><div className="total"><dt>Total</dt><dd>{moneyText(subtotal + tax)}</dd></div></dl>
         <div className="form-end column"><button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Saving…' : priceOnly ? 'Schedule price change' : 'Save recurring invoice'}</button><button type="button" className="btn btn-secondary btn-block" onClick={onCancel}>Cancel</button>{error && <p role="alert" className="error">{error}</p>}</div>
       </Card>
     </div>
@@ -60,10 +60,10 @@ function Panel({ t, onChange, onEdit }: { t: D; onChange: () => Promise<void>; o
   const mayApprove = state.actor.can.post && (state.actor.role === 'owner' || t.prepared_by !== state.actor.email || canSelfApprove(state, t))
   const status = (to: string) => async () => { await command('recurring.status', { id: t.id, status: to }); await onChange() }
   return <Card title={<>{t.customer_name} — {t.number}</>} actions={<Chip tone={tone}>{label}</Chip>}>
-    <p>{scheduleLabel(t)} from {day(t.start_date)}{t.end_date ? <> until {day(t.end_date)}</> : ''}, originally {usd(t.total_cents)} each. {t.mode === 'send' ? 'Approved amounts are issued and emailed automatically; changed prices wait for approval.' : 'Each invoice is created as a draft for approval.'}</p>
+    <p>{scheduleLabel(t)} from {day(t.start_date)}{t.end_date ? <> until {day(t.end_date)}</> : ''}, originally {moneyText(t.total_cents)} each. {t.mode === 'send' ? 'Approved amounts are issued and emailed automatically; changed prices wait for approval.' : 'Each invoice is created as a draft for approval.'}</p>
     <dl className="facts">
       <div><dt>Next invoice</dt><dd>{t.next_date && t.status !== 'ended' ? day(t.next_date) : '—'}</dd></div>
-      <div><dt>Next amount</dt><dd>{t.status !== 'ended' ? usd(nextPrice(t).total_cents) : '—'}</dd></div>
+      <div><dt>Next amount</dt><dd>{t.status !== 'ended' ? moneyText(nextPrice(t).total_cents) : '—'}</dd></div>
       <div><dt>Prepared by</dt><dd>{who(t.prepared_by)}</dd></div>
       {t.mode === 'send' && <div><dt>Approved by</dt><dd>{t.approved_by ? who(t.approved_by) : 'Not yet: the owner, or someone else with the posting grant'}</dd></div>}
     </dl>
@@ -82,8 +82,8 @@ function Panel({ t, onChange, onEdit }: { t: D; onChange: () => Promise<void>; o
         {t.prices.map((p: D) => {
           const approved = p.approved_revision === p.revision && p.template_revision === t.revision
           const mayApprovePrice = state.actor.can.post && (state.actor.role === 'owner' || p.prepared_by !== state.actor.email || canSelfApprove(state, p))
-          return <li key={p.id}><span><strong>From {day(p.effective_date)}</strong> · {usd(p.total_cents)}</span>
-            {p.lines.map((l: D, i: number) => <small key={i} className="sub block">{l.description}: {l.quantity} × {usd(Math.round(Number(l.rate) * 100))}{l.taxCode === 'exempt' ? ' (exempt)' : ''}</small>)}
+          return <li key={p.id}><span><strong>From {day(p.effective_date)}</strong> · {moneyText(p.total_cents)}</span>
+            {p.lines.map((l: D, i: number) => <small key={i} className="sub block">{l.description}: {l.quantity} × {moneyText(Math.round(Number(l.rate) * 100))}{l.taxCode === 'exempt' ? ' (exempt)' : ''}</small>)}
           <div className="row-actions">{approved ? <Chip tone="good">Approved by {who(p.approved_by)}</Chip> : <>
             <Chip tone="warn">Invoices wait for approval</Chip>
             {t.mode === 'send' && t.approved_revision === t.revision && mayApprovePrice && t.status !== 'ended' && <Action run={async () => { await command('recurring.approve-price', { id: p.id, revision: p.revision, templateRevision: t.revision, limitRevision: state.settings.issuingLimits?.effective?.revision }); await onChange() }}>Approve this price</Action>}
@@ -106,7 +106,7 @@ export function Recurring({ data, reload }: { data: D; reload: () => Promise<voi
     <Card title="Recurring invoices" actions={state.actor.can.record && <button type="button" className="btn btn-primary" onClick={() => setEditing({})}>New recurring invoice</button>}>
       <Table heads={['Customer', 'Number', 'Repeats', 'Amount', 'Next invoice', 'Status']} figures={[3]} empty="No recurring invoices yet. Set one up for a retainer or subscription.">
         {templates.map(t => { const [label, tone] = STATUS[t.status]; return <tr key={t.id} className={selected === t.id ? 'selected' : ''} tabIndex={0} onClick={() => setSelected(t.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(t.id) }}>
-          <td>{t.customer_name}</td><td className="nowrap">{t.number}</td><td>{scheduleLabel(t)}</td><td className="fig">{usd(nextPrice(t).total_cents)}</td><td>{t.next_date && t.status !== 'ended' ? day(t.next_date) : '—'}</td><td><Chip tone={tone}>{label}</Chip></td></tr> })}
+          <td>{t.customer_name}</td><td className="nowrap">{t.number}</td><td>{scheduleLabel(t)}</td><td className="fig">{moneyText(nextPrice(t).total_cents)}</td><td>{t.next_date && t.status !== 'ended' ? day(t.next_date) : '—'}</td><td><Chip tone={tone}>{label}</Chip></td></tr> })}
       </Table>
     </Card>
     {current ? <Panel key={current.id + current.revision + current.status} t={current} onChange={reload} onEdit={priceOnly => setEditing({ t: current, priceOnly })} /> : <Card title="Recurring invoice"><p>Choose a recurring invoice to see its schedule, approve it or pause it.</p></Card>}

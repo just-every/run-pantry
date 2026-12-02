@@ -1,6 +1,6 @@
 // Backfill choices and observations held outside the posting queue.
 import { useState } from 'react'
-import { Action, command, day, Field, Form, usd, type D } from './kit'
+import { Action, command, day, Field, Form, moneyText, type D } from './kit'
 
 const REFERENCE_REASON: Record<string, string> = { 'before-books': 'Before books start', 'locked-period': 'Locked period', 'opening-balance': 'Included in opening balance' }
 
@@ -33,9 +33,9 @@ function DuplicateDecision({ observation, canRecord, onDone }: { observation: D;
   const [selected, setSelected] = useState(observation.candidates?.[0]?.id ?? '')
   return <div className="callout callout-warn"><div>
     <strong>Possible duplicate · {observation.description}</strong>
-    <p>{observation.bank_name} · {day(observation.date)} · {usd(observation.amount_cents)}. Held for your decision; nothing posted.</p>
+    <p>{observation.bank_name} · {day(observation.date)} · {moneyText(observation.amount_cents)}. Held for your decision; nothing posted.</p>
     {canRecord && <>
-      <Field label="Existing statement line" name={`duplicate-${observation.id}`} value={selected} onChange={(e: any) => setSelected(e.target.value)} options={observation.candidates.map((l: D) => ({ value: l.id, label: `${l.posted_date} · ${l.description} · ${usd(l.amount_cents)}` }))} />
+      <Field label="Existing statement line" name={`duplicate-${observation.id}`} value={selected} onChange={(e: any) => setSelected(e.target.value)} options={observation.candidates.map((l: D) => ({ value: l.id, label: `${l.posted_date} · ${l.description} · ${moneyText(l.amount_cents)}` }))} />
       <div className="row-actions">
         <Action run={async () => { await command('feed.duplicate-decide', { id: observation.id, revision: observation.revision, decision: 'duplicate', bankLineId: selected }); await onDone() }}>Same transaction</Action>
         <Action run={async () => { await command('feed.duplicate-decide', { id: observation.id, revision: observation.revision, decision: 'distinct' }); await onDone() }}>Keep as a separate transaction</Action>
@@ -50,7 +50,7 @@ export function HistoryObservations({ history, canRecord, onDone }: { history?: 
     {history.duplicates?.filter((o: D) => o.state === 'doubtful' && !o.removed_at).map((o: D) => <DuplicateDecision key={o.id + o.revision} observation={o} canRecord={canRecord} onDone={onDone} />)}
     {!!history.references?.length && <details><summary>Reference history · {history.references.length}</summary>
       <p className="hint">History before the books start, included in an opening balance or inside a locked period stays as reference. These observations never post.</p>
-      <ul>{history.references.map((o: D) => <li key={o.id}><strong>{o.description}</strong>{o.removed_at && <small className="sub">Removed by the bank</small>}<p>{o.bank_name} · {day(o.date)} · {usd(o.amount_cents)} · {REFERENCE_REASON[o.reason] ?? o.reason}</p></li>)}</ul>
+      <ul>{history.references.map((o: D) => <li key={o.id}><strong>{o.description}</strong>{o.removed_at && <small className="sub">Removed by the bank</small>}<p>{o.bank_name} · {day(o.date)} · {moneyText(o.amount_cents)} · {REFERENCE_REASON[o.reason] ?? o.reason}</p></li>)}</ul>
     </details>}
   </>
 }

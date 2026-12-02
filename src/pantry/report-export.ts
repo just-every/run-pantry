@@ -13,6 +13,7 @@ import { salesByItem } from './items/report'
 import { statementColumns } from './statement-columns'
 import { statementExport } from './statement-export'
 import { reportPdf } from './report-pdf'
+import { homeCurrency } from '../money'
 
 type Row = { description: string; amount: number }
 const money = (n: number) => (n / 100).toFixed(2)
@@ -22,6 +23,7 @@ export async function reportExport(db: D1Database, kind: string, from: string, t
   requireThat(!dimension||['general-ledger','trial-balance','profit-and-loss','balance-sheet','sales-by-customer','expenses-by-vendor','sales-by-item','cash-flow','receivables','payables','sales-tax','transactions','journal'].includes(kind),'This report does not yet support a dimension filter',409)
   const scope=await dimensionScope(db,dimension,dimensionValue)
   const entity = await one(db, 'SELECT * FROM pt_entity WHERE id = 1')
+  const currency = entity?.book_currency ?? homeCurrency()
   if (columns && columns !== 'single' && (kind === 'profit-and-loss' || kind === 'balance-sheet')) return statementExport(await statementColumns(db, kind, columns, from, to, Number(entity?.fiscal_year_start ?? 1), basis, scope), entity?.legal_name ?? 'Pantry', format)
   let title: string, rows: Row[] = [], totals: Row[] = []
   const row = (description: string, amount: number) => ({ description, amount })
@@ -76,8 +78,8 @@ export async function reportExport(db: D1Database, kind: string, from: string, t
   const label=kind==='cash-flow'?'Indirect method - accrual starting income':['receivables','payables'].includes(kind)?'Open items - accrual basis':BASIS_LABEL[basis]
   const name = `${kind}-${to}-${basis}.${format}`
   const headers = { 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store', 'x-pantry-basis': label }
-  if (format === 'xlsx') return xlsxResponse([[entity?.legal_name ?? 'Pantry', title, range, label], ['Description', 'Amount (USD)', 'Basis'], ...[...rows, ...totals].map(l => [l.description, l.amount / 100, label])], `${kind}-${to}-${basis}`, { 'x-pantry-basis': label })
-  if (format === 'pdf') return new Response(reportPdf({ business: entity?.legal_name ?? 'Pantry', title, basis: label, range, rows, totals }), { headers: { ...headers, 'content-type': 'application/pdf' } })
-  if (format === 'csv') return new Response([[title, range, 'Amount (USD)', 'Basis'], ...[...rows, ...totals].map(l => [l.description, '', money(l.amount), label])].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n', { headers: { ...headers, 'content-type': 'text/csv; charset=utf-8' } })
+  if (format === 'xlsx') return xlsxResponse([[entity?.legal_name ?? 'Pantry', title, range, label], ['Description', `Amount (${currency})`, 'Basis'], ...[...rows, ...totals].map(l => [l.description, l.amount / 100, label])], `${kind}-${to}-${basis}`, { 'x-pantry-basis': label })
+  if (format === 'pdf') return new Response(reportPdf({ business: entity?.legal_name ?? 'Pantry', title, basis: label, range, rows, totals, currency }), { headers: { ...headers, 'content-type': 'application/pdf' } })
+  if (format === 'csv') return new Response([[title, range, `Amount (${currency})`, 'Basis'], ...[...rows, ...totals].map(l => [l.description, '', money(l.amount), label])].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n', { headers: { ...headers, 'content-type': 'text/csv; charset=utf-8' } })
   throw new Fault(400, 'Export format is pdf, csv or xlsx')
 }

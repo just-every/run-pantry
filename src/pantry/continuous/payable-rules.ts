@@ -1,6 +1,6 @@
 // CLOSE-004 rules that read what the business owes and pays: likely duplicate
 // payments and amounts unusual for a vendor.
-import { addDays, daysBetween, longDay, usd } from '../core'
+import { addDays, daysBetween, longDay, moneyText } from '../core'
 import { all } from '../db'
 import type { CheckSettings } from './settings'
 import type { CitedLine, Finding } from './types'
@@ -33,7 +33,7 @@ export async function duplicates(db: D1Database, today: string, s: CheckSettings
     if (b.bill_date < from || (template.has(a.id) && template.get(a.id) === template.get(b.id))) continue
     const sameNumber = referenceKey(a.reference) !== '' && referenceKey(a.reference) === referenceKey(b.reference)
     const sameAmount = a.total_cents === b.total_cents && daysBetween(a.bill_date, b.bill_date) <= s.duplicateDays
-    if (sameNumber || sameAmount) found.set(`bill:${a.id}:${b.id}`, { a, b, why: sameNumber ? `the same vendor invoice number (${a.reference} and ${b.reference})` : `the same amount ${usd(a.total_cents)} ${daysBetween(a.bill_date, b.bill_date)} days apart` })
+    if (sameNumber || sameAmount) found.set(`bill:${a.id}:${b.id}`, { a, b, why: sameNumber ? `the same vendor invoice number (${a.reference} and ${b.reference})` : `the same amount ${moneyText(a.total_cents)} ${daysBetween(a.bill_date, b.bill_date)} days apart` })
   }
   const out: Finding[] = [...found].map(([subject, { a, b, why }]) => ({ rule: 'duplicate', subject, title: `Two bills from ${a.name} look like a duplicate`,
     detail: `${a.name} has bills ${a.reference} (${longDay(a.bill_date)}) and ${b.reference} (${longDay(b.bill_date)}) with ${why}.`,
@@ -50,7 +50,7 @@ export async function duplicates(db: D1Database, today: string, s: CheckSettings
     const shared = [...(covers.get(p.a_id) ?? [])].some(t => covers.get(p.b_id)?.has(t))
     if (shared) continue
     out.push({ rule: 'duplicate', subject: `payment:${p.a_id}:${p.b_id}`, title: `Two payments to ${p.name} look like a duplicate`,
-      detail: `${p.name} was paid ${usd(p.amount_cents)} on ${longDay(p.a_date)} and again on ${longDay(p.b_date)}.`,
+      detail: `${p.name} was paid ${moneyText(p.amount_cents)} on ${longDay(p.a_date)} and again on ${longDay(p.b_date)}.`,
       ruleText: 'Two payments to the same vendor for the same amount within the set number of days, unless one recurring template made the bills they pay.', setting: { duplicateDays: s.duplicateDays },
       lines: [{ kind: 'payment', id: p.a_id, label: `Payment to ${p.name}${p.a_ref ? ` ${p.a_ref}` : ''}`, date: p.a_date, amountCents: p.amount_cents }, { kind: 'payment', id: p.b_id, label: `Payment to ${p.name}${p.b_ref ? ` ${p.b_ref}` : ''}`, date: p.b_date, amountCents: p.amount_cents }] })
   }
@@ -86,8 +86,8 @@ export async function unusualAmounts(db: D1Database, today: string, s: CheckSett
     const mid = earlier.length >> 1, doubleMedian = earlier.length % 2 ? 2 * earlier[mid] : earlier[mid - 1] + earlier[mid]
     const high = 2 * p.cents > s.unusualRatio * doubleMedian, low = 2 * p.cents * s.unusualRatio < doubleMedian
     if (!(high || low) || Math.abs(2 * p.cents - doubleMedian) < 2 * s.unusualMinDifferenceCents) continue
-    out.push({ rule: 'unusual-amount', subject: `${p.kind}:${p.id}`, title: `${usd(p.cents)} is unusual for ${p.vendor}`,
-      detail: `${p.label} is ${usd(p.cents)}, ${high ? 'more than' : 'less than'} ${high ? `${s.unusualRatio} times` : `1/${s.unusualRatio} of`} the median ${usd(Math.round(doubleMedian / 2))} of ${plural(earlier.length, 'posting')} to ${p.vendor} in the 12 months before ${longDay(p.date)}, and at least ${usd(s.unusualMinDifferenceCents)} away from it.`,
+    out.push({ rule: 'unusual-amount', subject: `${p.kind}:${p.id}`, title: `${moneyText(p.cents)} is unusual for ${p.vendor}`,
+      detail: `${p.label} is ${moneyText(p.cents)}, ${high ? 'more than' : 'less than'} ${high ? `${s.unusualRatio} times` : `1/${s.unusualRatio} of`} the median ${moneyText(Math.round(doubleMedian / 2))} of ${plural(earlier.length, 'posting')} to ${p.vendor} in the 12 months before ${longDay(p.date)}, and at least ${moneyText(s.unusualMinDifferenceCents)} away from it.`,
       ruleText: 'An amount more than the set multiple of, or less than the same fraction of, the median of the vendor\'s postings in the previous 12 months, and also at least the set dollar amount away from the median; a vendor with fewer than the set number of postings is never judged.',
       setting: { unusualMinPostings: s.unusualMinPostings, unusualRatio: s.unusualRatio, unusualMinDifferenceCents: s.unusualMinDifferenceCents, lookbackDays: s.lookbackDays },
       lines: [{ kind: p.kind, id: p.id, label: p.label, date: p.date, amountCents: p.cents }], extra: { median2: doubleMedian, history: earlier.length } })

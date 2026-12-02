@@ -4,7 +4,7 @@
 import { Link, useSearch } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState } from 'react'
 import { AskAccountant } from './ask-accountant'
-import { Chip, command, day, Field, FileInput, FileLink, Form, Loading, readFileBase64, Table, usd, useView, type D } from './kit'
+import { Chip, command, day, Field, FileInput, FileLink, Form, Loading, readFileBase64, Table, moneyText, useView, type D } from './kit'
 
 const rate = (milli: number) => `${(milli / 1000).toFixed(3)}%`
 const FILING_STATUS = {
@@ -32,14 +32,14 @@ function ReturnForm({ filing, today, onDone, onCancel }: { filing: D; today: str
   if (!v.data) return <><Loading error={v.error} what="posted remittances" />{cancel}</>
   const { owed, remittances } = v.data
   if (owed > 0 && !remittances.length) return <>
-    <p>Post the {usd(owed)} remittance against the {filing.state} sales tax liability account in <Link to="/app/books" search={{ tab: 'journal' }}>Journal entries</Link>, then return here to attach it.</p>
+    <p>Post the {moneyText(owed)} remittance against the {filing.state} sales tax liability account in <Link to="/app/books" search={{ tab: 'journal' }}>Journal entries</Link>, then return here to attach it.</p>
     {cancel}
   </>
   return <Form label="Record filed return" submit={async b => {
     if ((file.current?.files?.[0]?.size ?? 0) > 5_000_000) throw new Error('Return PDF must be 5 MB or less')
     return command('sales-tax.record-return', { ...b, ...await readFileBase64(file.current), id: filing.id, revision: filing.revision, expectedOwed: owed })
   }} onDone={onDone} className="grid-form" secondary={cancel}>
-    <p className="field-wide">{filing.state} · {day(filing.period_start)} to {day(filing.period_end)} · {usd(owed)} liability</p>
+    <p className="field-wide">{filing.state} · {day(filing.period_start)} to {day(filing.period_end)} · {moneyText(owed)} liability</p>
     <Field label="Date filed" name="filedOn" type="date" min={filing.period_end} max={today} required />
     <div className="field"><label htmlFor={fileId}>Filed return PDF</label><FileInput id={fileId} ref={file} accept=".pdf,application/pdf" required /></div>
     {owed > 0 && <Field label="Posted remittance" name="remittanceId" required wide options={remittances.map((entry: D) => ({
@@ -67,7 +67,7 @@ function FilingCalendar({ r }: { r: D }) {
         return <tr key={p.id}>
           <td>{p.state}</td><td>{day(p.period_start)} to {day(p.period_end)}<small className="sub"> · {p.basis === 'cash' ? 'Cash' : 'Accrual'}</small></td>
           <td>{day(p.due_date)}</td>
-          <td className="fig">{p.filed_on ? usd(p.owed) : !states.includes(p.state) ? 'Tax code needed' : <Link to="/app/reports" search={{ ...search, from: p.period_start, to: p.period_end, basis: p.basis, dimension: undefined, dimensionValue: undefined, split: undefined, record: undefined, line: JSON.stringify(['state', p.state, 'owed']) }} className="figure-link">{usd(p.owed)}</Link>}</td>
+          <td className="fig">{p.filed_on ? moneyText(p.owed) : !states.includes(p.state) ? 'Tax code needed' : <Link to="/app/reports" search={{ ...search, from: p.period_start, to: p.period_end, basis: p.basis, dimension: undefined, dimensionValue: undefined, split: undefined, record: undefined, line: JSON.stringify(['state', p.state, 'owed']) }} className="figure-link">{moneyText(p.owed)}</Link>}</td>
           <td><Chip tone={tone}>{status}</Chip>{p.filed_on && <small className="sub"> · {day(p.filed_on)}</small>}</td>
           <td>{p.filed_on ? <>
             <FileLink id={p.document_id} name={p.document_name} />
@@ -94,7 +94,7 @@ function FilingCalendar({ r }: { r: D }) {
 export function SalesTax({ r }: { r: D }) {
   const ask = (line: string, label: string) => <AskAccountant subjectKind="report-line" subjectId={JSON.stringify({ report: 'sales-tax', line, from: r.from, to: r.to, basis: r.basis })} label={`${label} · ${r.from} to ${r.to}`} />
   const cash = r.basis === 'cash', search = useSearch({ from: '/app/reports' })
-  const open = (line: unknown[], amount: number) => <Link to="/app/reports" search={{ ...search, line: JSON.stringify(line), record: undefined }} className="figure-link">{usd(amount)}</Link>
+  const open = (line: unknown[], amount: number) => <Link to="/app/reports" search={{ ...search, line: JSON.stringify(line), record: undefined }} className="figure-link">{moneyText(amount)}</Link>
   const early = r.states.some((s: D) => s.early.kept || s.early.reduced || s.early.taxReduced)
   const heads = ['Tax code', 'Rate', cash ? 'Taxable sales paid' : 'Taxable sales', ...(cash ? [] : ['Tax charged']), 'Tax collected', 'Tax owed', ...(early ? r.earlyColumns : [])]
   const figures = (scope: string[], row: D) => [open([...scope, 'taxable'], row.taxable), ...(cash ? [] : [open([...scope, 'charged'], row.charged)]), open([...scope, 'collected'], row.collected), open([...scope, 'owed'], row.owed),

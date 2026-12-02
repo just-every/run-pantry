@@ -2,7 +2,7 @@
 // income account and sales-tax category an invoice line takes from it. An
 // inactive item stays on the invoices that carry it but cannot be sold again.
 import { useState } from 'react'
-import { accountOptions, Card, Chip, command, Field, Form, Table, usd, useShared, type D } from './kit'
+import { accountOptions, Card, Chip, command, Field, Form, Table, moneyText, useShared, type D } from './kit'
 
 export function Items() {
   const { state, reload } = useShared(), [editing, setEditing] = useState<D | null>(null), [added, setAdded] = useState(0)
@@ -12,7 +12,7 @@ export function Items() {
     <Card title="Products and services">
       <Table heads={['Name', 'SKU', 'Rate', 'Income account', 'Sales tax', 'Status']} figures={[2]} empty="No products or services yet. Add what you sell to fill invoice lines from it.">
         {items.map(it => { const a = accounts.get(it.income_account_id) as D | undefined; return <tr key={it.id} tabIndex={0} onClick={() => setEditing(it)} onKeyDown={k => { if (k.key === 'Enter') setEditing(it) }}>
-          <td>{it.name}<small className="sub block">{it.kind === 'service' ? 'Service' : 'Non-inventory product'}{it.description ? ` · ${it.description}` : ''}</small></td><td>{it.sku ?? '—'}</td><td className="fig">{usd(it.rate_cents)}</td><td>{a ? `${a.code} · ${a.name}` : ''}</td><td>{taxName(it)}</td><td>{it.active ? <Chip tone="good">Active</Chip> : <Chip>Inactive</Chip>}</td></tr> })}
+          <td>{it.name}<small className="sub block">{it.kind === 'service' ? 'Service' : 'Non-inventory product'}{it.description ? ` · ${it.description}` : ''}</small></td><td>{it.sku ?? '—'}</td><td className="fig">{moneyText(it.rate_cents)}</td><td>{a ? `${a.code} · ${a.name}` : ''}</td><td>{taxName(it)}</td><td>{it.active ? <Chip tone="good">Active</Chip> : <Chip>Inactive</Chip>}</td></tr> })}
       </Table>
     </Card>
     {state.actor.can.record && <Card title={editing ? `Edit ${editing.name}` : 'Add a product or service'}>

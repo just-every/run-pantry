@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Help } from './help'
-import { Card, Chip, command, day, Field, Form, Table, usd, useShared, type D } from './kit'
+import { Card, Chip, command, day, Field, Form, Table, moneyText, useShared, type D } from './kit'
 
 const csvExample = [
   'kind,state,account_codes,amount',
@@ -19,9 +19,9 @@ export function PayrollComparisons({ value }: { value: D }) {
       : !value.active && <p>{value.check.detail}</p>}
     {value.totals.length > 0 && <Table heads={['Provider total', 'Ledger accounts', 'Provider', 'Ledger', 'Difference']} figures={[2, 3, 4]}>
       {value.totals.map((t: D) => <tr key={`${t.kind}:${t.state}:${t.accountIds.join(',')}`}>
-        <td>{t.label}</td><td>{t.accounts.join(', ')}</td><td className="fig">{usd(t.providerCents)}</td>
-        <td className="fig">{t.ledgerCents === null ? 'Unavailable' : usd(t.ledgerCents)}</td>
-        <td className="fig">{t.differenceCents === null ? 'Unavailable' : usd(t.differenceCents)}</td>
+        <td>{t.label}</td><td>{t.accounts.join(', ')}</td><td className="fig">{moneyText(t.providerCents)}</td>
+        <td className="fig">{t.ledgerCents === null ? 'Unavailable' : moneyText(t.ledgerCents)}</td>
+        <td className="fig">{t.differenceCents === null ? 'Unavailable' : moneyText(t.differenceCents)}</td>
       </tr>)}
     </Table>}
     {value.runs.length > 0 && <>

@@ -5,15 +5,15 @@ import { ClearingStatus } from './stripe-clearing'
 import { Help } from './help'
 import { SetupSteps } from './provider-guides'
 import { ago } from './bank-feeds'
-import { Action, Card, Chip, command, day, Field, Form, Loading, Table, today, usd, useShared, useView, type D } from './kit'
+import { Action, Card, Chip, command, day, Field, Form, Loading, Table, today, moneyText, useShared, useView, type D } from './kit'
 
 /** An amount in the payout's own currency; dollars need no label. */
-const money = (c: number, currency = 'usd') => currency === 'usd' ? usd(c) : `${usd(c).replace('$', '')} ${currency.toUpperCase()}`
+const money = (c: number, currency = 'usd') => currency === 'usd' ? moneyText(c) : `${moneyText(c).replace('$', '')} ${currency.toUpperCase()}`
 
 function matchState(m: D | null) {
   if (!m) return null
   const l = m.lines[0]
-  return <>{m.automatic ? 'Matched automatically to' : 'Matched to'} {m.lines.length === 1 ? <>the {usd(Math.abs(l.amount_cents))} line on {day(l.posted_date)}</> : <>{m.lines.length} bank lines from {day(l.posted_date)}</>}</>
+  return <>{m.automatic ? 'Matched automatically to' : 'Matched to'} {m.lines.length === 1 ? <>the {moneyText(Math.abs(l.amount_cents))} line on {day(l.posted_date)}</> : <>{m.lines.length} bank lines from {day(l.posted_date)}</>}</>
 }
 
 function PayoutStatus({ p }: { p: D }) {
@@ -80,7 +80,7 @@ function Payroll({ g, onDone }: { g: D; onDone: () => Promise<void> }) {
       </dl>
       {owner && (c.bank ? <details className="details"><summary>Change payroll settings</summary><GustoSettings g={g} onDone={onDone} /></details> : <GustoSettings g={g} onDone={onDone} />)}
       <Table heads={['Paid', 'Gross wages', 'Employer taxes', 'Withheld', 'Net pay', 'Debited', 'Status']} figures={[1, 2, 3, 4, 5]} empty="No processed payrolls since the start date yet.">
-        {g.payrolls.map((p: D) => <tr key={p.uuid}><td className="nowrap">{day(p.check_date)}{p.off_cycle ? <small className="sub"> off-cycle</small> : null}</td><td className="fig">{usd(p.gross_cents)}</td><td className="fig">{usd(p.employer_tax_cents)}</td><td className="fig">{usd(p.withheld_cents)}</td><td className="fig">{usd(p.net_cents)}</td><td className="fig">{usd(p.debit_cents)}</td>
+        {g.payrolls.map((p: D) => <tr key={p.uuid}><td className="nowrap">{day(p.check_date)}{p.off_cycle ? <small className="sub"> off-cycle</small> : null}</td><td className="fig">{moneyText(p.gross_cents)}</td><td className="fig">{moneyText(p.employer_tax_cents)}</td><td className="fig">{moneyText(p.withheld_cents)}</td><td className="fig">{moneyText(p.net_cents)}</td><td className="fig">{moneyText(p.debit_cents)}</td>
           <td>{p.status === 'booked' ? <>{p.match ? <Chip tone="good">Posted · matched</Chip> : <Chip tone="info">Posted · waiting for the debit</Chip>}{p.match && <small className="sub block">{matchState(p.match)}</small>}</>
             : <><Chip tone="warn">Needs you</Chip><small className="sub block">{p.reason}</small></>}</td></tr>)}
       </Table>

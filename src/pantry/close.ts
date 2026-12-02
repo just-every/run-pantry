@@ -9,7 +9,7 @@ import { clearingCloseGuards } from './stripe-clearing-close'
 // people and agents' approved work must respect. Reopening is a separate
 // request approved by someone holding the reopen grant.
 import { authority, who, type Actor } from './access'
-import { longDay, monthBounds, monthName, now, optionalText, requireThat, text, uid, usd, type Data } from './core'
+import { longDay, monthBounds, monthName, now, optionalText, requireThat, text, uid, moneyText, type Data } from './core'
 import { all, approval, audit, changed, guard, one, q, run, type Sql } from './db'
 import { ageing, trialBalance } from './reports'
 import { requireEntity } from './settings'
@@ -59,7 +59,7 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
 
   const ar = await ageing(db, 'receivable', end), ap = await ageing(db, 'payable', end)
   checks.push({ key: 'subledgers', title: 'Receivables and payables agree to control accounts', ok: ar.agrees && ap.agrees,
-    detail: `Receivables ${usd(ar.subledger)} vs ${ar.control ? usd(ar.control.balance) : 'no control account'}; payables ${usd(ap.subledger)} vs ${ap.control ? usd(ap.control.balance) : 'no control account'}` })
+    detail: `Receivables ${moneyText(ar.subledger)} vs ${ar.control ? moneyText(ar.control.balance) : 'no control account'}; payables ${moneyText(ap.subledger)} vs ${ap.control ? moneyText(ap.control.balance) : 'no control account'}` })
 
   // Money paid or received but left unapplied while the same customer or vendor has open invoices or bills: the bill still
   // reads as owed and the cash-basis profit misses it. A prepayment with nothing open is fine.
@@ -72,8 +72,8 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
         ELSE EXISTS (SELECT 1 FROM pt_invoices t WHERE t.customer_id = p.contact_id AND t.kind = 'invoice' AND t.status = 'issued' AND t.issue_date <= ? AND t.total_cents > ${applied('invoice')}) END
     ORDER BY p.payment_date, p.id`, end, end, end)
   checks.push({ key: 'unapplied', title: 'Payments applied to their invoices and bills', ok: unapplied.length === 0,
-    items: unapplied.map(x => ({ kind: 'payment', id: x.id, label: `${usd(x.left_cents)} ${x.direction === 'paid' ? 'to' : 'from'} ${x.name}` })),
-    detail: unapplied.length ? `${unapplied.map(x => `${usd(x.left_cents)} ${x.direction === 'paid' ? 'paid to' : 'received from'} ${x.name}`).join('; ')} not applied while they have open ${unapplied.every(x => x.direction === 'paid') ? 'bills' : unapplied.every(x => x.direction !== 'paid') ? 'invoices' : 'invoices or bills'}: apply ${unapplied.length === 1 ? 'it' : 'them'} under Sales & bills › Payments`
+    items: unapplied.map(x => ({ kind: 'payment', id: x.id, label: `${moneyText(x.left_cents)} ${x.direction === 'paid' ? 'to' : 'from'} ${x.name}` })),
+    detail: unapplied.length ? `${unapplied.map(x => `${moneyText(x.left_cents)} ${x.direction === 'paid' ? 'paid to' : 'received from'} ${x.name}`).join('; ')} not applied while they have open ${unapplied.every(x => x.direction === 'paid') ? 'bills' : unapplied.every(x => x.direction !== 'paid') ? 'invoices' : 'invoices or bills'}: apply ${unapplied.length === 1 ? 'it' : 'them'} under Sales & bills › Payments`
       : 'No payment is waiting to be applied' })
 
   const feedExceptions = await feedCloseExceptions(db, end)
@@ -83,15 +83,15 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
 
   const clearing = await clearingState(db)
   if (clearing) checks.push({ key: 'stripe-clearing', title: 'Stripe clearing agrees to the provider', ok: clearing.ok,
-    detail: `Latest provider comparison${clearing.observedAt ? ' at ' + clearing.observedAt : ''}: ledger ${usd(clearing.ledgerCents)}, Stripe ${clearing.providerCents === null ? 'not observed' : usd(clearing.providerCents)}, difference ${clearing.differenceCents === null ? 'not compared' : usd(clearing.differenceCents)}. ${clearing.reason || ''} ${clearing.items.filter((i: Data) => !['posted', 'adopted', 'legacy-covered', 'covered'].includes(i.status)).map((i: Data) => `${i.id} (${i.type}): ${i.reason}`).join('; ')}`,
+    detail: `Latest provider comparison${clearing.observedAt ? ' at ' + clearing.observedAt : ''}: ledger ${moneyText(clearing.ledgerCents)}, Stripe ${clearing.providerCents === null ? 'not observed' : moneyText(clearing.providerCents)}, difference ${clearing.differenceCents === null ? 'not compared' : moneyText(clearing.differenceCents)}. ${clearing.reason || ''} ${clearing.items.filter((i: Data) => !['posted', 'adopted', 'legacy-covered', 'covered'].includes(i.status)).map((i: Data) => `${i.id} (${i.type}): ${i.reason}`).join('; ')}`,
     items: clearing.items.filter((i: Data) => !['posted', 'adopted', 'legacy-covered', 'covered'].includes(i.status)).map((i: Data) => ({ kind: 'stripe-clearing', id: i.id, label: `${i.id} · ${i.type} · ${i.reason}` })) })
 
   const tb = await trialBalance(db, end)
-  checks.push({ key: 'trial-balance', title: 'Trial balance balances', ok: tb.balanced, detail: `Debits ${usd(tb.debit)}, credits ${usd(tb.credit)}` })
+  checks.push({ key: 'trial-balance', title: 'Trial balance balances', ok: tb.balanced, detail: `Debits ${moneyText(tb.debit)}, credits ${moneyText(tb.credit)}` })
 
   const ties = await recognitionTies(db, end)
   checks.push({ key: 'recognition', title: 'Recognition schedules tie to the balance sheet', ok: ties.every(t => t.ties), items: ties,
-    detail: ties.length ? ties.map(t => `${t.account_name}: expected ${usd(t.expected_cents)}, posted ${usd(t.actual_cents)}, difference ${usd(t.difference_cents)}${t.exceptions.length ? `; ${t.exceptions.length} missing or failed occurrences` : ''}`).join('; ') : 'No prepaid, accrual or deferred-revenue schedules' })
+    detail: ties.length ? ties.map(t => `${t.account_name}: expected ${moneyText(t.expected_cents)}, posted ${moneyText(t.actual_cents)}, difference ${moneyText(t.difference_cents)}${t.exceptions.length ? `; ${t.exceptions.length} missing or failed occurrences` : ''}`).join('; ') : 'No prepaid, accrual or deferred-revenue schedules' })
 
   const proposals = await all(db, "SELECT id, summary FROM pt_proposals WHERE status = 'proposed'")
   checks.push({ key: 'proposals', title: 'No agent proposals waiting', ok: proposals.length === 0, items: proposals.map(x => ({ kind: 'proposal', id: x.id, label: x.summary })), detail: proposals.length ? `${proposals.length} waiting for a person` : 'None waiting' })
@@ -103,8 +103,8 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
 
   const entity = await requireEntity(db)
   const yearEnd = Number(id.slice(5)) === (Number(entity.fiscal_year_start) + 10) % 12 + 1
-  const yearChecks = yearEnd ? await yearEndChecks(db, Number(id.slice(0, 4)), entity.fiscal_year_start) : null
-  const payroll = isQuarterEnd(id) ? yearChecks?.payrollQuarters.find(q => q.period === id) ?? await payrollTieOut(db, id) : null
+  const yearChecks = yearEnd ? await yearEndChecks(db, Number(id.slice(0, 4)), entity.fiscal_year_start, entity.book_currency) : null
+  const payroll = entity.book_currency === 'USD' && isQuarterEnd(id) ? yearChecks?.payrollQuarters.find(q => q.period === id) ?? await payrollTieOut(db, id) : null
   if (payroll?.active) checks.push(payroll.check)
   if (yearChecks) checks.push(...yearChecks.checks)
   const tasks = await all(db, 'SELECT * FROM pt_close_tasks WHERE period = ? ORDER BY title, id', id)
@@ -154,8 +154,10 @@ export async function lockPlan(db: D1Database, actor: Actor, id: string, note: s
   requireThat(state.tasks.length && state.tasks.every((t: Data) => t.status === 'done'), 'Complete every review task before locking', 409)
   const revision = uid()
   const fiscalEnd = (Number(entity.fiscal_year_start) + 10) % 12 + 1
-  const payrollPeriods = Number(id.slice(5)) === fiscalEnd ? yearBounds(Number(id.slice(0, 4)), entity.fiscal_year_start).periods : [id]
+  const payrollPeriods = entity.book_currency !== 'USD' ? []
+    : Number(id.slice(5)) === fiscalEnd ? yearBounds(Number(id.slice(0, 4)), entity.fiscal_year_start).periods : [id]
   return [
+    guard('EXISTS (SELECT 1 FROM pt_entity WHERE id = 1 AND book_currency = ?)', entity.book_currency),
     ...await Promise.all(payrollPeriods.filter(isQuarterEnd).map(period => payrollCloseGuard(db, period))),
     ...await recognitionCloseGuards(db, state.end),
     ...await clearingCloseGuards(db),

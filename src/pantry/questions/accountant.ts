@@ -1,7 +1,7 @@
 // Person-to-accountant questions share the agent's durable thread and close checks.
 import { authority, who } from '../access'
 import type { Command } from '../context'
-import { now, requireThat, text, uid, usd } from '../core'
+import { now, requireThat, text, uid, moneyText } from '../core'
 import { all, audit, changed, guard, one, periodOpen, q, run } from '../db'
 import { recordView } from '../records'
 import { reportSource } from './report-source'
@@ -21,15 +21,15 @@ async function assignee(db: D1Database, value: unknown) {
 async function source(db: D1Database, kind: string, id: string) {
   if (kind === 'report-line') {
     const d = await reportSource(db, id)
-    return { date: d.to, amount: d.figure, title: d.label, facts: { Report: d.report, Figure: d.label, From: d.from, Through: d.to, Basis: d.basis, Amount: usd(d.figure) } }
+    return { date: d.to, amount: d.figure, title: d.label, facts: { Report: d.report, Figure: d.label, From: d.from, Through: d.to, Basis: d.basis, Amount: moneyText(d.figure) } }
   }
   if (kind === 'bank-line') {
     const r = await one(db, 'SELECT l.*, b.name FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id WHERE l.id = ?', id)
     requireThat(r, 'Bank transaction not found', 404)
-    return { date: r.posted_date, amount: r.amount_cents, title: r.description, facts: { Account: r.name, Transaction: r.description, Date: r.posted_date, Amount: usd(r.amount_cents) } }
+    return { date: r.posted_date, amount: r.amount_cents, title: r.description, facts: { Account: r.name, Transaction: r.description, Date: r.posted_date, Amount: moneyText(r.amount_cents) } }
   }
   const d = await recordView(db, kind === 'journal' ? 'entry' : kind, id)
-  return { date: d.date, amount: d.total, title: d.title, facts: { Record: d.title, Date: d.date, Amount: usd(d.total) } }
+  return { date: d.date, amount: d.total, title: d.title, facts: { Record: d.title, Date: d.date, Amount: moneyText(d.total) } }
 }
 
 const ask: Command = { need: 'record', async run(c, b) {

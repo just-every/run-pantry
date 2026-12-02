@@ -45,11 +45,11 @@ export function recordFiles(s: Snapshot, destination: Destination, plan: Plan): 
     const headers = ['ContactName','InvoiceNumber','InvoiceDate','DueDate','Description','Quantity','UnitAmount','AccountCode','TaxType','TaxAmount','Currency']
     add('xero/open-invoices.csv', [headers, ...s.invoiceLines.filter(l => openInvoiceIds.has(l.invoice_id)).map(l => {
       const i = s.invoices.find(i => i.id === l.invoice_id)!
-      return [contact(i.customer_id).name,i.number,i.issue_date,i.due_date,l.description,decimal(l.quantity_milli,3),decimal(l.unit_cents),account(l.account_id).code,l.tax_cents ? '' : 'No Tax',decimal(l.tax_cents),s.entity.currency]
+      return [contact(i.customer_id).name,i.number,i.issue_date,i.due_date,l.description,decimal(l.quantity_milli,3),decimal(l.unit_cents),account(l.account_id).code,l.tax_cents ? '' : 'No Tax',decimal(l.tax_cents),s.entity.book_currency]
     })])
     add('xero/open-bills.csv', [headers, ...s.billLines.filter(l => openBillIds.has(l.bill_id)).map(l => {
       const b = s.bills.find(b => b.id === l.bill_id)!
-      return [contact(b.vendor_id).name,b.reference,b.bill_date,b.due_date,l.description,1,decimal(l.amount_cents),account(l.account_id).code,'No Tax','0.00',s.entity.currency]
+      return [contact(b.vendor_id).name,b.reference,b.bill_date,b.due_date,l.description,1,decimal(l.amount_cents),account(l.account_id).code,'No Tax','0.00',s.entity.book_currency]
     })])
   }
   add('review/open-balances.csv', [['Kind','Source ID','Contact','Reference','Original total','Remaining at export'], ...[['invoice',s.receivables],['bill',s.payables]].flatMap(([kind,r]) => (r as Data).items.map((i: Data) => [kind,i.id,i.contact,i.ref,decimal(i.total_cents),decimal(i.open)]))])

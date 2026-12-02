@@ -22,6 +22,7 @@ import { receiptVendorCommands } from './vendor-confirm'
 import { receiptVendorProposal } from './vendor-match'
 import { bytesOf, MEDIA } from './upload'
 import { captureRoutes, captureProvenance } from './captures'
+import { homeCurrency } from '../../money'
 
 export const receiptCommands: Record<string, Command> = { ...cashReceiptCommands, ...readerCommands, ...mailCommands, ...reviewCommands, ...receiptVendorCommands, ...captureDraftCommands }
 
@@ -63,8 +64,11 @@ export async function receiptsView(c: Context): Promise<Data> {
     r.account_id ??= r.vendorProposal.defaults?.accountId
     r.draftProposal = await documentDraftProposal(c.db, r)
     if (r.draftProposal.saved) r.draftProposal.saved.ownerRequired = await requiresOwner(c.db, r.draftProposal.saved.payload)
-    r.candidates = (await candidates(c.db, r.total_cents ?? r.read_total_cents, r.receipt_date ?? r.read_date, r.vendor ?? r.read_vendor, r.currency ?? r.read_currency, matchFacts(r))).slice(0, 6)
-    offerOriginal(r.candidates, r.duplicate, readFingerprint(r))
+    r.candidates = []
+    if (!r.pdfEvidence?.confirm.includes('currency')) {
+      r.candidates = (await candidates(c.db, r.total_cents ?? r.read_total_cents, r.receipt_date ?? r.read_date, r.vendor ?? r.read_vendor, r.currency ?? r.read_currency, matchFacts(r))).slice(0, 6)
+      offerOriginal(r.candidates, r.duplicate, readFingerprint(r))
+    }
   }
   const attached = await all(c.db, `SELECT r.id, r.vendor, r.receipt_date, r.total_cents, r.tax_cents, r.currency, r.source, r.target_kind, r.target_id, r.linked_kind, r.linked_id, r.rule_id, r.decided_by, r.decided_at, r.document_id, r.file_document_id, r.duplicate_of, r.duplicate_document_id, r.invoice_number, r.duplicate_reason, d.name AS file_name, d.media_type, d.sha256,
       CASE r.linked_kind WHEN 'bill' THEN (SELECT c.name || ' — bill ' || b.reference FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE b.id = r.linked_id)
@@ -126,7 +130,13 @@ export function receiptRoutes(api: Hono<{ Bindings: Bindings }>) {
     const duplicate = r?.status === 'review' ? await duplicateOf(c.env.DB, r.id, facts) : null
     const original = await duplicateDetails(c.env.DB, duplicate?.document_id ?? null)
     const waitingForCurrency = r && pdfEvidence(r)?.confirm.includes('currency') && !/^[A-Z]{3}$/.test(currency)
-    const found = waitingForCurrency ? [] : (await candidates(c.env.DB, facts.total, facts.date, facts.vendor, currency || 'USD', { tip: q.tip ? cents(q.tip, 'Tip', { zero: true }) : null, chargedUsd: q.chargedUsd ? cents(q.chargedUsd, 'USD charge') : null, cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : null })).slice(0, 6)
+    const bookCurrency = homeCurrency()
+    const receiptCurrency = currency || r?.currency || r?.read_currency || bookCurrency
+    const found = waitingForCurrency ? [] : (await candidates(c.env.DB, facts.total, facts.date, facts.vendor, receiptCurrency, {
+      tip: q.tip ? cents(q.tip, 'Tip', { zero: true }) : null,
+      chargedUsd: q.chargedUsd ? cents(q.chargedUsd, `${bookCurrency} charge`) : null,
+      cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : null,
+    })).slice(0, 6)
     return c.json({ candidates: waitingForCurrency ? [] : offerOriginal(found, original, facts), duplicate: original, duplicateBasis: duplicate?.basis ?? null })
   })
 

@@ -32,7 +32,7 @@ export function xeroPlan(s: Snapshot) {
     if (doc.discount_cents || doc.after_tax_discount_cents) { block(plan, `${type}:${doc.id}`, 'Discounts post to a separate source account. A destination discount-line mapping is required to preserve that account and tax treatment.'); continue }
     if (lines.reduce((n,l) => n + l.amount_cents + l.tax_cents, 0) !== doc.total_cents) { block(plan, `${type}:${doc.id}`, 'Invoice lines and tax do not equal the posted total.'); continue }
     const LineItems = lines.map(l => ({ Description: l.description, Quantity: l.quantity_milli / 1000, UnitAmount: amount(l.unit_cents), LineAmount: amount(l.amount_cents), AccountCode: mapping(plan, `AccountCode:${l.account_id}`, 'Map to the actual Xero account code.'), ...(l.item_id ? { ItemCode: mapping(plan, `ItemCode:${l.item_id}`, 'Use the actual Xero item Code returned from item creation or mapping.') } : {}), TaxType: l.tax_cents ? mapping(plan, `TaxType:${l.tax_code}`, 'Map the actual Xero tax type with matching rate and liability account.') : 'NONE', TaxAmount: amount(l.tax_cents) }))
-    operation(plan, type, doc.id, path(resource), { [resource]: [{ Type: credit ? 'ACCRECCREDIT' : 'ACCREC', Contact: { ContactID: ref(`Contact:${doc.customer_id}`) }, Date: doc.issue_date, ...(credit ? { CreditNoteNumber: doc.number } : { InvoiceNumber: doc.number, DueDate: doc.due_date }), Reference: doc.memo, Status: 'AUTHORISED', CurrencyCode: s.entity.currency, LineAmountTypes: 'Exclusive', LineItems }] }, `${resource}.0.${credit ? 'CreditNoteID' : 'InvoiceID'}`, journalIds(s, doc))
+    operation(plan, type, doc.id, path(resource), { [resource]: [{ Type: credit ? 'ACCRECCREDIT' : 'ACCREC', Contact: { ContactID: ref(`Contact:${doc.customer_id}`) }, Date: doc.issue_date, ...(credit ? { CreditNoteNumber: doc.number } : { InvoiceNumber: doc.number, DueDate: doc.due_date }), Reference: doc.memo, Status: 'AUTHORISED', CurrencyCode: s.entity.book_currency, LineAmountTypes: 'Exclusive', LineItems }] }, `${resource}.0.${credit ? 'CreditNoteID' : 'InvoiceID'}`, journalIds(s, doc))
   }
   for (const doc of s.bills) {
     journalIds(s, doc).forEach(id => held.add(id))
@@ -40,7 +40,7 @@ export function xeroPlan(s: Snapshot) {
     const lines = s.billLines.filter(l => l.bill_id === doc.id)
     if (dimensionBlock(plan, `Bill:${doc.id}`, lines)) continue
     if (lines.reduce((n,l) => n + l.amount_cents, 0) !== doc.total_cents) { block(plan, `Bill:${doc.id}`, 'Bill lines do not equal its posted total.'); continue }
-    operation(plan, 'Bill', doc.id, path('Invoices'), { Invoices: [{ Type: 'ACCPAY', Contact: { ContactID: ref(`Contact:${doc.vendor_id}`) }, Date: doc.bill_date, DueDate: doc.due_date, InvoiceNumber: doc.reference, Reference: doc.memo, Status: 'AUTHORISED', CurrencyCode: s.entity.currency, LineAmountTypes: 'NoTax', LineItems: xeroLines(plan, s, lines) }] }, 'Invoices.0.InvoiceID', journalIds(s, doc))
+    operation(plan, 'Bill', doc.id, path('Invoices'), { Invoices: [{ Type: 'ACCPAY', Contact: { ContactID: ref(`Contact:${doc.vendor_id}`) }, Date: doc.bill_date, DueDate: doc.due_date, InvoiceNumber: doc.reference, Reference: doc.memo, Status: 'AUTHORISED', CurrencyCode: s.entity.book_currency, LineAmountTypes: 'NoTax', LineItems: xeroLines(plan, s, lines) }] }, 'Invoices.0.InvoiceID', journalIds(s, doc))
   }
   for (const credit of s.vendorCredits) {
     held.add(credit.journal_id)

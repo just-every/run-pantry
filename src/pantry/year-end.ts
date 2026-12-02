@@ -25,7 +25,7 @@ export async function adjustingEntries(db: D1Database, year: number, dimension?:
 }
 
 export async function yearEndState(db: D1Database, year: number): Promise<Data> {
-  const entity = await requireEntity(db), readiness = await yearEndChecks(db, year, entity.fiscal_year_start)
+  const entity = await requireEntity(db), readiness = await yearEndChecks(db, year, entity.fiscal_year_start, entity.book_currency)
   const months = []
   for (const period of readiness.periods) {
     const close = await closeState(db, period)

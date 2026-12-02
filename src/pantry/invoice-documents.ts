@@ -3,7 +3,7 @@
 import type { Hono } from 'hono'
 import type { Bindings } from '../auth.server'
 import type { Context } from './context'
-import { longDay, now, requireThat, sha256, usd, type Data } from './core'
+import { longDay, now, requireThat, sha256, moneyText, type Data } from './core'
 import { all, guard, one, q, type Sql } from './db'
 import { invoicePdf, type InvoiceDocument } from './invoice-pdf'
 import { base64Bytes, bytesBase64 } from './invoice-logo'
@@ -38,7 +38,7 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const json = <T>(v: unknown, fallback: T): T => typeof v === 'string' ? JSON.parse(v) : (v as T) ?? fallback
   const discounts: Discount[] = parsed?.discounts ?? json(inv.discounts, [])
   const deposit: Deposit | null = parsed ? parsed.deposit ?? null : json(inv.deposit, null)
-  const minus = (c: number) => '-' + usd(c)
+  const minus = (c: number) => '-' + moneyText(c)
   const offer: Offer | null = parsed ? parsed.offer ?? null : json(inv.early_offer, null)
   const advance = inv.id ? await one(db,'SELECT amount_cents FROM pt_invoice_deposit_plans WHERE invoice_id=?',inv.id) : null
   const advanceDiscount = advance && offer && advance.amount_cents >= offer.settle ? offer.total-offer.settle : 0
@@ -50,15 +50,15 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
       ['Issued', longDay(inv.issue_date)], ['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`],
       ...(template.address ? [['Business address', template.address] as [string, string]] : []), ...(template.remitTo ? [['Remit to', template.remitTo] as [string, string]] : []),
       ...template.fields.map((f: Data) => [f.label, values[f.key]] as [string, string])],
-    lines: lines.map(l => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: usd(l.amount ?? l.amount_cents) })),
-    totals: [['Subtotal', usd(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Sales tax', usd(tax)],
-      ...discounts.filter(d => d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Total', usd(inv.total_cents)],
+    lines: lines.map(l => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: moneyText(l.amount ?? l.amount_cents) })),
+    totals: [['Subtotal', moneyText(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Sales tax', moneyText(tax)],
+      ...discounts.filter(d => d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Total', moneyText(inv.total_cents)],
       ...(deposit ? [[depositLabel(deposit), minus(deposit.amount)] as [string, string]] : []),
       ...(advanceApplied ? [['Advance customer deposit applied',minus(advanceApplied)] as [string,string]] : []),
       ...(advanceDiscount ? [['Early-payment discount settled at issue',minus(advanceDiscount)] as [string,string]] : []),
-      ['Amount due', usd(inv.total_cents - (deposit?.amount ?? 0) - advanceApplied - advanceDiscount)]],
+      ['Amount due', moneyText(inv.total_cents - (deposit?.amount ?? 0) - advanceApplied - advanceDiscount)]],
     notes: [template.message, memo, ...(offer ? offerText(offer) : []), ...(exemption ? [`Sales tax exempt in ${parsed?.destination ?? inv.destination_state}: certificate ${exemption.certificateNumber}, valid through ${exemption.expiresOn}.`] : []),
-      ...(inv.estimate_id ? [`Accepted estimate: previously billed ${usd(inv.estimate_billed_before_cents ?? 0)}; this invoice ${usd(inv.total_cents)}; remaining ${usd(inv.estimate_remaining_cents ?? 0)}.`] : []), template.paymentInstructions, template.footer].filter(Boolean),
+      ...(inv.estimate_id ? [`Accepted estimate: previously billed ${moneyText(inv.estimate_billed_before_cents ?? 0)}; this invoice ${moneyText(inv.total_cents)}; remaining ${moneyText(inv.estimate_remaining_cents ?? 0)}.`] : []), template.paymentInstructions, template.footer].filter(Boolean),
   }
 }
 export async function issuedDocumentStatements(db: D1Database, inv: Data, revision: string, parsed?: Data): Promise<Sql[]> {

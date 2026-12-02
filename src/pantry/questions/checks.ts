@@ -3,7 +3,7 @@
 // age, the same payment made twice, and a bank balance the books cannot reach.
 // Each finding becomes one question with the answers that would settle it,
 // every answer naming exactly what it changes. Nothing here writes.
-import { addDays, daysBetween, longDay, monthBounds, usd, type Data } from '../core'
+import { addDays, daysBetween, longDay, monthBounds, moneyText, type Data } from '../core'
 import { all, one } from '../db'
 import { payeeKey } from '../rules'
 import { missingReceipts } from '../receipts/attachments'
@@ -54,7 +54,7 @@ export async function categoryEffect(net: NetIncome, account: Data, signed: numb
   const to = `Files it to ${account.code} ${account.name}`
   if (account.type !== 'income' && account.type !== 'expense') return `${to}; net income does not change.`
   const before = await net.of(period)
-  return `${to}; ${MONTH(period)} net income ${usd(before)} → ${usd(before + signed)}.`
+  return `${to}; ${MONTH(period)} net income ${moneyText(before)} → ${moneyText(before + signed)}.`
 }
 
 type Ctx = { db: D1Database; today: string; settings: Settings; net: NetIncome; accounts: Data[]; locked: Data[]; banks: Data[] }
@@ -113,7 +113,7 @@ async function recorded(c: Ctx, line: Data): Promise<Choice[]> {
 }
 
 function lineFacts(line: Data) {
-  return { Date: longDay(line.posted_date), Account: line.bank_name, 'The bank says': line.description, ...(line.payee ? { Payee: line.payee } : {}), Amount: usd(line.amount_cents), From: line.source === 'feed' ? 'Bank feed' : 'Imported statement' }
+  return { Date: longDay(line.posted_date), Account: line.bank_name, 'The bank says': line.description, ...(line.payee ? { Payee: line.payee } : {}), Amount: moneyText(line.amount_cents), From: line.source === 'feed' ? 'Bank feed' : 'Imported statement' }
 }
 
 async function deposits(c: Ctx, lines: Data[]): Promise<Issue[]> {
@@ -129,7 +129,7 @@ async function deposits(c: Ctx, lines: Data[]): Promise<Issue[]> {
   for (const line of lines.filter(l => l.amount_cents > 0 && daysBetween(l.posted_date, c.today) >= c.settings.deposit_days)) {
     const choices: Choice[] = await recorded(c, line)
     for (const inv of open.filter(i => i.open === line.amount_cents && i.issue_date <= line.posted_date).slice(0, 2))
-      choices.push({ id: `invoice:${inv.id}`, label: `${inv.customer} paying invoice ${inv.number}`, effect: `Records ${inv.customer}'s payment of ${usd(line.amount_cents)} and marks invoice ${inv.number} paid; net income does not change.`, action: { type: 'invoice', invoiceId: inv.id, contactId: inv.customer_id } })
+      choices.push({ id: `invoice:${inv.id}`, label: `${inv.customer} paying invoice ${inv.number}`, effect: `Records ${inv.customer}'s payment of ${moneyText(line.amount_cents)} and marks invoice ${inv.number} paid; net income does not change.`, action: { type: 'invoice', invoiceId: inv.id, contactId: inv.customer_id } })
     const mirror = lines.find(o => o.bank_account_id !== line.bank_account_id && o.amount_cents === -line.amount_cents && Math.abs(daysBetween(o.posted_date, line.posted_date)) <= 3)
     if (mirror) choices.push({ id: `transfer:${mirror.bank_account_id}`, label: `Money moved from ${mirror.bank_name}`, effect: `Records a transfer from ${mirror.bank_name}; net income does not change.`, action: { type: 'transfer', otherBankAccountId: mirror.bank_account_id } })
     for (const h of (await history(c, line)).slice(0, 1)) { const x = await asBefore(c, line, h); if (x && !choices.some(y => y.id === x.id)) choices.push(x) }
@@ -139,8 +139,8 @@ async function deposits(c: Ctx, lines: Data[]): Promise<Issue[]> {
     if (sales && choices.length < 4 && !choices.some(x => x.id === `account:${sales.id}`)) choices.push(await categoryChoice(c, line, sales, `A sale you did not invoice in Pantry (${sales.name})`, 'usual'))
     out.push({
       kind: 'unmatched-deposit', fingerprint: `deposit:${line.id}`, subjectKind: 'bank-line', subjectId: line.id, period: line.posted_date.slice(0, 7), recordDate: line.posted_date, amount: line.amount_cents,
-      title: `${usd(line.amount_cents)} deposit on ${shortDay(line.posted_date)}`,
-      question: `What was the ${usd(line.amount_cents)} that came into ${line.bank_name} on ${longDay(line.posted_date)}?`,
+      title: `${moneyText(line.amount_cents)} deposit on ${shortDay(line.posted_date)}`,
+      question: `What was the ${moneyText(line.amount_cents)} that came into ${line.bank_name} on ${longDay(line.posted_date)}?`,
       why: `Nothing in the books is matched to it yet, ${daysBetween(line.posted_date, c.today)} days on, so Pantry cannot tell whether it is income.`,
       facts: lineFacts(line), choices: choices.slice(0, 4), line,
     })
@@ -166,8 +166,8 @@ async function unfiled(c: Ctx, lines: Data[]): Promise<Issue[]> {
     if (owner && !choices.some(x => x.id === `account:${owner.id}`)) choices.push(await categoryChoice(c, line, owner, `A personal cost, not the business's (${owner.name})`))
     out.push({
       kind: 'unfiled', fingerprint: `unfiled:${line.id}`, subjectKind: 'bank-line', subjectId: line.id, period: line.posted_date.slice(0, 7), recordDate: line.posted_date, amount: line.amount_cents,
-      title: `${usd(abs)} ${line.payee ? 'to ' + title(line.payee) : 'payment'} on ${shortDay(line.posted_date)}`,
-      question: `What was the ${usd(abs)} ${line.payee ? `paid to ${title(line.payee)}` : `that left ${line.bank_name}`} on ${longDay(line.posted_date)} for?`,
+      title: `${moneyText(abs)} ${line.payee ? 'to ' + title(line.payee) : 'payment'} on ${shortDay(line.posted_date)}`,
+      question: `What was the ${moneyText(abs)} ${line.payee ? `paid to ${title(line.payee)}` : `that left ${line.bank_name}`} on ${longDay(line.posted_date)} for?`,
       why: `It has no category yet, ${daysBetween(line.posted_date, c.today)} days on, so it is missing from your reports.`,
       facts: lineFacts(line), choices: choices.slice(0, 4), line,
     })
@@ -183,9 +183,9 @@ async function receipts(c: Ctx): Promise<Issue[]> {
   for (const b of bills) out.push({
     kind: 'missing-receipt', fingerprint: `receipt:bill:${b.id}`, subjectKind: 'bill', subjectId: b.id, period: b.bill_date.slice(0, 7), recordDate: b.bill_date, amount: -b.total_cents,
     title: `Receipt for ${b.vendor} bill ${b.reference}`,
-    question: `Do you have the bill or receipt for ${b.vendor}'s ${b.reference} (${usd(b.total_cents)}, ${longDay(b.bill_date)})?`,
+    question: `Do you have the bill or receipt for ${b.vendor}'s ${b.reference} (${moneyText(b.total_cents)}, ${longDay(b.bill_date)})?`,
     why: `The bill is posted without its source document, ${daysBetween(b.bill_date, c.today)} days on; your accountant needs one for every cost.`,
-    facts: { Date: longDay(b.bill_date), Vendor: b.vendor, Bill: b.reference, Amount: usd(b.total_cents) },
+    facts: { Date: longDay(b.bill_date), Vendor: b.vendor, Bill: b.reference, Amount: moneyText(b.total_cents) },
     choices: [{ id: 'no-receipt', label: 'There is no receipt', effect: 'Records your reason on the bill, so the close and your accountant see why.', action: { type: 'no-receipt' }, note: 'Why there is none' }],
   })
   // Spending from a bank or card with no receipt and no recorded reason, as the close's Receipts card lists it.
@@ -194,10 +194,10 @@ async function receipts(c: Ctx): Promise<Issue[]> {
     const cost = e.amount_cents, what = e.payee ? title(e.payee) : e.description ?? e.memo
     out.push({
       kind: 'missing-receipt', fingerprint: `receipt:journal:${e.id}`, subjectKind: 'journal', subjectId: e.id, period: e.entry_date.slice(0, 7), recordDate: e.entry_date, amount: -cost,
-      title: `Receipt for ${usd(cost)} ${what} on ${shortDay(e.entry_date)}`,
-      question: `Do you have the receipt for the ${usd(cost)} ${what} charge on ${longDay(e.entry_date)}?`,
+      title: `Receipt for ${moneyText(cost)} ${what} on ${shortDay(e.entry_date)}`,
+      question: `Do you have the receipt for the ${moneyText(cost)} ${what} charge on ${longDay(e.entry_date)}?`,
       why: `It is filed as a business cost without a receipt, ${daysBetween(e.entry_date, c.today)} days on.`,
-      facts: { Date: longDay(e.entry_date), ...(e.bank_name ? { Account: e.bank_name } : {}), ...(e.description ? { 'The bank says': e.description } : {}), Amount: usd(cost), Filed: e.memo },
+      facts: { Date: longDay(e.entry_date), ...(e.bank_name ? { Account: e.bank_name } : {}), ...(e.description ? { 'The bank says': e.description } : {}), Amount: moneyText(cost), Filed: e.memo },
       choices: [{ id: 'no-receipt', label: 'There is no receipt', effect: 'Records your reason on the entry (No receipt needed), so the close and your accountant see why.', action: { type: 'no-receipt' }, note: 'Why there is none' }],
     })
   }
@@ -219,10 +219,10 @@ async function duplicates(c: Ctx): Promise<Issue[]> {
     const [first, second] = p.a_date <= p.b_date ? [p.a_date, p.b_date] : [p.b_date, p.a_date]
     out.push({
       kind: 'duplicate-payment', fingerprint: `duplicate:payment:${[p.a_id, p.b_id].sort().join(':')}`, subjectKind: 'payment', subjectId: p.a_date <= p.b_date ? p.b_id : p.a_id, period: second.slice(0, 7), recordDate: second, amount: -p.amount_cents,
-      title: `${p.vendor} paid ${usd(p.amount_cents)} twice`,
-      question: `Did you pay ${p.vendor} ${usd(p.amount_cents)} twice, on ${longDay(first)} and ${longDay(second)}?`,
+      title: `${p.vendor} paid ${moneyText(p.amount_cents)} twice`,
+      question: `Did you pay ${p.vendor} ${moneyText(p.amount_cents)} twice, on ${longDay(first)} and ${longDay(second)}?`,
       why: `Two payments of the same amount to the same vendor ${daysBetween(first, second) === 0 ? 'on the same day' : `${plural(daysBetween(first, second), 'day')} apart`} are usually one bill paid twice.`,
-      facts: { Vendor: p.vendor, Amount: usd(p.amount_cents), 'First payment': `${longDay(first)}${p.a_ref ? ` · ${p.a_ref}` : ''}`, 'Second payment': `${longDay(second)}${p.b_ref ? ` · ${p.b_ref}` : ''}` },
+      facts: { Vendor: p.vendor, Amount: moneyText(p.amount_cents), 'First payment': `${longDay(first)}${p.a_ref ? ` · ${p.a_ref}` : ''}`, 'Second payment': `${longDay(second)}${p.b_ref ? ` · ${p.b_ref}` : ''}` },
       choices: DUPLICATE_CHOICES,
     })
   }
@@ -233,10 +233,10 @@ async function duplicates(c: Ctx): Promise<Issue[]> {
     if (a.bank_account_id !== b.bank_account_id || a.amount_cents !== b.amount_cents || !key || payeeKey(b) !== key) continue
     out.push({
       kind: 'duplicate-payment', fingerprint: `duplicate:bank:${[a.id, b.id].sort().join(':')}`, subjectKind: 'bank-line', subjectId: b.id, period: b.posted_date.slice(0, 7), recordDate: b.posted_date, amount: b.amount_cents,
-      title: `${title(key)} charged ${usd(-a.amount_cents)} twice`,
-      question: `Did ${title(key)} charge you ${usd(-a.amount_cents)} twice, on ${longDay(a.posted_date)}${a.posted_date === b.posted_date ? '' : ` and ${longDay(b.posted_date)}`}?`,
+      title: `${title(key)} charged ${moneyText(-a.amount_cents)} twice`,
+      question: `Did ${title(key)} charge you ${moneyText(-a.amount_cents)} twice, on ${longDay(a.posted_date)}${a.posted_date === b.posted_date ? '' : ` and ${longDay(b.posted_date)}`}?`,
       why: `${a.bank_name} shows two charges of the same amount from the same payee ${a.posted_date === b.posted_date ? 'on the same day' : `${plural(daysBetween(a.posted_date, b.posted_date), 'day')} apart`}.`,
-      facts: { Account: a.bank_name, 'The bank says': `${a.description} · ${longDay(a.posted_date)}`, 'And again': `${b.description} · ${longDay(b.posted_date)}`, Amount: usd(-a.amount_cents) },
+      facts: { Account: a.bank_name, 'The bank says': `${a.description} · ${longDay(a.posted_date)}`, 'And again': `${b.description} · ${longDay(b.posted_date)}`, Amount: moneyText(-a.amount_cents) },
       choices: DUPLICATE_CHOICES,
     })
   }
@@ -262,10 +262,10 @@ async function balances(c: Ctx): Promise<Issue[]> {
       WHERE e.status = 'posted' AND l.account_id = ? AND e.entry_date <= ?`, bank.account_id, st.end_date))?.n ?? 0)
     out.push({
       kind: 'balance-mismatch', fingerprint: `balance:${bank.id}:${st.id}:${gap}`, subjectKind: 'statement', subjectId: st.id, period: st.end_date.slice(0, 7), recordDate: st.end_date, amount: gap,
-      title: `${bank.name} is ${usd(Math.abs(gap))} ${gap > 0 ? 'over' : 'under'} the books`,
-      question: `The ${bank.name} statement says ${usd(st.closing_cents)} on ${longDay(st.end_date)}, ${usd(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than the books can account for. Do you know why?`,
-      why: `Your books opened ${bank.name} at ${usd(opening)} on ${longDay(bank.opening_date)}; with every transaction the bank sent since, that comes to ${usd(opening + moved)}, not ${usd(st.closing_cents)}.`,
-      facts: { Account: bank.name, Statement: `${st.source_name} · ${longDay(st.start_date)} to ${longDay(st.end_date)}`, 'Statement balance': usd(st.closing_cents), 'Opening in the books': `${usd(opening)} on ${longDay(bank.opening_date)}`, 'Transactions since': usd(moved), 'Left over': usd(gap), 'Books today': usd(books) },
+      title: `${bank.name} is ${moneyText(Math.abs(gap))} ${gap > 0 ? 'over' : 'under'} the books`,
+      question: `The ${bank.name} statement says ${moneyText(st.closing_cents)} on ${longDay(st.end_date)}, ${moneyText(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than the books can account for. Do you know why?`,
+      why: `Your books opened ${bank.name} at ${moneyText(opening)} on ${longDay(bank.opening_date)}; with every transaction the bank sent since, that comes to ${moneyText(opening + moved)}, not ${moneyText(st.closing_cents)}.`,
+      facts: { Account: bank.name, Statement: `${st.source_name} · ${longDay(st.start_date)} to ${longDay(st.end_date)}`, 'Statement balance': moneyText(st.closing_cents), 'Opening in the books': `${moneyText(opening)} on ${longDay(bank.opening_date)}`, 'Transactions since': moneyText(moved), 'Left over': moneyText(gap), 'Books today': moneyText(books) },
       choices: [
         { id: 'missing-lines', label: 'Some of the bank’s transactions are not in Pantry yet', effect: 'Keeps your note; import the missing statement and Pantry checks again.', action: { type: 'note' } },
         { id: 'opening', label: 'The opening balance in the books is wrong', effect: 'Keeps your note for your accountant, who corrects the opening entry.', action: { type: 'note' } },

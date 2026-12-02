@@ -2,7 +2,7 @@ import { DimensionFields } from './dimensions'
 // Close's recurring-journal workspace uses the same journal lines and approval
 // rules as Books. Template changes never approve their own future postings.
 import { useState } from 'react'
-import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, day, today, usd, useShared, useView, useWho, type D } from './kit'
+import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, day, today, moneyText, useShared, useView, useWho, type D } from './kit'
 
 const STATUS: Record<string, string> = { active: 'Active', 'awaiting-approval': 'Waiting for approval', paused: 'Paused', ended: 'Ended', drafted: 'Draft for approval', posted: 'Posted', blocked: 'Blocked', failed: 'Failed', missed: 'Missed' }
 type InputLine = { accountId: string; debit: string; credit: string; memo: string; contactId?: string | null;className?:string;locationName?:string;projectName?:string }
@@ -44,7 +44,7 @@ function Coding({ lines }: { lines: D[] }) {
   const { state } = useShared()
   return <Table heads={['Account', 'Memo', 'Debit', 'Credit']} figures={[2, 3]}>
     {lines.map((l: D, i: number) => { const a = state.accounts.find((a: D) => a.id === l.accountId)
-      return <tr key={i}><td>{a?.code} · {a?.name}</td><td>{l.memo || '—'}<small className="sub block">{[l.className,l.locationName,l.projectName].filter(Boolean).join(' · ')}</small></td><td className="fig">{l.debit ? usd(l.debit) : '—'}</td><td className="fig">{l.credit ? usd(l.credit) : '—'}</td></tr>
+      return <tr key={i}><td>{a?.code} · {a?.name}</td><td>{l.memo || '—'}<small className="sub block">{[l.className,l.locationName,l.projectName].filter(Boolean).join(' · ')}</small></td><td className="fig">{l.debit ? moneyText(l.debit) : '—'}</td><td className="fig">{l.credit ? moneyText(l.credit) : '—'}</td></tr>
     })}
   </Table>
 }

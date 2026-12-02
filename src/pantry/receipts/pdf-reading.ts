@@ -15,21 +15,33 @@ const MAX_PAGES = 20
 const MAX_TEXT_ITEMS = 12_000
 const DATE = /^(?:(?:invoice|purchase|receipt|transaction|order) date\s*:?\s*|date\s*:?\s*)?(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})(?=$|\s+(?:at\s+)?\d{1,2}:)/i
 const TOTAL = /^(?:grand total|(?:invoice |order )?total(?: amount| due| paid| charged)?|amount (?:due|paid|charged)|balance due)\b\s*:?\s*(.+)$/i
-const AMOUNT = /^([A-Z]{3})?\s*([$€£])?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*([A-Z]{3})?$/
+const AMOUNT = /^([A-Z]{3})?\s*((?:AU?|CA?|HK|NZ|SG?|US)?\$|[€£])?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*([A-Z]{3})?$/
+const SYMBOL_CURRENCY: Record<string, string> = {
+  'A$': 'AUD', 'AU$': 'AUD', 'C$': 'CAD', 'CA$': 'CAD', 'HK$': 'HKD',
+  'NZ$': 'NZD', 'S$': 'SGD', 'SG$': 'SGD', 'US$': 'USD', '€': 'EUR', '£': 'GBP',
+}
 const VENDOR = /^(?:vendor|merchant|sold by|supplier|from)\s*:\s*(.+)$/i
 const DOCUMENT_TITLE = /^(?:(?:tax |sales |payment )?receipt|(?:tax )?invoice|order confirmation)\s*[:#]?$/i
 const HEADING = /^[\p{L}][\p{L}\p{N} &'’.,-]{1,79}$/u
 const bound = (n: number) => Math.max(0, Math.min(1, n))
 
-function readDate(raw: string) {
-  const us = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(raw)
-  const iso = us ? `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}` : raw
-  try { return realDate(iso) } catch { return null }
+function validDate(raw: string) {
+  try { return realDate(raw) } catch { return undefined }
 }
 
-function lineCandidates(lines: Line[]) {
-  const vendors: Candidate<string>[] = [], dates: Candidate<string>[] = []
-  const totals: (Candidate<number> & { currency: string | null })[] = []
+function readDate(raw: string, usProfile: boolean) {
+  const numeric = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(raw)
+  if (!numeric) return validDate(raw)
+  const [, first, second, year] = numeric
+  const monthFirst = validDate(`${year}-${first.padStart(2, '0')}-${second.padStart(2, '0')}`)
+  const dayFirst = validDate(`${year}-${second.padStart(2, '0')}-${first.padStart(2, '0')}`)
+  if (!usProfile && monthFirst && dayFirst && monthFirst !== dayFirst) return null
+  return monthFirst ?? dayFirst
+}
+
+function lineCandidates(lines: Line[], usProfile: boolean) {
+  const vendors: Candidate<string>[] = [], dates: Candidate<string | null>[] = []
+  const totals: (Candidate<number> & { currency: string | null; ambiguousDollar: boolean })[] = []
   for (const { text, boxFor } of lines) {
     const vendor = VENDOR.exec(text)?.[1]?.trim()
     if (vendor && vendor.length <= 200 && /\p{L}/u.test(vendor)) {
@@ -37,8 +49,8 @@ function lineCandidates(lines: Line[]) {
       if (box) vendors.push({ value: vendor, text: vendor, box })
     }
     const printedDate = DATE.exec(text)?.[1]
-    const day = printedDate && readDate(printedDate)
-    if (day) {
+    const day = printedDate ? readDate(printedDate, usProfile) : undefined
+    if (printedDate && day !== undefined) {
       const box = boxFor(printedDate)
       if (box) dates.push({ value: day, text: printedDate, box })
     }
@@ -47,9 +59,11 @@ function lineCandidates(lines: Line[]) {
     if (!parts || !printedAmount) continue
     const [, leading, symbol, whole, fraction, trailing] = parts
     const amount = amountCents(whole + (fraction ?? ''), true)
-    const currency = leading ?? trailing ?? (symbol === '€' ? 'EUR' : symbol === '£' ? 'GBP' : symbol === '$' ? 'USD' : null)
+    const currency = leading ?? trailing ?? SYMBOL_CURRENCY[symbol] ?? (usProfile && symbol === '$' ? 'USD' : null)
     const box = boxFor(printedAmount)
-    if (box && amount !== null && (!leading || !trailing || leading === trailing)) totals.push({ value: amount, text: printedAmount, box, currency })
+    if (box && amount !== null && (!leading || !trailing || leading === trailing)) {
+      totals.push({ value: amount, text: printedAmount, box, currency, ambiguousDollar: symbol === '$' && !currency })
+    }
   }
   return { vendors, dates, totals }
 }
@@ -102,7 +116,7 @@ function unique<T>(candidates: Candidate<T>[]) {
 }
 
 /** Read only printed text. Guesses and competing values stay in receipt review. */
-export async function readPdf(bytes: Uint8Array) {
+export async function readPdf(bytes: Uint8Array, usProfile: boolean) {
   if (!new TextDecoder().decode(bytes.subarray(0, 1024)).includes('%PDF-')) return null
   let task: ReturnType<typeof import('unpdf/pdfjs')['getDocument']> | undefined
   try {
@@ -121,7 +135,7 @@ export async function readPdf(bytes: Uint8Array) {
       lines.push(...pageLines(content.items.filter((item): item is TextItem => 'str' in item), number, page.getViewport({ scale: 1 })))
       page.cleanup()
     }
-    const { vendors, dates, totals } = lineCandidates(lines)
+    const { vendors, dates, totals } = lineCandidates(lines, usProfile)
     if (!vendors.length && !dates.length && !totals.length) return null
     // The first printed heading may be a business name, so offer it for review.
     const heading = lines.slice(0, 4).find(line => !DOCUMENT_TITLE.test(line.text))
@@ -135,7 +149,9 @@ export async function readPdf(bytes: Uint8Array) {
     const vendor = unique(vendors), date = unique(dates)
     const currencies = new Set(totals.map(t => t.currency).filter(Boolean))
     const amount = unique(totals)
-    const confirmCurrency = currencies.size > 1 || (amount === null && currencies.size === 1 && totals.some(t => !t.currency))
+    const confirmCurrency = currencies.size > 1 ||
+      (amount === null && currencies.size === 1 && totals.some(t => !t.currency)) ||
+      (currencies.size === 0 && totals.some(t => t.ambiguousDollar))
     const currency = confirmCurrency ? null : totals.find(t => t.currency)?.currency ?? null
     const total = confirmCurrency ? null : amount || null
     const evidence: PdfEvidence = { regions: [], confirm: [] }

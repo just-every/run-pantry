@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Action, Card, Chip, Loading, Table, command, useShared, useView, usd, type D } from './kit'
+import { Action, Card, Chip, Loading, Table, command, useShared, useView, moneyText, type D } from './kit'
 import { Fold } from './record-folds'
 
 type W9View = { data?: D; error: string; reload: () => Promise<void> }

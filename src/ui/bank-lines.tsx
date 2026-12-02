@@ -5,7 +5,7 @@ import { LineSuggestion, SuggestionRates } from './line-suggestions'
 // with how it was filed. Lines filed by a rule name the rule and can be undone;
 // lines still to file can be chosen and filed here; pending ones wait for the bank.
 import { useEffect, useState } from 'react'
-import { Action, Card, Chip, command, Empty, Field, Form, Table, day, usd, useShared, useWho, type D } from './kit'
+import { Action, Card, Chip, command, Empty, Field, Form, Table, day, moneyText, useShared, useWho, type D } from './kit'
 import { RecordedPaymentProposal } from './recorded-payment-proposal'
 import { DepositProposal } from './deposit-proposal'
 import { MatchPanel } from './reconcile'
@@ -95,11 +95,11 @@ export function Transactions({ data, onDone, feeds }: { data: D | undefined; onD
         <tbody>{rows.length ? rows.map(l => { const open = !l.pending && !l.match_id && !l.removed_at && !l.excluded_at
           // A line still to file is chosen by clicking it anywhere (or its File it button); several chosen lines file as one match.
           return <tr tabIndex={0} data-review-line={open?l.id:undefined} key={(l.pending ? 'p-' : '') + l.id} className={`quiet-row ${picked.includes(l.id) ? 'selected' : ''}${open ? ' pickable' : ''}`} onClick={open ? () => toggle(l.id) : undefined}>
-            <td data-label="Select">{open && <input type="checkbox" aria-label={`Select ${l.description} ${usd(l.amount_cents)}`} checked={picked.includes(l.id)} onChange={() => toggle(l.id)} onClick={e => e.stopPropagation()} />}</td>
+            <td data-label="Select">{open && <input type="checkbox" aria-label={`Select ${l.description} ${moneyText(l.amount_cents)}`} checked={picked.includes(l.id)} onChange={() => toggle(l.id)} onClick={e => e.stopPropagation()} />}</td>
             <td data-label="Date">{day(l.posted_date)}</td><td data-label="Account">{l.bank_name}</td>
             <td data-label="Description">{l.description}{l.payee && !l.description.toLowerCase().includes(l.payee.toLowerCase()) && <small className="sub"> · {l.payee}</small>}{l.feed_txn_id && <small className="sub feed-tag">feed</small>}</td>
-            <td data-label="Amount" className={`fig${l.amount_cents > 0 ? ' money-in' : ''}`}>{usd(l.amount_cents)}</td>
-            <td data-label="Filed"><LineSuggestion suggestion={data.suggestions?.[l.id]} /><Status l={l} onUndo={finish} picked={picked.includes(l.id)} onFile={() => toggle(l.id)} />{(l.expense_eligible || l.expense_revision) && <BillableExpense source={l} bank reload={finish} />}<RecordedPaymentProposal offers={l.excluded_at || ['pending', 'exception'].includes(l.transfer?.status) ? undefined : data.recordedPayments?.[l.id]} canRecord={state.actor.can.record} onDone={finish} /><DepositProposal proposal={l.excluded_at || ['pending', 'exception'].includes(l.transfer?.status) ? undefined : data.depositProposals?.[l.id]} canRecord={state.actor.can.record} onDone={finish} />{!l.pending && <AskAccountant subjectKind="bank-line" subjectId={l.id} label={`${l.posted_date} · ${l.description} · ${usd(l.amount_cents)}`} />}</td></tr> }) : <tr className="empty"><td colSpan={6}><Empty>{data.lines.length ? 'Nothing matches this view.' : <><strong className="empty-title">No transactions yet.</strong>{feeds ? 'Connect a bank or card, or import a statement.' : 'Import a statement and its lines appear here.'}</>}</Empty></td></tr>}</tbody></table></div>
+            <td data-label="Amount" className={`fig${l.amount_cents > 0 ? ' money-in' : ''}`}>{moneyText(l.amount_cents)}</td>
+            <td data-label="Filed"><LineSuggestion suggestion={data.suggestions?.[l.id]} /><Status l={l} onUndo={finish} picked={picked.includes(l.id)} onFile={() => toggle(l.id)} />{(l.expense_eligible || l.expense_revision) && <BillableExpense source={l} bank reload={finish} />}<RecordedPaymentProposal offers={l.excluded_at || ['pending', 'exception'].includes(l.transfer?.status) ? undefined : data.recordedPayments?.[l.id]} canRecord={state.actor.can.record} onDone={finish} /><DepositProposal proposal={l.excluded_at || ['pending', 'exception'].includes(l.transfer?.status) ? undefined : data.depositProposals?.[l.id]} canRecord={state.actor.can.record} onDone={finish} />{!l.pending && <AskAccountant subjectKind="bank-line" subjectId={l.id} label={`${l.posted_date} · ${l.description} · ${moneyText(l.amount_cents)}`} />}</td></tr> }) : <tr className="empty"><td colSpan={6}><Empty>{data.lines.length ? 'Nothing matches this view.' : <><strong className="empty-title">No transactions yet.</strong>{feeds ? 'Connect a bank or card, or import a statement.' : 'Import a statement and its lines appear here.'}</>}</Empty></td></tr>}</tbody></table></div>
     </Card>
     <SuggestionRates rates={data.suggestionRates} />
     {chosen.length > 0 && <QueueSelection key={'queue:'+chosen.map(l=>l.id).join(':')} lines={chosen} onDone={finish} />}
@@ -120,7 +120,7 @@ function QueueSelection({lines,onDone}:{lines:D[];onDone:()=>Promise<void>}){
   <Action run={async()=>{setReviewed(false);setPreview(await command('bank-queue.preview',{ids:lines.map(l=>l.id)}))}}>Review selected suggestions</Action>
   {preview&&<>
    <Table heads={['Line','Amount','Suggested category','Review']} figures={[1]}>
-    {preview.items.map((item:D)=><tr key={item.id}><td>{item.description}</td><td className="fig">{usd(item.amount_cents)}</td><td>{item.suggestion?.accountName??'Individual review needed'}</td><td>{item.reason}</td></tr>)}
+    {preview.items.map((item:D)=><tr key={item.id}><td>{item.description}</td><td className="fig">{moneyText(item.amount_cents)}</td><td>{item.suggestion?.accountName??'Individual review needed'}</td><td>{item.reason}</td></tr>)}
    </Table>
    <label className="check"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} /> I reviewed every displayed category and amount.</label>
    <Action tone="primary" disabled={!reviewed||preview.items.some((i:D)=>!i.available)} run={async()=>{await command('bank-queue.accept',{items:preview.items.map((i:D)=>({id:i.id,fingerprint:i.fingerprint}))});await onDone()}}>Accept selected suggestions</Action>

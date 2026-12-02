@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { DimensionFormFields } from './dimensions'
-import { Action, Card, Chip, command, contactOptions, day, Field, Form, Loading, Table, today, usd, useShared, useView, type D } from './kit'
+import { Action, Card, Chip, command, contactOptions, day, Field, Form, Loading, Table, today, moneyText, useShared, useView, type D } from './kit'
 
 const methods = [{ value: 'cash', label: 'Cash' }, { value: 'check', label: 'Check' }]
 
@@ -39,7 +39,7 @@ function ReceiptForm({ onDone }: { onDone: (number: string) => Promise<void> }) 
   const options = items.map((i: D) => {
     const tax = state.taxCodes.find((t: D) => t.id === i.tax_code && t.active)
     const treatment = i.tax_category !== 'taxable' ? 'Non-taxable' : tax?.name ?? 'Tax code needed'
-    return { value: i.id, label: `${i.name} · ${usd(i.rate_cents)} · ${treatment}` }
+    return { value: i.id, label: `${i.name} · ${moneyText(i.rate_cents)} · ${treatment}` }
   })
   return <div onChange={() => setPreview(undefined)}>
     <Form label="Record sales receipt" secondary={<Action run={showPreview}>Preview receipt</Action>} submit={fields => {
@@ -108,7 +108,7 @@ export function SalesReceipts() {
       <Table heads={['Receipt', 'Date', 'Customer', 'Payment', 'Total', 'Status', '']} figures={[4]} empty="No sales receipts yet.">
         {data.receipts.map((r: D) => <tr key={r.id}>
           <td><a href={`/app/books/entry/${r.journal_id}`}>{r.number}</a></td><td>{day(r.sale_date)}</td><td>{r.customer_name ?? 'Walk-in customer'}</td>
-          <td>{r.method === 'cash' ? 'Cash' : 'Check'}{r.reference && ` · ${r.reference}`}</td><td className="fig">{usd(r.total_cents)}</td>
+          <td>{r.method === 'cash' ? 'Cash' : 'Check'}{r.reference && ` · ${r.reference}`}</td><td className="fig">{moneyText(r.total_cents)}</td>
           <td><Chip tone={r.status === 'deposited' ? 'good' : 'neutral'}>{r.status === 'undeposited' ? 'Undeposited' : r.status === 'deposited' ? 'Deposited' : 'Reversed'}</Chip></td>
           <td><a href={`/api/pantry/sales-receipts/${r.id}/pdf`} target="_blank" rel="noopener" aria-label={`Print receipt ${r.number} (PDF)`}>Print PDF</a></td>
         </tr>)}
@@ -123,10 +123,10 @@ export function SalesReceipts() {
             {data.receipts.filter((r: D) => r.status === 'undeposited').map((r: D) => <label className="check" key={r.id}>
               <input type="checkbox" checked={picked.includes(r.id)} disabled={picked.length >= 50 && !picked.includes(r.id)}
                 onChange={e => setPicked(e.target.checked ? [...picked, r.id] : picked.filter(id => id !== r.id))} />
-              {r.number} · {day(r.sale_date)} · {usd(r.total_cents)}
+              {r.number} · {day(r.sale_date)} · {moneyText(r.total_cents)}
             </label>)}
           </fieldset>
-          <p className="hint">Selected total {usd(selected.reduce((sum: number, r: D) => sum + r.total_cents, 0))}</p>
+          <p className="hint">Selected total {moneyText(selected.reduce((sum: number, r: D) => sum + r.total_cents, 0))}</p>
           <div className="grid-form">
             <Field label="Deposit date" name="date" type="date" defaultValue={today()} required />
             <Field label="Deposit to bank account" name="bankAccountId" required options={banks.map((b: D) => ({ value: b.id, label: b.name }))} />
@@ -135,7 +135,7 @@ export function SalesReceipts() {
         </Form> : <p>Add a checking or savings account in <a href="/app/bank">Banking</a> to record a deposit.</p>)}
       <Table heads={['Date', 'Bank account', 'Receipts', 'Total', 'Status']} figures={[3]} empty="No sales deposits yet.">
         {data.deposits.map((d: D) => <tr key={d.id}>
-          <td><a href={`/app/books/entry/${d.journal_id}`}>{day(d.deposit_date)}</a></td><td>{d.bank_name}</td><td>{d.receipt_numbers}</td><td className="fig">{usd(d.total_cents)}</td>
+          <td><a href={`/app/books/entry/${d.journal_id}`}>{day(d.deposit_date)}</a></td><td>{d.bank_name}</td><td>{d.receipt_numbers}</td><td className="fig">{moneyText(d.total_cents)}</td>
           <td>{d.match_id ? <Chip tone="good">Matched</Chip> : canRecord ?
             <button type="button" className="btn btn-secondary" onClick={() => setMatching(matching === d.id ? '' : d.id)} aria-expanded={matching === d.id}>Find bank line</button> :
             <Chip tone="neutral">Unmatched</Chip>}</td>

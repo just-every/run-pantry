@@ -5,6 +5,7 @@ import { authority } from '../access'
 import { cents, date, Fault, requireThat, type Data } from '../core'
 import { run } from '../db'
 import { limitedBanks } from '../access-policy/doors'
+import { currencySymbol, homeCurrency } from '../../money'
 
 type Source = { kind: string; scope: string; sql: string; amounts?: string; accounts?: string; bank?: string; contact?: string }
 const aliases = (contact: string) => `COALESCE((SELECT group_concat(alias,' ') FROM pt_vendor_aliases WHERE vendor_id=${contact}),'')`
@@ -57,7 +58,7 @@ const sources: Source[] = [
     accounts: 'SELECT account_id FROM pt_journal_lines WHERE entry_id=e.id' },
   { kind: 'bank-line', scope: 'bank-lines', bank: 'r.bank_account_id', sql: `SELECT r.id,'bank-line' AS type,r.posted_date AS date,r.reference AS number,r.payee AS contact,r.amount_cents AS amount,CASE WHEN r.excluded_at IS NOT NULL THEN 'excluded' WHEN EXISTS(SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id=r.id AND m.active=1) THEN 'matched' ELSE 'unposted' END AS status,r.description,r.reference || ' ' || r.payee || ' ' || COALESCE(r.feed_txn_id,'') || ' ' || COALESCE((SELECT group_concat(a.alias,' ') FROM pt_vendor_aliases a JOIN pt_contacts c ON c.id=a.vendor_id WHERE lower(c.name)=lower(r.payee) OR lower(a.alias)=lower(r.payee)),'') AS words FROM pt_bank_lines r WHERE r.removed_at IS NULL`, accounts: 'SELECT account_id FROM pt_bank_accounts WHERE id=r.bank_account_id' },
   { kind: 'pending', scope: 'bank-lines', bank: 'f.bank_account_id', sql: `SELECT r.feed_txn_id AS id,'pending' AS type,r.txn_date AS date,r.feed_txn_id AS number,r.payee AS contact,r.amount_cents AS amount,'pending' AS status,r.description,r.feed_txn_id || ' ' || r.payee AS words FROM pt_feed_pending r JOIN pt_feed_accounts f ON f.id=r.feed_account_id`, accounts: 'SELECT account_id FROM pt_bank_accounts WHERE id=f.bank_account_id' },
-  { kind: 'document', scope: 'documents', sql: `SELECT r.id,'document' AS type,substr(r.uploaded_at,1,10) AS date,r.name AS number,COALESCE((SELECT sender FROM pt_receipts WHERE document_id=r.id LIMIT 1),'') AS contact,(SELECT COALESCE(total_cents,read_total_cents) FROM pt_receipts WHERE document_id=r.id LIMIT 1) AS amount,CASE WHEN r.linked_id IS NULL THEN 'unlinked' ELSE 'linked' END AS status,r.note AS description,r.name || ' ' || COALESCE((SELECT group_concat(sender || ' ' || subject || ' ' || COALESCE(vendor,read_vendor,''),' ') FROM pt_receipts WHERE document_id=r.id),'') AS words FROM pt_documents r WHERE r.erased_at IS NULL` },
+  { kind: 'document', scope: 'documents', sql: `SELECT r.id,'document' AS type,substr(r.uploaded_at,1,10) AS date,r.name AS number,COALESCE((SELECT sender FROM pt_receipts WHERE document_id=r.id LIMIT 1),'') AS contact,(SELECT COALESCE(total_cents,read_total_cents) FROM pt_receipts WHERE document_id=r.id LIMIT 1) AS amount,(SELECT COALESCE(currency,read_currency) FROM pt_receipts WHERE document_id=r.id LIMIT 1) AS currency,CASE WHEN r.linked_id IS NULL THEN 'unlinked' ELSE 'linked' END AS status,r.note AS description,r.name || ' ' || COALESCE((SELECT group_concat(sender || ' ' || subject || ' ' || COALESCE(vendor,read_vendor,''),' ') FROM pt_receipts WHERE document_id=r.id),'') AS words FROM pt_documents r WHERE r.erased_at IS NULL` },
 ]
 
 export function searchScopes() { return [...new Set([invoiceSource(), ...sources].map(s => s.scope + ':read'))] }
@@ -79,9 +80,12 @@ function visible(source: Source, actor: Actor, scopes: string[]) {
 }
 const pattern = (s: string) => '%' + s.replace(/[\\%_]/g, '\\$&') + '%'
 function searchAmount(query: string) {
-  if (!/^-?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(query)) return null
+  const unsigned = query.replace(/^[-−]/, '')
+  const symbol = currencySymbol(homeCurrency())
+  const amount = unsigned.startsWith(symbol) ? unsigned.slice(symbol.length) : unsigned
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(amount)) return null
   try {
-    return Math.abs(cents(query.replace(/^-\$/, '-'), 'Amount', { signed: true, zero: true }))
+    return cents(amount, 'Amount', { zero: true })
   } catch (error) {
     // A bank reference can look like a number larger than any valid amount.
     if (error instanceof Fault && error.status === 400) return null
@@ -139,8 +143,8 @@ export async function search(db: D1Database, actor: Actor, query: URLSearchParam
     if(max!==null) { clauses.push('abs(amount)<=?'); params.push(max) }
     if(query.get('status')) { clauses.push('status=?'); params.push(query.get('status')) }
     clauses.push("type || ':' || id > ?"); params.push(cursor)
-    const journal = source.kind === 'transfer' ? ',journal_id' : ''
-    queries.push({sql:`SELECT id,type,date,number,contact,amount,status,description${journal} FROM (${base}) WHERE ${clauses.join(' AND ')} ORDER BY type,id LIMIT ?`,params:[...params,limit+1]})
+    const extra = source.kind === 'transfer' ? ',journal_id' : source.kind === 'document' ? ',currency' : ''
+    queries.push({sql:`SELECT id,type,date,number,contact,amount,status,description${extra} FROM (${base}) WHERE ${clauses.join(' AND ')} ORDER BY type,id LIMIT ?`,params:[...params,limit+1]})
   }
   if(!queries.length)return { groups: [], nextCursor: null }
   // D1 caps compound SELECTs. One snapshot batch bounds each family, then a

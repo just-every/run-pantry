@@ -1,6 +1,7 @@
 import { type Data, requireThat } from './core'
 import { reportPdf } from './report-pdf'
 import { xlsxResponse, type SpreadsheetCell } from './xlsx'
+import { homeCurrency } from '../money'
 
 const moneyKeys=new Set(['debit','credit','net','debitBalance','creditBalance','opening','closing','running','debit_cents','credit_cents','amount_cents','total_cents','tax_cents','open_cents','amount','totalIncome','totalExpenses','netIncome','totalAssets','totalLiabilities','totalEquity','totalOperating','totalInvesting','totalFinancing','netChange','itemsTotal','unapplied','valuation','subledger','balance','open','original','total','difference','book','cleared','outstanding'])
 type Cell={path:string;value:SpreadsheetCell;unit:string;basis:string;from:string;to:string}
@@ -21,7 +22,7 @@ export function accountantCells(pkg:Data){
    value.forEach((child,i)=>visit(child,`${path}[${i}]`,context))
   }else{
    const key=path.split('.').at(-1)??'',money=typeof value==='number'&&(moneyKeys.has(key)||key.endsWith('_cents')||/^(receivables|payables)\.totals\[\d+\]$/.test(path))
-   rows.push({path,value:money?Number(value)/100:value===null?'null':typeof value==='boolean'?String(value):value===undefined?'undefined':typeof value==='number'?value:String(value),unit:money?'USD':typeof value==='number'?'number':'text',...context})
+   rows.push({path,value:money?Number(value)/100:value===null?'null':typeof value==='boolean'?String(value):value===undefined?'undefined':typeof value==='number'?value:String(value),unit:money?homeCurrency():typeof value==='number'?'number':'text',...context})
   }
  }
  visit(pkg,'',{basis:pkg.basis,from:pkg.period.start,to:pkg.period.end});return rows
@@ -35,5 +36,5 @@ export function accountantExport(pkg:Data,format:string){
   return new Response(csv,{headers:{...headers,'content-type':'text/csv; charset=utf-8'}})
  }
  requireThat(format==='pdf','Export format is pdf, csv or xlsx')
- return new Response(reportPdf({business:pkg.entity.legalName,title:`Accountant close package · ${pkg.period.id}`,basis:pkg.basis,range:`${pkg.period.start} to ${pkg.period.end}`,rows:[],notes:cells.map(c=>`${c.path}: ${c.unit==='USD'?Number(c.value).toFixed(2):String(c.value)} [${c.unit}; ${c.basis}; ${c.from} to ${c.to}]`)}),{headers:{...headers,'content-type':'application/pdf'}})
+ return new Response(reportPdf({business:pkg.entity.legalName,title:`Accountant close package · ${pkg.period.id}`,basis:pkg.basis,range:`${pkg.period.start} to ${pkg.period.end}`,rows:[],notes:cells.map(c=>`${c.path}: ${c.unit===homeCurrency()?Number(c.value).toFixed(2):String(c.value)} [${c.unit}; ${c.basis}; ${c.from} to ${c.to}]`)}),{headers:{...headers,'content-type':'application/pdf'}})
 }

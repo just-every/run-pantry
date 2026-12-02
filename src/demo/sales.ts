@@ -8,7 +8,7 @@
 import type { Bindings } from '../auth.server'
 import { pantry, type Person } from '../pantry/access'
 import { accountInsert } from '../pantry/accounts'
-import { longDay, sha256, usd } from '../pantry/core'
+import { longDay, sha256, moneyText } from '../pantry/core'
 import { all, approval, audit, one, q, run } from '../pantry/db'
 import { ensureLink, invoiceDocument } from '../pantry/delivery'
 import { invoicePdf } from '../pantry/invoice-pdf'
@@ -91,7 +91,7 @@ export async function sendInvoice({ env, owner, now }: Seed) {
   await ensureLink(db, inv.id)
   const doc = await invoiceDocument(db, inv), sent = `${inv.issue_date}T15:02:00.000Z`
   const viewed = new Date(Math.min(Date.parse(sent) + 2 * 86400000 + 3 * 3600000, now.getTime() - 3600000)).toISOString()
-  const subject = `Invoice ${inv.number} from ${doc.business}: ${usd(inv.open_cents)} due ${longDay(inv.due_date)}`
+  const subject = `Invoice ${inv.number} from ${doc.business}: ${moneyText(inv.open_cents)} due ${longDay(inv.due_date)}`
   await run(db, [
     q("INSERT INTO pt_deliveries (id, invoice_id, kind, step, recipient, subject, status, attachment_sha256, sent_by, at, provider, provider_message_id, detail, finished_at) VALUES (?, ?, 'invoice', NULL, ?, ?, 'accepted', ?, ?, ?, 'demo', NULL, '', ?)",
       id('delivery-northstar'), inv.id, inv.customer_email, subject, await sha256(invoicePdf(doc)), owner.email, sent, sent),

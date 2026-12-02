@@ -7,12 +7,11 @@ import { ReceiptVendor } from './receipt-vendor'
 // and total, proposes the transaction, and attaches it when a person accepts.
 import { useEffect, useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
-import { Action, amountText, api, Card, Chip, command, day, Field, FileLink, Form, IMAGE_TYPE as IMAGE, Loading, PageHead, Table, usd, useShared, useView, useWho, type D } from './kit'
+import { Action, amountText, api, Card, Chip, command, day, Field, FileLink, Form, IMAGE_TYPE as IMAGE, Loading, PageHead, Table, moneyText, sourceMoneyText, useShared, useView, useWho, type D } from './kit'
 import { CaptureButtons } from './receipt-capture'
 import { Icon } from './icons'
+import { homeCurrency } from '../money'
 
-/** A receipt's own amount: dollars, or the figure with its currency code. */
-const money = (c: number, currency?: string | null) => currency && currency !== 'USD' ? `${amountText(c)} ${currency}` : usd(c)
 const KIND: Record<string, string> = { bankline: 'Bank or card line', bill: 'Bill', payment: 'Payment', journal: 'Entry' }
 
 function Preview({ r }: { r: D }) {
@@ -69,7 +68,7 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
     if (!chosen) throw new Error(m.total ? 'Choose the transaction this receipt belongs to. None has this total yet: import the bank or card statement, or record the bill or payment, then come back.' : 'Enter the total to find the transaction this receipt belongs to.')
     return command('receipt.attach', { ...b, id: r.id, revision: r.revision, targetKind: chosen.kind, targetId: chosen.id }).catch(async e => { await onChange(); throw e })
   }
-  return <Card title={<><Icon name="receipt" /> {r.read_vendor ?? r.file_name}{r.read_total_cents ? <> · {money(r.read_total_cents, r.read_currency)}</> : null}</>} actions={<Chip tone="warn">{m.duplicate ? 'Duplicate' : 'To review'}</Chip>} className="receipt-card">
+  return <Card title={<><Icon name="receipt" /> {r.read_vendor ?? r.file_name}{r.read_total_cents ? <> · {sourceMoneyText(r.read_total_cents, r.read_currency)}</> : null}</>} actions={<Chip tone="warn">{m.duplicate ? 'Duplicate' : 'To review'}</Chip>} className="receipt-card">
     <div className="receipt-body">
       <Preview r={r} />
       <div className="receipt-fields">
@@ -94,13 +93,13 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
           <Field label="Tax" name="tax" inputMode="decimal" defaultValue={(r.tax_cents ?? r.read_tax_cents) !== null && (r.tax_cents ?? r.read_tax_cents) !== undefined ? amountText(r.tax_cents ?? r.read_tax_cents) : ''} />
           <Field label="Currency" name="currency" defaultValue={r.currency ?? r.read_currency ?? ''} maxLength={3} onChange={m.type('currency')} required={confirm.includes('currency')} />
           <Field label="Printed tip" name="tip" inputMode="decimal" defaultValue={m.fields.tip} onChange={m.type('tip')} hint="Allows this much difference from the receipt total" />
-          <Field label="USD charge on receipt or card evidence" name="chargedUsd" inputMode="decimal" defaultValue={m.fields.chargedUsd} onChange={m.type('chargedUsd')} hint="Required for foreign currency; never an estimated exchange rate" />
+          <Field label={`${homeCurrency()} charge on receipt or card evidence`} name="chargedUsd" inputMode="decimal" defaultValue={m.fields.chargedUsd} onChange={m.type('chargedUsd')} hint="Required for foreign currency; never an estimated exchange rate" />
           <Field label="Card last four" name="cardLast4" maxLength={4} defaultValue={m.fields.cardLast4} onChange={m.type('cardLast4')} />
           <Field label={chosen?.record ? 'Record to account' : 'Category'} name="accountId" defaultValue={r.account_id ?? r.read_account_id ?? ''} required={!!chosen?.record} options={data.accounts.map((a: D) => ({ value: a.id, label: `${a.code} · ${a.name}` }))} />
           <fieldset className="checks field-wide match-choices" aria-busy={m.looking}><legend>Attach to</legend>
             {m.list.length ? m.list.map((c: D, i: number) => <label key={c.id} className={target === `${c.kind}:${c.id}` ? 'chosen' : ''}>
               <input type="radio" name="target" value={`${c.kind}:${c.id}`} checked={target === `${c.kind}:${c.id}`} onChange={() => setTarget(`${c.kind}:${c.id}`)} required />
-              <span><strong>{c.label}</strong> <span className="fig">{usd(c.amount_cents)}</span><small className="sub">{KIND[c.kind]} · {day(c.date)} · {c.detail}{i === 0 ? ' · best match' : ''}{c.record ? ' · accepting records it' : ''}</small></span>
+              <span><strong>{c.label}</strong> <span className="fig">{moneyText(c.amount_cents)}</span><small className="sub">{KIND[c.kind]} · {day(c.date)} · {c.detail}{i === 0 ? ' · best match' : ''}{c.record ? ' · accepting records it' : ''}</small></span>
             </label>) : <p className="hint">{m.looking ? 'Finding transactions with this total…' : m.total ? 'No transaction with this total yet. It is offered here when the bank or card line, bill or payment arrives.' : 'Enter the total to find its transaction.'}</p>}
             {m.error && <p role="alert" className="error">{m.error}</p>}
           </fieldset>
@@ -112,9 +111,9 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
 
 function Rules({ data, onChange }: { data: D; onChange: () => Promise<void> }) {
   return <Card title="Receipt rules">
-    <p>Without a rule, nothing is attached or recorded until a person accepts it. A rule lets receipts from one vendor that match exactly one bank or card line (same USD total, within five days, matching vendor or card last four) attach and record themselves.</p>
+    <p>Without a rule, nothing is attached or recorded until a person accepts it. A rule lets receipts from one vendor that match exactly one bank or card line (same total, within five days, matching vendor or card last four) attach and record themselves.</p>
     <Table heads={['Vendor', 'Records to', 'Up to', '']} figures={[2]} empty="No rules. Every receipt waits for a person.">
-      {data.rules.map((x: D) => <tr key={x.id}><td>{x.vendor}</td><td>{x.code} · {x.account_name}</td><td className="fig">{usd(x.max_cents)}</td><td><Action tone="danger" run={async () => { await command('receipt-rule.remove', { id: x.id }); await onChange() }}>Remove</Action></td></tr>)}
+      {data.rules.map((x: D) => <tr key={x.id}><td>{x.vendor}</td><td>{x.code} · {x.account_name}</td><td className="fig">{moneyText(x.max_cents)}</td><td><Action tone="danger" run={async () => { await command('receipt-rule.remove', { id: x.id }); await onChange() }}>Remove</Action></td></tr>)}
     </Table>
     <Form label="Add rule" submit={b => command('receipt-rule.save', b)} onDone={onChange} className="grid-form">
       <Field label="Vendor name contains" name="vendor" required placeholder="Adobe" />
@@ -156,7 +155,7 @@ export function Receipts() {
       </Card></div>)}
       <Card title="Attached">
         <Table heads={['Date', 'Vendor', 'Total', 'Attached to', 'By', 'Receipt']} figures={[2]} empty="No receipts attached yet.">
-          {data.attached.map((r: D) => <tr key={r.id} id={`receipt-${r.id}`}><td>{day(r.receipt_date ?? r.decided_at)}</td><td>{r.vendor ?? '—'}{r.duplicate_reason && <small className="sub"> · Kept both · {r.duplicate_reason}</small>}</td><td className="fig">{r.total_cents ? money(r.total_cents, r.currency) : '—'}</td>
+          {data.attached.map((r: D) => <tr key={r.id} id={`receipt-${r.id}`}><td>{day(r.receipt_date ?? r.decided_at)}</td><td>{r.vendor ?? '—'}{r.duplicate_reason && <small className="sub"> · Kept both · {r.duplicate_reason}</small>}</td><td className="fig">{r.total_cents ? sourceMoneyText(r.total_cents, r.currency) : '—'}</td>
             <td>{r.linked_kind && r.linked_id ? <Link to="/app/reports" search={{ record: `${r.linked_kind === 'journal' ? 'entry' : r.linked_kind}:${r.linked_id}` } as any}>{r.linked_label ?? 'Record'}</Link> : '—'}</td>
             <td>{r.rule_id ? <Chip tone="agent">Rule</Chip> : who(r.decided_by)}</td><td><FileLink id={r.document_id} name={r.file_name} mediaType={r.media_type} />{r.capture && <small className="sub"><a href={`/api/pantry/documents/${r.capture.originalDocumentId}`}>Original capture</a></small>}</td></tr>)}
         </Table>

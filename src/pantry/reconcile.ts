@@ -3,7 +3,7 @@
 // its lines add up to its balances, every line is matched, and the ledger's
 // bank balance less items not yet on a statement equals the closing balance.
 import { authority, who, type Actor } from './access'
-import { addDays, now, requireThat, sha256, text, uid, usd, type Data } from './core'
+import { addDays, now, requireThat, sha256, text, uid, moneyText, type Data } from './core'
 import { all, audit, guard, one, q, run, assertOpen, type Sql } from './db'
 import type { Command } from './context'
 import { reconciliationHistory, reconciliationUndoPreview, reconciliationUndoCommands } from './reconciliation-undo'
@@ -35,18 +35,18 @@ export async function reconciliationState(db: D1Database, statementId: string): 
 
   for (const f of feedBalances) {
     const signed = f.kind.startsWith('credit') || f.kind === 'loan line of credit' ? -f.balance_cents : f.balance_cents
-    if (f.balance_as_of?.slice(0, 10) === statement.end_date && signed !== statement.closing_cents) blockers.push({ kind: `feed-balance-${f.id}`, amount: signed - statement.closing_cents, message: `Bank balance ${usd(signed)} as of ${f.balance_as_of} disagrees with the statement closing ${usd(statement.closing_cents)}` })
+    if (f.balance_as_of?.slice(0, 10) === statement.end_date && signed !== statement.closing_cents) blockers.push({ kind: `feed-balance-${f.id}`, amount: signed - statement.closing_cents, message: `Bank balance ${moneyText(signed)} as of ${f.balance_as_of} disagrees with the statement closing ${moneyText(statement.closing_cents)}` })
   }
 
   const earlier = await one(db, 'SELECT s.end_date FROM pt_statements s LEFT JOIN pt_reconciliations r ON r.statement_id = s.id WHERE s.bank_account_id = ? AND s.end_date < ? AND s.end_date > ? AND r.id IS NULL ORDER BY s.end_date LIMIT 1', bank.id, statement.end_date, previous?.end_date ?? bank.opening_date)
   if (earlier) blockers.push({ kind: 'order', message: `Reconcile the statement ending ${earlier.end_date} first` })
   const expectedOpening = previous ? previous.closing_cents : bank.opening_cents
-  if (statement.opening_cents !== expectedOpening) blockers.push({ kind: 'opening', amount: statement.opening_cents - expectedOpening, message: `Statement opening ${usd(statement.opening_cents)} differs from the ${previous ? 'last reconciled closing' : 'opening statement balance'} ${usd(expectedOpening)}` })
+  if (statement.opening_cents !== expectedOpening) blockers.push({ kind: 'opening', amount: statement.opening_cents - expectedOpening, message: `Statement opening ${moneyText(statement.opening_cents)} differs from the ${previous ? 'last reconciled closing' : 'opening statement balance'} ${moneyText(expectedOpening)}` })
 
   const lines = await all(db, `SELECT l.*, m.match_id, mt.automatic, mt.payment_id, mt.note AS match_note FROM pt_bank_lines l LEFT JOIN pt_match_bank_lines m ON m.bank_line_id = l.id AND m.active = 1 LEFT JOIN pt_matches mt ON mt.id = m.match_id
     WHERE l.bank_account_id = ? AND l.posted_date BETWEEN ? AND ? AND (l.removed_at IS NULL OR m.match_id IS NOT NULL) ORDER BY l.posted_date, l.description, l.id`, bank.id, statement.start_date, statement.end_date)
   const lineTotal = lines.reduce((s, l) => s + l.amount_cents, 0)
-  if (lineTotal !== statement.closing_cents - statement.opening_cents) blockers.push({ kind: 'statement', amount: statement.closing_cents - statement.opening_cents - lineTotal, message: `Statement lines total ${usd(lineTotal)} but the balances move by ${usd(statement.closing_cents - statement.opening_cents)}: a line is missing or the balances were entered wrongly` })
+  if (lineTotal !== statement.closing_cents - statement.opening_cents) blockers.push({ kind: 'statement', amount: statement.closing_cents - statement.opening_cents - lineTotal, message: `Statement lines total ${moneyText(lineTotal)} but the balances move by ${moneyText(statement.closing_cents - statement.opening_cents)}: a line is missing or the balances were entered wrongly` })
   const gone = lines.filter(l => l.removed_at)
   if (gone.length) blockers.push({ kind: 'removed', ids: gone.map(l => l.id), message: `${gone.length} line${gone.length === 1 ? ' was' : 's were'} removed by the bank after being matched; undo ${gone.length === 1 ? 'its match' : 'their matches'}` })
   const unmatched = lines.filter(l => !l.match_id)
@@ -57,7 +57,7 @@ export async function reconciliationState(db: D1Database, statementId: string): 
   const openingAsOf = bank.opening_date < first!.start ? bank.opening_date : addDays(first!.start, -1)
   if (bank.opening_date > openingAsOf) blockers.push({ kind: 'opening-date', message: `Correct the opening statement date to ${openingAsOf}, the day before the first statement starts. Its opening balance excludes first-day activity.` })
   const baseline = await balanceAt(openingAsOf)
-  if (baseline !== bank.opening_cents) blockers.push({ kind: 'baseline', amount: baseline - bank.opening_cents, message: `The books show ${usd(baseline)} in ${bank.name} as of ${openingAsOf}, but its opening statement balance is ${usd(bank.opening_cents)}; post the opening balance or correct it` })
+  if (baseline !== bank.opening_cents) blockers.push({ kind: 'baseline', amount: baseline - bank.opening_cents, message: `The books show ${moneyText(baseline)} in ${bank.name} as of ${openingAsOf}, but its opening statement balance is ${moneyText(bank.opening_cents)}; post the opening balance or correct it` })
   const book = await balanceAt(statement.end_date)
   // Book postings after the bank's opening that no statement line up to this end date has cleared.
   const outstanding = await all(db, `SELECT l.id, l.debit_cents - l.credit_cents AS amount, e.entry_date, e.memo, e.number FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
@@ -68,7 +68,7 @@ export async function reconciliationState(db: D1Database, statementId: string): 
   const outstandingTotal = outstanding.reduce((s, o) => s + Number(o.amount), 0)
   const cleared = book - outstandingTotal
   const difference = statement.closing_cents - cleared
-  if (difference !== 0 && !blockers.some(b => b.kind === 'unmatched' || b.kind === 'baseline')) blockers.push({ kind: 'difference', amount: difference, message: `Cleared books ${usd(cleared)} differ from the statement closing ${usd(statement.closing_cents)} by ${usd(difference)}` })
+  if (difference !== 0 && !blockers.some(b => b.kind === 'unmatched' || b.kind === 'baseline')) blockers.push({ kind: 'difference', amount: difference, message: `Cleared books ${moneyText(cleared)} differ from the statement closing ${moneyText(statement.closing_cents)} by ${moneyText(difference)}` })
   const postings = await all(db, `SELECT l.id, l.debit_cents - l.credit_cents AS amount, e.entry_date, e.memo, e.number, mp.match_id FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
     LEFT JOIN pt_match_postings mp ON mp.journal_line_id = l.id AND mp.active = 1
     WHERE e.status = 'posted' AND l.account_id = ? AND e.entry_date > ? AND e.entry_date <= ? AND e.reversed_by_id IS NULL ORDER BY e.entry_date, e.number, l.id`, bank.account_id, openingAsOf, statement.end_date)

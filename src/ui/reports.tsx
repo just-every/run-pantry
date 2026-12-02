@@ -7,7 +7,7 @@ import { DimensionSplits, DimensionSplitPicker } from './dimension-splits'
 // comparison, budget and 1099 reports opens to the records behind it (report-detail.tsx).
 import { useEffect } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { Card, Chip, Field, Loading, PageHead, Table, Tabs, day, monthName, today, usd, useShared, useView, type D } from './kit'
+import { Card, Chip, Field, Loading, PageHead, Table, Tabs, day, monthName, today, moneyText, useShared, useView, type D } from './kit'
 import { BASIS_NAME, FigureDetail, RecordView } from './report-detail'
 import { DimensionReportPicker } from './dimensions'
 import { ProjectProfitability } from './project-profitability'
@@ -36,16 +36,16 @@ function Figure({ line, children }: { line: string; children: React.ReactNode })
 
 function Trial({ r, from, to, basis }: { r: D; from: string; to: string; basis: Basis }) {
   return <>{r.dimension&&<p className="hint">Only {r.dimension.label} lines are included. Debits and credits can differ when the other side is coded elsewhere. Choose All dimensions to check the whole trial balance.</p>}<Table heads={['Code', 'Account', 'Debit', 'Credit']} figures={[2, 3]} empty="No posted balances on this date.">
-    {[...r.rows.map((x: D) => <tr key={x.id} className="quiet-row" tabIndex={0}><td>{x.code}</td><td>{x.name}<AskAccountant key={JSON.stringify({ from, to, basis })} subjectKind="report-line" subjectId={JSON.stringify({ report: 'trial-balance', line: x.id, from, to, basis })} label={`Trial balance · ${x.code} · ${x.name} · ${to} · ${BASIS_NAME[basis]}`} /></td><td className="fig">{x.debitBalance ? <Figure line={JSON.stringify([x.id, 'debit'])}>{usd(x.debitBalance)}</Figure> : ''}</td><td className="fig">{x.creditBalance ? <Figure line={JSON.stringify([x.id, 'credit'])}>{usd(x.creditBalance)}</Figure> : ''}</td></tr>),
-      <tr key="total" className="total"><td /><td>Total {r.dimension?'(filtered lines)':r.balanced ? '' : '(out of balance)'}</td><td className="fig"><Figure line={JSON.stringify(['total', 'debit'])}>{usd(r.debit)}</Figure></td><td className="fig"><Figure line={JSON.stringify(['total', 'credit'])}>{usd(r.credit)}</Figure></td></tr>]}
+    {[...r.rows.map((x: D) => <tr key={x.id} className="quiet-row" tabIndex={0}><td>{x.code}</td><td>{x.name}<AskAccountant key={JSON.stringify({ from, to, basis })} subjectKind="report-line" subjectId={JSON.stringify({ report: 'trial-balance', line: x.id, from, to, basis })} label={`Trial balance · ${x.code} · ${x.name} · ${to} · ${BASIS_NAME[basis]}`} /></td><td className="fig">{x.debitBalance ? <Figure line={JSON.stringify([x.id, 'debit'])}>{moneyText(x.debitBalance)}</Figure> : ''}</td><td className="fig">{x.creditBalance ? <Figure line={JSON.stringify([x.id, 'credit'])}>{moneyText(x.creditBalance)}</Figure> : ''}</td></tr>),
+      <tr key="total" className="total"><td /><td>Total {r.dimension?'(filtered lines)':r.balanced ? '' : '(out of balance)'}</td><td className="fig"><Figure line={JSON.stringify(['total', 'debit'])}>{moneyText(r.debit)}</Figure></td><td className="fig"><Figure line={JSON.stringify(['total', 'credit'])}>{moneyText(r.credit)}</Figure></td></tr>]}
   </Table></>
 }
 
 function Ledger({ r }: { r: D }) {
   return <>{r.accounts.length ? r.accounts.map((a: D) => <div key={a.id} className="gl-account"><h3>{a.code} · {a.name}</h3>
     <Table heads={['Date', 'Entry', 'Description', 'Debit', 'Credit', 'Balance']} figures={[3, 4, 5]}>
-      {[<tr key="open" className="muted"><td /><td /><td>Opening balance</td><td /><td /><td className="fig"><Figure line={JSON.stringify([a.id, 'opening'])}>{usd(a.opening)}</Figure></td></tr>,
-        ...a.rows.map((l: D) => <tr key={l.id} className="quiet-row" tabIndex={0}><td>{day(l.entry_date)}</td><td>{l.number ?? '—'}</td><td>{l.entry_memo}{l.reverses_id ? ' (reversal)' : l.reversed_by_id ? ' (reversed)' : ''}<AskAccountant subjectKind="journal" subjectId={l.entry_id} label={`Entry ${l.number ?? ''} · ${l.entry_date} · ${l.entry_memo}`} /></td><td className="fig">{l.debit_cents ? <Figure line={JSON.stringify([a.id, 'debit', l.id])}>{usd(l.debit_cents)}</Figure> : ''}</td><td className="fig">{l.credit_cents ? <Figure line={JSON.stringify([a.id, 'credit', l.id])}>{usd(l.credit_cents)}</Figure> : ''}</td><td className="fig"><Figure line={JSON.stringify([a.id, 'running', l.id])}>{usd(l.running)}</Figure></td></tr>), <tr key="closing" className="total"><td /><td /><td>Closing balance</td><td /><td /><td className="fig"><Figure line={JSON.stringify([a.id, 'closing'])}>{usd(a.closing)}</Figure></td></tr>]}
+      {[<tr key="open" className="muted"><td /><td /><td>Opening balance</td><td /><td /><td className="fig"><Figure line={JSON.stringify([a.id, 'opening'])}>{moneyText(a.opening)}</Figure></td></tr>,
+        ...a.rows.map((l: D) => <tr key={l.id} className="quiet-row" tabIndex={0}><td>{day(l.entry_date)}</td><td>{l.number ?? '—'}</td><td>{l.entry_memo}{l.reverses_id ? ' (reversal)' : l.reversed_by_id ? ' (reversed)' : ''}<AskAccountant subjectKind="journal" subjectId={l.entry_id} label={`Entry ${l.number ?? ''} · ${l.entry_date} · ${l.entry_memo}`} /></td><td className="fig">{l.debit_cents ? <Figure line={JSON.stringify([a.id, 'debit', l.id])}>{moneyText(l.debit_cents)}</Figure> : ''}</td><td className="fig">{l.credit_cents ? <Figure line={JSON.stringify([a.id, 'credit', l.id])}>{moneyText(l.credit_cents)}</Figure> : ''}</td><td className="fig"><Figure line={JSON.stringify([a.id, 'running', l.id])}>{moneyText(l.running)}</Figure></td></tr>), <tr key="closing" className="total"><td /><td /><td>Closing balance</td><td /><td /><td className="fig"><Figure line={JSON.stringify([a.id, 'closing'])}>{moneyText(a.closing)}</Figure></td></tr>]}
     </Table></div>) : <p>No activity in this range.</p>}</>
 }
 
@@ -53,9 +53,9 @@ function Ledger({ r }: { r: D }) {
 function Statement({ sections, total }: { sections: [string, D[], number, string][]; total?: [string, number, string] }) {
   return <Table heads={['Account', 'Amount']} figures={[1]}>
     {[...sections.flatMap(([title, rows, sum, key]) => [<tr key={title} className="section"><td colSpan={2}>{title}</td></tr>,
-      ...rows.map(x => <tr key={title + x.id}><td><Figure line={x.id}>{x.code ? `${x.code} · ` : ''}{x.name}</Figure></td><td className="fig"><Figure line={x.id}>{usd(x.amount)}</Figure></td></tr>),
-      <tr key={title + 'total'} className="total"><td><Figure line={key}>Total {title.toLowerCase()}</Figure></td><td className="fig"><Figure line={key}>{usd(sum)}</Figure></td></tr>]),
-      ...(total ? [<tr key="grand" className="total grand"><td><Figure line={total[2]}>{total[0]}</Figure></td><td className="fig"><Figure line={total[2]}>{usd(total[1])}</Figure></td></tr>] : [])]}
+      ...rows.map(x => <tr key={title + x.id}><td><Figure line={x.id}>{x.code ? `${x.code} · ` : ''}{x.name}</Figure></td><td className="fig"><Figure line={x.id}>{moneyText(x.amount)}</Figure></td></tr>),
+      <tr key={title + 'total'} className="total"><td><Figure line={key}>Total {title.toLowerCase()}</Figure></td><td className="fig"><Figure line={key}>{moneyText(sum)}</Figure></td></tr>]),
+      ...(total ? [<tr key="grand" className="total grand"><td><Figure line={total[2]}>{total[0]}</Figure></td><td className="fig"><Figure line={total[2]}>{moneyText(total[1])}</Figure></td></tr>] : [])]}
   </Table>
 }
 
@@ -63,21 +63,21 @@ function Statement({ sections, total }: { sections: [string, D[], number, string
 function Bridge({ b }: { b: D }) {
   return <div className="bridge"><h3>From accrual to cash net income</h3>
     <Table heads={['', 'Amount']} figures={[1]}>
-      <tr><td>Net income on the accrual basis</td><td className="fig"><Figure line="bridge:accrual">{usd(b.accrualNetIncome)}</Figure></td></tr>
-      <tr><td>Less invoices, credits, bills and other accrual-only postings in this period</td><td className="fig"><Figure line="bridge:recorded">{usd(-b.recordedInRange)}</Figure></td></tr>
-      <tr><td>Plus the shares of them paid or credited in this period</td><td className="fig"><Figure line="bridge:settled">{usd(b.settledInRange)}</Figure></td></tr>
-      <tr className="total"><td>Net income on the cash basis {b.ties ? '' : '(does not tie)'}</td><td className="fig"><Figure line="bridge:cash">{usd(b.cashNetIncome)}</Figure></td></tr>
+      <tr><td>Net income on the accrual basis</td><td className="fig"><Figure line="bridge:accrual">{moneyText(b.accrualNetIncome)}</Figure></td></tr>
+      <tr><td>Less invoices, credits, bills and other accrual-only postings in this period</td><td className="fig"><Figure line="bridge:recorded">{moneyText(-b.recordedInRange)}</Figure></td></tr>
+      <tr><td>Plus the shares of them paid or credited in this period</td><td className="fig"><Figure line="bridge:settled">{moneyText(b.settledInRange)}</Figure></td></tr>
+      <tr className="total"><td>Net income on the cash basis {b.ties ? '' : '(does not tie)'}</td><td className="fig"><Figure line="bridge:cash">{moneyText(b.cashNetIncome)}</Figure></td></tr>
     </Table></div>
 }
 
 function Ageing({ r }: { r: D }) {
   return <>
     {r.dimension&&<p className="hint">Open document shares use their line coding and settlement rounding. The control account uses its own posting coding; choose All dimensions to check the whole subledger tie.</p>}
-    <p className={r.agrees ? 'tone-good' : 'tone-bad'}>{r.kind === 'receivable' ? 'Receivables' : 'Payables'} <Figure line={JSON.stringify(['subledger'])}>{usd(r.subledger)}</Figure> {r.agrees ? 'agree to' : 'do not agree to'} {r.control ? <>{r.control.name} <Figure line={JSON.stringify(['control'])}>{usd(r.control.balance)}</Figure></> : 'a control account'}{r.unapplied ? <> (after <Figure line={JSON.stringify(['unapplied'])}>{usd(r.unapplied)}</Figure> received or credited but not yet applied)</> : ''}.</p>
-    {r.valuation !== undefined && <p>Payables include <Figure line={JSON.stringify(['valuation'])}>{usd(r.valuation)}</Figure> in month-end exchange revaluations. The open amounts below show the balances available for settlement.</p>}
+    <p className={r.agrees ? 'tone-good' : 'tone-bad'}>{r.kind === 'receivable' ? 'Receivables' : 'Payables'} <Figure line={JSON.stringify(['subledger'])}>{moneyText(r.subledger)}</Figure> {r.agrees ? 'agree to' : 'do not agree to'} {r.control ? <>{r.control.name} <Figure line={JSON.stringify(['control'])}>{moneyText(r.control.balance)}</Figure></> : 'a control account'}{r.unapplied ? <> (after <Figure line={JSON.stringify(['unapplied'])}>{moneyText(r.unapplied)}</Figure> received or credited but not yet applied)</> : ''}.</p>
+    {r.valuation !== undefined && <p>Payables include <Figure line={JSON.stringify(['valuation'])}>{moneyText(r.valuation)}</Figure> in month-end exchange revaluations. The open amounts below show the balances available for settlement.</p>}
     <Table heads={['Who', 'Reference', 'Due', 'Days overdue', 'Bucket', 'Open']} figures={[3, 5]} empty="Nothing open.">
-      {[...r.items.map((i: D) => <tr key={i.id} className="quiet-row" tabIndex={0}><td>{i.contact}</td><td>{i.ref}<AskAccountant subjectKind={r.kind === 'receivable' ? 'invoice' : 'bill'} subjectId={i.id} label={`${i.ref} · ${i.contact} · ${usd(i.open)} open`} /></td><td>{day(i.due_date)}</td><td className="fig">{Math.max(0, i.overdue)}</td><td>{i.bucket}</td><td className="fig"><Figure line={JSON.stringify(['item', i.id])}>{usd(i.open)}</Figure></td></tr>),
-        <tr key="t" className="total"><td>Total</td><td /><td /><td /><td>{r.buckets.map((b: string, k: number) => <span key={b}>{k ? ' · ' : ''}{b} <Figure line={JSON.stringify(['bucket', b])}>{usd(r.totals[k])}</Figure></span>)}</td><td className="fig"><Figure line={JSON.stringify(['items'])}>{usd(r.itemsTotal)}</Figure></td></tr>]}
+      {[...r.items.map((i: D) => <tr key={i.id} className="quiet-row" tabIndex={0}><td>{i.contact}</td><td>{i.ref}<AskAccountant subjectKind={r.kind === 'receivable' ? 'invoice' : 'bill'} subjectId={i.id} label={`${i.ref} · ${i.contact} · ${moneyText(i.open)} open`} /></td><td>{day(i.due_date)}</td><td className="fig">{Math.max(0, i.overdue)}</td><td>{i.bucket}</td><td className="fig"><Figure line={JSON.stringify(['item', i.id])}>{moneyText(i.open)}</Figure></td></tr>),
+        <tr key="t" className="total"><td>Total</td><td /><td /><td /><td>{r.buckets.map((b: string, k: number) => <span key={b}>{k ? ' · ' : ''}{b} <Figure line={JSON.stringify(['bucket', b])}>{moneyText(r.totals[k])}</Figure></span>)}</td><td className="fig"><Figure line={JSON.stringify(['items'])}>{moneyText(r.itemsTotal)}</Figure></td></tr>]}
     </Table>
   </>
 }
@@ -110,10 +110,10 @@ function Report({ slug, basis, from, to, columns }: { slug: string; basis: Basis
     {basis === 'cash' && <p className="hint">On the cash basis, unpaid invoices and bills stay off the balance sheet with the tax on them; money received or paid but not yet applied stays in receivables or payables.</p>}
     <Statement sections={[['Assets', r.assets, r.totalAssets, 'assets'], ['Liabilities', r.liabilities, r.totalLiabilities, 'liabilities'], ['Equity', r.equity, r.totalEquity, 'equity']]} total={['Liabilities and equity', r.totalLiabilities + r.totalEquity, 'liabilities-and-equity']} /></>
   if (slug === 'sales-by-customer' || slug === 'expenses-by-vendor') return <Table heads={[slug === 'sales-by-customer' ? 'Customer' : 'Vendor', 'Amount']} figures={[1]} empty="No posted activity in this range.">
-    {[...r.rows.map((x: D) => <tr key={x.id}><td>{x.name}</td><td className="fig"><Figure line={x.id}>{usd(x.amount)}</Figure></td></tr>), <tr key="total" className="total"><td>Total</td><td className="fig"><Figure line="total">{usd(r.total)}</Figure></td></tr>]}
+    {[...r.rows.map((x: D) => <tr key={x.id}><td>{x.name}</td><td className="fig"><Figure line={x.id}>{moneyText(x.amount)}</Figure></td></tr>), <tr key="total" className="total"><td>Total</td><td className="fig"><Figure line="total">{moneyText(r.total)}</Figure></td></tr>]}
   </Table>
   if (slug === 'sales-by-item') return <><p className="hint">Income by the product or service each invoice and credit line was sold as. Income without an item stays in its own row, so the total ties to the profit and loss.</p><Table heads={['Product or service', 'SKU', 'Amount']} figures={[2]} empty="No posted income in this range.">
-    {[...r.rows.map((x: D) => <tr key={x.id}><td>{x.name}</td><td>{x.sku ?? ''}</td><td className="fig"><Figure line={x.id}>{usd(x.amount)}</Figure></td></tr>), <tr key="total" className="total"><td>Total</td><td /><td className="fig"><Figure line="total">{usd(r.total)}</Figure></td></tr>]}
+    {[...r.rows.map((x: D) => <tr key={x.id}><td>{x.name}</td><td>{x.sku ?? ''}</td><td className="fig"><Figure line={x.id}>{moneyText(x.amount)}</Figure></td></tr>), <tr key="total" className="total"><td>Total</td><td /><td className="fig"><Figure line="total">{moneyText(r.total)}</Figure></td></tr>]}
   </Table></>
   if (slug === 'cash-flow') return <CashFlow from={from} to={to} />
   if (slug === 'sales-tax') return <SalesTax r={r} />

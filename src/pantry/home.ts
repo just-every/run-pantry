@@ -30,7 +30,7 @@ export async function home(db: D1Database, asOf: string, owner: boolean) {
     invoiceDrafts: { total: counts.invoiceDrafts, rows: await all(db, `SELECT i.id, i.number, i.kind, i.status, i.total_cents, c.name AS customer FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id
       WHERE i.status IN ('draft', 'approved') ORDER BY i.created_at DESC, i.number DESC LIMIT ${ROWS}`) },
     billsToApprove: await billsToApprove(db),
-    receipts: { total: counts.receipts, rows: await all(db, `SELECT r.id, COALESCE(r.vendor, r.read_vendor) AS vendor, COALESCE(r.total_cents, r.read_total_cents) AS total_cents, d.name AS file
+    receipts: { total: counts.receipts, rows: await all(db, `SELECT r.id, COALESCE(r.vendor, r.read_vendor) AS vendor, COALESCE(r.total_cents, r.read_total_cents) AS total_cents, COALESCE(r.currency, r.read_currency) AS currency, d.name AS file
       FROM pt_receipts r JOIN pt_documents d ON d.id = r.document_id WHERE r.status = 'review' ORDER BY r.received_at, r.id LIMIT ${ROWS}`) },
     journalDrafts: { total: counts.journalDrafts, rows: await all(db, `SELECT e.id, e.memo, (SELECT COALESCE(SUM(l.debit_cents), 0) FROM pt_journal_lines l WHERE l.entry_id = e.id) AS total_cents
       FROM pt_journal_entries e WHERE e.status = 'draft' ORDER BY e.entry_date DESC, e.id LIMIT ${ROWS}`) },

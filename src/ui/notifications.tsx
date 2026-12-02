@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Action, Card, Chip, Form, Loading, PageHead, Table, command, day, usd, useView } from './kit'
+import { Action, Card, Chip, Form, Loading, PageHead, Table, command, day, moneyText, useView } from './kit'
 
 type Alert = {
   id: string
@@ -25,7 +25,7 @@ export function Notifications() {
           {data.alerts.map(alert => <tr key={alert.id}>
             <td>{alert.kind === 'payment-received' ? 'Customer payment received' : alert.superseded ? 'Bill approval request superseded' : alert.pending ? 'Bill awaiting approval' : 'Bill submitted for approval'}</td>
             <td><a href={alert.href}>{alert.contact}{alert.reference && ` · ${alert.reference}`}</a></td>
-            <td className="fig">{usd(alert.amount)}</td>
+            <td className="fig">{moneyText(alert.amount)}</td>
             <td>{day(alert.createdAt)}</td>
             <td>{alert.readAt ? <Chip>Read</Chip> : <Action run={async () => { await command('notification.read', { id: alert.id }); await reload() }}>Mark as read</Action>}</td>
           </tr>)}

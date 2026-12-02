@@ -1,5 +1,5 @@
 import { Link, useSearch } from '@tanstack/react-router'
-import { Loading, Table, usd, useView } from './kit'
+import { Loading, Table, moneyText, useView } from './kit'
 
 export const LIBRARY_REPORTS = [
   ['Receivables summary', 'receivables-summary', false, true],
@@ -52,7 +52,7 @@ export function ReportLibrary({ slug, from, to, basis }: { slug: string; from: s
   if (!report) return <Loading error={error} what="the report" />
   // Money cells and totals open to the lines, payments, open items or statement behind them.
   const drill = slug !== 'audit-log'
-  const figure = (id: string, index: number, amount: number) => drill ? <Link to="/app/reports" search={{ ...search, line: JSON.stringify([id, String(index)]), record: undefined }} className="figure-link">{usd(amount)}</Link> : usd(amount)
+  const figure = (id: string, index: number, amount: number) => drill ? <Link to="/app/reports" search={{ ...search, line: JSON.stringify([id, String(index)]), record: undefined }} className="figure-link">{moneyText(amount)}</Link> : moneyText(amount)
   const sources = report.rows.some(row => row.record || row.href), details = report.rows.some(row => row.details !== undefined && row.details !== null)
   return <>
     <p className="hint">{report.note}</p>

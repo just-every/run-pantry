@@ -12,7 +12,8 @@ import { processorDimensions } from './dimensions/processor'
 import { invoiceByLink } from './invoice-links'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { authority, pantry, who } from './access'
-import { Fault, now, requireThat, text, uid, usd, type Data } from './core'
+import { Fault, now, requireThat, text, uid, moneyText, type Data } from './core'
+import { homeCurrency } from '../money'
 import { all, audit, changed, guard, one, q, run, type Sql } from './db'
 import { accountInsert } from './accounts'
 import { entryStatements } from './journal'
@@ -67,6 +68,8 @@ export async function nextCode(db: D1Database, from: number) {
 
 const connect: Command = { need: 'owner', async run(c, b) {
   requireThat(!managedInstall(c.env), 'RER Managed installs cannot reach Stripe yet, so online payment cannot be connected here', 409)
+  // Card and ACH payment, Terminal, autopay and payouts charge and book US dollars: part of the US profile.
+  requireThat(homeCurrency() === 'USD', `Online payment through Stripe is US-dollar only today; these books are in ${homeCurrency()}. Record payments by hand instead.`, 409)
   const key = text(b.secretKey, 'Stripe secret key', 300)
   // Stripe authenticates the credential. Local prefix guesses reject valid
   // credential formats without adding security; the account read is the check.
@@ -79,7 +82,7 @@ const connect: Command = { need: 'owner', async run(c, b) {
     url: `${origin}/api/pantry/stripe/webhook`, description: 'Pantry invoice payments', api_version: STRIPE_VERSION,
     enabled_events: STRIPE_PAYMENT_EVENTS,
   }) : null
-  const statements: Sql[] = [authority(c.actor, 'owner')]
+  const statements: Sql[] = [authority(c.actor, 'owner'), guard("COALESCE((SELECT book_currency FROM pt_entity WHERE id = 1), 'USD') = 'USD'")]
   let bankId = existing?.bank_account_id, feeId = existing?.fee_account_id
   if (!bankId) {
     const ledger = uid()
@@ -215,7 +218,7 @@ export async function recordSucceeded(env: Bindings, db: D1Database, row: Data, 
   if (usdFee > 0 && !row.fee_entry_id) {
     const feeEntry = uid(), fee = usdFee
     const converted = bt.currency === 'usd' ? '' : `, ${String(bt.currency).toUpperCase()} ${(Number(bt.fee) / 100).toFixed(2)} at Stripe's rate ${bt.exchange_rate}`
-    statements.push(...entryStatements({ id: feeEntry, date: day, memo: `Stripe fee on invoice ${inv.number} (${usd(fee)}${converted})`, sourceKind: 'bank', sourceId: row.id, preparedBy: pantry('stripe').email, preparedKind: 'import', lines: [
+    statements.push(...entryStatements({ id: feeEntry, date: day, memo: `Stripe fee on invoice ${inv.number} (${moneyText(fee)}${converted})`, sourceKind: 'bank', sourceId: row.id, preparedBy: pantry('stripe').email, preparedKind: 'import', lines: [
       { ...dimensions.coding('fees'), accountId: s.fee_account_id, debit: fee, credit: 0, memo: `Stripe fee ${pi.id}` }, { ...dimensions.coding('clearing'), accountId: (await one(db, 'SELECT account_id FROM pt_bank_accounts WHERE id = ?', s.bank_account_id))!.account_id, debit: 0, credit: fee, memo: `Stripe fee ${pi.id}` }] }, pantry('stripe').email),
       q('UPDATE pt_stripe_payments SET fee_cents = ?, fee_entry_id = ?, updated_at = ? WHERE id = ? AND fee_entry_id IS NULL', fee, feeEntry, now(), row.id), changed())
   }

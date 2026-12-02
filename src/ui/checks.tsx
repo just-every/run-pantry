@@ -1,6 +1,6 @@
 import { DimensionFormFields } from './dimensions'
 import { useState } from 'react'
-import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, contactOptions, day, today, usd, useShared, useView, useWho, type D } from './kit'
+import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, contactOptions, day, homeCurrency, moneyText, today, useShared, useView, useWho, type D } from './kit'
 
 const FIELD_LABELS: Record<string, string> = { account: 'Account', number: 'Check number', date: 'Date', amount: 'Amount', payee: 'Payee', status: 'Issue/void', memo: 'Memo' }
 const defaultColumns = ['account', 'number', 'date', 'amount', 'payee', 'status'].map(field => ({ field, header: FIELD_LABELS[field] }))
@@ -46,7 +46,7 @@ function Write({ bankId, profile, bills, reload }: { bankId: string; profile: D;
       <Field label="Write as" name="kind" value={kind} options={[{ value: 'bill', label: 'Bill payments' }, { value: 'expense', label: 'Expense' }]} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setKind(e.target.value)} />
       <Field label="Check date" name="date" type="date" required defaultValue={today()} />
       {kind === 'bill' ? <div className="field field-wide"><Table heads={['Pay', 'Bill', 'Vendor', 'Open']} figures={[3]} empty="No unpaid recorded bills.">
-        {bills.map(b => <tr key={b.id}><td><input type="checkbox" aria-label={`Pay bill ${b.reference}`} checked={selected.includes(b.id)} onChange={e => setSelected(e.target.checked ? [...selected, b.id] : selected.filter(id => id !== b.id))} /></td><td>{b.reference}</td><td>{b.vendor_name}</td><td className="fig">{usd(b.open_cents)}</td></tr>)}
+        {bills.map(b => <tr key={b.id}><td><input type="checkbox" aria-label={`Pay bill ${b.reference}`} checked={selected.includes(b.id)} onChange={e => setSelected(e.target.checked ? [...selected, b.id] : selected.filter(id => id !== b.id))} /></td><td>{b.reference}</td><td>{b.vendor_name}</td><td className="fig">{moneyText(b.open_cents)}</td></tr>)}
       </Table></div> : <>
         <Field label="Payee" name="contactId" options={contactOptions(state.contacts, 'vendor')} required />
         <Field label="Expense account" name="accountId" options={accountOptions(state.accounts, a => !['receivable', 'payable', 'bank'].includes(a.subtype) && ['expense', 'asset'].includes(a.type))} required />
@@ -65,8 +65,8 @@ function FirstPaymentSettings({ settings, reload }: { settings: D; reload: () =>
   return <Card title="First-payment threshold">
     <p>Applies across all checking accounts when a vendor’s first payment is by check. Checks above the threshold need a callback and a second approver.</p>
     {state.actor.can.owner ? <Form key={settings.revision} label="Save first-payment threshold" submit={b => command('check.first-payment-settings', { ...b, revision: settings.revision })} onDone={reload}>
-      <Field label="First-payment threshold (USD)" name="threshold" inputMode="decimal" defaultValue={settings.threshold_cents === null ? '' : amountText(settings.threshold_cents)} hint="Leave blank to stop creating new holds. Existing holds still need review." />
-    </Form> : <p>{settings.threshold_cents === null ? 'New holds are off.' : `Current threshold is ${usd(settings.threshold_cents)}.`}</p>}
+      <Field label={`First-payment threshold (${homeCurrency()})`} name="threshold" inputMode="decimal" defaultValue={settings.threshold_cents === null ? '' : amountText(settings.threshold_cents)} hint="Leave blank to stop creating new holds. Existing holds still need review." />
+    </Form> : <p>{settings.threshold_cents === null ? 'New holds are off.' : `Current threshold is ${moneyText(settings.threshold_cents)}.`}</p>}
   </Card>
 }
 
@@ -78,9 +78,9 @@ function FirstPaymentHolds({ holds, bills, reload }: { holds: D[]; bills: D[]; r
       const canApprove = actor.can.post && actor.email !== h.requested_by && actor.email !== h.callback_by &&
         (actor.policy?.paymentLimit == null || h.amount_cents <= actor.policy.paymentLimit)
       return <section key={h.id} className="stack">
-        <h3>{h.item.payee} · {usd(h.amount_cents)}</h3>
+        <h3>{h.item.payee} · {moneyText(h.amount_cents)}</h3>
         <p>{bank?.name} · {day(h.check_date)} · Requested by {who(h.requested_by)} on {day(h.requested_at)}</p>
-        {h.item.kind === 'bill' ? <ul>{h.item.allocations.map((a: D) => <li key={a.targetId}>Bill {bills.find(b => b.id === a.targetId)?.reference ?? a.targetId} · {usd(Math.round(Number(a.amount) * 100))}</li>)}</ul> :
+        {h.item.kind === 'bill' ? <ul>{h.item.allocations.map((a: D) => <li key={a.targetId}>Bill {bills.find(b => b.id === a.targetId)?.reference ?? a.targetId} · {moneyText(Math.round(Number(a.amount) * 100))}</li>)}</ul> :
           <p>{h.item.description} · {state.accounts.find((a: D) => a.id === h.item.accountId)?.name ?? h.item.accountId}</p>}
         {h.item.memo && <p>Memo · {h.item.memo}</p>}
         {[h.item.className, h.item.locationName, h.item.projectName].some(Boolean) && <p>{[h.item.className, h.item.locationName, h.item.projectName].filter(Boolean).join(' · ')}</p>}
@@ -103,7 +103,7 @@ function Batch({ batch, reload }: { batch: D; reload: () => Promise<void> }) {
   return <Card title={`Checks ${batch.checks[0].number}–${batch.checks.at(-1).number}`} actions={<a className="btn btn-secondary" target="_blank" rel="noreferrer" href={`/api/pantry/checks/batches/${batch.id}/print`}>Print batch</a>}>
     <p>{day(batch.check_date)} · {batch.bank_name} · {batch.stock === 'voucher' ? 'Voucher stock' : 'Three per page'}</p>
     <Table heads={['Number', 'Payee / bills', 'Amount', 'Status', '']} figures={[2]}>{batch.checks.map((c: D) => <tr key={c.id}>
-      <td>{c.number}</td><td>{c.payee}<small className="sub">{c.allocations.map((a: D) => a.reference).join(', ')}</small></td><td className="fig">{usd(c.amount_cents)}</td>
+      <td>{c.number}</td><td>{c.payee}<small className="sub">{c.allocations.map((a: D) => a.reference).join(', ')}</small></td><td className="fig">{moneyText(c.amount_cents)}</td>
       <td>{c.status === 'void' ? <><Chip tone="bad">Void</Chip><small className="sub">{day(c.void_date)} · {c.void_reason}</small></> : <Chip tone={c.match_id ? 'good' : 'neutral'}>{c.match_id ? 'Cleared' : 'Issued'}</Chip>}</td>
       <td>{c.status === 'issued' && state.actor.can.post && <button type="button" className="btn btn-secondary" onClick={() => setVoiding(c)}>Void check {c.number}</button>}</td>
     </tr>)}</Table>

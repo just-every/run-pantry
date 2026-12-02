@@ -3,7 +3,7 @@ import { approvalAuthority } from './access-policy/approvals'
 import { bankAuthority } from './access-policy/banks'
 import { financialSourceAllowed, narrow } from './access-policy/doors'
 import type { Command, Context } from './context'
-import { date, Fault, list, longDay, optionalText, quantity, requireThat, scale, sha256, text, uid, usd, type Data } from './core'
+import { date, Fault, list, longDay, optionalText, quantity, requireThat, scale, sha256, text, uid, type Data } from './core'
 import { all, assertOpen, audit, guard, one, q, run } from './db'
 import { dimensionTags } from './dimensions'
 import { documentFile, documentStatements } from './documents'
@@ -12,7 +12,7 @@ import { invoicePdf, type InvoiceDocument } from './invoice-pdf'
 import { customValues, documentSettings, selectedTemplate } from './invoice-templates'
 import { item } from './items/commands'
 import { entryStatements, type Line } from './journal'
-import { reportPdf } from './report-pdf'
+import { pdfAmountFormatter, reportPdf } from './report-pdf'
 
 const clearingId = 'sales-payments-to-deposit'
 const available = `NOT EXISTS (
@@ -46,7 +46,7 @@ function receiptInput(b: Data) {
 async function prepareReceipt(c: Context, input: ReturnType<typeof receiptInput>) {
   const { day, method, reference, customerId, selected, templateId, documentValues } = input
   await assertOpen(c.db, day)
-  const entity = await one(c.db, 'SELECT legal_name, revision FROM pt_entity WHERE id = 1')
+  const entity = await one(c.db, 'SELECT legal_name, revision, book_currency FROM pt_entity WHERE id = 1')
   requireThat(entity, 'Set up the business before recording a sale')
   const customer = customerId && await one(c.db, "SELECT name, revision, billing_address, invoice_template_id FROM pt_contacts WHERE id = ? AND active = 1 AND kind = 'customer'", customerId)
   requireThat(!customerId || customer, 'Choose an active customer or a walk-in')
@@ -71,6 +71,7 @@ async function prepareReceipt(c: Context, input: ReturnType<typeof receiptInput>
   const tax = catalog.reduce((sum, line) => sum + line.tax, 0), total = subtotal + tax
   requireThat(Number.isSafeInteger(total) && subtotal > 0, 'Receipt subtotal must be positive and within the supported amount')
   const approval = approvalAuthority(c.actor, 'payment', total, 'post')
+  const money = pdfAmountFormatter(entity.book_currency)
   const document: InvoiceDocument = {
     business: entity.legal_name, title: 'Sales receipt preview', templateId: template.id, templateName: template.name,
     layout: template.layout, accentColor: template.accentColor, textColor: template.textColor, logo: template.logo,
@@ -83,10 +84,10 @@ async function prepareReceipt(c: Context, input: ReturnType<typeof receiptInput>
       ...template.fields.map((field: Data) => [field.label, values[field.key]] as [string, string]),
     ],
     lines: catalog.map(({ product, code, qty, amount }) => ({
-      description: [product.name, product.description, usd(product.rate_cents) + ' per unit', code?.name].filter(Boolean).join(' · '),
-      quantity: String(qty / 1000), amount: usd(amount),
+      description: [product.name, product.description, money(product.rate_cents) + ' per unit', code?.name].filter(Boolean).join(' · '),
+      quantity: String(qty / 1000), amount: money(amount),
     })),
-    totals: [['Subtotal', usd(subtotal)], ['Sales tax', usd(tax)], ['Total paid', usd(total)]],
+    totals: [['Subtotal', money(subtotal)], ['Sales tax', money(tax)], ['Total paid', money(total)]],
     notes: [template.message, template.footer].filter(Boolean),
   }
   const revision = await sha256(JSON.stringify([input, document, entity.revision, customer && customer.revision, template.revision,
@@ -255,7 +256,8 @@ export async function salesDepositCandidates(c: Context, id: string) {
 
 export async function salesReceiptPdf(c: Context, id: string) {
   salesAccess(c)
-  const receipt = await one(c.db, `SELECT r.*, p.name AS customer_name, j.reversed_by_id, j.document_id
+  const receipt = await one(c.db, `SELECT r.*, p.name AS customer_name, j.reversed_by_id, j.document_id,
+    (SELECT book_currency FROM pt_entity WHERE id = 1) AS book_currency
     FROM pt_sales_receipts r JOIN pt_journal_entries j ON j.id = r.journal_id LEFT JOIN pt_contacts p ON p.id = r.customer_id
     WHERE r.id = ?`, id)
   requireThat(receipt, 'Sales receipt not found', 404)
@@ -268,10 +270,11 @@ export async function salesReceiptPdf(c: Context, id: string) {
   }
   // Receipts posted before retained PDFs were introduced have only their original sale data.
   const lines = await all(c.db, 'SELECT * FROM pt_sales_receipt_lines WHERE receipt_id = ? ORDER BY line_no', id)
+  const money = pdfAmountFormatter(receipt.book_currency)
   const bytes = reportPdf({
     business: receipt.business_name, title: `Sales receipt ${number}`,
-    basis: receipt.customer_name ?? 'Walk-in customer', range: receipt.sale_date,
-    rows: lines.map(line => ({ description: `${line.name} × ${line.quantity_milli / 1000} at ${usd(line.rate_cents)}${line.tax_name ? ` (${line.tax_name})` : ''}`, amount: line.amount_cents })),
+    basis: receipt.customer_name ?? 'Walk-in customer', range: receipt.sale_date, currency: receipt.book_currency,
+    rows: lines.map(line => ({ description: `${line.name} × ${line.quantity_milli / 1000} at ${money(line.rate_cents)}${line.tax_name ? ` (${line.tax_name})` : ''}`, amount: line.amount_cents })),
     totals: [{ description: 'Subtotal', amount: receipt.subtotal_cents }, { description: 'Sales tax', amount: receipt.tax_cents },
       { description: receipt.reversed_by_id ? 'Original total (reversed)' : 'Total paid', amount: receipt.total_cents }],
     notes: ['Reconstructed from the recorded sale.', `Payment method: ${receipt.method === 'cash' ? 'Cash' : 'Check'}${receipt.reference ? ` · ${receipt.reference}` : ''}`],

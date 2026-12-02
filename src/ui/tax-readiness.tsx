@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Action, Card, Field, Form, Loading, Table, command, useShared, useView, usd, type D } from './kit'
+import { Action, Card, Field, Form, Loading, Table, command, useShared, useView, moneyText, type D } from './kit'
 import { TaxReminders } from './tax-reminders'
 export function TaxReadiness() {
   const { state } = useShared(),
@@ -27,7 +27,7 @@ export function TaxReadiness() {
                 <td>
                   {v.summary} · {v.status}
                 </td>
-                <td>{usd(v.paid)}</td>
+                <td>{moneyText(v.paid)}</td>
                 <td>
                   {state.actor.role === 'owner' && (
                     <Action
@@ -63,7 +63,7 @@ export function TaxReadiness() {
               <tr key={d.id}>
                 <td>{d.label}</td>
                 <td>{d.due_date}</td>
-                <td>{d.amount_cents === null ? 'Not set' : `${usd(d.amount_cents)} · estimate`}</td>
+                <td>{d.amount_cents === null ? 'Not set' : `${moneyText(d.amount_cents)} · estimate`}</td>
                 <td>
                   {d.completed_at
                     ? 'Complete'

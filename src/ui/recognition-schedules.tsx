@@ -1,7 +1,7 @@
 import { DimensionFormFields } from './dimensions'
 import { useEffect, useState } from 'react'
 import { useRouterState } from '@tanstack/react-router'
-import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, day, usd, useShared, useView, useWho, type D } from './kit'
+import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, day, moneyText, useShared, useView, useWho, type D } from './kit'
 
 type Kind = 'prepaid' | 'accrual' | 'deferred'
 type Milestone = { id?: string; date: string; amount: string; label: string }
@@ -35,7 +35,7 @@ function ScheduleEditor({ schedule: s, sources, to, cancel, onDone }: { schedule
         {kind !== 'accrual' && <Field label="Original posted journal" name="sourceLine" value={sourceLine} onChange={(e: any) => {
           setSourceLine(e.target.value); const chosen = sources.find(source => source.line_id === e.target.value)
           if (chosen) { setBalance(chosen.account_id); setAmount(amountText(kind === 'prepaid' ? chosen.debit_cents : chosen.credit_cents)) }
-        }} required options={funding.map(source => ({ value: source.line_id, label: `Journal ${source.journal_number} · ${source.entry_date} · ${source.account_name} · ${usd(kind === 'prepaid' ? source.debit_cents : source.credit_cents)}` }))} hint="Choose the entry that funded this balance. The full balance-sheet line is assigned to one schedule." />}
+        }} required options={funding.map(source => ({ value: source.line_id, label: `Journal ${source.journal_number} · ${source.entry_date} · ${source.account_name} · ${moneyText(kind === 'prepaid' ? source.debit_cents : source.credit_cents)}` }))} hint="Choose the entry that funded this balance. The full balance-sheet line is assigned to one schedule." />}
         <Field label={kind === 'accrual' ? 'Amount per month' : 'Total amount'} name="amount" inputMode="decimal" value={amount} onChange={(e: any) => setAmount(e.target.value)} required />
         {kind === 'deferred' && <Field label="Recognize by" name="plan" value={plan} onChange={(e: any) => setPlan(e.target.value)} required options={[{ value: 'monthly', label: 'Month' }, { value: 'milestones', label: 'Milestone' }]} />}
         <Field label={kind === 'accrual' ? 'First accrual month' : 'First recognition date'} name="startDate" type="date" defaultValue={s?.start_date ?? to} required />
@@ -62,9 +62,9 @@ function ScheduleDetail({ schedule: s, asOf, businessToday, edit, refresh }: { s
   const approved = s.approved_revision === s.revision, editable = !s.runs_list.some((run: D) => run.status === 'posted')
   const mayApprove = can.post && (state.actor.role === 'owner' || s.prepared_by !== state.actor.email)
   return <Card title={s.name} actions={can.record && editable && <button type="button" className="btn btn-secondary" onClick={edit}>Edit schedule</button>}>
-    <p>{KINDS[s.kind as Kind]} · {usd(s.amount_cents)}{s.kind === 'accrual' ? ' per month' : ' total'} · {s.months === null ? 'Milestone recognition' : `${s.months} month${s.months === 1 ? '' : 's'}`}.</p>
+    <p>{KINDS[s.kind as Kind]} · {moneyText(s.amount_cents)}{s.kind === 'accrual' ? ' per month' : ' total'} · {s.months === null ? 'Milestone recognition' : `${s.months} month${s.months === 1 ? '' : 's'}`}.</p>
     <p>Balance-sheet account: {account(s.balance_account_id)}. Recognition account: {account(s.recognition_account_id)}.</p>
-    <p>Remaining balance at {day(asOf)}: <strong>{usd(s.remaining_cents)}</strong>. Posted schedule balance: {usd(s.posted_remaining_cents)}.</p>
+    <p>Remaining balance at {day(asOf)}: <strong>{moneyText(s.remaining_cents)}</strong>. Posted schedule balance: {moneyText(s.posted_remaining_cents)}.</p>
     <p>Line coding: {['class','location','project'].map(k=>`${k} · ${s[k+'_name']||'Unassigned'}`).join('; ')}.</p>
     <p>Prepared by {who(s.prepared_by)}; {approved ? `this revision approved by ${who(s.approved_by)}` : 'this revision needs approval'}.</p>
     {s.source_journal_id && <p><a href={journalLink(s.source_journal_id)}>Original posted funding journal</a> · {day(s.source_date)}</p>}
@@ -73,7 +73,7 @@ function ScheduleDetail({ schedule: s, asOf, businessToday, edit, refresh }: { s
       {s.occurrences.map((o: D) => <tr key={o.id}>
         <td>{day(o.entry_date ?? o.achieved_date ?? o.date)}{o.achieved_date && <small className="sub"> · Planned {day(o.date)}</small>}</td>
         <td>{o.phase === 'reverse' ? 'Automatic reversal' : o.phase === 'accrue' ? 'Month-end accrual' : o.label || 'Recognition'}</td>
-        <td className="fig">{usd(o.amount_cents)}</td>
+        <td className="fig">{moneyText(o.amount_cents)}</td>
         <td><Chip tone={['failed', 'blocked', 'missed'].includes(o.status) || o.reversed_by_id ? 'warn' : o.status === 'posted' ? 'good' : 'neutral'}>{o.reversed_by_id ? (o.reversed_date > asOf ? 'Reversed after selected date' : 'Reversed') : o.journal_id && o.entry_date > asOf ? 'Posted after selected date' : STATUS[o.status]}</Chip>{o.detail && <small className="sub"> · {o.detail}</small>}</td>
         <td>{o.journal_id ? <a href={journalLink(o.journal_id)}>Journal {o.journal_number}</a> : '—'}{o.reversed_by_id && <small className="sub"> · <a href={journalLink(o.reversed_by_id)}>Open reversal</a></small>}</td>
         <td>{can.record && approved && !o.journal_id && ['blocked', 'failed'].includes(o.status) && <Action run={async () => { await command('recognition.retry', { id: s.id, revision: s.revision, occurrence: o.id }); await refresh() }}>Retry occurrence</Action>}
@@ -98,13 +98,13 @@ export function RecognitionSchedules({ to, onChange }: { to: string; onChange?: 
     <Card title="Recognition schedules" actions={state.actor.can.record && <button type="button" className="btn btn-secondary" onClick={() => setEditing({})}>New recognition schedule</button>}>
       {error && <p role="alert" className="error">{error}</p>}
       <Table heads={['Schedule', 'Type', 'Remaining balance', 'Status']} figures={[2]} empty="No prepaid, accrual or deferred-revenue schedules yet.">
-        {data.schedules.map((s: D) => <tr key={s.id}><td><button type="button" className="btn btn-link" onClick={() => setSelected(s.id)}>{s.name}</button></td><td>{KINDS[s.kind as Kind]}</td><td className="fig">{usd(s.remaining_cents)}</td><td><Chip tone={s.status === 'awaiting-approval' ? 'warn' : 'neutral'}>{STATUS[s.status]}</Chip></td></tr>)}
+        {data.schedules.map((s: D) => <tr key={s.id}><td><button type="button" className="btn btn-link" onClick={() => setSelected(s.id)}>{s.name}</button></td><td>{KINDS[s.kind as Kind]}</td><td className="fig">{moneyText(s.remaining_cents)}</td><td><Chip tone={s.status === 'awaiting-approval' ? 'warn' : 'neutral'}>{STATUS[s.status]}</Chip></td></tr>)}
       </Table>
     </Card>
     <Card title="Recognition balance-sheet ties">
       <p className="hint">Expected balances combine the schedules assigned to each account at {day(data.asOf)}. Differences stay flagged until the posted ledger and schedules agree.</p>
       <Table heads={['Account', 'Expected balance', 'Posted balance', 'Difference', 'Status']} figures={[1, 2, 3]} empty="No recognition accounts to tie yet.">
-        {data.ties.map((tie: D) => <tr key={tie.account_id}><td>{tie.account_code} · {tie.account_name}<small className="sub"> · {tie.schedules.map((s: D) => s.name).join(', ')}</small></td><td className="fig">{usd(tie.expected_cents)}</td><td className="fig">{usd(tie.actual_cents)}</td><td className="fig">{usd(tie.difference_cents)}</td><td><Chip tone={tie.ties ? 'good' : 'bad'}>{tie.ties ? 'Agrees' : 'Does not tie'}</Chip></td></tr>)}
+        {data.ties.map((tie: D) => <tr key={tie.account_id}><td>{tie.account_code} · {tie.account_name}<small className="sub"> · {tie.schedules.map((s: D) => s.name).join(', ')}</small></td><td className="fig">{moneyText(tie.expected_cents)}</td><td className="fig">{moneyText(tie.actual_cents)}</td><td className="fig">{moneyText(tie.difference_cents)}</td><td><Chip tone={tie.ties ? 'good' : 'bad'}>{tie.ties ? 'Agrees' : 'Does not tie'}</Chip></td></tr>)}
       </Table>
     </Card>
     <Card title="Recognition exceptions">

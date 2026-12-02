@@ -1,6 +1,6 @@
 import { DimensionFormFields } from './dimensions'
 import { useState } from 'react'
-import { Action, Card, Chip, command, contactOptions, Field, Form, Table, accountOptions, day, today, usd, useShared, type D } from './kit'
+import { Action, Card, Chip, command, contactOptions, Field, Form, Table, accountOptions, day, today, moneyText, useShared, type D } from './kit'
 
 export function nextBillStep(actor: string) {
   return ({ Preparer: 'Prepare bill', 'Payment recorder': 'Record payment', Reconciler: 'Reconcile payment', 'Posting grant holder': 'Post bill', 'Owner or another posting grant holder': 'Approve bill', Owner: 'Owner approval', None: 'Complete', 'None — settled by credit': 'Complete' } as Record<string, string>)[actor] ?? actor
@@ -9,7 +9,7 @@ export function nextBillStep(actor: string) {
 export function CapturedBills({ documents }: { documents: D[] }) {
   if (!documents.length) return null
   return <Card title="Captured documents awaiting bill preparation"><p className="hint">Captured documents have not posted to payables. Confirm the vendor and prepare a bill in Receipts.</p>
-    <Table heads={['Vendor / document', 'Reference', 'Amount', 'Due', 'State', 'Next step']} figures={[2]}>{documents.map(d => <tr key={d.id}><td><a href={`/app/receipts#receipt-${d.id}`}>{d.vendor} · {d.name}</a></td><td>{d.reference}</td><td className="fig">{d.total_cents == null ? 'Not read' : usd(d.total_cents)}</td><td>{d.due_date ? day(d.due_date) : 'Needs preparation'}</td><td><Chip>Captured</Chip></td><td>Prepare bill</td></tr>)}</Table>
+    <Table heads={['Vendor / document', 'Reference', 'Amount', 'Due', 'State', 'Next step']} figures={[2]}>{documents.map(d => <tr key={d.id}><td><a href={`/app/receipts#receipt-${d.id}`}>{d.vendor} · {d.name}</a></td><td>{d.reference}</td><td className="fig">{d.total_cents == null ? 'Not read' : moneyText(d.total_cents)}</td><td>{d.due_date ? day(d.due_date) : 'Needs preparation'}</td><td><Chip>Captured</Chip></td><td>Prepare bill</td></tr>)}</Table>
   </Card>
 }
 

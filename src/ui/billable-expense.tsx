@@ -1,15 +1,15 @@
 import { useState } from 'react'
-import { Field, Form, command, contactOptions, usd, useShared, useView, type D } from './kit'
+import { Field, Form, command, contactOptions, moneyText, useShared, useView, type D } from './kit'
 
 export function BillableExpense({ source, bank = false, reload }: { source: D; bank?: boolean; reload: () => Promise<void> }) {
   const { state } = useShared()
   const [editing, setEditing] = useState(false)
   const { data, error } = useView(editing ? 'billable-expenses' : null)
   const canMark = state.actor.can.record && ['owner', 'bookkeeper', 'accountant'].includes(state.actor.role)
-  if (source.expense_invoice_id) return <small className="sub block">On invoice · {usd(source.expense_charge_cents)}</small>
+  if (source.expense_invoice_id) return <small className="sub block">On invoice · {moneyText(source.expense_charge_cents)}</small>
   const marked = source.expense_revision && source.expense_eligible && (!bank || source.expense_current)
   return <>
-    {marked && <small className="sub block">Waiting for invoice · {usd(source.expense_charge_cents)}</small>}
+    {marked && <small className="sub block">Waiting for invoice · {moneyText(source.expense_charge_cents)}</small>}
     {source.expense_revision && !marked && <small className="sub block">Expense posting changed. Review the source before billing.</small>}
     {canMark && !!source.expense_eligible && (editing
       ? <Form label="Save billable expense" submit={fields => command(bank ? 'bank-line.mark-billable' : 'bill.mark-line-billable', {

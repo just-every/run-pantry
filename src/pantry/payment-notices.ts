@@ -4,7 +4,7 @@ import { runtimeBindings, type Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { authority, must, ownerEmail, pantry, who, type Actor } from './access'
 import { bankAuthority } from './access-policy/banks'
-import { now, requireThat, text, uid, usd, type Data } from './core'
+import { now, requireThat, text, uid, moneyText, type Data } from './core'
 import { all, audit, guard, one, q, run, type Sql } from './db'
 import { customerRecipients } from './customer-profile'
 import { sendingSettings } from './delivery'
@@ -56,10 +56,10 @@ async function sendNotice(env: Bindings, db: D1Database, source: Source, recipie
   const amount = payment?.amount_cents ?? session?.amount_cents
   const method = session ? `${session.method === 'card' ? safe(session.method_brand, 60) || 'Card' : safe(session.method_bank, 100) || 'Bank account (ACH)'}${/^\d{4}$/.test(session.method_last4) ? ` ending ${session.method_last4}` : ''}` : `${safe(payment?.method, 60) || 'Recorded payment'}${/^\d{4}$/.test(payment?.card_last4) ? ` ending ${payment!.card_last4}` : ''}`
   const discounts = await all(db, 'SELECT number,total_cents,early_reversal_id FROM pt_invoices WHERE credit_for=? AND early_discount=1', inv.id)
-  const discount = discounts.filter(d => source.kind === 'returned' ? d.early_reversal_id : !d.early_reversal_id).map(d => `Early-payment discount ${source.kind === 'returned' ? 'reversed' : 'applied'}: ${usd(d.total_cents)} (${d.number}).`).join('\n')
+  const discount = discounts.filter(d => source.kind === 'returned' ? d.early_reversal_id : !d.early_reversal_id).map(d => `Early-payment discount ${source.kind === 'returned' ? 'reversed' : 'applied'}: ${moneyText(d.total_cents)} (${d.number}).`).join('\n')
   const title = source.kind === 'receipt' ? 'Payment receipt' : source.kind === 'processing' ? 'Payment received, processing' : 'Payment returned: invoice open again'
   const subject = `${title}: invoice ${inv.number} from ${business}`
-  const body = `${business}\nInvoice ${inv.number}\n\n${title}.\nAmount: ${usd(amount)}\nMethod: ${method}\nDate: ${payment?.payment_date ?? session?.updated_at?.slice(0, 10)}\n${discount ? discount + '\n' : ''}Remaining balance: ${usd(inv.open_cents)}\n${source.kind === 'processing' ? '\nYour bank payment is processing. It does not count as paid until it succeeds.\n' : ''}${source.kind === 'returned' ? `\nYour bank payment was returned${session?.return_code ? ` (${safe(session.return_code, 20)})` : ''}${session?.return_reason ? ': ' + safe(session.return_reason, 300) : '.'} The invoice is open again. Please contact ${business} to arrange payment.\n` : ''}`
+  const body = `${business}\nInvoice ${inv.number}\n\n${title}.\nAmount: ${moneyText(amount)}\nMethod: ${method}\nDate: ${payment?.payment_date ?? session?.updated_at?.slice(0, 10)}\n${discount ? discount + '\n' : ''}Remaining balance: ${moneyText(inv.open_cents)}\n${source.kind === 'processing' ? '\nYour bank payment is processing. It does not count as paid until it succeeds.\n' : ''}${source.kind === 'returned' ? `\nYour bank payment was returned${session?.return_code ? ` (${safe(session.return_code, 20)})` : ''}${session?.return_reason ? ': ' + safe(session.return_reason, 300) : '.'} The invoice is open again. Please contact ${business} to arrange payment.\n` : ''}`
   const id = uid(), actor = source.actor ? who(source.actor) : pantry('stripe')
   try {
     await run(db, [...state.fences, q("INSERT INTO pt_payment_notices(id,source_id,invoice_id,payment_id,kind,recipient,subject,status,sent_by,at) VALUES(?,?,?,?,?,?,?,'sending',?,?)", id, source.sourceId, inv.id, source.paymentId, source.kind, recipient, subject, actor.email, now())])

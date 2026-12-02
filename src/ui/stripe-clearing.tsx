@@ -1,6 +1,6 @@
 import { timeText } from './display-time'
 import { Link } from '@tanstack/react-router'
-import { Chip, Table, day, usd, type D } from './kit'
+import { Chip, Table, day, moneyText, type D } from './kit'
 import { Help } from './help'
 
 /** Stripe clearing as a status line on the Stripe payouts card (DD-3): whether the ledger's clearing
@@ -19,10 +19,10 @@ export function ClearingStatus({ value }: { value: D | null | undefined }) {
     <Help label="Clearing evidence">
       <p>This is the latest provider comparison, independent of the report date and cash/accrual display.</p>
       <Table heads={['Ledger clearing', 'Stripe available + pending', 'Difference']} figures={[0, 1, 2]}>
-        <tr><td className="fig">{usd(value.ledgerCents)}</td><td className="fig">{value.providerCents === null ? 'Not observed' : usd(value.providerCents)}</td><td className="fig">{value.differenceCents === null ? 'Not compared' : usd(value.differenceCents)}</td></tr>
+        <tr><td className="fig">{moneyText(value.ledgerCents)}</td><td className="fig">{value.providerCents === null ? 'Not observed' : moneyText(value.providerCents)}</td><td className="fig">{value.differenceCents === null ? 'Not compared' : moneyText(value.differenceCents)}</td></tr>
       </Table>
       <Table heads={['Provider item', 'Date', 'Activity', 'Net', 'Status', 'Reason']} figures={[3]} caption="Stripe clearing evidence" empty="No unmatched provider items.">
-        {waiting.map((item: D) => <tr key={item.id}><td>{item.id}{item.sourceId && <small className="sub block">{item.sourceId}</small>}</td><td>{day(item.date)}</td><td>{item.type}</td><td className="fig">{usd(item.netCents)}</td><td>{item.status}</td><td>{item.reason}{item.entryId && <> · <Link to="/app/reports" search={{ record: `entry:${item.entryId}` }}>Open posting</Link></>}</td></tr>)}
+        {waiting.map((item: D) => <tr key={item.id}><td>{item.id}{item.sourceId && <small className="sub block">{item.sourceId}</small>}</td><td>{day(item.date)}</td><td>{item.type}</td><td className="fig">{moneyText(item.netCents)}</td><td>{item.status}</td><td>{item.reason}{item.entryId && <> · <Link to="/app/reports" search={{ record: `entry:${item.entryId}` }}>Open posting</Link></>}</td></tr>)}
       </Table>
     </Help>
   </div>

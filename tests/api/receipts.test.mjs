@@ -228,6 +228,10 @@ test("CAPTURE-002 / CAPTURE-003 retains and reads forwarded PDF receipts with so
 
 async function captureLocalPdfEvidenceRefersToAStored(t) {
   const h = await harness(); t.after(() => h.close())
+  await h.command('entity.save', { legalName: 'Rivergum Studio', entityType: 'other', state: '', currency: 'AUD', fiscalYearStart: 7, taxMethod: 'accrual', booksStart: '2026-07-01' })
+  await h.command('chart.start', {})
+  const accountId = (await h.view('state')).accounts.find(a => a.code === '6200').id
+  const vendor = await h.command('contact.save', { kind: 'vendor', name: 'Brightline', defaultAccountId: accountId })
   const { address } = await h.command('receipt-address.create', { mailbox: 'receipts@books.example.test' })
   const attachment = selectablePdf([[[24, 350, 'Vendor: Brightline'], [24, 320, 'Date: 2026-09-08'],
     [24, 260, 'Total CAD 640.00'], [24, 230, 'Balance due CAD 0.00']]])
@@ -249,6 +253,26 @@ async function captureLocalPdfEvidenceRefersToAStored(t) {
   const original = await fetch(`${h.origin}/api/pantry/documents/${forwarded.file_document_id}`, { headers: { cookie: h.owner } })
   assert.equal(original.status, 200)
   assert.deepEqual(Buffer.from(await original.arrayBuffer()), attachment)
+
+  const { id: foreignId } = await capture(h, selectablePdf([[[24, 350, 'Vendor: Brightline'], [24, 320, 'Date: 2026-09-09'],
+    [24, 260, 'Total CAD 710.00']]]), { type: 'application/pdf', name: 'foreign-total.pdf', source: 'upload' })
+  const overview = at((await h.view('home?to=2026-09-30')).receipts.rows, r => r.id === foreignId)
+  const { groups } = await h.view('search?type=document&q=foreign-total.pdf')
+  const [document] = groups[0].records
+  assert.deepEqual([overview.total_cents, overview.currency, document.amount, document.currency], [71000, 'CAD', 71000, 'CAD'])
+
+  const ambiguous = await capture(h, selectablePdf([[[24, 350, 'Vendor: Brightline'], [24, 320, 'Date: 2026-09-08'],
+    [24, 260, 'Total $270.00']]]), { type: 'application/pdf', name: 'ambiguous-amount.pdf', source: 'upload' })
+  for (const [id, amount, issue] of [[forwarded.id, '640.00', /AUD.*CAD/], [ambiguous.id, '270.00', /Confirm the currency/]]) {
+    const before = at((await h.view('receipts')).review, r => r.id === id)
+    await h.command('receipt.vendor-confirm', { id, revision: before.revision, vendorId: vendor.id, vendorRevision: vendor.revision, confirm: true })
+    const r = at((await h.view('receipts')).review, r => r.id === id)
+    assert.match(r.draftProposal.currencyIssue, issue)
+    const refused = await h.command('receipt.draft-save', { id, revision: r.revision, kind: 'bill', date: '2026-09-08',
+      invoiceNumber: `BL-${amount}`, total: amount, lines: [{ description: 'Brightline services', accountId, amount }] }, h.owner, 409)
+    assert.match(refused.error, issue)
+  }
+  assert.deepEqual((await h.view('sales')).bills, [])
 }
 
 async function receiptsAnEmailForwardedToThePrivatePantry(t) {

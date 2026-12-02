@@ -1,5 +1,6 @@
-// Shared request facts and input parsing. Money is integer US cents and every
-// amount a person or agent sends is a decimal string the server converts exactly.
+// Shared request facts and input parsing. Money is integer cents of the workspace currency (../money.ts)
+// and every amount a person or agent sends is a decimal string the server converts exactly.
+import { formatMoney } from '../money'
 export type Data = Record<string, any>
 
 export class Fault extends Error {
@@ -94,10 +95,7 @@ export function list<T>(value: unknown, label: string, max = 500): T[] {
   return value as T[]
 }
 
-export function usd(c: number) {
-  const sign = c < 0 ? '-' : '', abs = Math.abs(c)
-  return `${sign}$${Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(abs % 100).padStart(2, '0')}`
-}
+export const moneyText = (c: number) => formatMoney(c)
 
 export async function sha256(bytes: Uint8Array | string) {
   const data = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : new Uint8Array(bytes)

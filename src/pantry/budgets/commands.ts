@@ -6,6 +6,7 @@ import { all, audit, changed, one, q, run } from '../db'
 import { generalLedger } from '../reports'
 import { csvRows } from '../statement-files'
 import type { Command } from '../context'
+import { homeCurrency } from '../../money'
 
 export function monthAt(start: string, offset: number) {
   const [year, month] = start.split('-').map(Number)
@@ -60,14 +61,14 @@ const save: Command = { need: 'record', async run(c, b) {
   } else if (b.csv !== undefined) {
     const rows = csvRows(text(b.csv, 'CSV', 1_000_000)), head = rows.shift()?.map(x => x.trim().toLowerCase()) ?? []
     const indices = ['account', 'month', 'amount'].map(k => head.indexOf(k))
-    requireThat(indices.every(i => i >= 0), 'CSV columns are Account,Month,Amount; Account is the chart code and Amount is signed USD')
+    requireThat(indices.every(i => i >= 0), 'CSV columns are Account,Month,Amount; Account is the chart code and Amount is signed, in the book currency')
     cells = rows.map((r, i) => {
       const a = byCode.get(r[indices[0]].trim()); requireThat(a, `CSV row ${i + 2}: unknown account code`)
       return { class_name:head.includes('class')?r[head.indexOf('class')].trim():'',location_name:head.includes('location')?r[head.indexOf('location')].trim():'',account_id: a.id, month: budgetMonth(r[indices[1]]), amount_cents: cents(r[indices[2]], `Row ${i + 2} amount`, { signed: true, zero: true }) }
     }); source = 'csv'
   } else if (b.easel !== undefined) {
     const plan = b.easel
-    requireThat(plan && plan.calculation?.currency === 'USD' && Array.isArray(plan.calculation.cells) && Array.isArray(plan.lines), 'Import a USD Easel scenario response with lines and calculation.cells')
+    requireThat(plan && plan.calculation?.currency === homeCurrency() && Array.isArray(plan.calculation.cells) && Array.isArray(plan.lines), `Import a ${homeCurrency()} Easel scenario response with lines and calculation.cells`)
     requireThat(b.mapping && typeof b.mapping === 'object', 'Map every Easel line to a Pantry income or expense account')
     const knownLines = new Set(plan.lines.map((line: Data) => line.id)), aggregate = new Map<string, Data>()
     for (const cell of plan.calculation.cells) {

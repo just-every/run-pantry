@@ -1,7 +1,7 @@
 import { jsonFields, resource } from './model'
 
 export const catalogResources = [
-  resource('business', 'business:read', 'pt_entity', 'CAST(id AS TEXT) AS id,legal_name,entity_type,state,currency,fiscal_year_start,book_basis,tax_method,books_start,revision', {}, 'Business accounting identity and reporting calendar; owner security/policy settings excluded.'),
+  resource('business', 'business:read', 'pt_entity', 'CAST(id AS TEXT) AS id,legal_name,entity_type,state,book_currency AS currency,fiscal_year_start,book_basis,tax_method,books_start,revision', {}, 'Business accounting identity and reporting calendar; owner security/policy settings excluded.'),
   resource('accounts', 'accounts:read', 'pt_accounts', 'id,code,name,type,subtype,description,active,suspense,revision', { code: 'code', name: 'name', type: 'type', active: 'active' }, 'Chart of accounts, including inactive and suspense accounts.'),
   resource('tax-codes', 'tax-codes:read', 'pt_tax_codes', 'id,COALESCE(retired_name, name) AS name,state,rate_milli_percent,account_id,active,revision,early_treatment,early_treatment_revision,early_treatment_reason', { name: 'name', state: 'state', active: 'active' }, 'Tax rates and recorded early-discount treatment; no policy mutation.'),
   resource('items', 'items:read', 'pt_items', 'id,name,kind,description,sku,rate_cents,income_account_id,tax_category,tax_code,active,revision,created_at', { name: 'name', sku: 'sku', kind: 'kind', active: 'active' }, 'Sellable item catalog and accounting defaults.'),

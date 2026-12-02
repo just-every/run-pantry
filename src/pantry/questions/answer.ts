@@ -6,7 +6,7 @@
 // a yes. Nothing is ever filed without the owner's answer.
 import type { Bindings } from '../../auth.server'
 import { authority, allowed, who, type Person } from '../access'
-import { date, now, optionalText, requireThat, text, uid, usd, type Data } from '../core'
+import { date, now, optionalText, requireThat, text, uid, moneyText, type Data } from '../core'
 import { all, audit, changed, guard, one, periodOpen, q, run, type AuditActor, type Sql } from '../db'
 import { documentInsert } from '../contacts'
 import { journalReceiptOutstanding } from '../receipts/attachments'
@@ -115,11 +115,11 @@ export function effectMessage(e: Data) {
     const byId = new Map(before.map(r => [r.id ?? r.state, r])), toId = new Map(after.map(r => [r.id ?? r.state, r]))
     return [...new Set([...byId.keys(), ...toId.keys()])].map(id => {
       const was = byId.get(id), next = toId.get(id), from = was?.[field] ?? 0, to = next?.[field] ?? 0
-      return from === to ? '' : `${(next ?? was)!.name ?? id}: ${usd(from)} → ${usd(to)}`
+      return from === to ? '' : `${(next ?? was)!.name ?? id}: ${moneyText(from)} → ${moneyText(to)}`
     }).filter(Boolean).join('; ') || 'no change'
   }
   const opening = changedRows(b.nextOpening.rows, a.nextOpening.rows, 'net')
-  return ` Correction date ${e.date}. Net income ${usd(b.profitAndLoss.netIncome)} → ${usd(a.profitAndLoss.netIncome)}; trial balance debits ${usd(b.trialBalance.debit)} → ${usd(a.trialBalance.debit)} and credits ${usd(b.trialBalance.credit)} → ${usd(a.trialBalance.credit)}; assets ${usd(b.balanceSheet.totalAssets)} → ${usd(a.balanceSheet.totalAssets)}, liabilities ${usd(b.balanceSheet.totalLiabilities)} → ${usd(a.balanceSheet.totalLiabilities)}, equity ${usd(b.balanceSheet.totalEquity)} → ${usd(a.balanceSheet.totalEquity)}; cash change ${usd(b.cashFlow.netChange)} → ${usd(a.cashFlow.netChange)}; sales tax liability ${usd(b.salesTax.ledger.accounts.reduce((n: number, r: Data) => n + r.closing, 0))} → ${usd(a.salesTax.ledger.accounts.reduce((n: number, r: Data) => n + r.closing, 0))}; 1099 total ${usd(b.contractors.total)} → ${usd(a.contractors.total)}.` +
+  return ` Correction date ${e.date}. Net income ${moneyText(b.profitAndLoss.netIncome)} → ${moneyText(a.profitAndLoss.netIncome)}; trial balance debits ${moneyText(b.trialBalance.debit)} → ${moneyText(a.trialBalance.debit)} and credits ${moneyText(b.trialBalance.credit)} → ${moneyText(a.trialBalance.credit)}; assets ${moneyText(b.balanceSheet.totalAssets)} → ${moneyText(a.balanceSheet.totalAssets)}, liabilities ${moneyText(b.balanceSheet.totalLiabilities)} → ${moneyText(a.balanceSheet.totalLiabilities)}, equity ${moneyText(b.balanceSheet.totalEquity)} → ${moneyText(a.balanceSheet.totalEquity)}; cash change ${moneyText(b.cashFlow.netChange)} → ${moneyText(a.cashFlow.netChange)}; sales tax liability ${moneyText(b.salesTax.ledger.accounts.reduce((n: number, r: Data) => n + r.closing, 0))} → ${moneyText(a.salesTax.ledger.accounts.reduce((n: number, r: Data) => n + r.closing, 0))}; 1099 total ${moneyText(b.contractors.total)} → ${moneyText(a.contractors.total)}.` +
     `\nTrial balance changes: ${changedRows(b.trialBalance.rows, a.trialBalance.rows, 'net')}.` +
     `\nP&L changes: ${changedRows([...b.profitAndLoss.income, ...b.profitAndLoss.expenses], [...a.profitAndLoss.income, ...a.profitAndLoss.expenses], 'amount')}.` +
     `\nBalance sheet changes: ${changedRows([...b.balanceSheet.assets, ...b.balanceSheet.liabilities, ...b.balanceSheet.equity], [...a.balanceSheet.assets, ...a.balanceSheet.liabilities, ...a.balanceSheet.equity], 'amount')}.` +

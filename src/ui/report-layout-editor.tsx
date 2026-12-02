@@ -1,4 +1,5 @@
 import { Field, type D } from './kit'
+import { homeCurrency } from '../money'
 
 export const selectedOptions = (event: any): string[] => Array.from(event.target.selectedOptions, (o: any) => o.value).filter(Boolean)
 export const ROLES = ['accountant', 'bookkeeper', 'viewer', 'owner', 'sales', 'payables-clerk', 'time-only']
@@ -24,7 +25,7 @@ export function ReportLayoutEditor({ rows, setRows, accounts }: { rows: D[]; set
       </>}
       {r.kind === 'formula' && <>
         <Field label={`Row ${i + 1} formula`} name={`row-${i}-formula`} value={r.expression} onChange={(e: any) => change(i, { expression: e.target.value })} required hint={'Use row("reference") or account("account ID"), numbers, + - * / and parentheses. No code is executed.'} />
-        <Field label={`Row ${i + 1} unit`} name={`row-${i}-unit`} value={r.unit} onChange={(e: any) => change(i, { unit: e.target.value })} options={[{ value: 'money', label: 'USD amount' }, { value: 'ratio', label: 'Ratio' }, { value: 'percent', label: 'Percentage' }]} required />
+        <Field label={`Row ${i + 1} unit`} name={`row-${i}-unit`} value={r.unit} onChange={(e: any) => change(i, { unit: e.target.value })} options={[{ value: 'money', label: `${homeCurrency()} amount` }, { value: 'ratio', label: 'Ratio' }, { value: 'percent', label: 'Percentage' }]} required />
       </>}
       <button className="btn btn-link" type="button" onClick={() => setRows(rows.filter((_, n) => i !== n))}>Remove row {i + 1}</button>
     </fieldset>)}

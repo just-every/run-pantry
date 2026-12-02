@@ -8,6 +8,7 @@ import { contactTotals } from '../contact-totals'
 import { statementColumns } from '../statement-columns'
 import { addFormulaValues, compileFormula, exactFormulaValue, roundFormula, type FormulaExact } from './formula'
 import type { AccountSelection, CalculatedCustomReport, CalculatedCustomReportRow, CustomReportColumn, CustomReportDefinition, CustomReportLayoutRow, CustomReportDrillGraph, CustomReportDrillNode } from './types'
+import { homeCurrency } from '../../money'
 
 const SOURCES = ['profit-and-loss', 'balance-sheet', 'trial-balance', 'sales-by-customer', 'expenses-by-vendor']
 const COMPARISONS = ['single', 'prior-period', 'prior-year', 'months', 'quarters', 'ytd', 'customer', 'class', 'location', 'project']
@@ -128,24 +129,24 @@ export async function calculateCustomReport(db: D1Database, definition: CustomRe
   const dimension = await dimensionScope(db,d.filters?.dimension,d.filters?.dimensionValue)
   requireThat(!dimension || !['class','location','project'].includes(d.comparison??''), 'Choose dimension columns or a dimension filter, not both')
   const startMonth = Number(entity?.fiscal_year_start ?? 1)
-  const available: CustomReportColumn[] = [{ id: 'code', label: 'Code', unit: 'text' }, { id: 'name', label: 'Name', unit: 'text' }, { id: 'amount', label: d.source === 'trial-balance' ? 'Net (debit positive / credit negative) · USD' : 'Amount · USD', unit: 'money', from: d.from, to: d.to }]
+  const available: CustomReportColumn[] = [{ id: 'code', label: 'Code', unit: 'text' }, { id: 'name', label: 'Name', unit: 'text' }, { id: 'amount', label: d.source === 'trial-balance' ? `Net (debit positive / credit negative) · ${homeCurrency()}` : `Amount · ${homeCurrency()}`, unit: 'money', from: d.from, to: d.to }]
   const snapshots = new Map<string, SourceLine[]>()
   snapshots.set('amount', await sourceLines(db, d, d.from, d.to, basis, startMonth, accounts))
   const comparison = d.comparison ?? 'single'
   if (comparison !== 'single' && isStatement(d.source)) {
     const native = await statementColumns(db, d.source, comparison, d.from, d.to, startMonth, basis, dimension)
     for (const column of native.columns.filter(c => c.unit === 'money' && c.id !== 'change')) {
-      available.push({ ...column, label: `${column.label} · USD` })
+      available.push({ ...column, label: `${column.label} · ${homeCurrency()}` })
       snapshots.set(column.id, await sourceLines(db, d, column.from, column.to, basis, startMonth, accounts, ['customer','class','location','project'].includes(comparison) ? column.id : undefined))
     }
-    if (comparison === 'prior-period' || comparison === 'prior-year') available.push({ id: 'change', label: 'Change · USD', unit: 'money' }, { id: 'percent', label: 'Change (%)', unit: 'percent' })
+    if (comparison === 'prior-period' || comparison === 'prior-year') available.push({ id: 'change', label: `Change · ${homeCurrency()}`, unit: 'money' }, { id: 'percent', label: 'Change (%)', unit: 'percent' })
   }
   if(['class','location','project'].includes(comparison)&&!isStatement(d.source)){
     for(const scope of await dimensionScopes(db,comparison)){
-      available.push({id:scope.id,label:`${scope.value||'Unassigned'} · USD`,unit:'money',from:d.from,to:d.to})
+      available.push({id:scope.id,label:`${scope.value||'Unassigned'} · ${homeCurrency()}`,unit:'money',from:d.from,to:d.to})
       snapshots.set(scope.id,await sourceLines(db,d,d.from,d.to,basis,startMonth,accounts,scope.id))
     }
-    available.push({id:'total',label:'Total · USD',unit:'money',from:d.from,to:d.to})
+    available.push({id:'total',label:`Total · ${homeCurrency()}`,unit:'money',from:d.from,to:d.to})
     snapshots.set('total',await sourceLines(db,d,d.from,d.to,basis,startMonth,accounts,'total'))
   }
   available.push({ id: 'share', label: 'Share of absolute amounts (%)', unit: 'percent' })

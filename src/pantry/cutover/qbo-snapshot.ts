@@ -2,6 +2,7 @@
 import { date, requireThat, text, type Data } from '../core'
 import { amount } from './report'
 import { bankRecords, collector, type Account, type Package, type Parsed, type TbRow } from './source'
+import { homeCurrency } from '../../money'
 
 const TYPES: Record<string, [string, string]> = {
  Bank: ['asset', 'bank'], AccountsReceivable: ['asset', 'receivable'], OtherCurrentAsset: ['asset', 'other'], FixedAsset: ['asset', 'other'], OtherAsset: ['asset', 'other'],
@@ -48,7 +49,7 @@ export function parseQboSnapshot(p: Package): Parsed {
     return { name, email: party.PrimaryEmailAddr?.Address ?? '' }
   })
   const report = s.TrialBalance
-  requireThat(report?.Header?.EndPeriod === cutoverDate && report?.Header?.ReportBasis === 'Accrual' && report?.Header?.Currency === 'USD', 'Trial balance must be USD accrual at the cutover date')
+  requireThat(report?.Header?.EndPeriod === cutoverDate && report?.Header?.ReportBasis === 'Accrual' && report?.Header?.Currency === homeCurrency(), `Trial balance must be ${homeCurrency()} accrual at the cutover date`)
   const columns = report.Columns?.Column ?? [], debitAt = columns.findIndex((v: Data) => v.ColTitle === 'Debit'), creditAt = columns.findIndex((v: Data) => v.ColTitle === 'Credit')
   requireThat(debitAt >= 0 && creditAt >= 0, 'Intuit trial balance has no debit and credit columns')
   const tbRows: TbRow[] = []

@@ -5,7 +5,7 @@ import { DimensionReportPicker } from './dimensions'
 import { AskAccountant } from './ask-accountant'
 import { useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
-import { Action, Card, Chip, Field, Form, Loading, Metrics, Table, command, day, usd, useShared, useView, type D } from './kit'
+import { Action, Card, Chip, Field, Form, Loading, Metrics, Table, command, day, moneyText, useShared, useView, type D } from './kit'
 
 const METHODS = [{ value: 'check', label: 'Check' }, { value: 'ach', label: 'ACH' }, { value: 'wire', label: 'Wire' }, { value: 'cash', label: 'Cash' }, { value: 'card', label: 'Card (on a 1099-K)' }, { value: 'payment-network', label: 'Payment network, e.g. PayPal (on a 1099-K)' }]
 const METHOD: Record<string, string> = { unrecorded: 'Not recorded', check: 'Check', ach: 'ACH', wire: 'Wire', cash: 'Cash', card: 'Card', 'payment-network': 'Payment network' }
@@ -18,7 +18,7 @@ function status(c: D): [string, 'good' | 'warn' | 'bad' | 'neutral'] {
   if (c.miscBox && (c.wholeUnknown ?? c.unrecorded) > 0) return ['Set payment methods', 'warn']
   if (c.overThreshold) return [`${form} due`, 'warn']
   if (c.mayReach) return ['Set payment methods', 'warn']
-  return [`Under ${usd(c.filingThreshold)}`, 'neutral']
+  return [`Under ${moneyText(c.filingThreshold)}`, 'neutral']
 }
 
 function TinReveal({ id }: { id: string }) {
@@ -69,19 +69,22 @@ function Payments({ c, onDone }: { c: D; onDone: () => Promise<void> }) {
       <td>{p.method === 'unrecorded' && state.actor.can.record
         ? <select aria-label={`How the ${p.date} payment was made`} defaultValue="" onChange={async e => { if (e.target.value) { await command('payment.set-method', { id: p.id, method: e.target.value }); await onDone() } }}><option value="">Not recorded — choose…</option>{METHODS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
         : METHOD[p.method]}</td>
-      <td className="fig"><Link to="/app/reports" search={{ ...search, record: `payment:${p.id}` }}>{usd(p.amount)}</Link></td><td>{p.reversed ? 'Reversed' : p.counts ? 'Yes' : p.method === 'unrecorded' ? 'Not until the method is set' : 'No, reported on a 1099-K'}</td></tr>)}
+      <td className="fig"><Link to="/app/reports" search={{ ...search, record: `payment:${p.id}` }}>{moneyText(p.amount)}</Link></td><td>{p.reversed ? 'Reversed' : p.counts ? 'Yes' : p.method === 'unrecorded' ? 'Not until the method is set' : 'No, reported on a 1099-K'}</td></tr>)}
   </Table>
 }
 
 export function Contractors({ year, onYear }: { year: number; onYear: (y: number) => void }) {
   const search=useSearch({from:'/app/reports'}),scope=new URLSearchParams(search.dimension?{dimension:search.dimension,dimensionValue:search.dimensionValue??''}:{}).toString()
-  const { state } = useShared(), { data: r, error, reload } = useView<D>(`reports/contractors?year=${year}&${scope}`)
+  const { state } = useShared()
+  const supportsFiling = (state.settings.entity?.book_currency ?? 'USD') === 'USD'
+  const { data: r, error, reload } = useView<D>(supportsFiling ? `reports/contractors?year=${year}&${scope}` : null)
   const [selected, setSelected] = useState<string | null>(null), [adding, setAdding] = useState('')
   const thisYear = new Date().getFullYear()
   const years = [...new Set([year, thisYear - 2, thisYear - 1, thisYear])].sort((a, b) => a - b)
   const current = r?.contractors.find((c: D) => c.id === selected)
+  if (!supportsFiling) return <Card title="US contractor filing"><p>Form 1099 comparisons and filing downloads require USD books.</p></Card>
   // Each 1099 figure opens to the year's payments that make it.
-  const open = (id: string, metric: string, amount: number, wholeYear = false) => <Link to="/app/reports" search={{ ...search, ...(wholeYear ? { dimension: undefined, dimensionValue: undefined, split: undefined } : {}), report: 'contractors', year: String(year), line: JSON.stringify([id, metric]), record: undefined }} className="figure-link" onClick={e => e.stopPropagation()}>{usd(amount)}</Link>
+  const open = (id: string, metric: string, amount: number, wholeYear = false) => <Link to="/app/reports" search={{ ...search, ...(wholeYear ? { dimension: undefined, dimensionValue: undefined, split: undefined } : {}), report: 'contractors', year: String(year), line: JSON.stringify([id, metric]), record: undefined }} className="figure-link" onClick={e => e.stopPropagation()}>{moneyText(amount)}</Link>
   return <>
     <div className="callout"><div><strong>Review 1099 payments and W-9 details.</strong><span>Pantry totals check, ACH, wire and cash payments in the box assigned on each vendor’s contact. Card and payment-network payments are reported by the processor on Form 1099-K. After year end, use the 1099-NEC and 1099-MISC CSVs to prepare your filing.</span></div></div>
     <div className="inline-fields year-pick"><DimensionReportPicker /><DimensionSplitPicker /><div className="field inline"><label htmlFor="tax-year">Tax year</label><select id="tax-year" value={year} onChange={e => onYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></div></div>
@@ -90,13 +93,13 @@ export function Contractors({ year, onYear }: { year: number; onYear: (y: number
     {r?.dimension&&<p className="hint">Dimension subset: {r.dimension.label}. Payment figures below use the selected bank-line coding. Threshold decisions and filing figures always use each vendor’s whole year of payments.</p>}
     {!r ? <Loading error={error} what="1099 contractors" /> : <>
       <MissingW9 year={year} />
-      <Metrics items={[{ label: 'General threshold', value: usd(r.threshold), note: r.thresholdNote }, { label: 'Contractors', value: String(r.contractors.length), note: 'marked for 1099 reporting' }, { label: '1099-NEC forms due', value: String(r.forms.length), note: r.yearEnded ? <>file by {day(r.dueBy)}</> : 'so far this year' }]} />
+      <Metrics items={[{ label: 'General threshold', value: moneyText(r.threshold), note: r.thresholdNote }, { label: 'Contractors', value: String(r.contractors.length), note: 'marked for 1099 reporting' }, { label: '1099-NEC forms due', value: String(r.forms.length), note: r.yearEnded ? <>file by {day(r.dueBy)}</> : 'so far this year' }]} />
       <Card title={<>1099 contractors · {year} <Chip tone="info">Payment basis</Chip></>}>
           <Table heads={['Contractor', 'TIN', r.dimension?'Selected eligible-method payments':'Eligible-method payments', 'Card and networks (left out)', 'Method not recorded', r.dimension?'Whole-year status':'Status']} figures={[2, 3, 4]} empty="No vendor is marked as a 1099 contractor yet.">
             {r.contractors.map((c: D) => { const [label, tone] = status(c); return <tr key={c.id} tabIndex={0} className={selected === c.id ? 'selected' : ''} onClick={() => setSelected(c.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(c.id) }}>
               <td>{c.name}<AskAccountant subjectKind="report-line" subjectId={JSON.stringify({ report: 'contractors', line: c.id, from: `${year}-01-01`, to: `${year}-12-31`, basis: 'cash' })} label={`1099 contractor · ${c.name} · ${year}`} />{c.miscBox && <><br /><small>{c.miscBox.label}</small></>}</td><td className="nowrap">{c.tax?.tin ?? <Chip tone="warn">Missing</Chip>}</td><td className="fig">{open(c.id, 'box1', c.box1)}</td><td className="fig">{open(c.id, 'excluded', c.excluded)}</td><td className="fig">{open(c.id, 'unrecorded', c.unrecorded)}</td><td><Chip tone={tone}>{label}</Chip></td></tr> })}
           </Table>
-          {r.unmarked.length > 0 && <p className="hint">Review 1099 classification for these unmarked vendors who reached their box threshold: {r.unmarked.map((u: D, i: number) => <span key={u.id}>{i ? ', ' : ''}{u.name} ({open(u.id, 'box1', u.box1)} of {usd(u.filingThreshold)})</span>)}.</p>}
+          {r.unmarked.length > 0 && <p className="hint">Review 1099 classification for these unmarked vendors who reached their box threshold: {r.unmarked.map((u: D, i: number) => <span key={u.id}>{i ? ', ' : ''}{u.name} ({open(u.id, 'box1', u.box1)} of {moneyText(u.filingThreshold)})</span>)}.</p>}
       </Card>
       <div className="split split-wide-left">
         <div className="stack">
@@ -114,14 +117,14 @@ export function Contractors({ year, onYear }: { year: number; onYear: (y: number
       <Card title={`1099-NEC forms for ${year}`}>
         {!r.yearEnded ? <p>The {year} forms are ready after December 31, {year}. Until then the figures above are this year's payments so far.</p> : <>
           <p>Due to recipients and the IRS by {day(r.dueBy)}. Box 4 is $0.00: Pantry records no backup withholding.</p>
-          <Table heads={['Recipient', 'TIN', 'Box 1 nonemployee compensation', 'Box 4 federal income tax withheld', 'Ready to file']} figures={[2, 3]} empty={`No contractor reached ${usd(r.threshold)} in ${year}.`}>
-            {r.forms.map((f: D) => <tr key={f.id}><td>{f.name}</td><td className="nowrap">{f.tin ?? 'Missing'}</td><td className="fig">{open(f.id, 'box1', f.box1)}</td><td className="fig">{usd(f.box4)}</td><td>{f.ready ? <Chip tone="good">Ready</Chip> : <Chip tone="bad">Review details and withholding</Chip>}</td></tr>)}
+          <Table heads={['Recipient', 'TIN', 'Box 1 nonemployee compensation', 'Box 4 federal income tax withheld', 'Ready to file']} figures={[2, 3]} empty={`No contractor reached ${moneyText(r.threshold)} in ${year}.`}>
+            {r.forms.map((f: D) => <tr key={f.id}><td>{f.name}</td><td className="nowrap">{f.tin ?? 'Missing'}</td><td className="fig">{open(f.id, 'box1', f.box1)}</td><td className="fig">{moneyText(f.box4)}</td><td>{f.ready ? <Chip tone="good">Ready</Chip> : <Chip tone="bad">Review details and withholding</Chip>}</td></tr>)}
           </Table>
           {r.forms.length > 0 && <FilingDownloads year={year} wholeYear={!!r.dimension} form="1099-NEC" />}
         </>}
       </Card>
       <Card title={`1099-MISC forms for ${year}`}>
-        <p>The general threshold applies to rents and other income. The threshold for attorney gross proceeds is {usd(r.attorneyProceedsThreshold)}.</p>
+        <p>The general threshold applies to rents and other income. The threshold for attorney gross proceeds is {moneyText(r.attorneyProceedsThreshold)}.</p>
         {!r.yearEnded ? <p>The {year} forms are available after December 31, {year}.</p> : <>
           <Table heads={['Recipient', 'TIN', 'W-9 status', ...r.miscBoxes.map((box: D) => box.label), 'Ready to file']} figures={[3, 4, 5]} empty={`No vendor reached a supported 1099-MISC box threshold in ${year}.`}>
             {r.miscForms.map((f: D) => <tr key={f.id}><td>{f.name}</td><td className="nowrap">{f.tin ?? 'Missing'}</td><td>{f.w9Certified ? 'Certified in Pantry' : 'No certification in Pantry'}</td>{r.miscBoxes.map((box: D) => <td key={box.code} className="fig">{f.box.code === box.code ? open(f.id, 'box1', f.amount, true) : '—'}</td>)}<td>{f.ready ? <Chip tone="good">Ready</Chip> : <Chip tone="bad">{f.unknownMethods ? 'Set payment methods' : 'Review details and withholding'}</Chip>}</td></tr>)}
