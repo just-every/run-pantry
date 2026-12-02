@@ -7,6 +7,7 @@ import { date, now, optionalText, requireThat, sha256, text, uid, Fault, type Da
 import { all, audit, changed, guard, one, q, run, type Sql } from './db'
 import type { Command, Context } from './context'
 import { setHomeCurrency, workspaceCurrency, WORKSPACE_CURRENCIES } from '../money'
+import { accountingPrefill } from './first-run'
 
 // The US legal profile: these entity types and states are US law. A business outside the US chooses
 // 'other' and no state; its currency is the workspace currency below, never implied by the profile.
@@ -197,6 +198,7 @@ export async function settingsView(c: Context): Promise<Data> {
     issuingLimits: await limitsView(c.db, c.actor),
     rolePrivacy: owner ? await privacyView(c.db) : [],
     entity: await entity(c.db),
+    accountingPrefill: c.env.RER_DEMO === '1' ? null : accountingPrefill(),
     members: owner ? await all(c.db, 'SELECT * FROM pt_members ORDER BY email') : [],
     agents: owner ? await all(c.db, 'SELECT id, name, created_by, created_at, active FROM pt_agents ORDER BY created_at') : [],
     monthCloseSchedules: owner ? await all(c.db, 'SELECT agent_id, period, enabled FROM pt_month_close_schedules ORDER BY period, agent_id') : [],

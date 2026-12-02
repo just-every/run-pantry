@@ -956,7 +956,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "5551db50001eedd81b07373728ece9268d493023bbd4c656f11e7ee9159eda9c",
+      "sha256": "41de9fb99975ab0b25a580ece56ad89642f616cd0dcd52509b23ae066c0929ab",
       "executable": false
     },
     "packaging.json": {
@@ -964,7 +964,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "cefc0d0fdeb59620d86df5d78e0216a7b725c1e654bda61bfe0d4e5212423340",
+      "sha256": "c452f71f659b5f2f5fc59fa553f739697551afafc5ec5e0b4ab9e385be382302",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1196,7 +1196,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "d920a5986554bd90954e0e766be0c1109a43acc84d47c97740713ca461c7e456",
+      "sha256": "55258cef3253aa0c5225eb93b290c7eb3d259a1ed62914f92d5a6200c9cce47a",
       "executable": false
     },
     "release-assets/pantry-home.webp": {
@@ -2217,6 +2217,10 @@
     },
     "src/family/accounting/README.md": {
       "sha256": "84abac66e4a87409fe44223296a73279af8284cc6921e072ad751f1b8927e4c8",
+      "executable": false
+    },
+    "src/first-run.json": {
+      "sha256": "4d58df4a763fd8e53cdf8007e0f87efe82db38abfaa5cae948d071bc1cd3af23",
       "executable": false
     },
     "src/foundation/runtime/icon-head.ts": {
@@ -4539,6 +4543,10 @@
       "sha256": "77afa0587a0212f7d407a90fb5fd5e74ae4f59fe7243f7a0a5f208f9681485c8",
       "executable": false
     },
+    "src/pantry/billing-home.ts": {
+      "sha256": "f315b597fade1e5437ab4a5f2aac26494060229cf6f18f7cd0939175812e9a54",
+      "executable": false
+    },
     "src/pantry/budgets/commands.ts": {
       "sha256": "8739bc961142cd6c98dcaf7e432ddd5bd3fa402ebeebf516ab0bf9dd0eff10c7",
       "executable": false
@@ -4836,7 +4844,7 @@
       "executable": false
     },
     "src/pantry/delivery.ts": {
-      "sha256": "9ccda5c295e083867bb8042d582962633a48e8238276acfeb28d17ef5a7aba5d",
+      "sha256": "2e449acdefe777b6245733f32003cbf91f615a9a08ae45cb2f9e41f80491d6cc",
       "executable": false
     },
     "src/pantry/deposit-confirm.ts": {
@@ -5141,6 +5149,10 @@
     },
     "src/pantry/feeds/webhook.ts": {
       "sha256": "6a194c6fc71ef233b06be471db767c6a7ae672ede9b5e9a37c02ed4132ea81b8",
+      "executable": false
+    },
+    "src/pantry/first-run.ts": {
+      "sha256": "ecaf84d71be09b9669664ad63c35ae67cc9980a44bacf113f3edfe28312e1c0b",
       "executable": false
     },
     "src/pantry/gusto/client.ts": {
@@ -5780,7 +5792,7 @@
       "executable": false
     },
     "src/pantry/settings.ts": {
-      "sha256": "4d518cf341dffd80ae62b32433b849f46a6edfcb45a2694e3722b7c814cb597a",
+      "sha256": "dd96a6873b41e7f074a2bb2afb7c1aa4b374c6cf713dc88c2fec71ee431c08fe",
       "executable": false
     },
     "src/pantry/standing/index.ts": {
@@ -6228,7 +6240,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "43f2f74241ce099283c5c33470024fe3032a6fb5a4aa4622723bb1fa20eecf13",
+      "sha256": "6153e38f68025dac8c81b941c807c8adf7a9ff9c83935f88d27dec92d82a075b",
       "executable": false
     },
     "src/signout.server.ts": {
@@ -6516,7 +6528,7 @@
       "executable": false
     },
     "src/ui/business-settings.tsx": {
-      "sha256": "3d0d5c07a9c50d0058a5d57790f3d4b11b7a35f8a4f246f07888db33174b0111",
+      "sha256": "61732f94011b25f3cf4ff6f92cc930279142604742a1c3ae630d5efb562ab1de",
       "executable": false
     },
     "src/ui/capture-approval-rules.tsx": {
@@ -6720,7 +6732,7 @@
       "executable": false
     },
     "src/ui/invoicing-settings.tsx": {
-      "sha256": "5b0166669b3c1604bfd7ac4f51c0ea3d36dd55602b8bb8ab8de8eab1feecd5c9",
+      "sha256": "4b0c7dadb02121084e0712e7c06823052e98af43934e780591a9144bc093dd88",
       "executable": false
     },
     "src/ui/issuing-limits.tsx": {
@@ -6780,7 +6792,7 @@
       "executable": false
     },
     "src/ui/overview.tsx": {
-      "sha256": "612425dcdb55d8bdebc6cdff86e8f7b4c2e7c89e0df66c4c18ea2b751c8027c0",
+      "sha256": "0536ce7478f68043ba861cfb65ab43daaafe776578307b14e46c4ae35e2e32f6",
       "executable": false
     },
     "src/ui/owner-menu.tsx": {
@@ -7145,6 +7157,14 @@
     },
     "tests/api/feeds.test.mjs": {
       "sha256": "1ddc9b1a4b0de7c2812f9d4e79914e240299f19891314a1abb8e54c26bb90557",
+      "executable": false
+    },
+    "tests/api/first-run-worker.ts": {
+      "sha256": "d82f71d33be9c647cbd2217292f55c9ba33800ba4d5e04f17a0c654a7c5e079f",
+      "executable": false
+    },
+    "tests/api/first-run.test.mjs": {
+      "sha256": "d21ef79923c87d5983eb810a90c2a0e98eaac58850d32fb3c7065e69bf1368ee",
       "executable": false
     },
     "tests/api/harness.mjs": {

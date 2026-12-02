@@ -1,0 +1,9 @@
+{
+  "opens": "the billing help page at / for customers and the books overview at /app after staff sign in and the owner confirms setup",
+  "takes": {
+    "name": { "label": "business name for the accounting setup" },
+    "currency": { "label": "currency for the accounting setup" },
+    "timeZone": { "label": "invoice reminder time zone" },
+    "email": { "label": "public billing contact and invoice reply-to address" }
+  }
+}

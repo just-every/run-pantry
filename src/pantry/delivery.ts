@@ -152,7 +152,7 @@ const saveSending: Command = { need: 'owner', async run(c, b) {
   const subject = reminderWording(b.reminderSubject, 'Reminder subject', 200, current.reminder_subject)
   const body = reminderWording(b.reminderBody, 'Reminder body', 5000, current.reminder_body)
   const zone = text(b.timeZone, 'Time zone')
-  requireThat(ZONES.includes(zone), 'Choose a US time zone')
+  requireThat(zone === current.time_zone || ZONES.includes(zone), 'Choose a US time zone')
   const replyTo = optionalText(b.replyTo, 'Reply-to address', 254).toLowerCase()
   requireThat(!replyTo || /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(replyTo), 'Enter a valid reply-to address')
   const on = b.remindersOn === true || b.remindersOn === 'true' || b.remindersOn === 'on'
@@ -173,7 +173,9 @@ export const deliveryCommands: Record<string, Command> = {
 export async function sendingView(env: Bindings, db: D1Database) {
   const e = runtimeBindings(env), mailer = operatorMail(e)
   const mail = !mailer || mailOff(e) ? 'none' : e.MAIL_PROVIDER === 'development' || e.RER_DEMO === '1' ? 'local' : 'ready'
-  return { ...(await sendingSettings(db)), zones: ZONES, mail, from: mail === 'ready' ? e.MAIL_FROM ?? '' : '', ownerEmail: await ownerEmail(db, env) }
+  const settings = await sendingSettings(db)
+  const zones = [...new Set([...ZONES, settings.time_zone])]
+  return { ...settings, zones, mail, from: mail === 'ready' ? e.MAIL_FROM ?? '' : '', ownerEmail: await ownerEmail(db, env) }
 }
 
 export async function deliveriesView(db: D1Database) {
