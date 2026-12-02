@@ -5,6 +5,9 @@ import { fakePlaid } from '../api/plaid.mjs'
 import { providerWorker } from './provider-worker.mjs'
 import { books } from './books.mjs'
 import { TOKEN } from './worker.mjs'
+import branding from '../../src/branding.json' with { type: 'json' }
+
+const questionsTitle = `Questions from ${branding.name}`
 
 test('REPORT-008 dashboard shows calculated balances and every waiting-work link opens its work at 1440 and 390; locking advances the date', async t => {
   const plaid = await fakePlaid()
@@ -36,11 +39,11 @@ test('REPORT-008 dashboard shows calculated balances and every waiting-work link
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     // The figures line shows the books' calculated cash, and the first question is answerable in the first screen.
     await page.locator('.figures > div').filter({ hasText: 'Cash' }).getByText(data.cash.observed ? money.format(data.cash.total / 100) : 'No feed balance yet', { exact: true }).waitFor()
-    await expect(group('Questions from Pantry').locator('.attention-first').locator('button, label, textarea, select').filter({ visible: true }).first()).toBeInViewport()
+    await expect(group(questionsTitle).locator('.attention-first').locator('button, label, textarea, select').filter({ visible: true }).first()).toBeInViewport()
     await page.screenshot({ path: `/tmp/sx-pantry-r5-report008-dashboard-${width}.png`, fullPage: true })
     const destinations = [
       [() => group('Bank').getByRole('link', { name: /unmatched statement lines?$/ }), 'Transactions'],
-      [() => group('Questions from Pantry').getByRole('link').first(), 'Questions from Pantry'],
+      [() => group(questionsTitle).getByRole('link').first(), questionsTitle],
       [() => group('Sales & bills').getByRole('link', { name: /bills? to approve$/ }), 'Bills'],
       [() => group('Bank').getByRole('link', { name: /needs you to sign in again/ }), 'Transactions'],
       [() => page.getByRole('link', { name: /Overdue receivables/ }), 'Receivables aging'],
@@ -50,7 +53,8 @@ test('REPORT-008 dashboard shows calculated balances and every waiting-work link
     ]
     for (const [link, heading] of destinations) {
       await home(); await link().click()
-      await page.getByRole('heading', { name: new RegExp('^' + heading) }).waitFor()
+      const escapedHeading = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      await page.getByRole('heading', { name: new RegExp('^' + escapedHeading) }).waitFor()
     }
     await home()
     const through = page.locator('.figures > div').filter({ hasText: /^Books (up to date|locked) through/ })

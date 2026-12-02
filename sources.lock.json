@@ -7436,7 +7436,7 @@
       "executable": false
     },
     "tests/app/dashboard.test.mjs": {
-      "sha256": "a0d312d0a1c1d17d0bf7ab8a4dc8e5b7d6c86aaca4ee204b8618cb2a20f496c6",
+      "sha256": "161c22e82114ebb76120ab13156fd47cc790ae2bf512c358046e83f5106d7058",
       "executable": false
     },
     "tests/app/data001-journey.mjs": {
