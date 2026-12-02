@@ -112,7 +112,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "be041c03b5b67612e7e062db2cf23ef94ba4bda069fda38aedff18c344833120",
+      "sha256": "cc406f658919a2d0be6cc6a680af36b1560ea3f2e343d478e667a91f5eb431f1",
       "executable": false
     },
     "composition.lock.json": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "1e936b35ad2d1e341d77d30331842fe668644e8b7e95b6226ff7c3c307d48079",
+      "sha256": "f97cddbaaf85557a96be22f4028eeccc1cd48908ddc0b7e8a936fd2c37edd378",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -932,7 +932,7 @@
       "executable": false
     },
     "migrations/core/0126_workspace_currency.sql": {
-      "sha256": "37ad370b5235d7f692e800762d8ed5ba3eeced13df3b8a252e1f6997cbeb38f5",
+      "sha256": "1a97bc5b0e77d14c995728c5066bf6e44bec6dedf33d60f003f83172b0e1fcda",
       "executable": false
     },
     "migrations/rewrites.json": {
@@ -4408,7 +4408,7 @@
       "executable": false
     },
     "src/money.ts": {
-      "sha256": "8c6fecf304fbc500debe2aa2de84295e47f6c91fdd19df131d14d386c661aeef",
+      "sha256": "33bb87014b6055d2e3e76275962f74a3c3640b58b63461af6ca26337ed04cc5f",
       "executable": false
     },
     "src/pantry/access-policy/approvals.ts": {
@@ -4448,7 +4448,7 @@
       "executable": false
     },
     "src/pantry/agent-door/setup-status.ts": {
-      "sha256": "f8605b1ce22ffd88e5e8c5b38a22d7b26beaf44d4c9d4cc4f3e35e944568d0cc",
+      "sha256": "1a714707c27a239581b1ddd8604d12f54bc0bafc6ab7f5cf3257e3075f60e677",
       "executable": false
     },
     "src/pantry/api.ts": {
@@ -5204,7 +5204,7 @@
       "executable": false
     },
     "src/pantry/integrations/resources/catalog.ts": {
-      "sha256": "699c42921246946a8a12df4edf48071b0c98ca3d35729161fb37e68e4489e022",
+      "sha256": "a3a5c9fa8f2c0f82fd2e2b992fadeac61722ebf1609f6544a4dd6351c25944cb",
       "executable": false
     },
     "src/pantry/integrations/resources/definitions.ts": {
@@ -5780,7 +5780,7 @@
       "executable": false
     },
     "src/pantry/settings.ts": {
-      "sha256": "4d518cf341dffd80ae62b32433b849f46a6edfcb45a2694e3722b7c814cb597a",
+      "sha256": "273292a3255b3957c7e2fde2f368e9fc9b5bd24858fc8434ccb017a434985a1a",
       "executable": false
     },
     "src/pantry/standing/index.ts": {
@@ -5884,7 +5884,7 @@
       "executable": false
     },
     "src/pantry/stripe.ts": {
-      "sha256": "4ac3753ec97f369a64a7cca6ed5d531283833d73af78737b2cf0f145eff9d4f4",
+      "sha256": "0ba1dd50d36ed220d9aacc15672b48a1368032e72d6c3c2d7f3d575e9916e29e",
       "executable": false
     },
     "src/pantry/tax-readiness.ts": {
@@ -5960,7 +5960,7 @@
       "executable": false
     },
     "src/pantry/views.ts": {
-      "sha256": "dae589dafeb38c1289ee5ba83f28e231b1162a0a3256aa3f83166898746bd782",
+      "sha256": "4fb6a277d59834d43df0db9467caa7bd7beab8d00564d5e80f4ba7888186b885",
       "executable": false
     },
     "src/pantry/w9.ts": {
@@ -6516,7 +6516,7 @@
       "executable": false
     },
     "src/ui/business-settings.tsx": {
-      "sha256": "3d0d5c07a9c50d0058a5d57790f3d4b11b7a35f8a4f246f07888db33174b0111",
+      "sha256": "e93355e7f57e8d86acb92a6835763fe5a969613c5bf3ec3d441699d5022a3942",
       "executable": false
     },
     "src/ui/capture-approval-rules.tsx": {
@@ -6956,7 +6956,7 @@
       "executable": false
     },
     "src/ui/shell.tsx": {
-      "sha256": "25a15a9f21a9189b9608f39a936cb436939c1890ac45f6b460674dae5a19fafd",
+      "sha256": "30bf75454cf7792dcdab948e8cd25f045ff8ed311ceadca097f4bbb51943634e",
       "executable": false
     },
     "src/ui/statement-columns.tsx": {

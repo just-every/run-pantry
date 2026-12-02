@@ -25,7 +25,7 @@ export const setupStatus = defineTool({
     const state = await db.prepare(`SELECT
       EXISTS(SELECT 1 FROM oa_first_run WHERE singleton=1) AS ownerConfirmed,
       EXISTS(SELECT 1 FROM pt_entity WHERE id=1) AS accountingDetailsConfigured,
-      (SELECT currency FROM pt_entity WHERE id=1) AS currency,
+      (SELECT book_currency FROM pt_entity WHERE id=1) AS currency,
       (SELECT NULLIF(state, '') FROM pt_entity WHERE id=1) AS usState
     `).first<Record<string, any>>()
     return { result: {

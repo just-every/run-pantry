@@ -19,7 +19,7 @@ export function Shell() {
   const path = useRouterState({ select: s => s.location.pathname.replace(/\/$/, '') || '/app' })
   const [state, setState] = useState<D>(), [error, setError] = useState(''), [menu, setMenu] = useState(false)
   // Amounts render in the workspace currency, so it is set before the new state renders.
-  const reload = useCallback(async () => { try { const next = await api('state'); setHomeCurrency(next.settings.entity?.currency); setState(next); setError('') } catch (e) { setError((e as Error).message) } }, [])
+  const reload = useCallback(async () => { try { const next = await api('state'); setHomeCurrency(next.settings.entity?.book_currency); setState(next); setError('') } catch (e) { setError((e as Error).message) } }, [])
   useEffect(() => { void reload() }, [reload])
   const navigate = useNavigate(), menuButton = useRef<HTMLButtonElement>(null)
   const actor = state?.actor, offer = offered(actor), current = currentEntry(path), queue = state?.overview?.queue

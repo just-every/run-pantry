@@ -19,7 +19,7 @@ export async function entity(db: D1Database) {
 
 /** Load the workspace currency for this request, Cron tick or email before any amount is formatted. */
 export async function loadHomeCurrency(db: D1Database) {
-  setHomeCurrency((await one(db, 'SELECT currency FROM pt_entity WHERE id = 1'))?.currency)
+  setHomeCurrency((await one(db, 'SELECT book_currency FROM pt_entity WHERE id = 1'))?.book_currency)
 }
 
 export async function requireEntity(db: D1Database) {
@@ -35,7 +35,7 @@ const saveEntity: Command = { need: 'owner', async run(c, b) {
   requireThat(ENTITY_TYPES.includes(entityType), 'Choose an entity type')
   const state = optionalText(b.state, 'US state of organization')
   requireThat(state === '' || STATES.includes(state), 'Choose the US state the business is organized in, or none for a business outside the US')
-  const currency = (optionalText(b.currency, 'Currency', 3) || current?.currency || 'USD').toUpperCase()
+  const currency = (optionalText(b.currency, 'Currency', 3) || current?.book_currency || 'USD').toUpperCase()
   requireThat(workspaceCurrency(currency), `Currency is one of ${WORKSPACE_CURRENCIES.join(', ')}`)
   const fy = Number(b.fiscalYearStart)
   requireThat(Number.isInteger(fy) && fy >= 1 && fy <= 12, 'Fiscal year start must be a month (1–12)')
@@ -50,22 +50,22 @@ const saveEntity: Command = { need: 'owner', async run(c, b) {
     requireThat(current.books_start === booksStart || !posted, 'Books start cannot move once entries are posted', 409)
     // Amounts are stored as this currency's cents; changing it later would relabel every posted amount,
     // and dated foreign-amount rates are book-currency units per foreign unit.
-    requireThat(current.currency === currency || !posted, 'Currency cannot change once entries are posted', 409)
-    requireThat(current.currency === currency || !(await one(c.db, 'SELECT 1 FROM pt_currency_rates LIMIT 1')), 'Currency cannot change once foreign-amount rates are kept', 409)
+    requireThat(current.book_currency === currency || !posted, 'Currency cannot change once entries are posted', 409)
+    requireThat(current.book_currency === currency || !(await one(c.db, 'SELECT 1 FROM pt_currency_rates LIMIT 1')), 'Currency cannot change once foreign-amount rates are kept', 409)
   }
   // The same conditions hold inside the write, so a posting or Stripe connection that lands meanwhile refuses it.
   const fences: Sql[] = []
-  if (current && current.currency !== currency) fences.push(guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'posted') AND NOT EXISTS (SELECT 1 FROM pt_currency_rates)"))
+  if (current && current.book_currency !== currency) fences.push(guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'posted') AND NOT EXISTS (SELECT 1 FROM pt_currency_rates)"))
   if (currency !== 'USD') {
     requireThat(!(await one(c.db, 'SELECT 1 FROM pt_stripe WHERE id = 1')), 'Online payment through Stripe is US-dollar only today: disconnect Stripe before keeping the books in another currency', 409)
     fences.push(guard('NOT EXISTS (SELECT 1 FROM pt_stripe WHERE id = 1)'))
   }
   await run(c.db, [authority(c.actor, 'owner'), ...fences,
     current
-      ? q('UPDATE pt_entity SET legal_name = ?, entity_type = ?, state = ?, currency = ?, fiscal_year_start = ?, tax_method = ?, policies = ?, books_start = ?, revision = ?, updated_by = ?, updated_at = ? WHERE id = 1 AND revision = ?', legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at, current.revision)
-      : q("INSERT INTO pt_entity (id, legal_name, entity_type, state, currency, fiscal_year_start, book_basis, tax_method, policies, books_start, revision, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?, 'accrual', ?, ?, ?, ?, ?, ?)", legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at),
+      ? q('UPDATE pt_entity SET legal_name = ?, entity_type = ?, state = ?, book_currency = ?, fiscal_year_start = ?, tax_method = ?, policies = ?, books_start = ?, revision = ?, updated_by = ?, updated_at = ? WHERE id = 1 AND revision = ?', legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at, current.revision)
+      : q("INSERT INTO pt_entity (id, legal_name, entity_type, state, book_currency, fiscal_year_start, book_basis, tax_method, policies, books_start, revision, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?, 'accrual', ?, ?, ?, ?, ?, ?)", legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at),
     changed(),
-    audit(who(c.actor), current ? 'entity.update' : 'entity.create', 'entity', '1', { legalName: legal, entityType, state, currency, fiscalYearStart: fy, taxMethod, before: current, after: { id: 1, legal_name: legal, entity_type: entityType, state, currency, fiscal_year_start: fy, book_basis: 'accrual', tax_method: taxMethod, policies, books_start: booksStart, revision, updated_by: c.actor.email, updated_at: at } })])
+    audit(who(c.actor), current ? 'entity.update' : 'entity.create', 'entity', '1', { legalName: legal, entityType, state, currency, fiscalYearStart: fy, taxMethod, before: current, after: { id: 1, legal_name: legal, entity_type: entityType, state, book_currency: currency, fiscal_year_start: fy, book_basis: 'accrual', tax_method: taxMethod, policies, books_start: booksStart, revision, updated_by: c.actor.email, updated_at: at } })])
   setHomeCurrency(currency)
   return (await entity(c.db))!
 } }

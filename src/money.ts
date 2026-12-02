@@ -1,5 +1,5 @@
 // The workspace currency: every amount Pantry stores is an integer count of cents (minor units) of the
-// one currency the business chose at set-up (pt_entity.currency, USD until set). It is a label, not a
+// one currency the business chose at set-up (pt_entity.book_currency, USD until set). It is a label, not a
 // conversion: Pantry never converts the books. The server loads it per request, Cron tick and email
 // (loadHomeCurrency in pantry/settings.ts); the browser sets it from the books' state (ui/shell.tsx).
 let code = 'USD', symbol = '$'

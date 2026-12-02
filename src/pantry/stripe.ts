@@ -82,7 +82,7 @@ const connect: Command = { need: 'owner', async run(c, b) {
     url: `${origin}/api/pantry/stripe/webhook`, description: 'Pantry invoice payments', api_version: STRIPE_VERSION,
     enabled_events: STRIPE_PAYMENT_EVENTS,
   }) : null
-  const statements: Sql[] = [authority(c.actor, 'owner'), guard("COALESCE((SELECT currency FROM pt_entity WHERE id = 1), 'USD') = 'USD'")]
+  const statements: Sql[] = [authority(c.actor, 'owner'), guard("COALESCE((SELECT book_currency FROM pt_entity WHERE id = 1), 'USD') = 'USD'")]
   let bankId = existing?.bank_account_id, feeId = existing?.fee_account_id
   if (!bankId) {
     const ledger = uid()

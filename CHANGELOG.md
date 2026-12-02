@@ -6,7 +6,7 @@ Pantry keeps the books in the business's own currency. The owner or the business
 
 The US legal profile stays US and is named as such: the US state of organization is optional (empty outside the US), entity type has Other, and Stripe card, ACH, Terminal and autopay remain US-dollar only, so connecting Stripe is refused for non-USD books. The seed description, README and AGENTS.md say Pantry supports US businesses fully today and what an agent changes for another country. `pantry.setup.status` reports `currency` and `usState`.
 
-Add `0126_workspace_currency.sql`, which rebuilds `pt_entity` only to accept other currencies; existing books stay USD. Back up first, then apply it with rer setup or rer deploy.
+Add `0126_workspace_currency.sql`, which only adds `pt_entity.book_currency` (USD by default), so archives made before it still import; existing books stay USD. Back up first, then apply it with rer setup or rer deploy.
 
 ## 0.3.2 — 2026-12-01
 
