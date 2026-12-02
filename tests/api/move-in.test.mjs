@@ -13,6 +13,12 @@ async function cutoverPackage(overrides = {}) {
 }
 const count = async (h, table) => Number((await h.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n)
 
+test('PAN-16 native QuickBooks workbooks reconcile every row and replay without changes', async t => {
+  const h = await harness(); t.after(() => h.close())
+  await (await import('./qbo-workbooks.mjs')).qboWorkbookJourney(h, t)
+})
+
+
 test('PAN-16 a QuickBooks Online cutover is previewed, imported as staged records, undone or signed off by the accountant', async t => {
   await (await import('./qbo-journey.mjs')).qboApiJourney(t)
   const h = await harness(); t.after(() => h.close())

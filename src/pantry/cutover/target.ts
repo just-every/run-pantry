@@ -51,19 +51,20 @@ const conjunction = (parts: D1Sql[]): D1Sql => ({ sql: parts.map(p => `(${p.sql}
 
 /** A source's native adapter. Prefixes bound its inventory; a reviewed generic
  * spreadsheet may also update an explicitly matched existing native id. */
-export function targetsFor(prefix: string): D1TargetAdapter {
+export function targetsFor(prefix: string, extendedQboContacts = false): D1TargetAdapter {
+  const names = extendedQboContacts ? { ...KINDS, counterparty: { ...KINDS.counterparty, columns: [...KINDS.counterparty.columns, 'phone', 'address', 'billing_address', 'service_address'] } } : KINDS
   const IMPORTED = `id LIKE '${prefix}-%'`
-  const kinds = Object.entries(KINDS).filter(([kind]) => prefix === 'sheet' || !['item', 'spreadsheet-key'].includes(kind))
+  const kinds = Object.entries(names).filter(([kind]) => prefix === 'sheet' || !['item', 'spreadsheet-key'].includes(kind))
   return {
     async read(db, destination, kind, id) {
       if (kind === 'cutover') return readCutover(db, destination, id)
-      const k = KINDS[kind]
+      const k = names[kind]
       const r = await db.prepare(`SELECT * FROM ${k.table} WHERE id = ?`).bind(id).first<Record<string, unknown>>()
       return r ? { destination, targetKind: kind, targetId: id, revision: String(r.revision), value: pick(r, k.columns) as any } : undefined
     },
     matches(row, _destination, kind, id) {
       if (kind === 'cutover') return conjunction(cutoverParts(row, id))
-      const k = KINDS[kind]
+      const k = names[kind]
       if (!row) return sql(`NOT EXISTS (SELECT 1 FROM ${k.table} WHERE id = ?)`, id)
       const m = same(k.columns, row.value as any)
       return sql(`EXISTS (SELECT 1 FROM ${k.table} WHERE id = ? AND revision = ? AND ${m.where})`, id, row.revision, ...m.params)
@@ -81,8 +82,8 @@ export function targetsFor(prefix: string): D1TargetAdapter {
           sql(`INSERT INTO pt_cutovers (id, ${CUTOVER.join(', ')}, revision) VALUES (?, ${CUTOVER.map(() => '?').join(', ')}, ?) ON CONFLICT(id) DO UPDATE SET ${CUTOVER.map(c => `${c} = excluded.${c}`).join(', ')}, revision = excluded.revision`, row.targetId, ...CUTOVER.map(c => v.cutover[c] ?? null), row.revision),
         ]
       }
-      const k = KINDS[row.targetKind]
-      return [sql(`INSERT INTO ${k.table} (id, ${k.columns.join(', ')}, revision) VALUES (?, ${k.columns.map(() => '?').join(', ')}, ?) ON CONFLICT(id) DO UPDATE SET ${k.columns.map(c => `${c} = excluded.${c}`).join(', ')}, revision = excluded.revision`, row.targetId, ...k.columns.map(c => v[c] ?? null), row.revision), ...(row.targetKind === 'invoice' ? [...(prefix === 'sheet' ? [sql("DELETE FROM pt_invoice_documents WHERE invoice_id = ? AND basis = 'import'", row.targetId)] : []), ...importedInvoiceDocument(row.targetId)] : [])]
+      const k = names[row.targetKind]
+      return [sql(`INSERT INTO ${k.table} (id, ${k.columns.join(', ')}, revision) VALUES (?, ${k.columns.map(() => '?').join(', ')}, ?) ON CONFLICT(id) DO UPDATE SET ${k.columns.map(c => `${c} = excluded.${c}`).join(', ')}, revision = excluded.revision`, row.targetId, ...k.columns.map(c => v[c] ?? null), row.revision), ...(row.targetKind === 'invoice' ? [...(prefix === 'sheet' ? [sql("DELETE FROM pt_invoice_documents WHERE invoice_id = ? AND basis = 'import'", row.targetId)] : []), ...importedInvoiceDocument(row.targetId, extendedQboContacts)] : [])]
     },
     remove(_destination, kind, id) {
       if (kind === 'cutover') return [
@@ -90,7 +91,7 @@ export function targetsFor(prefix: string): D1TargetAdapter {
         sql("DELETE FROM pt_journal_lines WHERE entry_id = ? || '-entry'", id),
         sql("DELETE FROM pt_journal_entries WHERE id = ? || '-entry'", id),
       ]
-      return [...(kind === 'invoice' ? [sql("DELETE FROM pt_invoice_documents WHERE invoice_id = ? AND basis = 'import'", id)] : []), sql(`DELETE FROM ${KINDS[kind].table} WHERE id = ?`, id)]
+      return [...(kind === 'invoice' ? [sql("DELETE FROM pt_invoice_documents WHERE invoice_id = ? AND basis = 'import'", id)] : []), sql(`DELETE FROM ${names[kind].table} WHERE id = ?`, id)]
     },
     async list(db, destination) {
       const rows: TargetRow[] = []

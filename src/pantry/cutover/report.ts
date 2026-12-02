@@ -5,30 +5,41 @@
 import { cents, Fault, requireThat } from '../core'
 import { csvRows } from '../statement-files'
 
-export type Row = { row: number; group: string; cells: Record<string, string> }
+export type Row = { row: number; group: string; cells: Record<string, string>; error?: string; links?: string[] }
 export type Report = { title: string[]; header: string[]; rows: Row[] }
 
 /** Header cells compared without case or the asterisk Xero puts on required columns. */
 const lower = (s: string) => s.trim().toLowerCase().replace(/^\*/, '')
+const EXPORTED_AT = /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [a-z]+ \d{1,2}, \d{4} \d{1,2}:\d{2} [AP]M(?: .+)?$/i
 
-export function report(source: string, required: string[], label: string, hint: string): Report {
-  const all = csvRows(source)
-  const at = all.findIndex(r => required.every(h => r.some(c => lower(c) === h)))
+export function report(source: string, required: (string | string[])[], label: string, hint: string, mode?: 'list' | 'balance' | 'grouped'): Report {
+  return reportRows(csvRows(source).map((cells, i) => ({ cells, row: i + 1 })), required, label, hint, mode)
+}
+
+export function reportRows(all: { row: number; cells: string[]; error?: string; links?: string[] }[], required: (string | string[])[], label: string, hint: string, mode?: 'list' | 'balance' | 'grouped'): Report {
+  const at = all.findIndex(r => required.every(h => r.cells.some(c => (typeof h === 'string' ? lower(c) === h : h.includes(lower(c))))))
   if (at < 0) throw new Fault(400, `${label}: no header row with ${required.join(', ')}. ${hint}`)
-  const header = all[at].map(lower)
+  const header = Array.from(all[at].cells, c => lower(c ?? ''))
+  if (mode) {
+    const named = header.filter(Boolean)
+    requireThat(!all[at].error && new Set(named).size === named.length, `${label}: invalid or duplicate report headers`)
+  }
   const rows: Row[] = []
   let group = ''
   for (let i = at + 1; i < all.length; i++) {
-    const r = all[i], first = (r[0] ?? '').trim(), rest = r.slice(1).every(c => c.trim() === '')
-    if (/^total\b/i.test(first)) continue
-    if (rest && first) {
-      if (/basis/i.test(first) && /\d{4}/.test(first)) continue // QuickBooks' footer: "Accrual Basis Wednesday, October 1, 2026 09:12 AM"
+    const { cells: r, row, error, links } = all[i]
+    const first = (r[0] ?? '').trim(), rest = r.slice(1).every(c => !c?.trim())
+    const footer = rest && (/^(?:cash|accrual) basis\b/i.test(first) && /\d{4}/.test(first) || !!mode && EXPORTED_AT.test(first))
+    const total = mode ? /^total$/i.test(first) && mode !== 'list' || mode === 'grouped' && /^total for /i.test(first) : /^total\b/i.test(first)
+    if (!error && !links && (total || footer)) continue
+    if (!error && !links && rest && first && (!mode || mode === 'grouped' && !/^\d{1,4}[-/]/.test(first))) {
       group = first; continue
     }
-    if (r.every(c => c.trim() === '')) continue
-    rows.push({ row: i + 1, group, cells: Object.fromEntries(header.map((h, j) => [h, (r[j] ?? '').trim()])) })
+    if (!error && !links && r.every(c => !c?.trim())) continue
+    const width = Math.max(r.length, header.length)
+    rows.push({ row, group, error, links, cells: Object.fromEntries(Array.from({ length: width }, (_, j) => [header[j] || (j === 0 ? '' : `column ${j + 1}`), mode ? (r[j] ?? '') : (r[j] ?? '').trim()])) })
   }
-  return { title: all.slice(0, at).map(r => r.join(',').trim()).filter(Boolean), header, rows }
+  return { title: all.slice(0, at).map(r => r.cells.join(',').trim()).filter(Boolean), header, rows }
 }
 
 /** A report amount: "1,234.56", "$1,234.56", "(1,234.56)" or "-1,234.56"; blank is zero. */

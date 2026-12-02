@@ -68,7 +68,7 @@ import { reportPdf } from './report-pdf'
 import { closeCommands, closeState } from './close'
 import { continuousCheckCommands, continuousChecksView } from './continuous/run'
 import { proposalCommands, proposalsView, agentContext, fileProposal, proposal } from './proposals'
-import { moveInCommands, moveInView } from './cutover/commands'
+import { moveInCommands, moveInHistory, moveInView } from './cutover/commands'
 import { xeroRoutes } from './cutover/xero-attachments'
 import { basisOf, reportBasis, BASIS_LABEL } from './basis'
 import { reportFigure, type FigureQuery } from './report-figures'
@@ -280,6 +280,7 @@ view('proposals', async ctx => ({ proposals: await proposalsView(ctx.db) }))
 view('questions/record', async (ctx, c) => ({ questions: await questionThreads(ctx.db, (await all(ctx.db, 'SELECT * FROM pt_questions WHERE subject_kind = ? AND subject_id = ? ORDER BY asked_at', c.req.query('kind') ?? '', c.req.query('id') ?? '')).map(parseQuestion)) }))
 view('questions', async (ctx, c) => questionsView(ctx, c.req.query('q') || undefined))
 view('move-in', async ctx => moveInView(ctx))
+view('move-in/history', (ctx, c) => moveInHistory(ctx, c.req.query('after')))
 view('self-approved', async (ctx, c) => { must(ctx.actor, 'owner'); return { documents: await selfApprovedDocuments(ctx.db, day(c, 'day'), c.req.query('person') ?? '') } })
 view('activity', async (ctx, c) => activity(ctx.db, c.req.query()))
 view('exemptions', async ctx => exemptionView(ctx.db))

@@ -9,7 +9,7 @@ export type Rec = { kind: string; sourceId: string; payload: Data; artifact: str
 export type Account = { name: string; code: string; type: string; subtype: string; detail: string; description: string }
 export type TbRow = { className?:string;locationName?:string;projectName?:string;account: string; debit: number; credit: number; row: number }
 /** Something in the files that does not come in, with how many and why. */
-export type Left = { what: string; count: number; why: string }
+export type Left = { what: string; count: number; why: string; dataset?: string; row?: number; sourceId?: string }
 
 export type Parsed = {
   list: Rec[]; cutoverDate: string; tbRows: TbRow[]
@@ -24,7 +24,7 @@ export type Parsed = {
   notImported: Left[]
 }
 
-export type Package = { files: Record<string, { name: string; content: string; base64?: string }>; banks: Data[]; cutoverDate?: string }
+export type Package = { files: Record<string, { name: string; content: string; base64?: string; sheet?: string }>; banks: Data[]; cutoverDate?: string }
 
 export type Source = {
   key: 'quickbooks-online' | 'xero' | 'spreadsheet'
@@ -55,7 +55,7 @@ export function collector() {
   const out: Rec[] = []
   const refuse = (kind: string, artifact: string, row: number, reason: string, payload: Data = {}) => out.push({ kind, sourceId: `${artifact}:${row}`, payload: { ...payload, refused: reason }, artifact, row })
   const attempt = (kind: string, artifact: string, row: number, build: () => Data, sourceId: () => string) => {
-    try { const payload = build(); out.push({ kind, sourceId: sourceId(), payload, artifact, row }) } catch (e) { refuse(kind, artifact, row, (e as Error).message) }
+    try { const payload = build(); out.push({ kind, sourceId: sourceId(), payload, artifact, row }) } catch (e) { const id = sourceId(); refuse(kind, artifact, row, (e as Error).message, id ? { sourceId: id } : {}) }
   }
   return { out, refuse, attempt }
 }

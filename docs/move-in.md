@@ -1,6 +1,6 @@
 Pantry's move-in kits bring your books across from QuickBooks Online or Xero at a cutover date: the chart of accounts, customers and vendors, an accountant-approved trial balance, the open invoices and unpaid bills behind it, and a read-only history. From Xero, the files attached to those open invoices and bills come too. Zoho Books is not supported yet.
 
-Open **Move in from QuickBooks or Xero** under **More** and choose your old system.
+Open **Move in from QuickBooks or Xero** under **More** and choose your old system. For QuickBooks, extract the downloaded report ZIP and upload the original Excel workbooks. Preview shows row-level omissions and the tie-outs. After import, browse read-only QuickBooks history on the same screen.
 
 For your own CSV or Excel files, choose the **Spreadsheet** tab. This tested route brings in lists and an opening, without claiming support for another provider's export package or API.
 

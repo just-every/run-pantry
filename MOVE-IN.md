@@ -6,27 +6,33 @@ Pantry has three move-in kits on one shared core (`src/pantry/cutover/`): QuickB
 
 The QuickBooks Online kit takes a **cutover package** from QuickBooks Online (QBO): the chart, customers and vendors, an accountant-approved trial balance on the cutover date, the open invoices and unpaid bills behind its receivable and payable balances, and a general-ledger history kept read-only. It is built on Base's import kit (`src/modules/import-kit`): every upload is planned as a dry run, committed as one journaled import job with the exact uploaded bytes kept, and undone by the kit while nothing it wrote has changed.
 
-QBO's export help (Settings → Export data) describes reports and lists exported as Excel files in one .zip, attachments exported as a separate .zip, and points to third-party apps for a full backup. Pantry therefore moves balances and open items, not transaction history: the history file is kept for reference only.
+QuickBooks Online exports reports and lists to Excel. The Settings → Export data download puts selected reports and lists in a ZIP. Extract it locally and export any missing reports individually. The attachment ZIP has its own import path under **Document archive originals**. [Intuit’s export guide](https://quickbooks.intuit.com/learn-support/en-us/help-article/list-management/export-reports-lists-data-quickbooks-online/L1xleDrLp_US_en_US)
 
 ### The seven files
 
-Run each report in QBO for the cutover date and export it unchanged; save each Excel report as CSV (one sheet, values unchanged). This release reads CSV, not .xlsx. Pantry reads the layout those exports use: title rows (company, report name, date), one header row, data rows, a `TOTAL` row and a footer naming the basis and time; grouped reports put a group heading row before each group and a `Total for …` row after it.
+Export each report for the agreed cutover and upload its original `.xlsx` workbook. Pantry also accepts the earlier CSV form. The supplied report titles, headings, dates and totals stay in the original files. The Customer Contact List supports the classic and modern headers, including the modern customer full name, telephone, email and billing address columns. [Intuit’s list migration guide](https://quickbooks.intuit.com/learn-support/en-us/help-article/migrate-services/move-lists-quickbooks-online/L6v7AmS9l_US_en_US)
 
 | File | QBO report | Columns Pantry reads |
 | --- | --- | --- |
 | Account List | Reports → Account List | `Account #` (optional), `Full name` (or `Account`), `Type`, `Detail type`, `Description` |
-| Customer Contact List | Reports → Customer Contact List | `Customer`, `Email` |
-| Vendor Contact List | Reports → Vendor Contact List | `Vendor`, `Email` |
-| Trial Balance | Reports → Trial Balance, "As of" the cutover date | account name (first column), `Debit`, `Credit` |
-| Open Invoices | Reports → Open Invoices, as of the cutover date, grouped by customer | `Date`, `Num`, `Due date`, `Amount`, `Open balance` |
-| Unpaid Bills | Reports → Unpaid Bills, as of the cutover date, grouped by vendor | `Date`, `Num`, `Due date`, `Amount`, `Open balance` |
-| General Ledger | Reports → General Ledger for the history you want kept, grouped by account | `Date`, `Transaction Type`, `Num`, `Name`, `Memo/Description`, `Split`, `Amount` |
+| Customer Contact List | Reports → Customer Contact List | Customer name, email, phone, billing and shipping addresses |
+| Vendor Contact List | Reports → Vendor Contact List | Vendor name, email, phone and address |
+| Trial Balance | Reports → Trial Balance, “As of” the cutover date | Account name (first column), `Debit`, `Credit` |
+| Open Invoices | Reports → Open Invoices, as of the cutover date, grouped by customer | `Date`, `Num`, `Due date`, `Amount`, `Open balance`, optional memo |
+| Unpaid Bills | Reports → Unpaid Bills, as of the cutover date, grouped by vendor | `Date`, `Num`, `Due date`, `Amount`, `Open balance`, optional memo |
+| General Ledger | Reports → General Ledger, grouped by account | `Date`, `Transaction Type`, `Num`, `Name`, `Memo/Description`, `Split`, `Amount` |
+
+Customers, vendors and accounts shown with QuickBooks’ `(deleted)` suffix are carried as inactive. Open items carry the amount due and keep the original total in their memo. The invoice report memo stays in the owner’s books. The customer document shows the opening summary. Prior allocations, extra populated columns and workbook hyperlinks remain in the original reports, with a reason and row in the receipt. Ledger history is browsable on the **Move in** screen and kept read-only. Zero trial-balance rows create no opening journal line.
+
+The report package contains no QuickBooks staff login roster, roles or sign-in state. Pantry imports trading contacts without granting access or sending messages. Have the owner review the Manage Users roster separately when staff access is part of the handover. [Intuit’s Manage Users guide](https://quickbooks.intuit.com/learn-support/en-us/help-article/manage-users/add-manage-users-quickbooks-online/L1welhiJZ_US_en_US)
+
+An agent using the authorized operator session can call `POST /api/pantry/command/move-in.preview` with `source: "quickbooks-online"`, the seven `files` keyed as in [API.md](API.md), and the reconciled `banks` details. Each workbook is `{name, base64, sheet?}` with a single sheet selected by default. The response has `inputCounts`, accepted and refused counts, tie-outs, source-row reasons and a fingerprint. Pass the same inputs and the reviewed fingerprint to `move-in.commit`. If the job is `queued` or `applying`, repeat the same call to advance it. An identical completed upload returns the original job without reapplying it, including after sign-off. A conflicting duplicate is refused in preview. The browser uses the same commands.
 
 Account types map as: Bank → asset (bank); Accounts receivable (A/R) → asset (receivable control); Other Current Assets, Fixed Assets, Other Assets → asset; Accounts payable (A/P) → liability (payable control); Credit Card, Other Current Liabilities, Long Term Liabilities → liability; Equity → equity (detail type Retained Earnings → retained earnings); Other Current Liabilities with detail type Sales Tax Payable → sales tax liability; Income, Other Income → income; Cost of Goods Sold, Expenses, Other Expense → expense. Any other type is refused with its row. Accounts without a number get one in their type's range.
 
 For each Bank account on the trial balance, enter its bank, last four digits and **reconciled statement balance at cutover**; it must equal the trial balance. If it does not (outstanding cheques or deposits at cutover), clear or choose a cutover date where book and statement agree; outstanding items at cutover are not imported in this release.
 
-The synthetic files in [`fixtures/quickbooks-online`](fixtures/quickbooks-online) are written in this layout.
+The synthetic [Excel workbooks](fixtures/quickbooks-online-workbooks) and [CSV reports](fixtures/quickbooks-online) exercise both upload formats.
 
 ## Xero
 

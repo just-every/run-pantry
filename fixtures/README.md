@@ -12,6 +12,7 @@ inputs only; no real company's data is used.
   The trial balance's receivables and payables equal the open items, and its
   checking balance equals the reconciled statement balance, so the move-in
   tie-outs pass.
+- [QuickBooks Online workbooks](quickbooks-online-workbooks/) contain Brújula Field Services LLC’s seven synthetic report exports as Excel files, with Excel dates and numeric cells, a Pacific-time footer, inactive names, shared contact email, the same bill reference at distinct vendors, Unicode, multiline text, an unsupported invoice hyperlink and a partially settled invoice. The August 31, 2026 trial balance has seven rows (one zero), 24 chart accounts, 128 customers, 34 vendors, 42 open invoices, 25 unpaid bills and 360 historical lines. The bank detail supplied at review is separate. [Intuit’s report export guide](https://quickbooks.intuit.com/learn-support/en-us/help-article/list-management/export-reports-lists-data-quickbooks-online/L1xleDrLp_US_en_US)
 - `xero/`: Xero's standard exports for the same business moving from Xero at
   31 August 2026: the chart of accounts and contacts (Xero's CSV exports;
   contact columns Pantry does not read are left out), all sales invoices and

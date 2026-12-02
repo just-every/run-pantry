@@ -8,15 +8,25 @@ import { requireThat, text, moneyText, type Data } from '../core'
 import { idsFor, type Package, type Parsed, type Rec, type Source } from './source'
 
 export function readPackage(source: Source, b: Data): Package {
-  requireThat(b.files && typeof b.files === 'object', `Upload the ${source.name} export files`)
+  requireThat(b.files && typeof b.files === 'object' && !Array.isArray(b.files), `Upload the ${source.name} export files`)
   if (source.key === 'quickbooks-online' && b.files.apiSnapshot) {
+    requireThat(Object.keys(b.files).length === 1, 'Upload the QuickBooks API snapshot by itself')
     const f = b.files.apiSnapshot
     requireThat(typeof f.content === 'string' && f.content.length > 0 && f.content.length <= 8_000_000, 'Choose the complete QuickBooks API snapshot (up to 8 MB)')
     return { files: { apiSnapshot: { name: 'quickbooks-api-snapshot.json', content: f.content } }, banks: Array.isArray(b.banks) ? b.banks : [], cutoverDate: b.cutoverDate }
   }
+  if (source.key === 'quickbooks-online') {
+    const extra = Object.keys(b.files).filter(key => !source.files.includes(key))
+    requireThat(!extra.length, `Unsupported QuickBooks report slots: ${extra.join(', ')}. Use Document archives for separate attachments.`)
+  }
   const files: Package['files'] = {}
   for (const f of source.files) {
     const file = b.files[f]
+    if (source.key === 'quickbooks-online' && typeof file?.name === 'string' && /\.xlsx$/i.test(file.name)) {
+      requireThat(typeof file.base64 === 'string' && file.base64.length <= Math.ceil(2_000_000 / 3) * 4, `Upload the ${source.labels[f]} workbook (up to 2 MB)`)
+      files[f] = { name: text(file.name, 'File name', 200), content: '', base64: file.base64, ...(file.sheet === undefined ? {} : { sheet: text(file.sheet, 'Worksheet name', 31) }) }
+      continue
+    }
     requireThat(file && typeof file.content === 'string' && file.content.length > 0 && file.content.length <= 2_000_000, `Upload the ${source.labels[f]} export (CSV, up to 2 MB)`)
     files[f] = { name: text(file.name ?? `${f}.csv`, 'File name', 200), content: file.content }
   }
@@ -66,7 +76,7 @@ export function bundle(source: Source, p: Package, list: Rec[]): SourceBundle {
   return { records, diagnostics: [], artifacts: artifacts.filter((a, i) => artifacts.findIndex(b => b.name === a.name && b.sha256 === a.sha256) === i).map(a => ({ name: a.name, sha256: a.sha256, size: a.bytes.length, original: { status: 'available' as const, base64: a.base64 } })) }
 }
 
-export const mappingVersion = (source: Source, day: string) => `${source.prefix}-cutover-v1:${day}`
+export const mappingVersion = (source: Source, day: string) => `${source.prefix}-cutover-v${source.key === 'quickbooks-online' ? 2 : 1}:${day}`
 
 /** Native values: exactly the columns the target adapter reads back. */
 export function mapping(source: Source, r: Parsed, preparedBy: string): ImportMapping {
@@ -82,11 +92,13 @@ export function mapping(source: Source, r: Parsed, preparedBy: string): ImportMa
   return { version: mappingVersion(source, day), map(rec) {
     const x = rec.payload as Data
     if (x.refused) return { effects: [], rejection: x.refused }
-    if (rec.kind === 'account') return { effects: [{ targetKind: 'chart', targetId: ids.account(x.name), value: { code: code.get(x.name)!, name: x.name, type: x.type, subtype: x.subtype, description: x.description || x.detail, active: 1 } }] }
-    if (rec.kind === 'customer' || rec.kind === 'vendor') return { effects: [{ targetKind: 'counterparty', targetId: ids.contact(rec.kind, x.name), value: { kind: rec.kind, name: x.name, email: x.email, terms_days: 30, external_ref: from, active: 1 } }] }
+    if (rec.kind === 'account') return { effects: [{ targetKind: 'chart', targetId: ids.account(x.name), value: { code: code.get(x.name)!, name: x.name, type: x.type, subtype: x.subtype, description: x.description || x.detail, active: x.active ?? 1 } }] }
+    if (rec.kind === 'customer' || rec.kind === 'vendor') return { effects: [{ targetKind: 'counterparty', targetId: ids.contact(rec.kind, x.name), value: { kind: rec.kind, name: x.name, email: x.email, terms_days: 30, external_ref: from, active: x.active ?? 1, ...(source.key === 'quickbooks-online' ? {
+      phone: x.phone ?? '', address: rec.kind === 'vendor' ? x.address ?? '' : '', billing_address: rec.kind === 'customer' ? x.address ?? '' : '', service_address: x.serviceAddress ?? '',
+    } : {}) } }] }
     if (rec.kind === 'bank') return { effects: [{ targetKind: 'bank', targetId: ids.bank(x.account), value: { name: x.account, account_id: ids.account(x.account), institution: x.institution, number_last4: x.last4, routing: '', opening_date: day, opening_cents: x.statementBalance } }] }
-    if (rec.kind === 'invoice') return { effects: [{ targetKind: 'invoice', targetId: ids.invoice(x.num), value: { kind: 'invoice', number: x.num, customer_id: ids.contact('customer', x.party), issue_date: x.date, due_date: x.due, status: 'issued', memo: `Opening item from ${from}; original amount ${moneyText(x.original)}`, credit_for: null, subtotal_cents: x.open, tax_cents: 0, total_cents: x.open, opening: 1, journal_id: null, prepared_by: preparedBy, approved_by: null, approved_revision: null, issued_by: null, created_at: day } }] }
-    if (rec.kind === 'bill') return { effects: [{ targetKind: 'bill', targetId: ids.bill(x.party, x.num), value: { vendor_id: ids.contact('vendor', x.party), reference: x.num, bill_date: x.date, due_date: x.due, status: 'posted', memo: `Opening item from ${from}; original amount ${moneyText(x.original)}`, total_cents: x.open, opening: 1, evidence_waived: null, journal_id: null, prepared_by: preparedBy, created_at: day } }] }
+    if (rec.kind === 'invoice') return { effects: [{ targetKind: 'invoice', targetId: ids.invoice(x.num), value: { kind: 'invoice', number: x.num, customer_id: ids.contact('customer', x.party), issue_date: x.date, due_date: x.due, status: 'issued', memo: [`Opening item from ${from}; original amount ${moneyText(x.original)}`, x.memo].filter(Boolean).join('\n\n'), credit_for: null, subtotal_cents: x.open, tax_cents: 0, total_cents: x.open, opening: 1, journal_id: null, prepared_by: preparedBy, approved_by: null, approved_revision: null, issued_by: null, created_at: day } }] }
+    if (rec.kind === 'bill') return { effects: [{ targetKind: 'bill', targetId: ids.bill(x.party, x.num), value: { vendor_id: ids.contact('vendor', x.party), reference: x.num, bill_date: x.date, due_date: x.due, status: 'posted', memo: [`Opening item from ${from}; original amount ${moneyText(x.original)}`, x.memo].filter(Boolean).join('\n\n'), total_cents: x.open, opening: 1, evidence_waived: null, journal_id: null, prepared_by: preparedBy, created_at: day } }] }
     if (rec.kind === 'cutover') {
       const entryId = `${ids.cutover(day)}-entry`
       return { effects: [{ targetKind: 'cutover', targetId: ids.cutover(day), value: {

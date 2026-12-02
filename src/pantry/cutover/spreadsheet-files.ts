@@ -72,10 +72,13 @@ function zip(bytes: Uint8Array): Map<string, string> {
   return files
 }
 
-function xlsx(bytes: Uint8Array, requested?: string): { row: number; cells: string[]; error?: string }[] {
+type WorkbookRow = { row: number; cells: string[]; error?: string; links?: string[] }
+
+function xlsx(bytes: Uint8Array, requested?: string, report = false): WorkbookRow[] {
   const files = zip(bytes), workbook = files.get('xl/workbook.xml')
   requireThat(workbook, 'This is not an Excel .xlsx workbook')
   const sheets = [...workbook.matchAll(/<(?:\w+:)?sheet\b([^>]*?)\/?\s*>/g)]
+  requireThat(!report || requested || sheets.length === 1, 'Choose the report worksheet; this workbook contains more than one sheet')
   const sheet = requested ? sheets.find(m => attr(m[1], 'name') === requested) : sheets[0]
   requireThat(sheet, requested ? `Worksheet "${requested}" was not found` : 'The workbook has no worksheet')
   const relId = attr(sheet[1], 'r:id'), rels = files.get('xl/_rels/workbook.xml.rels') ?? ''
@@ -90,7 +93,13 @@ function xlsx(bytes: Uint8Array, requested?: string): { row: number; cells: stri
   const cellXfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles)?.[1] ?? ''
   const dates = [...cellXfs.matchAll(/<xf\b([^>]*?)\/?\s*>/g)].map(m => { const id = Number(attr(m[1], 'numFmtId')); return (id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58) || /[yd]/i.test((formats.get(id) ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')) })
   const epoch = /date1904\s*=\s*["'](?:1|true)["']/i.test(workbook) ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30)
-  const rows: { row: number; cells: string[]; error?: string }[] = []
+  const rows: WorkbookRow[] = [], links = new Map<number, string[]>()
+  if (report) for (const link of xml.matchAll(/<(?:\w+:)?hyperlink\b([^>]*?)\/?\s*>/g)) {
+    const ref = attr(link[1], 'ref'), match = /^[A-Z]+(\d+)$/.exec(ref)
+    requireThat(match, 'Choose a report with hyperlinks on individual cells')
+    const row = Number(match[1]), cells = links.get(row) ?? []
+    cells.push(ref); links.set(row, cells)
+  }
   requireThat(/<(?:\w+:)?sheetData\b/.test(xml), 'Worksheet data is missing')
   const blocks = [...xml.matchAll(/<(?:\w+:)?row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)]
   requireThat(blocks.length === [...xml.matchAll(/<(?:\w+:)?row\b/g)].length, 'The worksheet has an incomplete data row')
@@ -113,21 +122,35 @@ function xlsx(bytes: Uint8Array, requested?: string): { row: number; cells: stri
       else if (raw && dates[Number(attr(cell[1], 's'))] && (!type || type === 'n')) {
         requireThat(Number.isFinite(Number(raw)) && Number(raw) >= 0 && Number(raw) <= 2958465, 'Invalid Excel date')
         cells[col - 1] = new Date(epoch + (Math.floor(Number(raw)) + (epoch === Date.UTC(1899, 11, 30) && Number(raw) < 60 ? 1 : 0)) * 86400000).toISOString().slice(0, 10)
+      } else if (report && raw && (!type || type === 'n') && Number.isFinite(Number(raw))) {
+        // Excel's numeric precision is 15 significant digits. Discard binary
+        // serialization noise before the report's exact cents validator.
+        cells[col - 1] = Number(Number(raw).toPrecision(15)).toString()
       } else cells[col - 1] = raw
     }
-    if (cells.some(v => v?.trim()) || error) rows.push({ row, cells, ...(error ? { error } : {}) })
+    const linked = links.get(row)
+    if (cells.some(v => v?.trim()) || error || linked) rows.push({ row, cells, ...(error ? { error } : {}), ...(linked ? { links: linked } : {}) })
+    links.delete(row)
     requireThat(rows.length <= 10001, 'A spreadsheet may have at most 10,000 data rows')
   }
+  for (const [row, refs] of links) rows.push({ row, cells: [], links: refs })
   return rows
+}
+
+export function workbookRows(file: Data, report = false) {
+  requireThat(typeof file.base64 === 'string' && file.base64.length <= Math.ceil(MAX_FILE / 3) * 4 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.base64), 'Upload .xlsx bytes as base64 (up to 2 MB)')
+  const bytes = Buffer.from(file.base64, 'base64'); requireThat(bytes.length <= MAX_FILE, 'Workbook exceeds 2 MB')
+  try { return xlsx(bytes, file.sheet, report) } catch (error) {
+    if (error instanceof Fault) throw error
+    throw new Fault(400, 'The .xlsx workbook is damaged or contains invalid XML; export it again')
+  }
 }
 
 export function spreadsheetFile(file: Data): { sheet: Sheet; content: string; base64?: string } {
   requireThat(file && typeof file.name === 'string', 'Choose a CSV or .xlsx file')
   let rows: { row: number; cells: string[]; error?: string }[], content = '', base64: string | undefined
   if (/\.xlsx$/i.test(file.name)) {
-    requireThat(typeof file.base64 === 'string' && file.base64.length <= Math.ceil(MAX_FILE / 3) * 4 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.base64), 'Upload .xlsx bytes as base64 (up to 2 MB)')
-    const bytes = Buffer.from(file.base64, 'base64'); requireThat(bytes.length <= MAX_FILE, 'Workbook exceeds 2 MB')
-    try { rows = xlsx(bytes, file.sheet) } catch (error) { if (error instanceof Fault) throw error; throw new Fault(400, 'The .xlsx workbook is damaged or contains invalid XML; export it again') }; base64 = file.base64
+    rows = workbookRows(file); base64 = file.base64
   } else {
     requireThat(/\.csv$/i.test(file.name) && typeof file.content === 'string' && new TextEncoder().encode(file.content).length <= MAX_FILE, 'Choose CSV text or an Excel .xlsx (up to 2 MB)')
     content = file.content; rows = csvSheet(content)

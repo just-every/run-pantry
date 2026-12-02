@@ -1,5 +1,6 @@
 // The generic spreadsheet path uses the same staged journal and sign-off as the
 // source-specific kits, with editable headers and an inspectable preview of all rows.
+import { uploadFile } from './move-in-file'
 import { useState } from 'react'
 import { Action, Card, Chip, command, Field, Table, useShared, moneyText, type D } from './kit'
 
@@ -8,12 +9,6 @@ const LABELS = Object.fromEntries(LISTS)
 type Upload = { file: D; headers: string[]; fields: string[]; mapping: D; saved: boolean; rows: number }
 const blankBank = () => ({ account: '', institution: '', last4: '', statementBalance: '' })
 
-async function uploadFile(file: File): Promise<D> {
-  if (!file.name.toLowerCase().endsWith('.xlsx')) return { name: file.name, content: await file.text() }
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  let binary = ''; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  return { name: file.name, base64: btoa(binary) }
-}
 async function downloadTemplate(dataset: string) {
   const template = await command('move-in.spreadsheet.template', { dataset }), url = URL.createObjectURL(new Blob([template.content], { type: template.contentType }))
   const a = document.createElement('a'); a.href = url; a.download = template.name; a.click(); URL.revokeObjectURL(url)

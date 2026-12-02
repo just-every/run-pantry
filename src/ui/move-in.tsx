@@ -4,9 +4,10 @@ import { DocumentArchives } from './document-archives'
 // the accountant signs off (posting the opening balances) or the import is
 // undone. After a Xero import, its attachments can be carried over.
 import { useEffect, useRef, useState } from 'react'
-import { Action, Card, Chip, command, Details, Field, Loading, PageHead, Table, Tabs, day, useShared, useView, useWho, type D } from './kit'
+import { Action, Card, Chip, command, Details, Field, Loading, moneyText, PageHead, Table, Tabs, day, useShared, useView, useWho, type D } from './kit'
 import { Icon } from './icons'
 import { COUNT_LABEL, SOURCES, sourceName, type SourceKey } from './move-in-sources'
+import { uploadFile } from './move-in-file'
 import { MoveInSpreadsheets } from './move-in-spreadsheets'
 import { XeroAttachments } from './move-in-xero'
 import { Portability } from './portability'
@@ -23,9 +24,26 @@ function Outcome({ counts, left }: { counts: D; left: D[] }) {
       <Table heads={['Record', 'Count']} figures={[1]}>{Object.entries(counts).map(([k, v]) => <tr key={k}><td>{countLabel(k)}</td><td className="fig">{typeof v === 'number' ? v : v.accepted}</td></tr>)}</Table>
     </Card>
     <Card title="What did not come in, and why">
-      <Table heads={['What', 'Count', 'Why']} figures={[1]} empty="Everything in the files comes in.">{left.map(l => <tr key={l.what}><td>{l.what}</td><td className="fig">{l.count || '—'}</td><td>{l.why}</td></tr>)}</Table>
+      <Table heads={['What', 'Count', 'Why']} figures={[1]} empty="Everything in the files comes in.">{left.map(l => <tr key={[l.what, l.dataset, l.row].join(':')}><td>{l.what}{l.dataset && ` · ${l.dataset}, row ${l.row}`}</td><td className="fig">{l.count || '—'}</td><td>{l.why}</td></tr>)}</Table>
     </Card>
   </div>
+}
+
+function QuickBooksHistory() {
+  const [cursors, setCursors] = useState([0])
+  const history = useView<D>(`move-in/history?after=${cursors.at(-1)}`)
+  return <Card title="QuickBooks ledger history">
+    {!history.data ? <Loading error={history.error} what="history" /> : <>
+      <Table heads={['Date', 'Account', 'Type', 'Reference', 'Name', 'Memo', 'Split', 'Amount']} figures={[7]}>{history.data.lines.map((line: D) => <tr key={line.id}>
+        <td>{day(line.txn_date)}</td><td>{line.account}</td><td>{line.txn_type}</td><td>{line.num}</td>
+        <td>{line.name}</td><td>{line.memo}</td><td>{line.split}</td><td className="fig">{moneyText(line.amount_cents)}</td>
+      </tr>)}</Table>
+      <div className="row-actions">
+        {cursors.length > 1 && <button type="button" className="btn btn-secondary" onClick={() => setCursors(cursors.slice(0, -1))}>Previous history page</button>}
+        {history.data.next && <button type="button" className="btn btn-secondary" onClick={() => setCursors([...cursors, history.data!.next])}>Next history page</button>}
+      </div>
+    </>}
+  </Card>
 }
 
 export function MoveIn() {
@@ -37,13 +55,15 @@ export function MoveIn() {
   const kit = SOURCES.find(s => s.key === source) ?? SOURCES[0]
   const read = async () => {
     const files: D = {}
-    for (const [key, label] of kit.files) { const f = inputs.current[`${source}-${key}`]?.files?.[0]; if (!f) throw new Error(`Choose the ${label} export`); files[key] = { name: f.name, content: await f.text() } }
+    for (const [key, label] of kit.files) { const f = inputs.current[`${source}-${key}`]?.files?.[0]; if (!f) throw new Error(`Choose the ${label} export`); files[key] = await uploadFile(f) }
     return { source, files, banks: banks.filter(b => b.account) }
   }
   const run = async (f: () => Promise<void>) => { setBusy(true); setError(''); try { await f() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
   const refresh = async () => { await status.reload(); await shared.reload() }
   const staged = status.data?.cutovers.find((c: D) => c.status === 'staged'), accepted = status.data?.cutovers.find((c: D) => c.status === 'accepted')
   const cut = accepted ?? staged
+  const pendingQbo = status.data?.jobs.some((j: D) => j.source === 'quickbooks-online' && ['queued', 'applying', 'failed'].includes(j.state))
+  const canUpload = !cut || pendingQbo
   const job = status.data?.jobs.find((j: D) => j.state === 'completed')
   const report = job && status.data?.reports.find((r: D) => r.jobId === job.id)
   const bank = (i: number, key: keyof Bank) => (e: any) => setBanks(bs => bs.map((x, j) => j === i ? { ...x, [key]: e.target.value } : x))
@@ -60,14 +80,15 @@ export function MoveIn() {
       <p className="hint">{status.data.history} history lines kept read-only for reference.</p>
     </Card>}
     {status.data && cut && report && <Outcome counts={report.cameIn} left={report.leftOut} />}
+    {cut?.source === 'quickbooks-online' && status.data?.history > 0 && <QuickBooksHistory />}
     {status.data && cut?.source === 'xero' && <XeroAttachments xero={status.data.xero} reload={refresh} />}
     {!status.data ? <Loading error={status.error} what="move-in" /> : !cut && <Tabs tabs={[...SOURCES.map(s => s.name), 'Spreadsheet']} current={source === 'spreadsheet' ? 'Spreadsheet' : kit.name} onChange={name => { setSource(name === 'Spreadsheet' ? 'spreadsheet' : SOURCES.find(s => s.name === name)!.key); setPreview(null); setError('') }} />}
     {status.data && !accepted && (source === 'spreadsheet' || cut?.source === 'spreadsheet') && <MoveInSpreadsheets status={status.data} reload={refresh} />}
-    {status.data && !cut && source !== 'spreadsheet' && <>
+    {status.data && canUpload && source !== 'spreadsheet' && <>
       <div className="split split-wide-left">
         <Card title={`1. ${kit.name} exports`}>
-          <p className="hint">{kit.intro}</p>
-          <div className="grid-form">{kit.files.map(([key, label, hint]) => <div className="field" key={`${source}-${key}`}><label htmlFor={`${source}-${key}`}>{label}</label><input id={`${source}-${key}`} type="file" accept=".csv" ref={el => { inputs.current[`${source}-${key}`] = el }} /><small className="hint">{hint}</small></div>)}</div>
+          <p className="hint">{pendingQbo ? 'Select the same QuickBooks reports and bank details to continue the saved import.' : kit.intro}</p>
+          <div className="grid-form">{kit.files.map(([key, label, hint]) => <div className="field" key={`${source}-${key}`}><label htmlFor={`${source}-${key}`}>{label}</label><input id={`${source}-${key}`} type="file" accept={source === 'quickbooks-online' ? '.xlsx,.csv' : '.csv'} ref={el => { inputs.current[`${source}-${key}`] = el }} /><small className="hint">{hint}</small></div>)}</div>
         </Card>
         <Card title="2. Bank accounts at cutover">
           <p className="hint">For each bank account on the trial balance, enter the reconciled statement balance on the cutover date. It must equal the trial balance.</p>
@@ -82,7 +103,7 @@ export function MoveIn() {
         </Card>
       </div>
     </>}
-    {preview && !cut && <>
+    {preview && canUpload && <>
       <Card title={`Import summary — ${moveInName(preview.source)}, cutover ${preview.cutoverDate}`}>
         <div className="counts">{Object.entries(preview.counts).map(([k, v]: [string, any]) => <div key={k} className="count"><strong>{v.accepted}</strong><span>{countLabel(k)}</span>{v.refused ? <Chip tone="bad">{v.refused} refused</Chip> : <Chip tone="good">ready</Chip>}</div>)}</div>
       </Card>
@@ -95,11 +116,11 @@ export function MoveIn() {
         </Card>
       </div>
       <Card title="What will not come in, and why">
-        <Table heads={['What', 'Count', 'Why']} figures={[1]} empty="Everything in the files comes in.">{preview.notImported.map((l: D) => <tr key={l.what}><td>{l.what}</td><td className="fig">{l.count || '—'}</td><td>{l.why}</td></tr>)}</Table>
+        <Table heads={['What', 'Count', 'Why']} figures={[1]} empty="Everything in the files comes in.">{preview.notImported.map((l: D) => <tr key={[l.what, l.dataset, l.row].join(':')}><td>{l.what}{l.dataset && ` · ${l.dataset}, row ${l.row}`}</td><td className="fig">{l.count || '—'}</td><td>{l.why}</td></tr>)}</Table>
       </Card>
       <div className="callout callout-warn"><Icon name="alert" /><div><strong>Missing source documents</strong><span>{preview.missingDocuments}</span></div></div>
       <div className="row-actions">
-        <button type="button" className="btn btn-primary" disabled={busy || !preview.checks.every((c: D) => c.ok) || preview.refused.length > 0 || !shared.state.actor.can.record} onClick={() => run(async () => { await command('move-in.commit', { ...pkg, fingerprint: preview.fingerprint }); await refresh() })}>Import as staged records</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !preview.checks.every((c: D) => c.ok) || preview.refused.length > 0 || !shared.state.actor.can.record} onClick={() => run(async () => { const reviewed = { ...pkg, fingerprint: preview.fingerprint }; let result = await command('move-in.commit', reviewed); while (['queued', 'applying'].includes(result.job.state)) result = await command('move-in.commit', reviewed); await refresh() })}>Import as staged records</button>
         <Details facts={{ fingerprint: preview.fingerprint, ...Object.fromEntries(Object.entries(preview.files).map(([k, f]: [string, any]) => [f.label, `${f.name}, ${f.bytes} bytes`])) }} code={['fingerprint']} />
       </div>
       {error && <p role="alert" className="error">{error}</p>}
