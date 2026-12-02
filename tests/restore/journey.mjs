@@ -58,11 +58,12 @@ async function dev(root, port) {
   let output = ''
   for (const stream of [child.stdout, child.stderr]) stream.on('data', c => { output += c })
   const deadline = Date.now() + 10 * 60 * 1000
-  while (!/RER_OPEN \S+/.test(output) && Date.now() < deadline) {
+  const openLine = /^RER_OPEN (https?:\/\/\S+)\r?\n/m
+  while (!openLine.test(output) && Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`dev exited: ${output.slice(-4000)}`)
     await new Promise(r => setTimeout(r, 250))
   }
-  const link = output.match(/RER_OPEN (\S+)/)?.[1]
+  const link = output.match(openLine)?.[1]
   assert.ok(link, 'dev printed its sign-in link')
   console.log(`Restore dev ready: ${((performance.now() - started) / 1000).toFixed(2)}s`)
   const server = { origin: new URL(link).origin, link, async stop() {
