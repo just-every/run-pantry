@@ -157,7 +157,7 @@
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "514de7999b0fc57df138785cd7eb05d568476a74d9ecb201f4ab09cc67daba2f",
+      "sha256": "ccfb172631cec735c2ad5e4b0f7ee768216df2c50bbe5ba2115a6877a38e9896",
       "executable": false
     },
     "docs/bank-feeds-and-rules.md": {
@@ -1365,7 +1365,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "4fc5b9bb57b1913a159e33c6438d6c2ec4fd9fa83e8f0ab197ff27f7ec20c214",
+      "sha256": "5d076808a6b8adfd2b40570172abe3ab30090cdf66258ae948f402db55ff6264",
       "executable": false
     },
     "rer-project.json": {

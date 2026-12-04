@@ -1,5 +1,14 @@
 Your books live in the folder where you run Pantry. An export is one archive holding the whole book: the ledger, documents byte for byte, reconciliations, close state, approvals and the move-in journal. A hosted Pantry keeps its own books on your Cloudflare account; back those up as in [Back up a hosted Pantry](#back-up-a-hosted-pantry).
 
+## If you already restored into v0.3.4
+
+On that installation, sign in as the owner, open **Agents** at `/agents` and select **Pause agents** now. Confirm the page says **Agents are paused.** Source agent registrations can still hold inherited authority, even after an in-place update. Leave this installation paused throughout recovery and after cutover.
+
+1. Stop writes and back up the **current books**, including work entered since the earlier restore. For local books, stop Pantry and run [the export below](#export). For hosted books, use [the hosted backup](#back-up-a-hosted-pantry). Keep the original installation and the new backup.
+2. Restore that backup into a separate, **empty Pantry v0.3.5 installation**. For a local restore, place the archive under `exports/` in the v0.3.5 checkout and run `rer import --input exports/pantry-books.rer --yes` before setup. If you have a later erasure journal, supply it with `--journal`. For hosted books, follow [the fresh hosted restore](#restore-into-a-fresh-hosted-deployment) on v0.3.5. Wait for a successful restore. Pantry checks the archive, posted journal balances and original document hashes before accepting the books.
+3. Claim the native owner on the destination. Locally, run `rer setup --owner-email you@example.com` with the destination owner's address, then `rer dev`. For a hosted restore, confirm the native owner claimed during destination provisioning. Sign in at the destination, confirm the company and compare report balances, completed bank reconciliations and original documents with the source. Resolve any difference before granting access.
+4. From the Business, pair the destination (`app.pair`) and verify its owner (`app.verify_owner`). On the destination's `/agents` page, use **Manage policy in Business** to apply the company's agent policy. Grant each new agent only the scopes it needs for this installation. Submit any unfinished requests again for approval. If locally paused, select **Resume agents** only on the verified destination.
+
 ## Export
 
 Stop Pantry so nothing can change during the backup, then export:
@@ -51,7 +60,7 @@ Uploaded originals move from transactional D1 staging into verified private R2 o
 
 ## Restore into a fresh hosted deployment
 
-Reserve a new hosted environment at the same Pantry revision, apply its normal migrations, and keep its writers and Cron paused during recovery. The destination must contain only its unchanged migration defaults. The restore refuses existing books and never merges or replaces them.
+Reserve a new hosted environment at the same Pantry revision (use v0.3.5 for the v0.3.4 repair above), apply its normal migrations, and keep its writers and Cron paused during recovery. The destination must contain only its unchanged migration defaults. The restore refuses existing books and never merges or replaces them.
 
 Provision the new environment through `rer deploy` with configured production sign-in mail or an approved Auth SSO installation. Cloudflare resource permissions alone do not configure sign-in. A deployment refused at this prerequisite has no fresh hosted destination to restore into; local or simulated-provider recovery does not establish a hosted drill.
 
