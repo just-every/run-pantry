@@ -131,7 +131,9 @@ jobs:
           - name: api-report
             shards: api-2
           - name: api-browser
-            shards: api-3 api-4
+            shards: api-3
+          - name: api-feeds
+            shards: api-4
           - name: api-accounting
             shards: api-5
           - name: api-ledger
