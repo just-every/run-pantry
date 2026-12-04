@@ -1,6 +1,6 @@
 {
   "version": "0.3.5",
-  "publicReleaseNotes": "Business agent access to restored books now requires a fresh Business pairing, agent policy and grants at the destination. Outstanding agent approvals expire during restore.",
+  "publicReleaseNotes": "Business agent access to restored books now requires a fresh Business pairing, agent policy and grants at the destination. Outstanding agent approvals expire during restore. Pantry now uses rer 0.2.191. Its deployment smoke checks owner mail through the configured sender and reports an explicit mail-off setting as skipped.",
   "previousVersion": "0.3.4",
   "breaking": false,
   "agentUpdateInstructions": "Back up the installation before updating. Use this version to restore v0.3.4 archives. Claim the destination owner. To resume Business agent access, pair the Business, apply its policy and grant access to new agents. Submit any outstanding agent requests again for approval. For installations already restored on v0.3.4, review the Business pairing, grants and pending approvals before resuming agent access.",

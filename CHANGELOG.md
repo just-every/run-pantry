@@ -4,6 +4,8 @@
 
 Restoring a backup, including one made on v0.3.4, clears the source Business owner and team bindings and agent policy. The destination owner pairs the Business and authorizes new agents. Pending and in-progress agent approvals expire. This patch requires no database migration.
 
+Pantry pins rer 0.2.191. Deployment smoke can check the owner mailbox through the configured mail sender and report the provider’s acceptance ID. An explicit mail-off setting reports a skip.
+
 ## 0.3.4 — 2026-12-04
 
 - Pin rer 0.2.190 and update the Base MCP door. The agent guide describes setup-status and scoped evidence discovery.

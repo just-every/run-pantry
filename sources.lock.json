@@ -113,11 +113,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "00e885c11476430261ec196a82ef5658bc539ce6b9798fd3359679988ff54ef8",
+      "sha256": "2c69d7cd0f956ae3fef3f914d238e24d4db61712ad9a325dc0304418cf8d5124",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "e7a009327f538819fed56feaa108f60804e889c628060ef0d4ef072f52159d23",
+      "sha256": "784aa2e966720d8bcbf52c3409b8b3cf840d0b7b7a3ae3477c04e3d8fde7fce9",
       "executable": false
     },
     "composition.lock.json": {
@@ -1069,7 +1069,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "a35bf3141efcad7e4e2723f71a054c311c019a237ebf78ce7c0313c43cfd080d",
+      "sha256": "e84daa3f2ab328c2f34b8afc7787db0302d0fd5d4acceca4ad18e946e330186a",
       "executable": false
     },
     "packaging.json": {
@@ -1081,7 +1081,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "ee4ca484aa5fdf46d1db79289a96539a40944d72e1581e206d2bec54848c9a31",
+      "sha256": "e62e78f614f6d62e0482fc20b060ace5cf25905f91ec20de7d38aa1f0a983665",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1365,7 +1365,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "63d3c0aa5f02759310a817b880c09999b05daa03196de69abadb49bc94f02937",
+      "sha256": "4fc5b9bb57b1913a159e33c6438d6c2ec4fd9fa83e8f0ab197ff27f7ec20c214",
       "executable": false
     },
     "rer-project.json": {
@@ -2177,7 +2177,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "1dc39713bc92b67873596ca9fe5c1f67fc58029b4ab66d9537e62d8f28bb2417",
+      "sha256": "cadffe24668f385f604132f3684bb4bd3747b57ec7cca0650627f6b80d9f08cb",
       "executable": false
     },
     "src/base/contract-docs.mjs": {
@@ -7433,7 +7433,7 @@
       "executable": false
     },
     "tests/api/first-run-journey.mjs": {
-      "sha256": "312d0a91aaf327847799ad8ecceb4e9dbe196b1e46fceb9e6e2fc295cc54403b",
+      "sha256": "1409dc208ae921bac258ae84f2a67edb827919feadbb54abff8f70a29b5ff4bf",
       "executable": false
     },
     "tests/api/first-run-worker.ts": {
@@ -7502,6 +7502,10 @@
     },
     "tests/api/opening-reconciliation.mjs": {
       "sha256": "e1d9c80f515a6c243944e55b605ed200eb3d673dccd2b9a908254851fe46947d",
+      "executable": false
+    },
+    "tests/api/owner-mail-proof.mjs": {
+      "sha256": "56024e8cd59108b10a43703c02923f2a34b989b1838143ae9115732ab4ec2539",
       "executable": false
     },
     "tests/api/payment-events-journey.mjs": {

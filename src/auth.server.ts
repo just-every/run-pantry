@@ -1,3 +1,4 @@
+import { createOwnerMailProofHandler } from '@runeditrun/rer/modules/operator-auth'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { firstRunResponse } from './base/setup'
@@ -18,6 +19,7 @@ export interface Bindings {
  PANTRY_BACKUPS?: R2Bucket
  /** Built browser files; hosted deploys run the Worker first (staticAssetResponse). */
  ASSETS?: Fetcher
+ RER_DEPLOY_VERSION?: string
  RER_DEPLOY_SOURCE?: string
  RER_DEPLOY_FINGERPRINT?: string
  RER_VERSION?: { id: string }
@@ -68,6 +70,10 @@ export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN &
 // MAIL_FROM is the bare address rer deploy accepts; sign-in and invitation emails carry the app's name.
 const senderFrom = (from?: string) => from && !from.includes('<') ? `${branding.name.replace(/[<>"\\,;:@()[\]]/g, '').trim()} <${from.trim()}>` : from
 export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: senderFrom(env.MAIL_FROM), branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
+const ownerMailProof = createOwnerMailProofHandler((env: Bindings) => ({
+ db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env,
+}))
+
 export function operatorAuth(env: Bindings) {
  // With mail off no sign-in mail is offered: the owner signs in with the one-time link `rer signin` prints.
  return createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: mailOff(env) ? undefined : operatorMail(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
@@ -106,7 +112,10 @@ export async function authResponse(request: Request, original: Bindings): Promis
   if (page) return fontDocumentResponse(await withSignOut(page, request, env))
  }
  if (url.pathname === '/signout') return fontDocumentResponse(await signOutResponse(request, env))
- if (url.pathname.startsWith('/auth/')) return fontDocumentResponse(await createAuthHandler(operatorAuth(env))(request))
+ if (url.pathname.startsWith('/auth/')) {
+  const proof = await ownerMailProof(request, env)
+  return proof ?? fontDocumentResponse(await createAuthHandler(operatorAuth(env))(request))
+ }
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
   const setup = await firstRunResponse(request, env, operatorAuth(env), { theme })
   if (setup) return setup

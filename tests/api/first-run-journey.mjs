@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runJourneys } from '../related-journeys.mjs'
+import { ownerMailCapability } from './owner-mail-proof.mjs'
 import { books, harness } from './harness.mjs'
 import { saveHostedArchive } from './hosted-restore-journey.mjs'
 
@@ -13,6 +14,7 @@ const entity = {
 }
 
 export const verifyCompanySetup = t => runJourneys(t, [
+  ['deployment mail proof reports the configured sender, explicit off or incomplete setup', ownerMailCapability],
   ['company setup seeds invoice settings once and preserves the owner’s later changes', seedOnce],
   ['the first-run hook leaves demo invoice settings alone', leaveDemoAlone],
   ['company setup preserves sending defaults on existing books', preserveExistingBooks],
