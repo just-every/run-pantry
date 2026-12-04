@@ -132,8 +132,10 @@ jobs:
             shards: api-2
           - name: api-browser
             shards: api-3 api-4
-          - name: api-ledger
+          - name: api-accounting
             shards: api-5
+          - name: api-ledger
+            shards: api-6
     env:
       CI: 'true'
       WRANGLER_SEND_METRICS: 'false'
@@ -189,8 +191,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The first candidate measured app-5 at 8.9m and app-6 at 7.7m.
-        # Keep them alone: four browser jobs exceeded the twelve-minute ceiling.
         include:
           - name: app-journeys-1
             shards: app-5
@@ -199,11 +199,13 @@ jobs:
           - name: app-journeys-3
             shards: app-1 app-7
           - name: app-journeys-4
-            shards: app-2 app-8
+            shards: app-2
           - name: app-journeys-5
             shards: app-3
           - name: app-journeys-6
             shards: app-4
+          - name: app-journeys-7
+            shards: app-8
     env:
       CI: 'true'
       WRANGLER_SEND_METRICS: 'false'
