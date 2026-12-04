@@ -8,14 +8,15 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 export function Business() {
   const { state, reload } = useShared(), e = state.settings.entity, owner = state.actor.can.owner, choices = state.settings.choices
+  const prefill = state.settings.accountingPrefill
   // The date picker follows the browser's locale; the hint repeats the day in Pantry's own US format.
   const [start, setStart] = useState<string | undefined>(e?.books_start)
   return <Card title={<><Icon name="building" /> Accounting details</>}>
     {!owner && !e && <p>The owner sets up the business.</p>}
     {owner ? <Form label={e ? 'Save business' : 'Set up the business'} submit={b => command('entity.save', { ...b, revision: e?.revision })} onDone={reload} className="grid-form">
-      <Field label="Legal name" name="legalName" defaultValue={e?.legal_name ?? state.settings.business?.legalName ?? state.settings.business?.name} required />
+      <Field label="Legal name" name="legalName" defaultValue={e?.legal_name ?? state.settings.business?.legalName ?? prefill?.name ?? state.settings.business?.name} required />
       <Field label="Entity type" name="entityType" defaultValue={e?.entity_type} required options={choices.entityTypes.map((t: string) => ({ value: t, label: ENTITY_LABEL[t] }))} />
-      <Field label="Currency" name="currency" defaultValue={e?.book_currency ?? 'USD'} required options={choices.currencies.map((c: string) => ({ value: c, label: c }))} hint="The currency your books, invoices and reports show. Set it before posting: it cannot change once entries are posted." />
+      <Field label="Currency" name="currency" defaultValue={e?.book_currency ?? prefill?.currency ?? (prefill?.unsupportedCurrency ? '' : 'USD')} required options={choices.currencies.map((c: string) => ({ value: c, label: c }))} hint={!e && prefill?.unsupportedCurrency ? `${prefill.unsupportedCurrency} is unavailable. Choose a supported currency before posting.` : 'The currency your books, invoices and reports show. Set it before posting: it cannot change once entries are posted.'} />
       <Field label="US state of organization" name="state" defaultValue={e?.state ?? ''} options={choices.states.map((s: string) => ({ value: s, label: s }))} empty="None: not a US business" hint="US only. US tax forms (1099, W-9), state sales tax and US bank routing use it; a business outside the US leaves it empty." />
       <Field label="Fiscal year starts" name="fiscalYearStart" defaultValue={e?.fiscal_year_start ?? 1} required options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} />
       <Field label="Books start" name="booksStart" type="date" defaultValue={e?.books_start} required onChange={(ev: any) => setStart(ev.target.value)} hint={start ? <>{day(start)} · the first day Pantry keeps the ledger</> : 'The first day Pantry keeps the ledger'} />

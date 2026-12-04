@@ -1,5 +1,6 @@
 import { agentResponse } from './pantry/agent-door/index.ts'
 import { withDemo } from './modules/demo/index.mjs'
+import { withFirstRun } from '@runeditrun/rer/modules/first-run'
 import { seedDemo } from './demo'
 import start from '@tanstack/react-start/server-entry'
 import { dispatch } from './base/dispatch'
@@ -13,6 +14,8 @@ import { emailHandler } from './pantry/receipts/mail'
 import { drainDocumentObjects } from './pantry/document-objects.mjs'
 import { runScheduled } from './pantry/scheduled'
 import { loadHomeCurrency } from './pantry/settings'
+import { applyFirstRun, firstRunContent } from './pantry/first-run'
+import { billingHome } from './pantry/billing-home'
 
 // Start documents keep their own cache policy and add no-transform, so no proxy
 // rewrites the HTML React hydrates (Cloudflare's email address obfuscation
@@ -23,7 +26,7 @@ function noTransform(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
-export default withDemo({
+const worker = {
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
@@ -33,9 +36,12 @@ export default withDemo({
     if (auth) return auth
     // The installed variant: the Lobby at / and the public claim state it reads.
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
-    const state = await setupStateResponse(request, runtimeBindings(env))
+    const bindings = runtimeBindings(env)
+    const state = await setupStateResponse(request, bindings)
     if (state) return state
-    const lobby = await lobbyResponse(request, runtimeBindings(env), identity)
+    const home = await billingHome(request, bindings)
+    if (home) return home
+    const lobby = await lobbyResponse(request, bindings, identity)
     if (lobby) return lobby
     // Public customer and document submission links use the API's public routes.
     if (/^\/(i|e|w9|receipt-request)\//.test(new URL(request.url).pathname)) return api.fetch(request, env, execution)
@@ -53,4 +59,6 @@ export default withDemo({
     await emailHandler(message, runtimeBindings(env))
     await drainDocumentObjects(env.DB, env.PANTRY_DOCUMENTS)
   },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+} satisfies ExportedHandler<Bindings>
+
+export default withDemo(withFirstRun(worker, { content: firstRunContent, apply: applyFirstRun }), { seed: seedDemo })

@@ -18,7 +18,9 @@ The foundation edition owns:
   migration, start, health, owner, sign-in, deployment and portability behavior;
 - `scripts/installer/ui/seed.mjs` and its background artwork, which describe
   the product presentation for setup surfaces;
-- `src/branding.json`, which stores the app's actual name and color.
+- `src/branding.json`, which stores the app's actual name and color;
+- `src/first-run.json`, which declares the optional first content written by
+  `rer setup --answers` from the supplied `company` object.
 
 For customer-facing invoice branding and terms, use the installed app's
 [business and invoice template settings](ADAPTING.md). The setup branding
@@ -33,6 +35,12 @@ key; Cloudflare additionally needs its account ID. The relay URL is required
 only for RER. Local development defaults to suppressed email and needs no mail
 credentials. The relay supports single-recipient sign-in and notification
 messages; delivery requiring attachments needs a direct provider.
+
+Company name and currency prefill the owner's accounting details. The
+company time zone initializes invoice reminders on untouched installations.
+Set `company.billingEmail` only with approval to show it on the public billing
+help page. Clearing or replacing it in invoicing settings removes it from
+that page. An installation can deploy without company content.
 
 Managed secrets stay private. The branding hook writes application values
 before the real build; the owner-claim step uses the declared owner and setup

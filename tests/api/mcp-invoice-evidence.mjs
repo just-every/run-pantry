@@ -54,6 +54,17 @@ export async function followInvoiceEvidence(t) {
     assert.deepEqual(record, Object.fromEntries(Object.keys(record).map(key => [key, native[key]])))
   }
 
+  const listRequest = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }
+  const unauthenticated = await h.send('/mcp', listRequest, { headers: {
+    accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25',
+  } })
+  assert.equal(unauthenticated.status, 401)
+  assert.equal(unauthenticated.headers.get('www-authenticate'),
+    `Bearer resource_metadata="${h.origin}/.well-known/oauth-protected-resource/mcp"`)
+  const listed = await mcp('tools/list', {})
+  assert.equal(listed.status, 200)
+  assert.deepEqual(listed.value.result.tools.map(tool => tool.name).sort(), surface.tools.map(tool => tool.name).sort())
+
   const metadata = await h.send('/.well-known/oauth-protected-resource/mcp')
   assert.equal(metadata.status, 200)
   for (const scope of company.resourceScopes) assert.ok(metadata.value.scopes_supported.includes(scope))

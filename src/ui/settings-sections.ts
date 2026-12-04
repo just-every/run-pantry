@@ -1,7 +1,7 @@
 // Settings as sections (PW8, pick B): six groups by the owner's jobs, the owner's own and
 // people first, each section a page at /app/settings/<slug>. A section is offered to whoever
 // sees one of its cards, so the index, the rail and the section select always agree.
-import branding from '../branding.json'
+import { name as brandName } from '../branding.json'
 import type { D } from './kit'
 
 export type Section = { slug: string; group: string; title: string; lead: string; heading?: (state: D) => string }
@@ -22,7 +22,7 @@ export const SECTIONS: Section[] = [
   { slug: 'api', group: 'Agents and API', title: 'API and webhooks', lead: 'Integration credentials, API calls and webhooks.' },
   { slug: 'connections', group: 'Data and privacy', title: 'Data & connections', lead: 'What each service receives, its path and fees.' },
   { slug: 'privacy', group: 'Data and privacy', title: 'Personal data and retention', lead: 'Erase a person’s data, and how long records are kept.' },
-  { slug: 'hosting', group: 'Data and privacy', title: `Put ${branding.name} online`, lead: 'Deploy to your own Cloudflare account.' },
+  { slug: 'hosting', group: 'Data and privacy', title: `Put ${brandName} online`, lead: 'Deploy to your own Cloudflare account.' },
 ]
 
 /** The sections every Settings role reads (the rest are the owner's alone, as their cards are). */

@@ -1,4 +1,4 @@
-import branding from '../branding.json'
+import { name as brandName } from '../branding.json'
 import { AgentPermissions } from './agent-permissions'
 import { LearnedRecognition } from './learned-recognition'
 // Questions from Pantry: what doesn't add up in the books, asked one plain
@@ -41,7 +41,7 @@ export function QuestionCard({ q, onDone, focused = false, compact = false }: { 
     <dl className="facts record">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     <p className="hint">{asked}{q.recordLink && <> · <a href={q.recordLink}>Open the record</a></>}</p>
     <p className="hint">For {questionRecipient(q) ? who(questionRecipient(q)) : 'the owner'}</p>
-    {q.status === 'open' && q.followed_up_at && <p className="hint">{branding.name} followed up {day(q.followed_up_at)}.{q.escalated_at && <> Escalated to the owner {day(q.escalated_at)}.</>}</p>}
+    {q.status === 'open' && q.followed_up_at && <p className="hint">{brandName} followed up {day(q.followed_up_at)}.{q.escalated_at && <> Escalated to the owner {day(q.escalated_at)}.</>}</p>}
     {q.receipt_card_replied_at && q.status === 'open' && <p className="hint">The cardholder replied. The charge still needs a receipt or waiver.</p>}
     {can && !q.receipt_card_revision && (q.status === 'open' || q.status === 'confirm') && <AssignAccountant q={q} onDone={onDone} />}
     <QuestionAnswer q={q} onDone={onDone} compact={compact} />
@@ -109,7 +109,7 @@ function ReceiptUpload({ q, onDone }: { q: D; onDone: () => Promise<void> }) {
 function AgentStatus({ agent, open, onRun }: { agent: D; open: number; onRun: () => Promise<void> }) {
   const can = useShared().state.actor.can.record, r = agent.lastRun
   const mail = agent.mail === 'ready' ? (agent.settings.emailOn ? `Emails ${agent.owner} and assigned cardholders, up to ${agent.settings.perDay} messages a day.` : 'Email is off; questions wait here.') : agent.mail === 'local' ? 'This computer sends no email, so questions wait here.' : 'No mail provider is set up, so questions wait here.'
-  return <Card title={`How ${branding.name} checks`}>
+  return <Card title={`How ${brandName} checks`}>
     <ul className="plain">
       <li><strong>{r ? <>Last checked {day(r.at)}</> : 'Not checked yet'}</strong>{r && <span className="hint"> · {r.found} {r.found === 1 ? 'thing' : 'things'} to ask about; {open} open now</span>}</li>
       <li>{mail}</li>
@@ -122,7 +122,7 @@ function AgentStatus({ agent, open, onRun }: { agent: D; open: number; onRun: ()
 
 function AgentSettings({ agent, onSaved }: { agent: D; onSaved: () => Promise<void> }) {
   const s = agent.settings, [error, setError] = useState(''), [saved, setSaved] = useState(false)
-  return <Card title={`How ${branding.name} asks`}>
+  return <Card title={`How ${brandName} asks`}>
     <form className="form" onSubmit={async e => {
       e.preventDefault(); setError(''); setSaved(false)
       const f = Object.fromEntries(new FormData(e.currentTarget))
@@ -137,7 +137,7 @@ function AgentSettings({ agent, onSaved }: { agent: D; onSaved: () => Promise<vo
       <label className="remember field-wide"><input type="checkbox" name="followUpOn" defaultChecked={s.followUpOn} /> Follow up on unanswered bank questions</label>
       <Field label="Remind the assignee after (days)" name="followUpDays" type="number" min={1} max={89} defaultValue={s.followUpDays} required />
       <Field label="Escalate to me in Overview after (days)" name="escalateDays" type="number" min={2} max={90} defaultValue={s.escalateDays} required />
-      <p className="hint field-wide">{branding.name} counts from when the deposit or transfer question was asked or assigned. Saving with follow-ups and question emails on allows one reminder email per question to the owner or an assignee with full access.</p>
+      <p className="hint field-wide">{brandName} counts from when the deposit or transfer question was asked or assigned. Saving with follow-ups and question emails on allows one reminder email per question to the owner or an assignee with full access.</p>
       <p className="hint field-wide">{agent.replyTo ? <>Replies come back to your Pantry address, {agent.replyTo}: reply with a number, in your own words, or with the receipt attached.</>
         : agent.hosting === 'local' ? 'On this computer no email reaches Pantry; answer here, or send a saved reply (.eml) to your Pantry address in Settings › Receipts to try it.'
         : agent.hosting === 'no-domain' ? 'RER Managed hosting has no domain of yours yet, so replies cannot reach Pantry; the emails link here to answer.'
@@ -182,7 +182,7 @@ export function Questions({ focus }: { focus?: string }) {
   const current = focused ?? data.open.find((x: D) => x.id === picked) ?? data.open.find((x: D) => x.status === 'confirm') ?? data.open[0]
   const rest = data.open.filter((x: D) => x.id !== current?.id)
   return <>
-    <PageHead title={`Questions from ${branding.name}`} chip={data.open.length ? <Chip tone="warn">{data.open.length} open</Chip> : <Chip tone="good">All answered</Chip>}
+    <PageHead title={`Questions from ${brandName}`} chip={data.open.length ? <Chip tone="warn">{data.open.length} open</Chip> : <Chip tone="good">All answered</Chip>}
  />
     <AgentPermissions/>
     <LearnedRecognition/>
@@ -215,7 +215,7 @@ export function Questions({ focus }: { focus?: string }) {
 /** At close: the month's questions as one thread to work through, the next open one first. */
 export function MonthQuestions({ questions, month, onDone }: { questions: D[]; month: string; onDone: () => Promise<void> }) {
   const who = useWho(), open = questions.filter(x => x.status === 'open' || x.status === 'confirm'), next = open.find(x => x.status === 'confirm') ?? open[0]
-  return <Card title={<><Icon name="agent" /> {branding.name}’s questions</>} actions={questions.length ? <span className="progress-count">{questions.length - open.length} of {questions.length} answered</span> : null}>
+  return <Card title={<><Icon name="agent" /> {brandName}’s questions</>} actions={questions.length ? <span className="progress-count">{questions.length - open.length} of {questions.length} answered</span> : null}>
     {open.length > 0 && <p className="hint">{open.length} open question{open.length === 1 ? '' : 's'}. Answer every question before locking the month.</p>}
     {!questions.length ? <p>Pantry has asked nothing about {month}.</p> : <>
       {next && <QuestionCard key={next.id} q={next} onDone={onDone} compact />}

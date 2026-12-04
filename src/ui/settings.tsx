@@ -1,6 +1,6 @@
 // Settings cards of the owner's own: their name and sign-in email, agent access, and putting
 // Pantry online from this computer. Each section page composes its cards (settings-pages.tsx).
-import branding from '../branding.json'
+import { name as brandName } from '../branding.json'
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Action, Card, Chip, command, Details, Field, Form, Table, day, placeholderEmail, useShared, type D } from './kit'
@@ -53,7 +53,7 @@ export function Hosting() {
   const ready = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(owner) && !placeholderEmail(owner)
   const remember = (value: string) => { setTyped(value); try { window.localStorage.setItem(HOSTED_OWNER, value) } catch {} }
   const lines = [`OWNER_EMAIL=${owner}`, 'CLOUDFLARE_ACCOUNT_ID=your account ID', 'CLOUDFLARE_API_TOKEN=the token', 'MAIL_PROVIDER=resend', 'MAIL_API_KEY=your mail provider\'s API key', 'MAIL_FROM=billing@example.com']
-  return <section id="put-online"><Card title={`Put ${branding.name} online`}>
+  return <section id="put-online"><Card title={`Put ${brandName} online`}>
     <p>Put Pantry on your own Cloudflare account and your accountant can sign in from anywhere, with invoices going out by email.</p>
     <a className="btn btn-secondary" href="https://run-pantry.com/docs/hosting" target="_blank" rel="noreferrer">How to put Pantry online</a>
     <details className="setup-steps"><summary>Set up hosting</summary>

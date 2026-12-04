@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.4 — 2026-12-04
+
+- Pin rer 0.2.190 and update the Base MCP door. The agent guide describes setup-status and scoped evidence discovery.
+- Set up with optional company answers to open a company-branded billing help page and prefill bookkeeping and invoice reminder settings for owner review. An approved public billing address is optional.
+- Use inherited Base instructions for company setup, adaptation and later updates. Back up before upgrading and apply the migrations listed in RELEASE.json.
+
 ## 0.3.3 — 2026-12-01
 
 Pantry keeps the books in the business's own currency. The owner or the business's agent chooses it at set-up in **Settings → Business details → Currency** (`entity.save` with `currency`; USD by default); it locks once entries are posted. Amounts on screens, invoices, customer pages, exports and reports show its symbol and code (A$ and AUD for an Australian business). Pantry never converts the books.

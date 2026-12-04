@@ -1,0 +1,9 @@
+{
+  "opens": "the company’s billing help at / and the signed-in bookkeeping overview at /app",
+  "takes": {
+    "name": { "label": "business name for the accounting setup", "optional": true },
+    "currency": { "label": "currency for the accounting setup", "optional": true },
+    "timeZone": { "label": "invoice reminder time zone", "optional": true },
+    "billingEmail": { "label": "approved public billing address and invoice reply-to", "optional": true }
+  }
+}

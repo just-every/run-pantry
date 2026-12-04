@@ -67,9 +67,10 @@ function Stripe({ st, onDone }: { st: D; onDone: () => Promise<void> }) {
 /** Invoices and reminders: how invoices and reminders go out, texting, and the late-fee policy. */
 export function InvoiceSettings() {
   const { state } = useShared(), business = !!state.settings.entity
-  const { data, error, reload } = useView<D>(business ? 'invoicing' : null)
+  const showSending = business || !!state.settings.accountingPrefill
+  const { data, error, reload } = useView<D>(showSending ? 'invoicing' : null)
   return <>
-    {business && (data ? <Sending s={data.sending} onDone={reload} /> : <Loading error={error} what="invoice settings" />)}
+    {showSending && (data ? <Sending s={data.sending} onDone={reload} /> : <Loading error={error} what="invoice settings" />)}
     {state.actor.can.owner && <TextingSettings />}
     {business && <LateFeeSettings />}
   </>

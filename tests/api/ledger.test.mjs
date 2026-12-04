@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { at, books, harness } from './harness.mjs'
+import { verifyCompanySetup } from './first-run-journey.mjs'
 
 test('PAN-01 a business is set up with declared policies and each role is enforced by the server', async t => {
   const h = await harness(); t.after(() => h.close())
@@ -28,6 +29,7 @@ test('PAN-01 a business is set up with declared policies and each role is enforc
   assert.equal((await h.send('/api/pantry/command/contact.save', { kind: 'customer', name: 'Z' })).status, 401)
   // A cross-site write with a valid session is refused.
   assert.equal((await h.send('/api/pantry/command/contact.save', { kind: 'customer', name: 'Z' }, { cookie: h.owner, headers: { origin: 'https://attacker.example' } })).status, 403)
+  await verifyCompanySetup(t)
 })
 
 test('PAN-02 a chart of accounts is configured and opening balances post only after review by a second person', async t => {

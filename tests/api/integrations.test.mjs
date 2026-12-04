@@ -678,4 +678,5 @@ test('API-001 and SURFACE-004 expose scoped native records and settlement eviden
     ['MCP follows native invoice evidence through a locked period and enforces each read scope', followInvoiceEvidence],
     ['MCP follows an applied advance and uses each bank line’s own reconciliation proof', followAppliedAdvanceEvidence],
   ])
+  t.diagnostic('MCP discovery passed: 401 with resource-metadata challenge; 200 tools/list matched agent-surface.json.')
 })

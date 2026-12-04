@@ -1,7 +1,7 @@
 // Needs attention: every job waiting for a person as one list, grouped by the page that does
 // it. The first question is answered in place; every other row opens the page that does the job.
 // Nothing at zero is shown.
-import branding from '../branding.json'
+import { name as brandName } from '../branding.json'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Action, Chip, command, moneyText, sourceMoneyText, useShared, type D } from './kit'
@@ -25,7 +25,7 @@ type Group = { title: string; count?: number; rows: ReactNode[] }
 export function NeedsAttention({ home: h, onDone }: { home: D; onDone: () => Promise<void> }) {
   const can = useShared().state.actor.can, first = h.questions.first
   const groups: Group[] = [
-    h.questions.total > 0 && { title: `Questions from ${branding.name}`, count: h.questions.total, rows: [
+    h.questions.total > 0 && { title: `Questions from ${brandName}`, count: h.questions.total, rows: [
       first && <li key={first.id} className="attention-first">
         <div className="first-head"><Link to="/app/questions" search={{ q: first.id }}>{first.title}</Link>{first.needsOwner ? <Chip tone="warn">Escalated to you</Chip> : <StatusChip status={first.status} />}</div>
         <p className="first-ask">{first.question}</p>

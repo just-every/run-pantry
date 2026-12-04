@@ -14,6 +14,12 @@
           "title": "Your first month",
           "file": "first-month.md",
           "summary": "The five setup steps on Overview, from the business details to your first close."
+        },
+        {
+          "slug": "agents",
+          "title": "MCP agent door",
+          "file": "agents.md",
+          "summary": "Discover the Business-authorized bookkeeping tool and native evidence resources."
         }
       ]
     },
