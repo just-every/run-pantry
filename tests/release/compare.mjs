@@ -39,7 +39,9 @@ export async function readUpgraded(root, persist, before) {
     const db = await mf.getD1Database('DB')
     const after = { pending: migrations.filter(m => !before.migrations.includes(m)), counts: {}, views: {} }
     const applied = (await db.prepare('SELECT name FROM d1_migrations ORDER BY id').all()).results.map(r => r.name)
-    assert.deepEqual(applied, migrations, 'every migration is recorded, ending at the newest')
+    assert.deepEqual([...applied].sort(), migrations, 'every shipped migration is recorded exactly once')
+    assert.deepEqual(applied, [...before.migrations, ...after.pending],
+      'the upgrade preserves the applied history and appends pending migrations in order')
     after.lastMigration = applied.at(-1)
     after.foreignKeyViolations = (await db.prepare('PRAGMA foreign_key_check').all()).results
     assert.deepEqual(after.foreignKeyViolations, [], 'no foreign key violations')

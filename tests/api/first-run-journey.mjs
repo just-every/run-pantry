@@ -74,7 +74,7 @@ async function useCompanyCurrency(t) {
   assert.equal(initial.settings.entity, null)
   assert.equal(initial.settings.accountingPrefill.currency, 'CAD')
   const saved = await h.command('entity.save', entity)
-  assert.equal(saved.currency, 'CAD')
+  assert.equal(saved.book_currency, 'CAD')
 }
 
 async function confirmUnsupportedCurrency(t) {
@@ -84,7 +84,7 @@ async function confirmUnsupportedCurrency(t) {
   await h.command('entity.save', entity, h.owner, 400)
   assert.equal((await h.view('state')).settings.entity, null)
   const saved = await h.command('entity.save', { ...entity, currency: 'CAD' })
-  assert.equal(saved.currency, 'CAD')
+  assert.equal(saved.book_currency, 'CAD')
 }
 
 async function reselectCompanyTimeZone(t) {

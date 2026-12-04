@@ -7425,7 +7425,7 @@
       "executable": false
     },
     "tests/api/first-run-journey.mjs": {
-      "sha256": "14dd5b6c2058ff1ec83228dd99d6be63dfddc421feaf2a00f956a08c61fd6942",
+      "sha256": "312d0a91aaf327847799ad8ecceb4e9dbe196b1e46fceb9e6e2fc295cc54403b",
       "executable": false
     },
     "tests/api/first-run-worker.ts": {
@@ -7989,7 +7989,7 @@
       "executable": false
     },
     "tests/release/compare.mjs": {
-      "sha256": "67dfdc1b7ae4ad6fddcc9bf89aa24fcbe5c10dc9db4248568d74e85a02389151",
+      "sha256": "54a1a8eebf5793cc1508873c0417af9e7b8ae1b2d9251195e71ef5ed79974d35",
       "executable": false
     },
     "tests/release/populate.mjs": {
