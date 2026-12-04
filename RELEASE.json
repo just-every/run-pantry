@@ -1,31 +1,8 @@
 {
-  "version": "0.3.4",
-  "publicReleaseNotes": "Pantry now uses rer 0.2.190. Company answers can set up billing help and prefill the owner’s bookkeeping setup. The existing MCP door is refreshed and documented, and AGENTS.md inherits Base’s setup, adaptation and update instructions.",
-  "previousVersion": "0.3.3",
+  "version": "0.3.5",
+  "publicReleaseNotes": "Business agent access to restored books now requires a fresh Business pairing, agent policy and grants at the destination. Outstanding agent approvals expire during restore.",
+  "previousVersion": "0.3.4",
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation and rehearse the update on restored data. Update to the tagged source and apply the listed migrations with rer setup or rer deploy. Company answers are optional. Confirm existing books, access and sending settings after the update. For a new installation, use an approved public billing address if supplying company.billingEmail.",
-  "migrations": [
-    "migrations/core/0126_bank_question_follow_ups.sql",
-    "migrations/core/0126_bank_rule_import.sql",
-    "migrations/core/0126_billable_expenses.sql",
-    "migrations/core/0126_cardholder_receipts.sql",
-    "migrations/core/0126_collection_installments.sql",
-    "migrations/core/0126_currency_bill_revaluations.sql",
-    "migrations/core/0126_first_check_holds.sql",
-    "migrations/core/0126_invoice_address_tax.sql",
-    "migrations/core/0126_invoice_refunds.sql",
-    "migrations/core/0126_notifications.sql",
-    "migrations/core/0126_payroll_tie_out.sql",
-    "migrations/core/0126_sales_receipts.sql",
-    "migrations/core/0126_sales_tax_filings.sql",
-    "migrations/core/0126_tax_trial_balance.sql",
-    "migrations/core/0127_bank_question_follow_up_mail_authority.sql",
-    "migrations/core/0127_bank_rule_import_pending.sql",
-    "migrations/core/0127_billable_bank_expense_coding.sql",
-    "migrations/core/0127_cardholder_consent.sql",
-    "migrations/core/0127_currency_revaluation_source.sql",
-    "migrations/core/0127_invoice_refund_credit_cap.sql",
-    "migrations/core/0127_tax_mapping_review_scope.sql",
-    "migrations/core/0128_question_mail_attempts.sql"
-  ]
+  "agentUpdateInstructions": "Back up the installation before updating. Use this version to restore v0.3.4 archives. Claim the destination owner. To resume Business agent access, pair the Business, apply its policy and grant access to new agents. Submit any outstanding agent requests again for approval. For installations already restored on v0.3.4, review the Business pairing, grants and pending approvals before resuming agent access.",
+  "migrations": []
 }

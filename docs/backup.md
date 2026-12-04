@@ -11,6 +11,8 @@ rer export --output exports/pantry-books.rer
 
 The archive is saved in the `exports` folder, with its checksums inside it: `rer import` checks them before restoring. Copy it somewhere safe, away from this computer. Sign-ins are not part of it: after a restore you set up the owner again. Keys Pantry keeps sealed with this installation's own secret (Stripe, the AI key, Gusto and bank feed connections) only open in this installation, so after a restore into a fresh install, connect them again in Settings and Bank.
 
+To resume Business agent access after restoring, claim the native owner at the destination, pair the Business, apply its policy and authorize new agents there. Source agent registrations are revoked and unfinished agent approvals expire. Submit those requests again for review. Completed decisions remain available for audit. Use Pantry 0.3.5 or later for this behavior when restoring a v0.3.4 archive.
+
 An archive carries invoice templates, customer terms, custom field values and retained PDFs. A restore clears customer invoice links. Send an open invoice from the restored installation to generate a link at its new address.
 
 ## Back up a hosted Pantry

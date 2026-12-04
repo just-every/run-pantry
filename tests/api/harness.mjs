@@ -18,7 +18,7 @@ const BOOTSTRAP = 'local-test-bootstrap-token-0123456789'
 export const fixture = (path) => readFile(new URL(`../../fixtures/${path}`, import.meta.url), 'utf8')
 
 /** `bindings` extend the Worker's; `outbound` answers any request not bound for the mail provider; `entry` swaps the Worker entry. */
-export async function harness({ bindings = {}, outbound, mailResponse, log, entry = 'tests/api/worker.ts', beforeMigration, clock, sessionClock, r2Buckets = {}, company } = {}) {
+export async function harness({ bindings = {}, outbound, mailResponse, log, entry = 'tests/api/worker.ts', beforeMigration, beforeOwnerClaim, clock, sessionClock, r2Buckets = {}, company } = {}) {
   let mf, origin, closeWorker
   const dir = await mkdtemp(join(tmpdir(), 'pantry-test-'))
   const close = async () => {
@@ -66,6 +66,7 @@ export async function harness({ bindings = {}, outbound, mailResponse, log, entr
       let value; try { value = JSON.parse(text) } catch { value = text }
       return { status: r.status, value, cookie: r.headers.get('set-cookie')?.split(';')[0], headers: r.headers }
     }
+    await beforeOwnerClaim?.(db, () => mf.getR2Bucket('PANTRY_DOCUMENTS'))
     const bootstrapClock = sessionClock ? new Date(Math.max(Date.now(), Date.parse(sessionClock))).toISOString() : undefined
     const boot = await send('/auth/bootstrap', { token: BOOTSTRAP, displayName: 'Olivia Owner' }, {headers: bootstrapClock ? {'x-synthetic-pantry-clock':bootstrapClock} : {}})
     assert.equal(boot.status, 303, JSON.stringify(boot.value))

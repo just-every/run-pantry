@@ -1,37 +1,13 @@
 import assert from 'node:assert/strict'
-import { randomUUID, webcrypto } from 'node:crypto'
-import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { accessToken } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import surface from '../../agent-surface.json' with { type: 'json' }
-import { at, books, harness } from './harness.mjs'
+import { at, books } from './harness.mjs'
+import { businessInstallation } from './business-installation.mjs'
 
 async function connectedBookkeeper(t) {
-  const { privateKey, publicKey } = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
-  const signer = { privateKey, kid: 'test', issuer: 'https://business.example.test', installationId: 'pantry-installation' }
-  const h = await harness({ bindings: {
-    RER_OWNER_CLAIM_ISSUER: signer.issuer,
-    RER_OWNER_CLAIM_INSTALLATION_ID: signer.installationId,
-    RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify({ [signer.kid]: await webcrypto.subtle.exportKey('jwk', publicKey) }),
-  } })
-  t.after(h.close)
-  const company = {
-    signer, surface, origin: h.origin, business: 'test-business',
-    person: { sub: 'business-owner', email: 'owner@example.test' },
-    agentId: 'bookkeeper-mcp', consent: randomUUID(), seq: 0, revision: 0,
-    resourceScopes: ['invoices:read', 'payments:read', 'bank-lines:read', 'reconciliations:read', 'periods:read'],
-  }
-  const iat = seconds()
-  const settings = await signJws(privateKey, signer.kid, 'rer-business-settings+jwt', {
-    v: 1, iss: signer.issuer, aud: h.origin, sub: signer.installationId, business: company.business,
-    email: company.person.email, owner_id: company.person.sub, jti: randomUUID(), iat, exp: iat + 300,
-    rev: 1, values: { display_name: 'Juniper Lane Design' }, logo: null, team: null,
-  })
-  assert.equal((await h.send('/api/rer/business-settings', { settings })).status, 200)
-  const { policy } = await policyEnvelope(company, autonomousPolicy())
-  assert.equal((await h.send('/api/rer/agent-policy', { policy })).status, 200)
-  const credential = await accessToken(company)
-  const mcp = (method, params, bearer = credential) => h.send('/mcp', { jsonrpc: '2.0', id: 1, method, params }, { headers: {
-    authorization: `Bearer ${bearer}`, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25',
-  } })
+  const { h, company, pair, adopt, mcp } = await businessInstallation(t)
+  await pair()
+  await adopt()
   const read = async (uri, bearer) => {
     const response = await mcp('resources/read', { uri }, bearer)
     assert.equal(response.status, 200)

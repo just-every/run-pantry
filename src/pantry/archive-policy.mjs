@@ -4,6 +4,8 @@
 // people by email). A staged archive whose books do not balance is refused.
 // Migrations seed one settings row each in the replaceable tables; the
 // archive's rows take their place. Connections never travel with the books.
+import { businessImportSafety, resetBusinessAuthority } from './archive-business-authority.mjs'
+
 const disabled = (table,row) => {
  if(table==='pt_contacts')return {...row,autopay_payment_method:null,autopay_stripe_customer:null,autopay_mandate_id:null,autopay_revoked_at:row.autopay_revoked_at||'restored'}
  if(table==='pt_autopay_policies')return {...row,enabled:0,owner_id:''}
@@ -23,7 +25,7 @@ const disabled = (table,row) => {
  if(table==='pt_books_agent')return {...row,follow_up_mail_owner_id:null}
  if(table==='pt_agents')return {...row,active:0}
  if(table==='pt_integrations')return {...row,revoked_at:'restored'}
- return row
+ return resetBusinessAuthority(table, row)
 }
 export default {
  product: 'just-every/pantry',
@@ -38,7 +40,7 @@ export default {
   if (table === 'pt_document_objects' && !['ready','erased'].includes(row.state)) throw new Error('document_storage_pending')
   return disabled(table,['pt_agents','pt_integrations'].includes(table)?{...row,token_hash:`disabled:${row.id}`}:row)
  },
- importSafety: {pt_autopay_policies:{enabled:[0],owner_id:['']},pt_autopay_setups:{status:['revoked'],stripe_customer:['']},pt_text_consents:{revoked_at:['restored']},pt_tax_reminder_preferences:{enabled:[0],owner_id:[''],owner_email:['']},pt_receipt_cardholders:{active:[0]},pt_w9_requests:{token_hash:[null]},pt_collection_cases:{approved_by:[null],approved_revision:[null]},pt_agent_permissions:{active:[0],owner_id:[''],owner_email:['']},pt_books_agent:{follow_up_mail_owner_id:[null]},pt_estimates:{link_token:[null]},pt_invoices:{link_token:[null]},pt_webhook_subscriptions:{enabled:[0],owner_id:['']},pt_feed_items:{access_token:[''],status:['disconnected'],claim_id:[null],claim_until:[null]},pt_agents:{active:[0]},pt_integrations:{revoked_at:['restored']}},
+ importSafety: {...businessImportSafety,pt_autopay_policies:{enabled:[0],owner_id:['']},pt_autopay_setups:{status:['revoked'],stripe_customer:['']},pt_text_consents:{revoked_at:['restored']},pt_tax_reminder_preferences:{enabled:[0],owner_id:[''],owner_email:['']},pt_receipt_cardholders:{active:[0]},pt_w9_requests:{token_hash:[null]},pt_collection_cases:{approved_by:[null],approved_revision:[null]},pt_agent_permissions:{active:[0],owner_id:[''],owner_email:['']},pt_books_agent:{follow_up_mail_owner_id:[null]},pt_estimates:{link_token:[null]},pt_invoices:{link_token:[null]},pt_webhook_subscriptions:{enabled:[0],owner_id:['']},pt_feed_items:{access_token:[''],status:['disconnected'],claim_id:[null],claim_until:[null]},pt_agents:{active:[0]},pt_integrations:{revoked_at:['restored']}},
  importRow: disabled,
  replaceableTables: ['pt_tax_reminder_preferences', 'pt_asset_settings', 'pt_dimension_settings', 'pt_retention_settings', 'pt_sending', 'pt_due_work', 'pt_books_agent', 'pt_invoice_document_settings', 'pt_invoice_templates'],
  requiredConfiguration: ['OWNER_EMAIL', 'SESSION_SECRET', 'SETUP_TOKEN', 'AUTH_ORIGIN', 'MAIL_PROVIDER', 'MAIL_FROM'],
