@@ -1,8 +1,13 @@
 {
-  "version": "0.3.5",
-  "publicReleaseNotes": "Business agent access to restored books now requires a fresh Business pairing, agent policy and grants at the destination. Outstanding agent approvals expire during restore. Pantry now uses rer 0.2.192. Its deployment smoke checks owner mail through the configured sender and reports an explicit mail-off setting as skipped.",
-  "previousVersion": "0.3.4",
+  "version": "0.3.6",
+  "publicReleaseNotes": "Pantry 0.3.6 uses rer 0.2.241. Business can verify the active owner after setup and revoke one agent access token without interrupting other sessions. Installer grants stay out of backups and issuance stays closed. The new mailbox tables start empty and record proof on a qualifying sign-in.",
+  "previousVersion": "0.3.5",
   "breaking": false,
-  "agentUpdateInstructions": "If your company previously restored into v0.3.4, sign in as the owner on that installation, open /agents and select Pause agents now. Source registrations can still hold inherited authority after an in-place update. Leave that installation paused. Back up its current books and restore that backup into an empty v0.3.5 installation. Wait for the restore checks to pass, claim the destination owner and compare the recovered balances, reconciliations and documents with the source. Once you verify the destination, pair it with the Business, apply its agent policy and grant each agent fresh access there. Submit outstanding requests again for approval. Resume agents only on the verified destination. Back up before any update. Use v0.3.5 when restoring a v0.3.4 archive and follow the same destination checks and fresh authorization steps. See docs/backup.md for local and hosted recovery.",
-  "migrations": []
+  "agentUpdateInstructions": "Back up the books and rehearse the upgrade on a restored copy at the old revision. Install frozen dependencies and apply migrations 0129 through 0132 in order. Verify the active owner, balances, reconciliations and documents. Follow docs/backup.md for fresh authorization after restore, including recovery from a prior v0.3.4 restore. When restoring an older backup, preserve any newer unexpired Business access denials from the source or keep Business access closed until those tokens expire. The erasure journal alone does not establish that a newer denial was restored.",
+  "migrations": [
+    "migrations/core/0129_owner_mailboxes.sql",
+    "migrations/core/0130_local_mail_authority.sql",
+    "migrations/core/0131_agent_installer_grants.sql",
+    "migrations/core/0132_agent_access_revocations.sql"
+  ]
 }

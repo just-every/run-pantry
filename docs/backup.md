@@ -9,6 +9,10 @@ On that installation, sign in as the owner, open **Agents** at `/agents` and sel
 3. Claim the native owner on the destination. Locally, run `rer setup --owner-email you@example.com` with the destination owner's address, then `rer dev`. For a hosted restore, confirm the native owner claimed during destination provisioning. Sign in at the destination, confirm the company and compare report balances, completed bank reconciliations and original documents with the source. Resolve any difference before granting access.
 4. From the Business, pair the destination (`app.pair`) and verify its owner (`app.verify_owner`). On the destination's `/agents` page, use **Manage policy in Business** to apply the company's agent policy. Grant each new agent only the scopes it needs for this installation. Submit any unfinished requests again for approval. If locally paused, select **Resume agents** only on the verified destination.
 
+## Business access after restore
+
+When restoring an older backup, preserve any newer unexpired Business access denials from the source or keep Business access closed until those tokens expire. The erasure journal alone does not establish that a newer denial was restored.
+
 ## Export
 
 Stop Pantry so nothing can change during the backup, then export:

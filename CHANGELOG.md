@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.6 — 2026-12-12
+
+Pantry 0.3.6 uses rer 0.2.241. Business can verify the active owner after setup and revoke one agent access token without interrupting other sessions. Installer grants stay out of backups and issuance stays closed. The new mailbox tables start empty and record proof on a qualifying sign-in. Apply migrations 0129 through 0132.
+
 ## 0.3.5 — 2026-12-04
 
 Restoring a backup, including one made on v0.3.4, clears the source Business owner and team bindings and agent policy. The destination owner pairs the Business and authorizes new agents. Pending and in-progress agent approvals expire. This patch requires no database migration.
