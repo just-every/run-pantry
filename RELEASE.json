@@ -1,6 +1,6 @@
 {
   "version": "0.3.7",
-  "publicReleaseNotes": "Pantry 0.3.7 uses rer 0.2.243. Business can verify the active owner after setup and revoke one agent access token without interrupting other sessions. Installer grants stay out of backups and issuance stays closed. The new mailbox tables start empty and record proof on a qualifying sign-in.",
+  "publicReleaseNotes": "Pantry 0.3.7 uses rer 0.2.245. Native owner Open in preview and demo follows the destination selected by Pantry after sign-in. Business can verify the active owner after setup and revoke one agent access token without interrupting other sessions. Installer grants stay out of backups and issuance stays closed. The new mailbox tables start empty and record proof on a qualifying sign-in.",
   "previousVersion": "0.3.5",
   "breaking": false,
   "agentUpdateInstructions": "Back up the books and rehearse the upgrade on a restored copy at the old revision. Install frozen dependencies and apply migrations 0129 through 0132 in order. Verify the active owner, balances, reconciliations and documents. Follow docs/backup.md for fresh authorization after restore, including recovery from a prior v0.3.4 restore. When restoring an older backup, preserve any newer unexpired Business access denials from the source or keep Business access closed until those tokens expire. The erasure journal alone does not establish that a newer denial was restored.",
