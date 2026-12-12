@@ -1,8 +1,10 @@
 # Changelog
 
-## 0.3.6 — 2026-12-12
+## 0.3.7 — 2026-12-12
 
-Pantry 0.3.6 uses rer 0.2.241. Business can verify the active owner after setup and revoke one agent access token without interrupting other sessions. Installer grants stay out of backups and issuance stays closed. The new mailbox tables start empty and record proof on a qualifying sign-in. Apply migrations 0129 through 0132.
+Pantry 0.3.7 uses rer 0.2.242. Business can verify the active owner after setup and revoke one agent access token without interrupting other sessions. Installer grants stay out of backups and issuance stays closed. The new mailbox tables start empty and record proof on a qualifying sign-in. Apply migrations 0129 through 0132.
+
+Receipt tests now close the connection after each upload and download. They check that a reading copy one byte over 4 MB is rejected without creating a receipt.
 
 ## 0.3.5 — 2026-12-04
 
