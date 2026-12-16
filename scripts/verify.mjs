@@ -51,9 +51,20 @@ export function verificationPlan(shard = process.env.VERIFY_SHARD ?? 'all') {
     const pattern = `^(?:${selected.map(escape).join('|')})(?:$| )`
     return browserPlan([process.execPath, ['--test', `--test-name-pattern=${pattern}`, 'tests/app/app.test.mjs']])
   }
+  // app-8 took 868s of a 900s job before setup and cleanup. Shift about
+  // 170s to app-6 and 54s to app-7 (which shares a runner with app-1).
+  // Keep these files in the rotation so later positions stay unchanged.
+  const browserParts = new Map([
+    ['budgets.test.mjs', 6],
+    ['nexus.test.mjs', 6],
+    ['sales-receipts.test.mjs', 7],
+    ['transfers.test.mjs', 6],
+  ])
   const files = testFiles(group)
     .filter(name => group === 'app' ? name !== 'app.test.mjs' : !dedicatedApi.includes(name))
-    .filter((_, position) => position % 3 === (group === 'app' ? part - 6 : part - 3))
+    .filter((name, position) => group === 'app'
+      ? (browserParts.get(name) ?? 6 + position % 3) === part
+      : position % 3 === part - 3)
     // Remove ledger after assigning positions so the other files keep their jobs.
     .filter(name => group !== 'api' || name !== ledger)
     .map(name => `tests/${group}/${name}`)

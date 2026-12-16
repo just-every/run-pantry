@@ -2181,7 +2181,7 @@
       "executable": false
     },
     "scripts/verify.mjs": {
-      "sha256": "329e5425e332940153c9e829e38f099b80e60b9056f9fb455aef685857593e3f",
+      "sha256": "f1dacf565dee2a4961269957f56c38d8003fec850e48c6ba7698dfb6054c0268",
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
