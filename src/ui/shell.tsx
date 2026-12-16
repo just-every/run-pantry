@@ -1,5 +1,5 @@
-// The signed-in shell: the installation’s mark, Overview and the daily jobs as tabs with live counts,
-// and at the right search, Tools, Settings and who is signed in. Narrower windows use short
+// The signed-in shell: the installation’s mark, Overview and the jobs as tabs with live counts in two
+// groups (daily work, then books and reports), and at the right search, Tools, Settings and who is signed in. Narrower windows use short
 // labels, then a top bar, a bottom bar of four jobs and a Menu that holds everything.
 import { name as brandName } from '../branding.json'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
@@ -11,7 +11,7 @@ import { Tip } from './tip'
 import { Entry } from './entry'
 import { OwnerMenu } from './owner-menu'
 import { AppMenu } from './app-menu'
-import { countText, currentEntry, offered, SEARCH, SETTINGS, TOOLS_PAGE, type Job } from './destinations'
+import { countText, currentEntry, grouped, offered, SEARCH, SETTINGS, TOOLS_PAGE, type Job } from './destinations'
 import { roleScreen } from './role-navigation'
 import { setHomeCurrency } from '../money'
 
@@ -45,9 +45,9 @@ export function Shell() {
   return <div className="app">
     <HydrationUnit><header className="app-header">
       <Entry to="/app" className="brand"><img src="/brand/pantry.svg" alt="" width="28" height="28" /><span>{brandName}</span></Entry>
-      <nav className="app-nav" aria-label="Work">{offer.jobs.map(j => <Entry key={j.to} to={j.to} current={current === j.to} className={`nav-link${current === j.to ? ' active' : ''}`} aria-description={waiting(j)}>
+      <nav className="app-nav" aria-label="Work">{grouped(offer.jobs).map(g => <div key={g.key} role="group" aria-label={g.label} className={`nav-group nav-group-${g.key}`}>{g.jobs.map(j => <Entry key={j.to} to={j.to} current={current === j.to} className={`nav-link${current === j.to ? ' active' : ''}`} aria-description={waiting(j)}>
         <span className="full-label">{j.tab}</span><span className="short-label">{j.short}</span>{count(j) && <span className="tally" aria-hidden="true">{count(j)}</span>}
-      </Entry>)}</nav>
+      </Entry>)}</div>)}</nav>
       <div className="app-actions">
         {offer.search && <Tip text="Find a transaction"><Entry to={SEARCH} current={current === SEARCH} className={`icon-link${current === SEARCH ? ' active' : ''}`} aria-label="Find a transaction" aria-keyshortcuts="Meta+K Control+K"><Icon name="search" /></Entry></Tip>}
         {actor && <Tip text="Notifications"><Entry to="/app/notifications" current={path === '/app/notifications'} className={`icon-link${path === '/app/notifications' ? ' active' : ''}`} aria-label="Notifications"><Icon name="bell" /></Entry></Tip>}

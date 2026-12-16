@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react'
 import { useAddressTab } from './address-tabs'
 import { Outlet, useChildMatches, useLocation, useParams } from '@tanstack/react-router'
 import { GuardProvider, RecordSplit, useNarrow, useTrackPrevious } from './record-layout'
-import { Action, Card, Chip, command, contactOptions, Details, Field, Form, Loading, Metrics, PageHead, Table, Tabs, accountOptions, day, today, moneyText, useShared, useView, useWho, type D } from './kit'
+import { Action, Card, Chip, command, contactOptions, Details, Field, Form, Loading, PageHead, Table, Tabs, accountOptions, day, today, moneyText, useShared, useView, useWho, type D } from './kit'
 import { canSelfApprove } from './issuing-limits'
 import { Bills } from './bills'
 import { InvoiceTemplates } from './invoice-templates'
@@ -20,6 +20,7 @@ import { Deliveries, SendPanel } from './invoice-delivery'
 import { Recurring } from './recurring'
 import { ExemptionCitation } from './exemption-certificates'
 import { Items } from './items'
+import { InvoicePipeline } from './invoice-pipeline'
 import { Contacts } from './contacts'
 import { Estimates } from './estimates'
 import { CustomerDeposits } from './customer-deposits'
@@ -43,7 +44,7 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
   const mayApprove = state.actor.can.post && (state.actor.role === 'owner' || i.prepared_by !== state.actor.email)
   const selfAllowed = canSelfApprove(state, i) && !(i.kind === 'credit' && data.invoices.some((target: D) => target.id === i.credit_for && target.self_approval && JSON.parse(target.self_approval).person === state.actor.email))
   const untaxed = i.lines.filter((l: D) => !l.tax_code).length
-  return <Card title={<>{i.customer_name} — {i.number}</>} actions={<Chip tone={tone}>{label}</Chip>}>
+  return <Card className="invoice-detail" title={<>{i.customer_name} — {i.number}</>} actions={<Chip tone={tone}>{label}</Chip>}>
     <p>{i.kind === 'credit' ? 'Credit' : 'Invoice'} for {moneyText(i.total_cents)}{i.kind === 'invoice' && ['issued','void'].includes(i.status) ? `, ${moneyText(i.open_cents)} open, due ` : ', due '}{day(i.due_date)}.</p>
     {i.estimate_id && <div className="callout"><strong><a href={`/app/sales?tab=estimates&estimate=${encodeURIComponent(i.estimate_id)}`}>View accepted estimate</a></strong><span>Previously billed: {moneyText(i.estimate_billed_before_cents)} · This invoice: {moneyText(i.total_cents)} · Remaining: {moneyText(i.estimate_remaining_cents)}</span><span>This invoice keeps the accepted estimate's pricing.</span></div>}
     <ExemptionCitation invoice={i} />
@@ -120,19 +121,21 @@ function Invoices({ data, reload }: { data: D; reload: () => Promise<void> }) {
   const count = (f: (i: D) => boolean) => invoices.filter(i => i.kind === 'invoice' && f(i)).length
   if (editing) return <InvoiceEditor {...editing} invoices={invoices} onCancel={() => setEditing(null)} onDone={async saved => { await reload(); setSelected(saved.id); setEditing(null) }} />
   const groups: [string, (i: D) => boolean][] = [['Draft', i => i.status === 'draft'], ['Approved', i => i.status === 'approved'], ['Issued', i => i.status === 'issued' && i.open_cents === i.total_cents], ['Part paid', i => i.status === 'issued' && i.open_cents > 0 && i.open_cents < i.total_cents], ['Paid', i => i.status === 'issued' && i.open_cents === 0]]
+  // The list has the page to itself until an invoice is chosen; then its record opens beside it.
   return <>
-    <Metrics items={groups.map(([label, f]) => ({ label, value: moneyText(sum(f)), note: `${count(f)} invoice${count(f) === 1 ? '' : 's'}` }))} />
-    <div className="split split-wide-left">
+    <InvoicePipeline stages={groups.map(([label, f]) => ({ label, cents: sum(f), count: count(f) }))} />
+    <div className={current ? 'split split-wide-left' : 'invoice-list-only'}>
       <Card title="Invoices" actions={<>
         {invoices.length > 0 && <a className="btn btn-secondary" href="/api/pantry/sales/invoices.csv" download>Download invoice CSV</a>}
         {state.actor.can.record && <button type="button" className="btn btn-primary" onClick={() => setEditing({})}>Create invoice</button>}
       </>}>
+        {!current && invoices.length > 0 && <p className="hint">Choose an invoice to review, approve or issue it.</p>}
         <Table heads={['Customer', 'Number', 'Issue date', 'Due date', 'Amount', 'Open balance', 'Status']} figures={[4, 5]} empty={state.contacts.some((c: D) => c.kind === 'customer') ? 'No invoices yet.' : 'Add a customer first, then create an invoice.'}>
           {invoices.map(i => { const [label, tone] = invoiceStatus(i); return <tr key={i.id} className={selected === i.id ? 'selected' : ''} tabIndex={0} onClick={() => setSelected(i.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(i.id) }}>
             <td>{i.customer_name}</td><td><span className="nowrap">{i.number}</span>{invoiceFields(i).filter(field => field.value).map(({ key, label, value }) => <small className="sub block" key={key}>{label}: {value}</small>)}</td><td>{day(i.issue_date)}</td><td>{day(i.due_date)}</td><td className="fig">{i.kind === 'credit' ? '−' : ''}{moneyText(i.total_cents)}</td><td className="fig">{['issued','void'].includes(i.status) ? moneyText(i.open_cents) : '—'}</td><td><Chip tone={tone}>{label}</Chip>{i.viewed_at ? <small className="sub"> · Viewed</small> : i.sent_at ? <small className="sub"> · Sent</small> : null}</td></tr> })}
         </Table>
       </Card>
-      {current ? <InvoicePanel key={current.id + current.revision} i={current} data={data} onChange={reload} onEdit={() => setEditing({ invoice: current })} onCredit={() => setEditing({ creditFor: current })} /> : <Card title="Invoice"><p>Choose an invoice to review, approve or issue it.</p></Card>}
+      {current && <InvoicePanel key={current.id + current.revision} i={current} data={data} onChange={reload} onEdit={() => setEditing({ invoice: current })} onCredit={() => setEditing({ creditFor: current })} />}
     </div>
   </>
 }
@@ -238,6 +241,13 @@ function VendorCredits({ data, reload }: { data: D; reload: () => Promise<void> 
 }
 
 
+/** The page's destinations in three groups: selling, paying, and the records and templates behind them. */
+const TAB_GROUPS = [
+  { label: 'Sales', tabs: ['Invoices', 'Estimates', 'Recurring', 'Sales receipts', 'Customer deposits'] },
+  { label: 'Bills & payments', tabs: ['Bills', 'Payments'] },
+  { label: 'Records', tabs: ['Customers & vendors', 'Products & services', 'Invoice templates', 'Deliveries'] },
+]
+
 export function Sales({ billId }: { billId?: string } = {}) {
   // Overview's Customers and vendors step opens this page at ?tab=contacts.
   const location=useLocation(), recordOpen=useChildMatches({select:m=>m.length>0}), params=useParams({strict:false}) as {customerId?:string;vendorId?:string}, narrow=useNarrow()
@@ -252,8 +262,8 @@ export function Sales({ billId }: { billId?: string } = {}) {
   // A customer or vendor path: beside its list rail at 1440, its own page (no list) at 1180 px and below.
   // The tree keeps its shape across that breakpoint, so resizing never remounts the record or drops an open editor.
   return <GuardProvider>
-    {!(recordOpen && narrow) && <><PageHead title="Sales & bills" lead="Invoices you send and follow up, recurring invoices, bills and their evidence, and payments." />
-    <Tabs tabs={tabs} current={tab} onChange={setTab} pick="Show" /></>}
+    {!(recordOpen && narrow) && <><PageHead title="Sales & bills" />
+    <Tabs tabs={tabs} groups={TAB_GROUPS} current={tab} onChange={setTab} pick="Show" /></>}
     {recordOpen ? <RecordSplit rail={<Contacts rail selected={params.customerId ?? params.vendorId} />}><Outlet /></RecordSplit> : tab === 'Sales receipts' ? <SalesReceipts /> : tab === 'Estimates' ? <Estimates onChange={refresh} /> : tab === 'Invoice templates' ? <InvoiceTemplates /> : tab === 'Customers & vendors' ? <Contacts /> : tab === 'Products & services' ? <Items /> : !data ? <Loading error={error} what="sales and bills" /> : tab === 'Invoices' ? <Invoices data={data} reload={refresh} /> : tab === 'Recurring' ? <Recurring data={data} reload={refresh} />
       : tab === 'Customer deposits' ? <CustomerDeposits sales={data} onChange={refresh} /> : tab === 'Bills' ? <Bills initialBillId={billId} data={data} reload={refresh} /> : tab === 'Deliveries' ? <Card title="Deliveries"><p className="hint">Every invoice and reminder Pantry has sent, with the mail provider's answer. Accepted means the provider took the message, not that the customer read it; "Viewed" on an invoice means the customer opened its link.</p><Deliveries data={data} /></Card> : <Payments data={data} reload={refresh} />}
   </GuardProvider>

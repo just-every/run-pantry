@@ -32,6 +32,9 @@ p { margin: 0 0 10px; text-wrap: pretty; }
 .nav-link { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 13px; border: 0; border-radius: var(--radius-chip); color: var(--ink); font: inherit; font-size: 15px; font-weight: 500; text-decoration: none; background: none; cursor: pointer; white-space: nowrap; }
 .nav-link:hover { background: var(--row); }
 .nav-link.active { background: var(--pill); font-weight: 600; }
+.nav-group { display: flex; align-items: center; gap: 2px; }
+.nav-group + .nav-group { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line-strong); }
+.menu-group h3 { margin: 14px 8px 4px; }
 .short-label { display: none; }
 .tally { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--radius-chip); background: var(--pill); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .nav-link.active .tally { background: var(--surface); }
@@ -86,6 +89,31 @@ p { margin: 0 0 10px; text-wrap: pretty; }
 .tabs button:hover { background: var(--row); }
 .tabs button.active { background: var(--pill); font-weight: 600; }
 .field.tabs-pick { display: none; margin-bottom: 22px; }
+/* Grouped tabs: each group's name over its tabs, a hairline between groups. */
+.tabs.tabs-grouped { gap: 0; align-items: flex-end; }
+.tab-group { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.tab-group + .tab-group { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--line); }
+.tab-group-label { padding: 0 14px; color: var(--soft); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
+.tab-group-tabs { display: flex; gap: 2px; }
+.tabs.tabs-grouped button { padding: 8px 14px; }
+/* Invoices by stage: one proportional bar in restrained tones, each stage's total beneath. */
+.pipeline { margin-bottom: 20px; padding: 20px 24px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.pipeline-bar { display: flex; gap: 3px; height: 10px; margin-bottom: 18px; border-radius: 999px; overflow: hidden; }
+.pipeline-bar span { min-width: 8px; }
+.pipeline .stage-0 { background: var(--line-strong); }
+.pipeline .stage-1 { background: #b7badf; }
+.pipeline .stage-2 { background: var(--lavender-ink); }
+.pipeline .stage-3 { background: var(--apricot); }
+.pipeline .stage-4 { background: var(--green); }
+.pipeline-stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 24px; margin: 0; }
+.pipeline-stages > div + div { padding-left: 24px; border-left: 1px solid var(--line); }
+.pipeline-stages dt { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; font-weight: 600; }
+.pipeline-key { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.pipeline-stages dd { margin: 4px 0 0; }
+.pipeline-stages strong { display: block; font: 800 24px/1.15 var(--font-head); letter-spacing: -0.035em; }
+.pipeline-stages small { color: var(--soft); }
+.pipeline-stages .pipeline-empty strong { color: var(--faint); }
+.invoice-list-only > .card .hint { margin: -4px 0 6px; }
 
 /* Figures. Table figures use Figtree's tabular digits; display figures in the heading face keep
    proportional ones (its tnum also widens "." and ","). Totals carry the accountant's double rule in navy. */
@@ -364,6 +392,8 @@ blockquote.evidence footer { color: var(--soft); font-size: 13px; }
   .tabs { flex-wrap: wrap; row-gap: 4px; overflow-x: visible; }
   .tabs button { padding: 8px 14px; }
   .tabs.tabs-pickable { display: none; }
+  .pipeline { padding: 16px; }
+  .pipeline-stages > div + div { padding-left: 0; border-left: 0; }
   .field.tabs-pick { display: flex; }
 }
 
@@ -631,11 +661,18 @@ details.setup-steps summary { width: fit-content; margin-bottom: 8px; color: var
 .figures dd a { color: inherit; text-decoration: none; }
 .figures dd a:hover { text-decoration: underline; }
 .figures small { display: block; margin-top: 2px; color: var(--soft); font: 500 13px/1.3 var(--font-body); letter-spacing: 0; }
-.attention > h2 { margin-bottom: 14px; }
-.attention-list { padding: 4px 24px; }
-.attention-group { padding: 18px 0 12px; }
-.attention-group + .attention-group { border-top: 1px solid var(--line-strong); }
-.attention-group h3 { margin-bottom: 4px; }
+.attention > h2 { margin-bottom: 16px; }
+/* Two columns: the questions lead in the wider one; every other job is its own card, in the shorter column. */
+.attention-board { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr); gap: 20px; align-items: start; }
+.attention-column { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.attention-group { margin: 0; padding: 18px 24px 10px; }
+.attention-group h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; color: var(--ink); font: 700 17px/1.3 var(--font-head); letter-spacing: -0.015em; text-transform: none; }
+.attention-group h3 .group-title { flex: 1; min-width: 0; }
+.attention-group h3 .group-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--pill); }
+.attention-group h3 .group-icon .icon { width: 18px; height: 18px; color: var(--ink); stroke-width: 1.9; }
+.attention-group h3 .tally { font-family: var(--font-body); letter-spacing: 0; }
+.attention-lead h3 .group-icon { background: var(--lavender-ink); }
+.attention-lead h3 .group-icon .icon { color: var(--surface); }
 .attention-group ul { margin: 0; padding: 0; list-style: none; }
 .attention-group li + li { border-top: 1px solid var(--line); }
 .attention-group li.attention-first + li { border-top: 0; }
@@ -654,7 +691,7 @@ details.setup-steps summary { width: fit-content; margin-bottom: 8px; color: var
 .attention-alert > a { color: var(--ink); text-decoration: none; }
 .attention-alert > a::after { content: ''; position: absolute; inset: 0; }
 .attention-alert > .action { position: relative; z-index: 1; }
-.attention-first { margin: 6px -24px 2px; padding: 18px 24px 16px; background: var(--paper); }
+.attention-first { margin: 10px 0 6px; padding: 18px 20px 16px; border-radius: 16px; background: var(--paper); box-shadow: inset 3px 0 0 var(--lavender-ink); }
 .first-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
 .first-head a { color: var(--ink); font-size: 17px; font-weight: 700; text-decoration: none; }
 .first-head a:hover { text-decoration: underline; }
@@ -663,13 +700,18 @@ details.setup-steps summary { width: fit-content; margin-bottom: 8px; color: var
 .answer-inline p { margin: 0 0 2px; color: var(--body); }
 .answer-inline .row-actions { margin: 0; flex-wrap: nowrap; }
 .answer-inline > details { grid-column: 1 / -1; margin-top: 2px; }
-.overdue { display: flex; margin-top: 20px; padding: 18px 24px; border-radius: var(--radius-card); background: var(--paper); }
-.overdue a { flex: 1; display: flex; align-items: flex-start; gap: 14px; color: var(--ink); text-decoration: none; }
-.overdue a + a { margin-left: 24px; padding-left: 24px; border-left: 1px solid var(--line-strong); }
-.overdue + .card { margin-top: 20px; }
-.overdue a > span > span { display: block; color: var(--body); }
-.overdue strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.overdue { display: flex; flex-direction: column; padding: 6px 24px; border-radius: var(--radius-card); background: var(--paper); }
+.overdue a { flex: 1; display: flex; align-items: center; gap: 14px; padding: 14px 0; color: var(--ink); text-decoration: none; }
+.overdue a + a { border-top: 1px solid var(--line-strong); }
+.overdue a > .icon { flex: none; width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: var(--apricot-tint); color: var(--apricot-text); stroke-width: 2; }
+.overdue a > span > span { display: block; color: var(--body); font-size: 14px; }
+.overdue strong { font: 800 19px/1.3 var(--font-head); letter-spacing: -0.02em; }
 .overdue a:hover strong { text-decoration: underline; }
+/* One column: the columns dissolve and each card keeps its place in the order. */
+@media (max-width: 1180px) {
+  .attention-board { display: flex; flex-direction: column; align-items: stretch; }
+  .attention-column { display: contents; }
+}
 
 /* Tools: the seldom-used jobs, one row each. */
 .tool-list { margin: 0 0 20px; padding: 4px 24px; list-style: none; }
@@ -813,9 +855,9 @@ details.self-approved { margin-top: 14px; }
   .figure-month { display: none; }
   .figures > div { flex: 1; padding-left: 20px; margin-left: 20px; }
   .figures dd { font-size: 20px; white-space: normal; }
-  .attention-list { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; overflow: visible; }
-  .attention-group { padding: 14px 0 8px; }
-  .attention-first { margin: 6px 0 4px; padding: 16px; border-radius: 16px; }
+  .attention-board { gap: 16px; }
+  .attention-group { padding: 16px 16px 8px; }
+  .attention-first { margin: 8px -6px 4px; padding: 14px; }
   .answer-inline { grid-template-columns: minmax(0, 1fr); }
   .answer-inline .row-actions { flex-wrap: wrap; }
   .attention-row { display: grid; grid-template-columns: minmax(0, 1fr) 16px; gap: 2px 14px; }
@@ -824,8 +866,7 @@ details.self-approved { margin-top: 14px; }
   .row-meta { gap: 10px; color: var(--body); }
   .attention-row .row-text small, .attention-alert small { display: block; margin-left: 0; }
   .row-state { min-width: 0; }
-  .overdue { flex-direction: column; padding: 16px; }
-  .overdue a + a { margin: 12px 0 0; padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--line-strong); }
+  .overdue { padding: 2px 16px; }
   .tool-list { padding: 0 16px; }
 }
 

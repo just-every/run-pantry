@@ -1,5 +1,6 @@
-// Overview: the business and its figures in one quiet line, then everything waiting for a
-// person as one list whose first item is done right here. Setup steps follow while setup is open.
+// Overview: the business and its figures in one quiet line, then everything waiting for a person:
+// the questions first, their first one done right here, and the overdue balances and every other
+// job's card beside them. Setup steps follow while setup is open.
 import { name as brandName } from '../branding.json'
 import { Link } from '@tanstack/react-router'
 import { Card, Chip, Loading, today, useShared, useView, type D } from './kit'
@@ -30,7 +31,7 @@ export function Overview() {
   const refresh = async () => { await again(); await reload() }
   return <>
     <div className="home-head"><h1>{entity?.legal_name ?? (prefill?.name ? brandName : `Get started with ${brandName}`)}</h1>{data && <Figures f={data.figures} />}</div>
-    {data ? <><NeedsAttention home={data} onDone={refresh} /><Overdue overdue={data.overdue} asOf={data.asOf} /></> : <Loading error={error} what="what needs attention" />}
+    {data ? <NeedsAttention home={data} onDone={refresh} beside={(data.overdue.receivables.count > 0 || data.overdue.payables.count > 0) && <Overdue overdue={data.overdue} asOf={data.asOf} />} /> : <Loading error={error} what="what needs attention" />}
     {steps.some((s: D) => !s.done) && <SetupSteps steps={steps} prefilled={Boolean(prefill?.name)} />}
   </>
 }

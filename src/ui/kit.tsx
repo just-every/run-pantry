@@ -146,8 +146,9 @@ export function Details({ facts, code = [] }: { facts: D; code?: string[] }) {
   return <details className="details"><summary>Details</summary><dl>{Object.entries(facts).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={code.includes(k) ? 'code' : undefined}>{v === null || v === undefined ? '—' : String(v)}</dd></div>)}</dl></details>
 }
 
-/** Tabs wrap onto a second row on a phone. With `pick`, a phone shows a select with that label instead. */
-export function Tabs({ tabs, current, onChange, pick, revealCurrent = false }: { tabs: string[]; current: string; onChange: (t: string) => void; pick?: string; revealCurrent?: boolean }) {
+/** Tabs wrap onto a second row on a phone. With `pick`, a phone shows a select with that label instead.
+ * With `groups`, each named group's tabs sit together under its name, in the strip and in the select. */
+export function Tabs({ tabs, current, onChange, pick, revealCurrent = false, groups }: { tabs: string[]; current: string; onChange: (t: string) => void; pick?: string; revealCurrent?: boolean; groups?: { label: string; tabs: string[] }[] }) {
   const id = useId(), strip = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const list = strip.current, active = list?.querySelector<HTMLElement>('[aria-selected="true"]')
@@ -156,9 +157,14 @@ export function Tabs({ tabs, current, onChange, pick, revealCurrent = false }: {
     if (inner.left < outer.left) list.scrollLeft += inner.left - outer.left
     else if (inner.right > outer.right) list.scrollLeft += inner.right - outer.right
   }, [current, revealCurrent])
+  const tab = (t: string) => <button key={t} type="button" role="tab" aria-selected={current === t} className={current === t ? 'active' : ''} onClick={() => onChange(t)}>{t}</button>
+  const option = (t: string) => <option key={t} value={t}>{t}</option>
+  const sets = groups?.map(g => ({ label: g.label, tabs: g.tabs.filter(t => tabs.includes(t)) })).filter(g => g.tabs.length > 0)
   return <>
-    <div ref={strip} className={`tabs${pick ? ' tabs-pickable' : ''}`} role="tablist">{tabs.map(t => <button key={t} type="button" role="tab" aria-selected={current === t} className={current === t ? 'active' : ''} onClick={() => onChange(t)}>{t}</button>)}</div>
-    {pick && <div className="field tabs-pick"><label htmlFor={id}>{pick}</label><select id={id} value={current} onChange={e => onChange(e.target.value)}>{tabs.map(t => <option key={t} value={t}>{t}</option>)}</select></div>}
+    <div ref={strip} className={`tabs${pick ? ' tabs-pickable' : ''}${sets ? ' tabs-grouped' : ''}`} role="tablist">{sets ? sets.map(g => <div key={g.label} className="tab-group" role="presentation">
+      <span className="tab-group-label" aria-hidden="true">{g.label}</span><div className="tab-group-tabs" role="presentation">{g.tabs.map(tab)}</div>
+    </div>) : tabs.map(tab)}</div>
+    {pick && <div className="field tabs-pick"><label htmlFor={id}>{pick}</label><select id={id} value={current} onChange={e => onChange(e.target.value)}>{sets ? sets.map(g => <optgroup key={g.label} label={g.label}>{g.tabs.map(option)}</optgroup>) : tabs.map(option)}</select></div>}
   </>
 }
 

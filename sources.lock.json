@@ -1181,7 +1181,7 @@
       "executable": false
     },
     "public/pantry.css": {
-      "sha256": "a4902864f68edf62f1547302db069edf8a8e259e24ed075a4911cf63f7762a23",
+      "sha256": "f9cdc599017817f40eb34213b584e5640ea0b1abcf2e0d9651b39f9c3471a418",
       "executable": false
     },
     "public/rer-theme.css": {
@@ -6817,7 +6817,7 @@
       "executable": false
     },
     "src/ui/app-menu.tsx": {
-      "sha256": "67de6b6b545045350aef7cd976fa01e1d2a73e40ac294e22aaa2a20ad106ae11",
+      "sha256": "ff8945835375b1136b1b70de23b22c5a65f5c50ffaa834b2033aa40508f39426",
       "executable": false
     },
     "src/ui/ask-accountant.tsx": {
@@ -6833,7 +6833,7 @@
       "executable": false
     },
     "src/ui/attention.tsx": {
-      "sha256": "7a3895a90596b6cb0059ee0261f897edd8ddb3dde89573073b3dcaab5a66cbc2",
+      "sha256": "4aba6ffc52d999dcbe4703bec223f7c8205141795faa0da40f0fbc8d8fc2ed02",
       "executable": false
     },
     "src/ui/autopay-mail-controls.tsx": {
@@ -6993,7 +6993,7 @@
       "executable": false
     },
     "src/ui/destinations.ts": {
-      "sha256": "bb0a22dad6d7521c76cb04f0597cb709a167ff1d47c20b0d9313b12ee46cca0b",
+      "sha256": "80667b50d61e6ebb43c329890ad7d8481da78efc03f27fe6d33f14a51fb65cd7",
       "executable": false
     },
     "src/ui/dimension-splits.tsx": {
@@ -7080,6 +7080,10 @@
       "sha256": "d0876da0bcd630f9064d5e4e6a14f4636157e6d3276e182de06cab8329714fb7",
       "executable": false
     },
+    "src/ui/invoice-pipeline.tsx": {
+      "sha256": "720753b6dbd9a2c4c7e96887fda0a5391d69a21486fa6b3950957dfdd13ea3cf",
+      "executable": false
+    },
     "src/ui/invoice-refunds.tsx": {
       "sha256": "8a0e2cd6c7f12d02a3eb739e0cac59b56950812b15a82bc21e0501070e875979",
       "executable": false
@@ -7109,7 +7113,7 @@
       "executable": false
     },
     "src/ui/kit.tsx": {
-      "sha256": "5dec85b2dd72e13c5de9707bbcd24071fe2b9f510d20a8ace99d11ebe6a8406c",
+      "sha256": "e77622e062da738626adad42b33189f6f0758e6c510acca2fe4ba19ed27cfb05",
       "executable": false
     },
     "src/ui/late-fees.tsx": {
@@ -7161,7 +7165,7 @@
       "executable": false
     },
     "src/ui/overview.tsx": {
-      "sha256": "00ebffcb4931a0e16db75e9270c1e4550c5d9ad6b96406031cc44b82250cccb7",
+      "sha256": "4f637e0d8c2b878a1c9f12db0a1d4e6405d64512d38880c0b5840d1fa2eb6a83",
       "executable": false
     },
     "src/ui/owner-menu.tsx": {
@@ -7317,7 +7321,7 @@
       "executable": false
     },
     "src/ui/sales.tsx": {
-      "sha256": "682fa90527a3000d701581b0cc37fe9521df39a0a48ecb8f4d18ddb2f8492201",
+      "sha256": "86b3cc83f7a21ca410671e3754275e98421c0d3ca6a6a990307918069cc2d62a",
       "executable": false
     },
     "src/ui/search.tsx": {
@@ -7349,7 +7353,7 @@
       "executable": false
     },
     "src/ui/shell.tsx": {
-      "sha256": "6bcb7f51d61012373671779d08b552d1c974220ed7385db57756ec4911dc4db4",
+      "sha256": "a967d46bbe40cb1e047754e37bbf0d4fda41b8d295cf61fca0d96cb338ad26d0",
       "executable": false
     },
     "src/ui/statement-columns.tsx": {
