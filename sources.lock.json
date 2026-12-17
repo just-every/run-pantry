@@ -8165,7 +8165,7 @@
       "executable": false
     },
     "tests/restore/erasure.test.mjs": {
-      "sha256": "cc7fa59fd4bfc1bef160d34f63e4d6fdf1ab044d22bbde244fd90654da391fd9",
+      "sha256": "21432637cc46a9d5978ba56f82d151c5dea1ba5be075b1b975cd660295fe6dfa",
       "executable": false
     },
     "tests/restore/estimates.mjs": {
@@ -8177,7 +8177,7 @@
       "executable": false
     },
     "tests/restore/restore.test.mjs": {
-      "sha256": "1cee6ba7813fa558f92cf6bf69090849fef1358efbc32f233b2aff1f7346ceb5",
+      "sha256": "bf099b581bbf3d09a87f405e4f5a18ddf75f4472a9d6a53ed018325e5639086c",
       "executable": false
     },
     "tests/runtime.mjs": {
