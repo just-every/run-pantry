@@ -28,9 +28,15 @@ export async function startWorker(optionsFor) {
   }
   try {
     const origin = `http://${host}:${listener.address().port}`
-    mf = new Miniflare({ ...optionsFor(origin), host, port: 0 })
-    workerPort = Number((await mf.ready).port)
-    return { mf, origin, close }
+    // Keep the public origin (and the MCP audience) while replacing the runtime.
+    const restart = async () => {
+      workerPort = undefined
+      await mf?.dispose()
+      mf = new Miniflare({ ...optionsFor(origin), host, port: 0 })
+      workerPort = Number((await mf.ready).port)
+      return mf
+    }
+    return { mf: await restart(), origin, close, restart }
   } catch (error) {
     await close()
     throw error

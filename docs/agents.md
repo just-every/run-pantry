@@ -24,6 +24,8 @@ up the books or record and approve financial work.
 
 - `pantry://invoice/{id}`
 - `pantry://payment/{id}`
+- `pantry://refund/{id}`
+- `pantry://fee/{id}`
 - `pantry://bank-line/{id}`
 - `pantry://reconciliation/{id}`
 - `pantry://period/{id}`

@@ -19,7 +19,7 @@ export const fixture = (path) => readFile(new URL(`../../fixtures/${path}`, impo
 
 /** `bindings` extend the Worker's; `outbound` answers any request not bound for the mail provider; `entry` swaps the Worker entry. */
 export async function harness({ bindings = {}, outbound, mailResponse, log, entry = 'tests/api/worker.ts', beforeMigration, beforeOwnerClaim, clock, sessionClock, r2Buckets = {}, company } = {}) {
-  let mf, origin, closeWorker
+  let mf, origin, closeWorker, restartWorker
   const dir = await mkdtemp(join(tmpdir(), 'pantry-test-'))
   const close = async () => {
     try { await closeWorker?.() } finally { await rm(dir, { recursive: true, force: true }) }
@@ -46,8 +46,12 @@ export async function harness({ bindings = {}, outbound, mailResponse, log, entr
     },
   }), resourcePersistencePath: dir })
   try {
-    ({ mf, origin, close: closeWorker } = await startWorker(optionsFor))
-    const db = await mf.getD1Database('DB')
+    ({ mf, origin, close: closeWorker, restart: restartWorker } = await startWorker(optionsFor))
+    let db = await mf.getD1Database('DB')
+    async function restart() {
+      mf = await restartWorker()
+      db = await mf.getD1Database('DB')
+    }
     for (const file of (await readdir('migrations/core')).filter(f => f.endsWith('.sql')).sort()) {
       await beforeMigration?.(db, file)
       await db.batch(unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => db.prepare(sql)))
@@ -118,7 +122,7 @@ export async function harness({ bindings = {}, outbound, mailResponse, log, entr
     }
     /** Fire the Worker's Cron trigger. */
     const cron = async (scheduledTime=clock ? Date.parse(clock) : Date.now(), cron='*/30 * * * *') => (await mf.getWorker()).scheduled({ cron,scheduledTime })
-    return { db, bucket: name => mf.getR2Bucket(name), origin, owner, mail, send, command, view, member, agent, confirmMail, email, cron, close }
+    return { get db() { return db }, bucket: name => mf.getR2Bucket(name), origin, owner, mail, send, command, view, member, agent, confirmMail, email, cron, restart, close }
   } catch (error) {
     await close()
     throw error

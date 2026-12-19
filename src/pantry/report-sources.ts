@@ -24,16 +24,20 @@ export async function reportSourceRows(db: D1Database, s: SourceScope, basis: Ba
       description: l.entry_memo, lineMemo: l.memo, entry: { id: l.entry_id, number: l.number }, record, settlement: null,
       documents: docs.forRecords([record, { kind: 'entry', id: l.entry_id }], l.document_id), bank: bank.forLine(l.line_id, l.entry_id, record) }
   })
+  const ref = (kind: RecordRef['kind'], id: string): RecordRef => ({ kind, id, label: labels.label(kind, id) })
   if (basis === 'cash') for (const [i, c] of (await cashLines(db, s.from, s.to)).entries()) {
     if (!inScope(c.accountId)) continue
-    const record: RecordRef = { kind: c.docKind === 'bill' ? 'bill' : 'invoice', id: c.docId, label: labels.label(c.docKind === 'bill' ? 'bill' : 'invoice', c.docId) }
-    const by: RecordRef | null = c.settlement.paymentId ? { kind: 'payment', id: c.settlement.paymentId, label: labels.label('payment', c.settlement.paymentId) }
-      : c.settlement.kind === 'credit' ? { kind: 'invoice', id: c.settlement.creditId!, label: labels.label('invoice', c.settlement.creditId!) }
-      : { kind: 'invoice', id: c.settlement.appliedToId!, label: labels.label('invoice', c.settlement.appliedToId!) }
+    const record = ref(c.docKind === 'bill' ? 'bill' : 'invoice', c.docId)
+    // A refund settles the credit through its own journal. Its optional payment ID names the original receipt.
+    const { kind, paymentJournalId, paymentId, creditId, appliedToId } = c.settlement
+    const by = kind === 'credit-refunded' ? ref('entry', paymentJournalId!)
+      : paymentId ? ref('payment', paymentId)
+      : ref('invoice', kind === 'credit' ? creditId! : appliedToId!)
     rows.push({ class_name:c.class_name??'',location_name:c.location_name??'',project_name:c.project_name??'',contactId: c.contactId, invoiceContactId: null, sourceContactId: c.contactId, key: `cash-${i}`, date: c.date, account: account(c.accountId), amount: s.sign * c.net, debit: Math.max(c.net, 0), credit: Math.max(-c.net, 0),
       description: settlementMemo(c), lineMemo: c.description, entry: { id: c.docJournalId, number: null }, record,
       settlement: { kind: c.settlement.kind, by, share: `${(c.settledAfter / 100).toFixed(2)} of ${(c.docTotal / 100).toFixed(2)} settled` },
-      documents: docs.forRecords([record, { kind: 'entry', id: c.docJournalId }, ...(by ? [by] : [])]), bank: by?.kind === 'payment' ? bank.forPayment(by.id) : [] })
+      documents: docs.forRecords([record, { kind: 'entry', id: c.docJournalId }, by]),
+      bank: by.kind === 'entry' ? bank.forEntry(by.id) : by.kind === 'payment' ? bank.forPayment(by.id) : [] })
   }
   rows.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0)
   return rows

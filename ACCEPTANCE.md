@@ -1325,8 +1325,8 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 2. Export the line list and see it total the figure.
 3. Figures in INVOICE-015's early-payment columns drill through to their discount credits and invoices.
 
-**Evidence.** `src/pantry/drilldown.ts`, `src/pantry/report-figures/`, `src/pantry/ledger-drill.ts`, `src/pantry/report-sources.ts`, `src/pantry/records.ts`, `src/pantry/record-evidence.ts`, `src/pantry/detail-export.ts`, `src/pantry/cash-flow.ts`, `src/pantry/custom-reports/`, `src/ui/report-detail.tsx`, `src/ui/record-history.tsx`, `tests/api/custom-reports.test.mjs`, `tests/app/custom-reports.test.mjs`, `tests/api/reports.test.mjs`, `tests/api/connected.test.mjs`, `tests/api/feeds.test.mjs`, `tests/api/invoices-out.test.mjs`, `tests/app/report-library.test.mjs`
-**Gap.** Asserted: Individual figure opens records with entries; Early-payment figures tie and link discount/invoice identities. Unasserted: Complete Software→bill→PDF/approval/payment→bank chain needs identity/content assertions at every hop, not just link or HTTP status. Unasserted: Exported line-list sum equals figure; the source rows sum is asserted but an exported-row total must be independently reconciled.
+**Evidence.** `src/pantry/drilldown.ts`, `src/pantry/report-figures/`, `src/pantry/ledger-drill.ts`, `src/pantry/report-sources.ts`, `src/pantry/records.ts`, `src/pantry/record-evidence.ts`, `src/pantry/detail-export.ts`, `src/pantry/cash-flow.ts`, `src/pantry/custom-reports/`, `src/ui/report-detail.tsx`, `src/ui/record-history.tsx`, `tests/api/custom-reports.test.mjs`, `tests/app/custom-reports.test.mjs`, `tests/api/reports.test.mjs`, `tests/api/mcp-invoice-evidence.mjs`, `tests/api/customer-refunds-journey.mjs`, `tests/api/connected.test.mjs`, `tests/api/feeds.test.mjs`, `tests/api/invoices-out.test.mjs`, `tests/app/report-library.test.mjs`
+**Gap.** Asserted: Individual figure opens records with entries; Early-payment figures tie and link discount/invoice identities. Cash detail links a refunded credit to its refund journal and the deposit shared with receipts and a fee. Accrual retains the invoice and credit issue dates. Unasserted: Complete Software→bill→PDF/approval/payment→bank chain needs identity/content assertions at every hop, not just link or HTTP status. Unasserted: Exported line-list sum equals figure; the source rows sum is asserted but an exported-row total must be independently reconciled.
 
 #### REPORT-006 — Custom reports and management packages
 
@@ -2346,7 +2346,7 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-003, BASE
 3. A supplier bill can hand off a missing W-9 request to the records clerk; its response attaches evidence to the same vendor and bill without posting a second bill.
 
 **Evidence.** `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/integrations.test.mjs`, `tests/api/mcp-invoice-evidence.mjs`
-**Gap.** A connected MCP bookkeeper can start with the invoice number and follow an applied payment or advance to matched bank lines, each line's completed reconciliation proof and the statement's closing-month lock through separately scoped reads. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved.
+**Gap.** A connected MCP bookkeeper can follow an invoice number through allocated payments, advances and refunded credits to matched bank lines, deposit fees, completed reconciliations and closing-month locks. Separate read scopes gate each resource and its links. The same deposit and postings survive statement reimport and a Worker restart. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved.
 
 #### SURFACE-005 — A stranger bookkeeper completes a seeded week
 

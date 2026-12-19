@@ -18,13 +18,24 @@ async function connectedBookkeeper(t) {
     assert.equal(content._meta['com.runeditrun/untrusted'], true)
     return JSON.parse(content.text)
   }
-  return { h, company, mcp, read }
+  const withoutScope = async (omitted, uri) => {
+    const narrowed = await accessToken(company, { scope: company.resourceScopes.filter(scope => scope !== omitted).join(' ') })
+    const blocked = await mcp('resources/read', { uri }, narrowed)
+    assert.equal(blocked.status, 403)
+    assert.equal(blocked.value.error.data.code, 'insufficient_scope')
+    assert.match(blocked.headers.get('www-authenticate'), new RegExp(`scope="${omitted}"`))
+    assert.equal(blocked.value.result, undefined)
+    const listed = await mcp('resources/templates/list', {}, narrowed)
+    assert.ok(!listed.value.result.resourceTemplates.some(t => t.uriTemplate === uri.replace(/[^/]+$/, '{id}')))
+    return narrowed
+  }
+  return { h, company, mcp, read, withoutScope }
 }
 
 const follow = (evidence, relation) => at(evidence.links, link => link.rel === relation).uri
 
 export async function followInvoiceEvidence(t) {
-  const { h, company, mcp, read } = await connectedBookkeeper(t)
+  const { h, company, mcp, read, withoutScope } = await connectedBookkeeper(t)
   const compareRecord = (record, native) => {
     assert.equal(record.id, native.id)
     assert.deepEqual(record, Object.fromEntries(Object.keys(record).map(key => [key, native[key]])))
@@ -124,15 +135,13 @@ export async function followInvoiceEvidence(t) {
   assert.ok(lock.record.locked_at)
   compareRecord(lock.record, (await h.view(closePath)).period)
 
-  const uris = [invoiceUri, paymentUri, matchedUri, reconciliationUri, periodUri]
-  for (const [index, omitted] of company.resourceScopes.entries()) {
-    const narrowed = await accessToken(company, { scope: company.resourceScopes.filter(scope => scope !== omitted).join(' ') })
-    const blocked = await mcp('resources/read', { uri: uris[index] }, narrowed)
-    assert.equal(blocked.status, 403)
-    assert.equal(blocked.value.error.data.code, 'insufficient_scope')
-    assert.match(blocked.headers.get('www-authenticate'), new RegExp(`scope="${omitted}"`))
-    assert.equal(blocked.value.result, undefined)
-    if (index > 0) assert.deepEqual((await read(uris[index - 1], narrowed)).links, [])
+  for (const [scope, uri, parent] of [
+    ['invoices:read', invoiceUri], ['payments:read', paymentUri, invoiceUri],
+    ['bank-lines:read', matchedUri, paymentUri], ['reconciliations:read', reconciliationUri, matchedUri],
+    ['periods:read', periodUri, reconciliationUri],
+  ]) {
+    const narrowed = await withoutScope(scope, uri)
+    if (parent) assert.deepEqual((await read(parent, narrowed)).links, [])
   }
   const foreignCompany = await accessToken(company, { business: 'other-company' })
   assert.equal((await mcp('resources/read', { uri: invoiceUri }, foreignCompany)).status, 401)
@@ -196,4 +205,122 @@ export async function followAppliedAdvanceEvidence(t) {
   assert.deepEqual(bankUris, [septemberLineUri, octoberLineUri])
   assert.equal((await read(follow(await read(septemberLineUri), 'reconciliation'))).record.id, septemberReconciliation.id)
   assert.equal((await read(follow(await read(octoberLineUri), 'reconciliation'))).record.id, octoberReconciliation.id)
+}
+
+export async function followNetDeposit(t) {
+  const { h, company, mcp, read, withoutScope } = await connectedBookkeeper(t)
+  const { acct } = await books(h)
+  const bank = await h.command('bank-account.save', {
+    name: 'Operating', institution: 'Synthetic Bank', accountId: acct['1000'],
+    numberLast4: '4821', openingDate: '2026-08-31', openingBalance: '0',
+  })
+  const customer = await h.command('contact.save', { kind: 'customer', name: 'Private customer', email: 'private@example.test' })
+  const issue = async (issueDate, rate, creditFor) => {
+    const draft = await h.command('invoice.save-draft', {
+      customerId: customer.id, issueDate, ...(creditFor ? { kind: 'credit', creditFor } : {}),
+      lines: [{ description: 'Private work', quantity: '1', rate, accountId: acct['4000'], taxCode: 'exempt' }],
+    })
+    await h.command('invoice.approve', { id: draft.id, revision: draft.revision })
+    return h.command('invoice.issue', { id: draft.id })
+  }
+  const invoice = await issue('2026-09-25', '1000')
+  const invoiceUri = `pantry://invoice/${encodeURIComponent(invoice.number)}`
+  const receive = (date, amount) => h.command('payment.record', {
+    direction: 'received', contactId: customer.id, bankAccountId: bank.id, date, amount,
+    allocations: [{ targetId: invoice.id, amount }], reference: 'Private reference',
+  })
+  const first = await receive('2026-09-28', '400')
+  const second = await receive('2026-10-01', '600')
+  const credit = await issue('2026-10-02', '100', invoice.id)
+  const draft = await h.command('customer-refund.prepare', {
+    sourceKind: 'credit', sourceId: credit.id, date: '2026-11-01', amount: '100',
+    bankAccountId: bank.id, method: 'recorded', reason: 'Private reason',
+  })
+  await h.command('customer-refund.approve', { id: draft.id, revision: draft.revision })
+  assert.deepEqual((await read(invoiceUri)).links.map(l => l.rel), ['payment', 'payment'])
+  const unavailable = async uri => assert.equal((await mcp('resources/read', { uri })).value.error.data.code, 'resource_unavailable')
+  await unavailable(`pantry://refund/${draft.id}`)
+  const refund = await h.command('customer-refund.post', { id: draft.id })
+  const refundUri = follow(await read(invoiceUri), 'refund')
+  assert.deepEqual((await read(refundUri)).links, [])
+  const file = {
+    bankAccountId: bank.id, fileName: 'november.csv', confirmLast4: '4821',
+    content: 'Date,Description,Amount\n2026-11-02,Private processor reference,870.00\n',
+    opening: '0', closing: '870', start: '2026-11-01', end: '2026-11-30',
+  }
+  const { statement } = await h.command('statement.import', file)
+  const { lines: [line], postings } = await h.view(`reconciliation/${statement.id}`)
+  assert.deepEqual(postings.map(p => p.amount), [40000, 60000, -10000])
+  await h.command('match.approve', {
+    bankLineIds: [line.id], journalLineIds: postings.map(p => p.id),
+    create: [{ type: 'fee', accountId: acct['6400'], amount: '30', memo: 'Private processing fee' }],
+  })
+  const { completed } = await h.command('reconciliation.complete', { statementId: statement.id })
+  // The bookkeeper starts with only the invoice number and follows returned URIs.
+  const grant = await accessToken(company, { scope: company.resourceScopes.join(' ') })
+  const lookup = uri => read(uri, grant)
+  const trace = async () => {
+    const source = await lookup(invoiceUri)
+    const parts = await Promise.all(source.links.map(l => lookup(l.uri)))
+    const deposit = await lookup(follow(parts[0], 'bank-line'))
+    const fee = await lookup(follow(deposit, 'fee'))
+    const proof = await lookup(follow(deposit, 'reconciliation'))
+    const month = await lookup(follow(proof, 'period'))
+    return { source, parts, deposit, fee, proof, month }
+  }
+  const evidence = await trace()
+  const { source, parts, deposit, fee, proof, month } = evidence
+  assert.doesNotMatch(JSON.stringify(evidence), /private|customer_id|contact_id|provider_id|payment_intent/i)
+  assert.deepEqual([source.record.id, source.record.open_cents], [invoice.id, 0])
+  assert.deepEqual(source.links, [
+    { rel: 'payment', uri: `pantry://payment/${first.id}`, applied_cents: 40000 },
+    { rel: 'payment', uri: `pantry://payment/${second.id}`, applied_cents: 60000 },
+    { rel: 'refund', uri: `pantry://refund/${refund.id}`, credit_id: credit.id, credit_number: credit.number },
+  ])
+  assert.deepEqual(parts.map(p => [p.record.id, p.record.amount_cents, p.record.journal_id]),
+    [first, second, refund].map(p => [p.id, p.amount_cents, p.journal_id]))
+  const bankUri = `pantry://bank-line/${line.id}`
+  for (const part of [...parts, fee]) assert.deepEqual(part.links, [{ rel: 'bank-line', uri: bankUri }])
+  assert.deepEqual(deposit.links.map(l => l.rel).sort(), ['fee', 'reconciliation'])
+  assert.deepEqual([fee.record.amount_cents, fee.record.account_id, deposit.record.amount_cents], [3000, acct['6400'], 87000])
+  assert.deepEqual([proof.record.id, proof.record.closing_cents, month.record.id], [completed.id, 87000, '2026-11'])
+
+  const feeUri = follow(deposit, 'fee')
+  await unavailable(`pantry://fee/${refund.journal_id}`)
+  const noRefund = await withoutScope('refunds:read', refundUri)
+  assert.deepEqual((await read(invoiceUri, noRefund)).links, source.links.slice(0, 2))
+  const noFee = await withoutScope('fees:read', feeUri)
+  assert.deepEqual((await read(bankUri, noFee)).links, deposit.links.filter(l => l.rel === 'reconciliation'))
+  const noBank = await withoutScope('bank-lines:read', bankUri)
+  for (const uri of [refundUri, feeUri]) assert.deepEqual((await read(uri, noBank)).links, [])
+
+  const bookkeeper = await h.member('bookkeeper@example.test', 'bookkeeper')
+  const detail = basis => h.view(`reports/detail?report=profit-and-loss&line=net-income&basis=${basis}&from=2026-09-01&to=2026-11-30`, bookkeeper)
+  const cash = await detail('cash'), accrual = await detail('accrual')
+  for (const d of [cash, accrual]) assert.deepEqual([d.figure, d.total, d.ties], [87000, 87000, true])
+  assert.deepEqual(cash.rows.map(r => [r.date, r.amount, r.settlement ? r.settlement.by.id : r.record.id]), [
+    ['2026-09-28', 40000, first.id], ['2026-10-01', 60000, second.id],
+    ['2026-11-01', -10000, refund.journal_id], ['2026-11-02', -3000, fee.record.id],
+  ])
+  for (const row of cash.rows) assert.deepEqual(row.bank.map(b => [b.id, b.amount, b.reconciled]), [[line.id, 87000, true]])
+  const returned = at(cash.rows, r => r.settlement?.kind === 'credit-refunded')
+  assert.deepEqual([returned.record.id, returned.entry.id, returned.settlement.by.kind], [credit.id, credit.journal_id, 'entry'])
+  const journal = await h.view(`reports/record/entry/${returned.settlement.by.id}`, bookkeeper)
+  assert.deepEqual(journal.bank.map(b => b.id), [line.id])
+  assert.deepEqual(accrual.rows.map(r => [r.date, r.amount, r.record.id]), [
+    ['2026-09-25', 100000, invoice.id], ['2026-10-02', -10000, credit.id], ['2026-11-02', -3000, fee.record.id],
+  ])
+
+  const repeat = await h.command('statement.import', file)
+  assert.deepEqual([repeat.duplicate, repeat.added, repeat.statement.id], [true, 0, statement.id])
+  await h.restart()
+  assert.deepEqual(await trace(), evidence)
+  assert.deepEqual(await detail('cash'), cash)
+  assert.deepEqual(await detail('accrual'), accrual)
+
+  await h.command('reconciliation.undo', { statementId: statement.id, reconciliationIds: [completed.id], reason: 'Review deductions' })
+  await h.command('match.undo', { id: deposit.record.match_id, reason: 'Review deductions' })
+  for (const uri of [refundUri, bankUri]) assert.deepEqual((await lookup(uri)).links, [])
+  await unavailable(feeUri)
+  assert.deepEqual(at((await detail('cash')).rows, r => r.settlement?.kind === 'credit-refunded').bank, [])
 }
