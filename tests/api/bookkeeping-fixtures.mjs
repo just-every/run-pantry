@@ -2,7 +2,7 @@
 // close month. Set up only through the disposable owner's native doors.
 export default async function prepare({ request, cookie, origin }) {
   async function api(path, body) {
-    const response = await request('/api/pantry/' + path, {
+    const response = await request(origin + '/api/pantry/' + path, {
       method: body ? 'POST' : 'GET', headers: { origin, cookie, 'content-type': 'application/json' },
       body: body && JSON.stringify(body),
     })

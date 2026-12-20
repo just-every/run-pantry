@@ -41,7 +41,7 @@ async function reviewed(t) {
   const { h, call, audit, mcp, company } = await connect(t, heldPolicy())
   const { tools } = (await mcp('tools/list', {})).value.result
   assert.deepEqual(tools.map(t => t.name).sort(), surface.tools.map(t => t.name).sort())
-  const { values: fixtures } = await prepare({ origin: h.origin, cookie: h.owner, request: (path, init) => fetch(h.origin + path, init) })
+  const { values: fixtures } = await prepare({ origin: h.origin, cookie: h.owner, request: fetch })
   const outputs = new Map()
   for (const step of surface.journey) {
     const def = surface.tools.find(tool => tool.name === step.tool)

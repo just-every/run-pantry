@@ -4821,7 +4821,7 @@
       "executable": false
     },
     "src/pantry/bank.ts": {
-      "sha256": "561391b395101b5f6233ffe34516d7bb7ddb8b7f1fac626d809739d37dcead93",
+      "sha256": "4d1604d45ef8a7fb732515f10459f1d37bedda539075b9b4531abf047c57834c",
       "executable": false
     },
     "src/pantry/basis.ts": {
@@ -7489,11 +7489,11 @@
       "executable": false
     },
     "tests/api/bookkeeping-fixtures.mjs": {
-      "sha256": "05eb88138e8f5e8779870783a48d901a75a045a943fe91134f602ab50f12df09",
+      "sha256": "ab997f438b23f7d2918da36c4d6f4534381725b07bf810a77fbd1089182f161a",
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "60bfe33f6885732bb8f96c80f25683123b5338c1c661cba6c040be653f274770",
+      "sha256": "5b4e96fcee6b52a8e3e70f7186ae410a14d5432b1a91685ba8d04b8f23c5c9a5",
       "executable": false
     },
     "tests/api/business-installation.mjs": {

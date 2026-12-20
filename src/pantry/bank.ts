@@ -104,7 +104,9 @@ const importStatement: Command = { need: 'record', async run(c, b) {
   const added = fresh.filter(l => !l.feedLineId), fromFeed = fresh.length - added.length
   const id = uid(), doc = await documentInsert(c, { name, mediaType: format === 'ofx' ? 'application/x-ofx' : 'text/csv', bytes: new TextEncoder().encode(content), linkedKind: 'statement', linkedId: id })
   const statements: Sql[] = [authority(c.actor, 'record'),
-    guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status='locked' AND start_date<=? AND end_date>=?)", end, start),
+    // A native late download keeps unmatched evidence for review. A signed
+    // import must stay entirely within open periods.
+    ...(c.actor.kind === 'agent' ? [guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status='locked' AND start_date<=? AND end_date>=?)", end, start)] : []),
     ...doc.statements,
     q('INSERT INTO pt_statements (id, bank_account_id, format, source_name, source_sha256, start_date, end_date, opening_cents, closing_cents, line_count, duplicate_count, document_id, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, bank.id, format, name, hash, start, end, opening, closing, added.length, keyed.length - added.length, doc.id, c.actor.email, now()),
