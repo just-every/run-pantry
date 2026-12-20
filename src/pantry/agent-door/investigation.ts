@@ -48,7 +48,7 @@ export const investigationTools = [
   }),
   readTool({
     name: 'cash_flow.inspect', scope: 'cash-flow:read', clause: 'REPORT-003', title: 'Explain the change in cash',
-    description: 'Read posted indirect cash flow for inclusive dates in book currency minor units. A balance-sheet tie alone does not prove bank settlement. Check cash account coverage and books current through the end date.',
+    description: 'Read posted indirect cash flow for inclusive dates in book currency minor units. Check booksStart and cash accounts. currentThrough and currentSource describe the dashboard as of to. Neither they nor a ledger tie establish interval coverage or bank settlement.',
     input: schema({ from: day, to: day }),
   }, async (b, { db }) => {
     const entity = await requireEntity(db)
@@ -61,7 +61,9 @@ export const investigationTools = [
       opening: report.opening, totalOperating: report.totalOperating, totalInvesting: report.totalInvesting,
       totalFinancing: report.totalFinancing, netChange: report.netChange, closing: report.closing,
       balanceSheetChange: report.balanceSheetChange, ties: report.ties,
-      booksStart: entity.books_start, hasCashAccounts: report.cashAccounts.length > 0, currentThrough, currentSource,
+      booksStart: entity.books_start, predatesBooks: report.from < entity.books_start,
+      hasCashAccounts: report.cashAccounts.length > 0,
+      currentThrough, currentSource, currentScope: 'dashboard', bankSettlement: 'unverified',
     } }
   }),
   readTool({

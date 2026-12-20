@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.11 — 2026-12-20
+
+A Business can grant cash-flow:read independently. Call pantry.cash_flow.inspect with inclusive dates to explain how operating, investing and financing activity changed cash. Figures use the native statement in book currency minor units. The result omits accounts and source records. A ledger tie and the dashboard date cannot confirm bank settlement.
+
+Back up the installation. No new migrations are required from v0.3.10. Compare the result with the native cash flow statement and flag dates before books start or gaps in coverage. To roll back, withdraw the grant and revoke outstanding consent, then redeploy v0.3.10 over the retained store. Preserve journals, files, settings, migration history, signing configuration, revocations and replay receipts.
+
 ## 0.3.10 — 2026-12-20
 
 A Business can grant its bookkeeper individual tools to record completed transactions, import statements, match deposits, reconcile and correct entries, close a month and trace reports. The signed door lists tools within the current grant. Companies can choose autonomous work, approval or retrospective review. Local agent tokens still prepare proposals for a person to decide. Recording a receipt or refund moves no money.

@@ -35,8 +35,8 @@ export async function cashFlowJourney(t) {
     assert.deepEqual(result, {
       from, to, openingDate, method: 'indirect', basis: 'accrual', currency: 'CAD', unit: 'minor',
       totalOperating, totalInvesting, totalFinancing, opening, closing, netChange, balanceSheetChange, ties,
-      booksStart: '2026-01-01', hasCashAccounts: native.cashAccounts.length > 0,
-      currentThrough, currentSource,
+      booksStart: '2026-01-01', predatesBooks: from < '2026-01-01', hasCashAccounts: native.cashAccounts.length > 0,
+      currentThrough, currentSource, currentScope: 'dashboard', bankSettlement: 'unverified',
     })
     assert.equal(ties, true)
     assert.equal(opening + netChange, closing)
@@ -44,6 +44,8 @@ export async function cashFlowJourney(t) {
   }
   assert.equal((await read(interval.from)).hasCashAccounts, false)
   await h.command('chart.start', {})
+  const empty = await read('2025-12-31')
+  assert.deepEqual([empty.predatesBooks, empty.opening, empty.netChange, empty.closing, empty.currentThrough], [true, 0, 0, 0, null])
   const acct = Object.fromEntries((await h.view('state')).accounts.map(a => [a.code, a.id]))
   const post = async (date, debit, credit, amount) => {
     const draft = await h.command('journal.save-draft', { date, memo: 'Private posting',
@@ -99,6 +101,8 @@ export async function cashFlowJourney(t) {
   await h.command('period.lock', { period })
   const locked = await read('2026-09-01', '2026-09-30')
   assert.deepEqual([locked.totalFinancing, locked.currentThrough, locked.currentSource], [10001, '2026-09-30', 'locked'])
+  const partial = await read('2025-12-31', interval.to)
+  assert.deepEqual([partial.predatesBooks, partial.opening, partial.closing, partial.currentThrough], [true, 0, 16246, '2026-09-30'])
   await h.restart()
   assert.deepEqual(await read('2026-09-01', '2026-09-30'), locked)
   assert.deepEqual(await read(interval.from, interval.to), { ...result, currentThrough: '2026-09-30', currentSource: 'locked' })
@@ -111,6 +115,10 @@ export async function cashFlowAuthority(t) {
   const audit = () => h.db.prepare('SELECT count(*) n FROM pt_audit').first('n')
   const before = await audit()
   const reports = await accessToken(company, { scope: 'reports:inspect' })
+  const discover = async bearer => (await mcp('tools/list', {}, bearer)).value.result.tools.map(tool => tool.name)
+  assert.deepEqual(await discover(grant), [name])
+  assert.deepEqual(await discover(reports), ['pantry.report.inspect'])
+  assert.deepEqual((await mcp('resources/templates/list', {}, grant)).value.result.resourceTemplates, [])
   const denied = await call(interval, reports)
   assert.equal(denied.status, 403)
   assert.equal(error(denied).code, 'insufficient_scope')
@@ -144,9 +152,11 @@ export async function cashFlowAuthority(t) {
   assert.equal(error(await call()).code, 'agents_paused')
   await adopt(autonomousPolicy(), { revoked: { agents: [], consents: [company.consent] } })
   assert.equal((await call()).status, 401)
+  assert.equal((await mcp('tools/list', {}, grant)).status, 401)
   const renewed = await accessToken(company, { scope, consent: 'new-consent' })
   assert.deepEqual((await call(interval, renewed)).value.result.structuredContent, allowed.value.result.structuredContent)
   await pair(true)
+  assert.equal((await mcp('tools/list', {}, renewed)).status, 401)
   assert.equal((await call(interval, renewed)).status, 401)
   assert.equal(await audit(), before)
   assert.equal((await foreign.call()).value.result.structuredContent.currency, 'USD')

@@ -134,6 +134,19 @@ async function autonomous(t) {
     create: [{ type: 'fee', amount: '30', accountId: acct['6400'] }], idempotency_key: 'match' })
   assert.ok(!(await run('investigation.inspect', investigation)).issues.some(i => i.kind === 'unmatched-deposit'))
   const completed = await run('reconciliation.complete', { statementId: id, idempotency_key: 'complete' })
+  const flowOnly = await accessToken(company, { scope: 'cash-flow:read' })
+  const flow = async (from, to) => {
+    const result = await run('cash_flow.inspect', { from, to }, flowOnly)
+    const native = await h.view('reports/cash-flow?' + new URLSearchParams({ from, to }))
+    for (const key of ['opening', 'totalOperating', 'totalInvesting', 'totalFinancing', 'netChange', 'closing', 'ties'])
+      assert.equal(result[key], native[key])
+    assert.equal(result.bankSettlement, 'unverified')
+    return result
+  }
+  const returnedCash = await flow(refundArgs.date, refundArgs.date)
+  assert.deepEqual([returnedCash.totalOperating, returnedCash.closing, returnedCash.currentThrough], [-10000, 90000, null])
+  const reconciled = await flow(file.start, file.end)
+  assert.deepEqual([reconciled.netChange, reconciled.currentThrough, reconciled.currentSource], [87000, file.end, 'fully-reconciled'])
   const period = '2026-11'
   await run('close.prepare', { period, idempotency_key: 'prepare' })
   const { tasks } = await run('close.inspect', { period })

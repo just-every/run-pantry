@@ -64,7 +64,8 @@ proposal tokens and sibling credentials keep their separate permissions.
    grant opts existing masked resources into standard policy.
 5. To explain the change in cash, request only `cash-flow:read` and call
    [`pantry.cash_flow.inspect`](/docs/agent-work#explain-a-change-in-cash)
-   with inclusive `from` and `to` dates. Check coverage before reporting a tie.
+   with inclusive `from` and `to` dates. Report ledger agreement separately
+   from dashboard freshness. Bank settlement remains unverified.
 6. Prepare and inspect the close. Cite evidence when completing each
    checklist revision. Lock only a ready period under a separate grant.
    Requested accountant judgments and reopening retain their own review.
