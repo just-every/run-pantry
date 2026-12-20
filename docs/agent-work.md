@@ -4,6 +4,12 @@ For signed work, start with `pantry.setup.status` and `pantry.books.inspect`. Us
 
 For corrections, undo affected reconciliations newest first before undoing a match. Correct a mistyped balance with a reason. Use a linked reversal for a manual journal or a receipt recorded through MCP. Recheck the figures in `pantry.report.inspect`, prepare the close and cite what you checked on each task. Lock only when every native check passes. A lock grant carries no permission to reopen.
 
+## Read commitment amounts
+
+On **/agents**, check **Commitments** against the underlying records before deciding or marking work reviewed. For example, a journal with a policy measure of 1234 in USD shows **USD 12.34**. A period lock counts posted debits for the month. A reconciliation counts the larger of gross statement activity and the absolute closing balance. These figures measure the work covered by the decision.
+
+The separate **Amount** line preserves the saved summary. Pantry 0.3.10 recorded hundredths there and later versions record whole currency units including decimals. Both can appear in the same queue. When you see **unit unknown**, verify the amount in the books. Never infer the unit from the size of the number.
+
 ## Explain a change in cash
 
 Grant `cash-flow:read` separately. Send this signed Business request to `POST /mcp`.

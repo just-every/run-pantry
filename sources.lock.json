@@ -113,7 +113,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "c356f1f6e6fddbdf3dd3cb0e098fd4c3cbf1c98040d3fb23a511dd9c72c12e53",
+      "sha256": "6da2d97cf67692be2b4d639aaeabee199a1d06d0815579d1f3c8c772a2df1333",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -149,7 +149,7 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "fae6c0c774478ba2810c26a8eae5ebfacb72c1c5132d03c43c7d67c09df88005",
+      "sha256": "7483501a8706b9402bf74add068b7a9891148500cc254b666556b4cc37b4e79d",
       "executable": false
     },
     "docs/agents.md": {
@@ -2645,11 +2645,11 @@
       "executable": false
     },
     "src/modules/agent-door/page-words.ts": {
-      "sha256": "ee7e9093fdb50d8fce476069d0b25baf91cda3521b9e7c680d2664a015bd1e5c",
+      "sha256": "9593c815f8355b2cc2b5eb9f452fc286ee16493792ae1067b9f5a326504977ad",
       "executable": false
     },
     "src/modules/agent-door/pages.ts": {
-      "sha256": "c082d55c4e5c08e2407100174b9551ba432d1ec564473e3c822bbb93be2386d1",
+      "sha256": "ed28854581278280ac2173837c12b7e9ef40dcc760003bfb2ae76764f8bf7792",
       "executable": false
     },
     "src/modules/agent-door/people.ts": {
@@ -4725,7 +4725,7 @@
       "executable": false
     },
     "src/pantry/agent-door/index.ts": {
-      "sha256": "b789716da8499870a8c1d9d8783d19c5b885c6f58ae5a6e613ca1699347ecc44",
+      "sha256": "8b846b503323ef9f11eb0679b77a6e123dfbe3a423733e7f6bdd7cc573340480",
       "executable": false
     },
     "src/pantry/agent-door/investigation.ts": {
@@ -7513,7 +7513,7 @@
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "2d7dd83f4023e269f61bda2a47906174b175db794035fc5a940c858a69a5baac",
+      "sha256": "b56df83215504e325457b8977bc58b151a6f03e0596342d5ca4b3f466e0cdeb5",
       "executable": false
     },
     "tests/api/business-installation.mjs": {
@@ -7550,6 +7550,10 @@
     },
     "tests/api/collections-journey.mjs": {
       "sha256": "9c2d01a7aa135113eff8bf0a059ecb1de9b65e37de20d862692fe000acc9f6ac",
+      "executable": false
+    },
+    "tests/api/commitment-display.mjs": {
+      "sha256": "a47e6276aac63d808b96d8bd9596d3efeeb566d1d582576029f87f7a46a94f8b",
       "executable": false
     },
     "tests/api/connected.test.mjs": {
