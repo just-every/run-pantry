@@ -1,3 +1,4 @@
+import { allocationRoom, appliedAmount, requireRoom } from './allocation-dates'
 import { refunded } from './refunds/store'
 import { lateDiscountChecks } from './late-discount'
 import { writeOffChecks } from './approved-write-offs'
@@ -68,9 +69,7 @@ export async function invoice(db: D1Database, id: string) {
 
 /** Amount still owed: total less allocations from payments that stand and from credits. */
 export async function openBalance(db: D1Database, kind: 'invoice' | 'bill', id: string, total: number, asOf = '9999-12-31') {
-  const r = await one<{ applied: number }>(db, `SELECT COALESCE(SUM(a.amount_cents), 0) AS applied FROM pt_allocations a
-    LEFT JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id
-    WHERE a.target_kind = ? AND a.target_id = ? AND a.allocation_date <= ? AND (a.source_kind = 'credit' OR p.reversal_id IS NULL) AND (a.voided_on IS NULL OR a.voided_on > ?)`, kind, id, asOf, asOf)
+  const r = await one<{ applied: number }>(db, `SELECT ${appliedAmount(kind)} AS applied`, id, asOf, asOf, asOf)
   return total - Number(r?.applied ?? 0)
 }
 
@@ -301,10 +300,15 @@ export async function issueStatements(db: D1Database, current: Issuable, actor: 
   if (!credit) statements.push(...await depositForIssue(db, actor, {...current,revision:issuedRevision,status:'issued'}))
   if (credit) {
     const target = await invoice(db, current.credit_for!)
+    requireThat(target.status === 'issued' || current.early_for_number, 'Apply a credit to an issued invoice', 409)
     // Any credit other than the early-payment discount itself withdraws a live early-payment offer (INVOICE-013).
     if (!current.early_for_number && !lateHonor) statements.push(...await withdrawalStatements(db, actor, target, current.id, current.number))
-    const applied = Math.min(current.total_cents, target.open_cents)
-    if (applied > 0) statements.push(q("INSERT INTO pt_allocations (id, source_kind, source_id, target_kind, target_id, amount_cents, allocation_date, created_by, created_at) VALUES (?, 'credit', ?, 'invoice', ?, ?, ?, ?, ?)", uid(), current.id, target.id, applied, current.issue_date, actor.email, now()))
+    // An ordinary credit may exceed the amount available for application.
+    // Leave the remainder on the credit. A write-off or discount must fit in full.
+    const room = await allocationRoom(db, 'invoice', target, current.issue_date)
+    if (current.write_off || current.early_for_number || lateHonor) requireRoom(room.available, current.total_cents)
+    const applied = Math.min(current.total_cents, room.available)
+    if (applied > 0) statements.push(q("INSERT INTO pt_allocations (id, source_kind, source_id, target_kind, target_id, amount_cents, allocation_date, created_by, created_at) VALUES (?, 'credit', ?, 'invoice', ?, ?, ?, ?, ?)", uid(), current.id, target.id, applied, current.issue_date, actor.email, now()), ...room.guards)
   }
   statements.push(audit(actor, `${current.kind}.issue`, current.kind, current.id, { journal: journalId, total: current.total_cents }))
   return { journalId, statements }

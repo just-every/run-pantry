@@ -1,3 +1,4 @@
+import { allocationRoom, requireRoom } from './allocation-dates'
 import { refunded } from './refunds/store'
 import { dimensionRefusal, dimensionsView, dimensionTags, dimensionValues } from './dimensions'
 import { dimensionAmounts } from './dimensions/allocations'
@@ -7,7 +8,7 @@ import { nativeApprovalAuthority } from './access-policy/approvals'
 import { bankAuthority } from './access-policy/banks'
 import { authority, who, type Actor } from './access'
 import { addDays, cents, date, list, now, optionalText, requireThat, text, uid, type Data } from './core'
-import { all, assertOpen, audit, changed, one, periodOpen, q, run, type AuditActor, type Sql } from './db'
+import { all, assertOpen, audit, changed, guard, one, periodOpen, q, run, type AuditActor, type Sql } from './db'
 import { controlAccount } from './accounts'
 import { contact } from './contacts'
 import { entryStatements, type Line } from './journal'
@@ -110,18 +111,22 @@ const waiveEvidence: Command = { need: 'post', async run(c, b) {
 
 type Allocation = { targetId: string; amount: number }
 
-/** Validate allocations against the current open balances; the batch guards repeat the check. */
-export async function allocations(db: D1Database, direction: 'received' | 'paid', contactId: string, raw: unknown, available: number): Promise<{ list: Allocation[]; guards: Sql[] }> {
+/** Validate each target across the full application period and repeat the check in the write batch. */
+export async function allocations(db: D1Database, direction: 'received' | 'paid', contactId: string, raw: unknown, available: number, day: string): Promise<{ list: Allocation[]; guards: Sql[] }> {
   const items = (Array.isArray(raw) ? raw : []).filter((a: Data) => a && (a.amount ?? '') !== '').map((a: Data, i: number) => ({ targetId: text(a.targetId, `Allocation ${i + 1} item`), amount: cents(a.amount, `Allocation ${i + 1} amount`) }))
   requireThat(items.reduce((s, a) => s + a.amount, 0) <= available, 'Allocations exceed the amount available')
   const kind = direction === 'received' ? 'invoice' : 'bill', guards: Sql[] = []
-  for (const a of items) {
-    const item = kind === 'invoice' ? await invoice(db, a.targetId) : await bill(db, a.targetId)
+  const requested = new Map<string, number>()
+  for (const a of items) requested.set(a.targetId, (requested.get(a.targetId) ?? 0) + a.amount)
+  for (const [targetId, amount] of requested) {
+    const item = kind === 'invoice' ? await invoice(db, targetId) : await bill(db, targetId)
     requireThat(kind === 'bill' || item.kind === 'invoice', 'Allocate receipts to invoices')
     requireThat((kind === 'invoice' ? item.customer_id : item.vendor_id) === contactId, 'Allocate only to the same customer or vendor')
     requireThat(kind === 'invoice' ? item.status === 'issued' : item.status === 'posted' || item.opening, 'Only issued invoices and recorded bills take payments')
-    requireThat(a.amount <= item.open_cents, `${item.number ?? item.reference} has ${(item.open_cents / 100).toFixed(2)} open`)
-    guards.push(q(`INSERT INTO pt_guard SELECT CASE WHEN (SELECT total_cents FROM ${kind === 'invoice' ? 'pt_invoices' : 'pt_bills'} WHERE id = ?) - (SELECT COALESCE(SUM(a.amount_cents), 0) FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id WHERE a.target_kind = ? AND a.target_id = ? AND (a.source_kind = 'credit' OR p.reversal_id IS NULL) AND a.voided_by IS NULL) >= 0 THEN 1 ELSE 0 END`, a.targetId, kind, a.targetId))
+    requireThat(amount <= item.open_cents, `${item.number ?? item.reference} has ${(item.open_cents / 100).toFixed(2)} open`)
+    const room = await allocationRoom(db, kind, item, day)
+    requireRoom(room.available, amount)
+    guards.push(...room.guards)
   }
   return { list: items, guards }
 }
@@ -145,7 +150,7 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
   const cardLast4 = direction === 'paid' && bank.ledger_type === 'liability' ? bank.number_last4 : null
   if (cardLast4) method = 'card'
   const control = await controlAccount(db, direction === 'received' ? 'receivable' : 'payable')
-  const allocated = await allocations(db, direction, who_.id, b.allocations, amount)
+  const allocated = await allocations(db, direction, who_.id, b.allocations, amount, day)
   const id = uid(), journalId = uid(), received = direction === 'received'
   // An allocation that first meets an invoice's early-payment offer posts its discount first and is capped (INVOICE-013).
   const early = received ? await takeEarlyDiscounts(db, actor, allocated.list, day, { sessionCounts: opts.sessionCounts, payments: id }) : { allocations: allocated.list.map(a => ({ ...a, counted: false })), before: [], after: [] }
@@ -179,10 +184,12 @@ export async function paymentAllocationPlan(c: Pick<Context, 'db' | 'actor'>, b:
   const day = date(b.date ?? payment.payment_date, 'Allocation date')
   requireThat(day >= payment.payment_date, 'Allocate on or after the payment date')
   await assertOpen(c.db, day)
-  const allocated = await allocations(c.db, payment.direction, payment.contact_id, b.allocations, payment.amount_cents - used - await refunded(c.db, 'payment', payment.id))
+  const allocated = await allocations(c.db, payment.direction, payment.contact_id, b.allocations, payment.amount_cents - used - await refunded(c.db, 'payment', payment.id), day)
   requireThat(allocated.list.length, 'Choose what to allocate')
   const early = payment.direction === 'received' ? await takeEarlyDiscounts(c.db, who(c.actor), allocated.list, day, { payments: payment.id }) : { allocations: allocated.list.map(a => ({ ...a, counted: false })), before: [], after: [] }
-  const statements = [authority(c.actor, 'record'), ...nativeApprovalAuthority(c.actor, 'payment', payment.amount_cents), ...bankAuthority(c.actor, [payment.bank_account_id]), ...early.before, ...early.allocations.map(a => allocationInsert(c.actor, payment.id, payment.direction === 'received' ? 'invoice' : 'bill', a, day)), ...allocated.guards, ...early.after,
+  const statements = [authority(c.actor, 'record'), ...nativeApprovalAuthority(c.actor, 'payment', payment.amount_cents), ...bankAuthority(c.actor, [payment.bank_account_id]),
+    periodOpen(day), guard('EXISTS (SELECT 1 FROM pt_payments WHERE id=? AND reversal_id IS NULL)', payment.id),
+    ...early.before, ...early.allocations.map(a => allocationInsert(c.actor, payment.id, payment.direction === 'received' ? 'invoice' : 'bill', a, day)), ...allocated.guards, ...early.after,
     q(`INSERT INTO pt_guard SELECT CASE WHEN (SELECT COALESCE(SUM(amount_cents), 0) FROM pt_allocations WHERE source_kind = 'payment' AND source_id = ?) <= ? THEN 1 ELSE 0 END`, payment.id, payment.amount_cents),
     audit(who(c.actor), 'payment.allocate', 'payment', payment.id, { allocations: allocated.list })]
   return { id: payment.id, day, dates: [day], statements }

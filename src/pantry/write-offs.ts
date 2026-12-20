@@ -1,3 +1,4 @@
+import { allocationRoom, requireRoom } from './allocation-dates'
 // Bulk write-off of small open balances. Each receivable is written off by an
 // ordinary posted credit note applied to its invoice, and each payable by a
 // vendor credit applied to its bill, so aging, open balances and the cash
@@ -73,8 +74,14 @@ const writeOff: Command = { need: 'post', async run(c, b) {
         approval(who(c.actor), 'credit', id, revision, 'write-off', 'approved'))
       const issued = await issueStatements(c.db, { id, kind: 'credit', number, customer_id: item.contact_id, customer_name: item.name, issue_date: day, total_cents: item.open, credit_for: item.id, revision,
         lines: [{ ...tags,account_id: account.id, amount_cents: item.open, description: memo, tax_code: 'exempt', tax_cents: 0 }] }, who(c.actor))
-      statements.push(...issued.statements)
+      // Bulk bad debt must settle the exact selected balance. A general
+      // credit can leave a remainder on account, a write-off cannot.
+      statements.push(...issued.statements, guard(`EXISTS (SELECT 1 FROM pt_allocations
+        WHERE source_kind='credit' AND source_id=? AND target_kind='invoice' AND target_id=? AND amount_cents=?)`,
+        id, item.id, item.open))
     } else {
+      const room = await allocationRoom(c.db, 'bill', item, day)
+      requireRoom(room.available, item.open)
       const id = uid(), journalId = uid()
       statements.push(
         ...entryStatements({ id: journalId, date: day, memo, sourceKind: 'credit', sourceId: id, preparedBy: c.actor.email, preparedKind: 'person', lines: [
@@ -82,7 +89,8 @@ const writeOff: Command = { need: 'post', async run(c, b) {
           { ...tags,accountId: account.id, debit: 0, credit: item.open, memo },
         ] }, c.actor.email),
         q('INSERT INTO pt_vendor_credits (id, vendor_id, reference, credit_date, amount_cents, account_id, journal_id, created_by, created_at, write_off,class_name,location_name,project_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1,?,?,?)', id, item.contact_id, `Write-off ${item.reference} ${batch.slice(0, 8)}`, day, item.open, account.id, journalId, c.actor.email, now(),...dimensionValues(tags)),
-        q("INSERT INTO pt_allocations (id, source_kind, source_id, target_kind, target_id, amount_cents, allocation_date, created_by, created_at) VALUES (?, 'credit', ?, 'bill', ?, ?, ?, ?, ?)", uid(), id, item.id, item.open, day, c.actor.email, now()))
+        q("INSERT INTO pt_allocations (id, source_kind, source_id, target_kind, target_id, amount_cents, allocation_date, created_by, created_at) VALUES (?, 'credit', ?, 'bill', ?, ?, ?, ?, ?)", uid(), id, item.id, item.open, day, c.actor.email, now()),
+        ...room.guards)
     }
   }
   statements.push(audit(who(c.actor), 'write-off.bulk', kind, batch, { ...tags,account: `${account.code} ${account.name}`, ceiling, limit, date: day, count: items.length, total: items.reduce((t, i) => t + i.open, 0), items: items.map(i => ({ id: i.id, reference: i.reference, amount: i.open })) }))

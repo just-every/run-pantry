@@ -59,7 +59,15 @@ export async function agingControls(t, report) {
     ['CAD', 6125, 6125, 6125, 0, true])
   const small = await post('2026-06-02', '2026-06-15', '2.87')
   const future = await post('2026-07-01', '2026-07-31', '10.00')
-  await apply('2026-06-29', '2.87', future)
+  const early = await apply('2026-06-29', '2.87', future)
+  const advance = await read(june)
+  assert.deepEqual([advance.openTotal, advance.unappliedPayments, advance.subledger, advance.controlBalance,
+    advance.unexplained, advance.agrees], [6412, 287, 6125, 6125, 0, true])
+
+  // A real discrepancy needs independent damage now. In this disposable
+  // store only, delay the payment record without moving its June posting.
+  // Both exist in July. No journal line or allocation is edited.
+  await h.db.prepare('UPDATE pt_payments SET payment_date=? WHERE id=?').bind('2026-07-01', early.id).run()
   const before = await activity()
   const native = await owner()
   const gap = await read(june)

@@ -199,8 +199,14 @@ const reverse: Command = { need: 'post', async run(c, b) {
     extra.push(guard(available,advance.id,advance.id))
   }
   if (original.source_kind === 'bill') {
-    const allocated = await one(c.db, "SELECT 1 FROM pt_allocations a LEFT JOIN pt_payments p ON p.id = a.source_id AND a.source_kind = 'payment' WHERE a.target_kind = 'bill' AND a.target_id = ? AND (a.source_kind = 'credit' OR p.reversal_id IS NULL)", original.source_id)
-    requireThat(!allocated, 'This bill has payments or vendor credits allocated; resolve those allocations first', 409)
+    const resolved = `NOT EXISTS (SELECT 1 FROM pt_allocations a
+      LEFT JOIN pt_payments p ON p.id=a.source_id AND a.source_kind='payment'
+      LEFT JOIN pt_journal_entries r ON r.id=p.reversal_id
+      WHERE a.target_kind='bill' AND a.target_id=? AND (a.voided_on IS NULL OR a.voided_on>?)
+        AND (r.entry_date IS NULL OR r.entry_date>?))`
+    requireThat(await one(c.db, `SELECT 1 WHERE ${resolved}`, original.source_id, day, day),
+      'This bill has payments or vendor credits allocated; resolve those allocations first and void on or after their corrections', 409)
+    extra.push(guard(resolved, original.source_id, day, day))
     extra.push(q("UPDATE pt_bills SET status = 'void', revision = ? WHERE id = ? AND status = 'posted'", uid(), original.source_id), changed())
   }
   if (original.source_kind === 'payment') extra.push(q('UPDATE pt_payments SET reversal_id = ? WHERE journal_id = ? AND reversal_id IS NULL', r.id, original.id), changed(),

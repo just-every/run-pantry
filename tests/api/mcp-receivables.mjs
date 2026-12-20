@@ -154,9 +154,14 @@ export async function agingGaps(t) {
   const sameDay = await issue(september, september, '25')
   const legacy = await issue('2026-09-02', '2026-09-20', '17.03')
   const future = await issue('2026-10-01', '2026-10-15', '10')
-  // The native allocation precedes its invoice. In September the control
-  // already includes the payment but no open item can explain it yet.
-  await receipt('2026-09-29', '1.23', future)
+  const early = await receipt('2026-09-29', '1.23', future)
+  const advance = await read(september)
+  assert.deepEqual([advance.unappliedPayments, advance.subledger, advance.controlBalance,
+    advance.unexplained, advance.agrees], [123, 4080, 4080, 0, true])
+
+  // Only this disposable store has a late receipt record against a real
+  // September posting. The gap remains independent of missing due dates.
+  await h.db.prepare('UPDATE pt_payments SET payment_date=? WHERE id=?').bind('2026-10-01', early.id).run()
   const native = await h.view('reports/receivables?to=' + september)
   const gap = await read(september)
   assert.deepEqual([native.agrees, native.subledger, native.control.balance], [false, 4203, 4080])
