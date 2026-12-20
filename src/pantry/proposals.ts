@@ -7,7 +7,7 @@ import { ledgerBankAuthority } from './access-policy/banks'
 // approval re-checks every cited record, the period lock and the approver's
 // grants at that moment. Agents never post, approve or lock.
 import { authority, who, type Actor, type Agent } from './access'
-import { date, now, optionalText, requireThat, text, uid, Fault, type Data } from './core'
+import { date, monthBounds, now, optionalText, requireThat, text, uid, Fault, type Data } from './core'
 import { all, approval, assertOpen, audit, changed, guard, one, q, run, type Sql } from './db'
 import { entryStatements, parseLines } from './journal'
 import { matchInput, matchPlan } from './matching'
@@ -71,34 +71,113 @@ async function checkPayload(db: D1Database, actor: Actor, kind: string, payload:
     return { refs: [...input.bankLineIds.map(id => ({ kind: 'bank-line', id })), ...input.journalLineIds.map(id => ({ kind: 'journal-line', id }))] }
   }
   if (kind === 'journal' && payload.action) return { refs: await mechanicalActionRefs(db, payload) }
-  if (kind === 'journal') {
-    // No source document means a missing-evidence item in a close packet, never an invented entry.
-    requireThat(typeof payload.documentId === 'string' && payload.documentId, 'A proposed entry cites its source document; with none, propose a close packet listing the missing evidence', 400)
-    const day = date(payload.date, 'Entry date')
-    text(payload.memo, 'Description', 500)
-    const lines = await parseLines(db, payload.lines)
-    const refs: Ref[] = [{ kind: 'document', id: payload.documentId }, ...lines.map(l => ({ kind: 'account', id: l.accountId }))]
-    if (payload.correctsEntryId) {
-      const original = await one(db, "SELECT id FROM pt_journal_entries WHERE id = ? AND status = 'posted'", text(payload.correctsEntryId, 'Original entry'))
-      requireThat(original, 'The correcting entry must link to a posted original', 409)
-      refs.push({ kind: 'journal', id: original.id })
-    }
-    requireThat(Array.isArray(payload.passages) && payload.passages.length > 0 && payload.passages.every((p: unknown) => typeof p === 'string' && p.length <= 2000), 'Quote the source passages the entry relies on')
-    return { refs, day }
-  }
+  if (kind === 'journal') return journalPayload(db, payload)
   if (kind === 'close-packet') {
     const state = await closeState(db, text(payload.period, 'Period'))
     requireThat(state.status !== 'locked', `${state.id} is locked`, 409)
-    requireThat(Array.isArray(payload.exceptions) && payload.exceptions.length <= 100 && payload.exceptions.every((e: unknown) => typeof e === 'string' && e.length > 0 && e.length <= 500), 'List the exceptions as short sentences')
+    packetExceptions(payload)
     return { refs: [] }
   }
-  if (kind === 'variance-note') {
-    text(payload.period, 'Period')
-    text(payload.body, 'Explanation', 5000)
-    requireThat(Array.isArray(payload.citations) && payload.citations.length > 0, 'Cite the journal entries behind the explanation')
-    return { refs: payload.citations.map((id: unknown) => ({ kind: 'journal', id: text(id, 'Cited entry') })) }
-  }
+  if (kind === 'variance-note') return { refs: varianceRefs(payload) }
   throw new Fault(400, 'Proposal kind is match, journal, close-packet or variance-note')
+}
+
+async function journalPayload(db: D1Database, payload: Data) {
+  // No source document means a missing-evidence item in a close packet, never an invented entry.
+  requireThat(typeof payload.documentId === 'string' && payload.documentId, 'A proposed entry cites its source document; with none, propose a close packet listing the missing evidence', 400)
+  const day = date(payload.date, 'Entry date')
+  text(payload.memo, 'Description', 500)
+  const lines = await parseLines(db, payload.lines)
+  const refs: Ref[] = [{ kind: 'document', id: payload.documentId }, ...lines.map(l => ({ kind: 'account', id: l.accountId }))]
+  let originalDay: string | undefined
+  if (payload.correctsEntryId) {
+    const original = await one(db, "SELECT id, entry_date FROM pt_journal_entries WHERE id = ? AND status = 'posted'", text(payload.correctsEntryId, 'Original entry'))
+    requireThat(original, 'The correcting entry must link to a posted original', 409)
+    originalDay = original.entry_date
+    refs.push({ kind: 'journal', id: original.id })
+  }
+  requireThat(Array.isArray(payload.passages) && payload.passages.length > 0 && payload.passages.every((p: unknown) => typeof p === 'string' && p.length <= 2000), 'Quote the source passages the entry relies on')
+  return { refs, day, originalDay }
+}
+
+function packetExceptions(payload: Data) {
+  requireThat(Array.isArray(payload.exceptions) && payload.exceptions.length <= 100 && payload.exceptions.every((e: unknown) => typeof e === 'string' && e.length > 0 && e.length <= 500), 'List the exceptions as short sentences')
+}
+
+function varianceRefs(payload: Data) {
+  text(payload.period, 'Period')
+  text(payload.body, 'Explanation', 5000)
+  requireThat(Array.isArray(payload.citations) && payload.citations.length > 0, 'Cite the journal entries behind the explanation')
+  return payload.citations.map((id: unknown) => ({ kind: 'journal', id: text(id, 'Cited entry') }))
+}
+
+// Notes and review tasks belong to one month. Their citations are read-only.
+// Financial work can change balances carried forward through the close, and
+// a match or allocation can involve records in more than one period.
+async function affectsClose(db: D1Database, kind: string, payload: Data, end: string) {
+  if (kind === 'variance-note' || kind === 'close-packet') {
+    if (kind === 'close-packet' && payload.statementId != null) {
+      const statement = await one(db, 'SELECT start_date, end_date FROM pt_statements WHERE id = ?', text(payload.statementId, 'Statement'))
+      text(payload.fingerprint, 'Fingerprint')
+      requireThat(statement, 'Missing statement proof')
+      return date(statement.start_date) <= end || date(statement.end_date) <= end
+    }
+    if (kind === 'variance-note') varianceRefs(payload)
+    else packetExceptions(payload)
+    requireThat(typeof payload.period === 'string', 'Missing period')
+    return monthBounds(payload.period).end === end
+  }
+  if (kind === 'match') {
+    const { bankLineIds, journalLineIds, create } = matchInput(payload)
+    const lines = await all(db, `SELECT posted_date AS day FROM pt_bank_lines WHERE id IN (SELECT value FROM json_each(?))
+      UNION ALL SELECT j.entry_date FROM pt_journal_lines l JOIN pt_journal_entries j ON j.id = l.entry_id
+      WHERE l.id IN (SELECT value FROM json_each(?))`, JSON.stringify(bankLineIds), JSON.stringify(journalLineIds))
+    if (lines.length !== bankLineIds.length + journalLineIds.length || lines.some(l => date(l.day) <= end)) return true
+    if (payload.create !== undefined && !Array.isArray(payload.create)) return true
+    if (create.some(i => !['fee', 'income', 'transfer'].includes(i.type) || (i.date != null && date(i.date) <= end))) return true
+    return create.length > 0 && payload.date != null && date(payload.date) <= end
+  }
+  if (kind !== 'journal') return true
+  if (payload.action == null) {
+    if (date(payload.date) <= end) return true
+    const { originalDay } = await journalPayload(db, payload)
+    return originalDay !== undefined && date(originalDay) <= end
+  }
+
+  // Mechanical postings retain the native record date even if a proposal
+  // supplies a different date. Allocations also touch the selected open item.
+  const [source, target] = await mechanicalActionRefs(db, payload)
+  async function touches(ref: Ref) {
+    const query = ref.kind === 'journal' ? 'SELECT entry_date AS day FROM pt_journal_entries WHERE id = ?'
+      : ref.kind === 'bill' ? 'SELECT bill_date AS day FROM pt_bills WHERE id = ?'
+      : ref.kind === 'invoice' ? 'SELECT issue_date AS day FROM pt_invoices WHERE id = ?'
+      : ref.kind === 'payment' ? 'SELECT payment_date AS day FROM pt_payments WHERE id = ?' : null
+    if (!query) return true
+    const row = await one(db, query, ref.id)
+    return !row || date(row.day) <= end
+  }
+  if (await touches(source)) return true
+  if (payload.action !== 'allocate-payment') return false
+  return !target || await touches(target) || (payload.date != null && date(payload.date) <= end)
+}
+
+export async function pendingForClose(db: D1Database, end: string) {
+  const pending = await all(db, "SELECT id, summary, kind, payload, refs FROM pt_proposals WHERE status = 'proposed' ORDER BY id")
+  const blockers = []
+  for (const row of pending) {
+    try {
+      const payload = JSON.parse(row.payload), refs = JSON.parse(row.refs)
+      const validRefs = Array.isArray(refs) && refs.every(r => r && typeof r.kind === 'string' &&
+        Object.hasOwn(REF_TABLES, r.kind) && typeof r.id === 'string' && r.id.length)
+      if (validRefs && payload && typeof payload === 'object' && !Array.isArray(payload) &&
+          !await affectsClose(db, row.kind, payload, end)) continue
+    } catch (error) {
+      // Invalid legacy data or an unresolved source cannot prove independence.
+      if (!(error instanceof Fault || error instanceof SyntaxError || error instanceof RangeError || error instanceof TypeError)) throw error
+    }
+    blockers.push({ kind: 'proposal', id: row.id, label: row.summary })
+  }
+  return blockers
 }
 
 export async function fileProposal(db: D1Database, actor: Agent, b: Data, source?: 'month-close') {

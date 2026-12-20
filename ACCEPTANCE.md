@@ -185,15 +185,15 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8 · Register R-4
 
-**Requirement.** A period's checklist calculates whether every bank account is reconciled through month end, nothing is left unposted, bills have evidence, subledgers agree with control accounts, the trial balance balances, no agent proposal waits and every question Pantry asked about the month is answered (PAN-18); ordinary review tasks identify the person or authorized Business agent who completed them. Requested accountant judgments keep their own review. A separate lock grant and a ready checklist are required to lock the month. A reopening is requested with a reason and approved by a different person holding the reopen grant.
+**Requirement.** A period's checklist calculates whether every bank account is reconciled through month end, nothing is left unposted, bills have evidence, subledgers agree with control accounts, the trial balance balances, no agent proposal with a possible effect on the month waits and every question Pantry asked about the month is answered (PAN-18); ordinary review tasks identify the person or authorized Business agent who completed them. Requested accountant judgments keep their own review. A separate lock grant and a ready checklist are required to lock the month. A reopening is requested with a reason and approved by a different person holding the reopen grant.
 
 **Acceptance.**
-1. Read a close checklist covering every bank reconciliation through month end, unposted work, bill evidence, subledger/control ties, balanced trial balance, unanswered proposals and questions, and named review tasks.
+1. Read a close checklist covering every bank reconciliation through month end, unposted work, bill evidence, subledger/control ties, balanced trial balance, unanswered proposals and questions, and named review tasks. Keep cross-month and unknown effects blocking while allowing an unrelated variance note to remain pending.
 2. Lock the month with the lock grant; locked dates refuse people and agents under the same period rule.
 3. Request reopening with a reason and have another reopen-grant holder approve it.
 
-**Evidence.** `src/pantry/close.ts`, `src/pantry/questions/close.ts`, `migrations/core/0014_pantry.sql`, `tests/api/close.test.mjs`, `tests/api/questions.test.mjs`
-**Gap.** Asserted: Missing bank/evidence checks and all-ready transition; Month locks. Unasserted: Every named checklist category and named reviewer, beyond the all-ready status. Unasserted: Every agent/financial refusal and unchanged state; the helper refusal assertion is outside old Evidence. Unasserted: Reopening reason read-back.
+**Evidence.** `src/pantry/close.ts`, `src/pantry/questions/close.ts`, `migrations/core/0014_pantry.sql`, `tests/api/close.test.mjs`, `tests/api/questions.test.mjs`, `tests/api/close-routine.mjs`
+**Gap.** Asserted: Period-specific proposal blockers, held routine approval and restart. Missing bank/evidence checks and all-ready transition; Month locks. Unasserted: Every named checklist category and named reviewer, beyond the all-ready status. Unasserted: Every agent/financial refusal and unchanged state; the helper refusal assertion is outside old Evidence. Unasserted: Reopening reason read-back.
 
 #### PAN-14 — Leave with the books
 

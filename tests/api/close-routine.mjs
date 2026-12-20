@@ -12,7 +12,7 @@ function result(r) {
   return r.value.result.structuredContent
 }
 
-async function month(t, { amount = '25', supported = true, deposits = false } = {}) {
+async function month(t, { period = '2026-05', amount = '25', supported = true, deposits = false } = {}) {
   const installation = await businessInstallation(t, { entry: t.entry })
   const { h, pair, adopt, mcp } = installation
   await pair()
@@ -28,7 +28,9 @@ async function month(t, { amount = '25', supported = true, deposits = false } = 
       lines: [{ accountId: acct[deposits ? '1000' : '6100'], debit: value }, { accountId: acct[deposits ? '4000' : '3000'], credit: value }] })
     return h.command('journal.post', { id: draft.id, revision: draft.revision })
   }
-  const prior = await post('2026-04-10', '25'), current = await post('2026-05-10', amount, supported)
+  const previous = new Date(period + '-10T00:00:00Z')
+  previous.setUTCMonth(previous.getUTCMonth() - 1)
+  const prior = await post(previous.toISOString().slice(0, 10), '25'), current = await post(period + '-10', amount, supported)
   let statementId, proof
   if (deposits) {
     for (const [month, end, opening, closing] of [['04', '30', '0', '25'], ['05', '31', '25', '50']]) {
@@ -338,7 +340,105 @@ async function disputed(t) {
   await h.command('period.lock', { period }, undefined, 409)
 }
 
+async function proposalPeriods(t) {
+  const period = '2026-11'
+  const { h, agent, current, report, approve, inspect, close, record, audit, adopt, call } = await month(t, { period })
+  const note = month => agent.call('proposals', { kind: 'variance-note', summary: 'Compare rent',
+    payload: { period: month, citations: [current.id], body: 'Synthetic comparison with November rent.' } })
+  const december = await note('2026-12')
+  await approve(report.packet)
+  const blockers = async () => (await close()).checks.find(c => c.key === 'proposals').items.map(i => i.id)
+  assert.deepEqual(await blockers(), [])
+  assert.deepEqual((await h.view('close/2026-12')).checks.find(c => c.key === 'proposals').items.map(i => i.id), [december.id])
+  const initial = await inspect()
+  assert.ok(initial.checks.every(c => c.ok))
+  assert.deepEqual(initial.tasks.map(t => t.judgment_kind), kinds)
+  const finding = task => ({ ...check(task, task.routine.fact), period })
+  await adopt(approvalPolicy())
+  const held = await record(finding(initial.tasks[0]))
+  assert.equal(error(held).code, 'approval_required')
+  const november = await note(period)
+  await h.restart()
+  assert.deepEqual(await blockers(), [november.id])
+  assert.ok((await close()).tasks.every(t => !t.routine))
+  assert.equal((await decide(h, held, 'approve')).state, 'refused')
+  assert.equal((await audit()).length, 0)
+  await adopt()
+  assert.ok((await inspect()).tasks.every(t => !t.routine))
+  await approve(november)
+  for (const task of (await inspect()).tasks) {
+    result(await record({ ...finding(task), idempotency_key: 'fresh-' + task.id }))
+  }
+  await h.restart()
+  assert.equal((await inspect()).ready, true)
+  assert.equal((await audit()).length, 4)
+  await adopt(approvalPolicy())
+  const heldLock = await call('period.lock', { period, idempotency_key: 'lock-before-note' })
+  assert.equal(error(heldLock).code, 'approval_required')
+  const late = await note(period)
+  await h.restart()
+  assert.equal((await decide(h, heldLock, 'approve')).state, 'refused')
+  assert.equal((await close()).status, 'open')
+  await h.command('period.lock', { period }, undefined, 409)
+  await h.command('proposal.decide', { id: late.id, revision: late.revision, decision: 'reject' })
+  const unknown = await note('2026-13')
+  assert.deepEqual(await blockers(), [unknown.id])
+  await h.command('period.lock', { period }, undefined, 409)
+  await h.command('proposal.decide', { id: unknown.id, revision: unknown.revision, decision: 'reject' })
+  assert.equal((await close()).ready, true)
+  assert.equal((await h.command('period.lock', { period })).status, 'locked')
+  await h.restart()
+  assert.equal((await close()).status, 'locked')
+  assert.equal((await agent.call('proposals/' + december.id)).status, 'proposed')
+  await h.command('close.tasks', { period, title: 'Late task' }, undefined, 409)
+}
+
+async function crossMonthEffects(t) {
+  const { h } = await businessInstallation(t, { entry: t.entry })
+  const { acct } = await books(h)
+  const agent = await h.agent('Synthetic settlement reviewer')
+  const bank = await h.command('bank-account.save', { name: 'Synthetic checking', institution: 'Synthetic bank',
+    accountId: acct['1000'], numberLast4: '1234', openingDate: '2026-10-31', openingBalance: '0' })
+  const lines = [{ accountId: acct['1000'], debit: '25' }, { accountId: acct['4000'], credit: '25' }]
+  const draft = await h.command('journal.save-draft', { date: '2026-11-30', memo: 'Synthetic sale', lines })
+  await h.command('journal.post', { id: draft.id, revision: draft.revision })
+  const { statement } = await h.command('statement.import', { bankAccountId: bank.id, fileName: 'December.csv',
+    content: 'Date,Description,Amount\n2026-12-02,Synthetic deposit,25.00\n', opening: '0', closing: '25',
+    confirmLast4: '1234', start: '2026-12-01', end: '2026-12-31' })
+  const r = await h.view('reconciliation/' + statement.id)
+  const match = await agent.call('proposals', { kind: 'match', summary: 'December deposit',
+    payload: { period: '2026-12', bankLineIds: [r.lines[0].id], journalLineIds: [r.postings.find(p => p.entry_date === '2026-11-30').id] } })
+  const blockers = async month => (await h.view('close/2026-' + month)).checks.find(c => c.key === 'proposals').items.map(i => i.id)
+  assert.deepEqual(await blockers('10'), [])
+  assert.deepEqual(await blockers('11'), [match.id])
+  assert.deepEqual(await blockers('12'), [match.id])
+  await h.command('proposal.decide', { id: match.id, revision: match.revision, decision: 'reject' })
+  assert.deepEqual(await blockers('11'), [])
+
+  const doc = await h.command('document.upload', { name: 'sale.txt', mediaType: 'text/plain',
+    base64: Buffer.from('Synthetic sale').toString('base64') })
+  const supported = await h.command('journal.save-draft', { date: '2026-11-21', memo: 'Supported sale', documentId: doc.id, lines })
+  const action = await agent.call('proposals', { kind: 'journal', summary: 'December posting',
+    payload: { action: 'post-draft', id: supported.id, revision: supported.revision, date: '2026-12-01' } })
+  assert.deepEqual(await blockers('10'), [])
+  assert.deepEqual(await blockers('11'), [action.id], 'native draft date controls posting')
+  await h.command('proposal.decide', { id: action.id, revision: action.revision, decision: 'reject' })
+
+  const journal = await agent.call('proposals', { kind: 'journal', summary: 'December review',
+    payload: { period: '2026-12', date: '2026-10-31', documentId: doc.id, passages: ['Synthetic sale'], memo: 'Sale', lines } })
+  assert.deepEqual(await blockers('09'), [])
+  assert.deepEqual(await blockers('10'), [journal.id])
+  assert.deepEqual(await blockers('11'), [journal.id], 'earlier posting changes balances carried into November')
+  // Simulate retained data that the current filing door cannot produce.
+  for (const payload of ['{', 'null', '{"action":"unknown","date":"2026-12-01"}']) {
+    await h.db.prepare('UPDATE pt_proposals SET payload = ? WHERE id = ?').bind(payload, journal.id).run()
+    assert.deepEqual(await blockers('09'), [journal.id])
+  }
+}
+
 export const routineJourneys = [
+  ['PAN-13 cross-month effects and unclassified proposals block close', crossMonthEffects],
+  ['PAN-13 December variance leaves November routine checks and lock available', proposalPeriods],
   ['AGENT-005 a schedule retains human estimate review even with a clean tie', estimate],
   ['AGENT-005 changed sources require fresh packet approval even when totals still agree', stalePacket],
   ['AGENT-005 undoing and replacing a reconciliation invalidates its routine evidence', disputed],

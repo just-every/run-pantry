@@ -16,6 +16,7 @@ import { requireEntity } from './settings'
 import { missingCardCharges, missingReceipts } from './receipts/attachments'
 import { openSummary, periodThread, questionsOutstanding } from './questions/close'
 import type { Command } from './context'
+import { pendingForClose } from './proposals'
 import { reviewEvidence } from './close-evidence'
 
 const DEFAULT_TASKS = ['Review the trial balance', 'Review receivables and payables aging', 'Review adjusting entries']
@@ -94,8 +95,8 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
   checks.push({ key: 'recognition', title: 'Recognition schedules tie to the balance sheet', ok: ties.every(t => t.ties), items: ties,
     detail: ties.length ? ties.map(t => `${t.account_name}: expected ${moneyText(t.expected_cents)}, posted ${moneyText(t.actual_cents)}, difference ${moneyText(t.difference_cents)}${t.exceptions.length ? `; ${t.exceptions.length} missing or failed occurrences` : ''}`).join('; ') : 'No prepaid, accrual or deferred-revenue schedules' })
 
-  const proposals = await all(db, "SELECT id, summary FROM pt_proposals WHERE status = 'proposed'")
-  checks.push({ key: 'proposals', title: 'No agent proposals waiting', ok: proposals.length === 0, items: proposals.map(x => ({ kind: 'proposal', id: x.id, label: x.summary })), detail: proposals.length ? `${proposals.length} waiting for a person` : 'None waiting' })
+  const proposals = await pendingForClose(db, end)
+  checks.push({ key: 'proposals', title: 'No agent proposals waiting', ok: proposals.length === 0, items: proposals, detail: proposals.length ? `${proposals.length} waiting for a person` : 'None waiting' })
 
   // The books agent's questions about this month: every one answered (or settled) before the lock.
   const questions = await periodThread(db, id), waiting = questions.filter(x => x.status === 'open' || x.status === 'confirm')
@@ -192,8 +193,9 @@ export async function lockPlan(db: D1Database, actor: Actor, id: string, note: s
     ...await Promise.all(payrollPeriods.filter(isQuarterEnd).map(period => payrollCloseGuard(db, period))),
     ...await recognitionCloseGuards(db, state.end),
     ...await clearingCloseGuards(db),
-    // A supported posting can change without a failed trial balance.
-    ...(state.tasks.some((t: Data) => t.routineRecorded) ? [guard('(SELECT coalesce(max(rowid),0) FROM pt_audit) = ?', watermark)] : []),
+    // Proposal filing, decisions and source changes are audited. Fence even
+    // ordinary locks against changes after the checklist was read.
+    guard('(SELECT coalesce(max(rowid),0) FROM pt_audit) = ?', watermark),
     // The checked state must still hold: no task reopened, no draft or posting added in the period meanwhile.
     guard("(SELECT COUNT(*) FROM pt_close_tasks WHERE period = ? AND status <> 'done') = 0", id),
     guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'draft' AND entry_date BETWEEN ? AND ?)", state.start, state.end),

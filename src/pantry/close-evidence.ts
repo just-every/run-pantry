@@ -8,8 +8,8 @@ import { closeDocuments } from './receipts/attachments'
 
 export async function closeEvidence(db: D1Database, state: Data) {
   const { start, end, requests, questions } = state
-  // Preparation itself adds a pending proposal. Its disposition (and every
-  // other pending proposal) is checked separately before recording or locking.
+  // The packet itself enters the queue. Keep the evidence digest stable as
+  // proposals are decided. The live month checklist gates use of the finding.
   const checks = state.checks.filter((c: Data) => c.key !== 'proposals' && c.key !== 'routine-evidence')
   if (state.status !== 'open' || checks.some((c: Data) => !c.ok) || requests.length) return null
   const from = addDays(start, -1).slice(0, 7) + '-01'
@@ -79,6 +79,10 @@ export async function reviewEvidence(db: D1Database, state: Data) {
       AND a.subject_revision = t.revision AND a.action IN ('close.routine-available', 'close.routine-recorded')
     WHERE t.period = ?`, state.id)
   if (!events.length) return
+  // A pending blocker suspends new findings. Still verify recorded evidence
+  // independently so that disposing of a proposal cannot hide stale sources.
+  const ready = state.checks.every((c: Data) => c.ok)
+  if (!ready && !events.some(e => e.action === 'close.routine-recorded')) return
   const live = await closeEvidence(db, state)
   const stale = []
   for (const event of events) {
@@ -92,7 +96,7 @@ export async function reviewEvidence(db: D1Database, state: Data) {
         task.evidenceChanged = true
         stale.push({ id: task.id, label: task.title })
       }
-    } else if (task.status === 'open' && state.checks.every((c: Data) => c.ok)) {
+    } else if (task.status === 'open' && ready) {
       const evidence = await sha256(JSON.stringify([live.digest, task.proposal_id, task.id, task.revision, finding]))
       task.routine = { digest: live.digest, evidence, fact: finding.fact, entries: live.entries, priorEntries: live.priorEntries }
     }
