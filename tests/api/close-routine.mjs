@@ -153,6 +153,8 @@ async function clean(t) {
 async function missing(t) {
   const { h, report, approve, current, inspect, record, audit } = await month(t, { supported: false })
   assert.equal(Object.hasOwn(report.packet.payload.monthClose, 'routine'), false)
+  await h.command('proposal.decide', { id: report.packet.id, revision: report.packet.revision, delegatePacket: true }, undefined, 409)
+  assert.deepEqual((await inspect()).tasks, [])
   await approve(report.packet)
   const state = await inspect()
   assert.ok(state.checks.every(c => c.ok), 'the balanced unsupported journal passes the ordinary mechanical checks')
@@ -200,6 +202,8 @@ async function decide(h, pending, action, status = 200) {
 }
 
 const approvalPolicy = () => ({ ...heldPolicy(), rules: [heldPolicy().rules[0]] })
+
+export { month, approvalPolicy, decide, error, result }
 
 async function elected(t) {
   const { h, company, adopt, pair, report, approve, inspect, close, record, audit } = await month(t)

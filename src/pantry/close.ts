@@ -17,7 +17,7 @@ import { missingCardCharges, missingReceipts } from './receipts/attachments'
 import { openSummary, periodThread, questionsOutstanding } from './questions/close'
 import type { Command } from './context'
 import { pendingForClose } from './close-proposals'
-import { reviewEvidence } from './close-evidence'
+import { packetCitations, reviewEvidence } from './close-evidence'
 
 const DEFAULT_TASKS = ['Review the trial balance', 'Review receivables and payables aging', 'Review adjusting entries']
 
@@ -27,7 +27,7 @@ export async function periodState(db: D1Database, id: string) {
   return { id, start, end, status: period?.status ?? 'open', period }
 }
 
-export async function closeState(db: D1Database, id: string): Promise<Data> {
+async function evaluateClose(db: D1Database, id: string) {
   const { start, end, status, period: p } = await periodState(db, id)
   const checks: { key: string; title: string; ok: boolean; detail: string; items?: Data[] }[] = []
 
@@ -113,12 +113,45 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
   if (yearEnd) checks.push({ key: 'year-end-reviews', title: 'Year-end review tasks added', ok: YEAR_END_TASKS.every(title => tasks.some(t => t.title === title)), detail: 'Add the standard review tasks to include 1099 classification and payroll year-end review.' })
   const requests = await all(db, 'SELECT * FROM pt_reopen_requests WHERE period = ? ORDER BY requested_at DESC, id', id)
   const approvals = await all(db, "SELECT * FROM pt_approvals WHERE subject_kind = 'period' AND subject_id = ? ORDER BY at DESC, id", id)
+  const state = { id, start, end, status, period: p, checks, tasks, requests, approvals, questions, payrollTieOut: payroll }
+  const sources = await reviewEvidence(db, state)
+  return { state, sources, currency: entity.book_currency }
+}
+
+export async function closeState(db: D1Database, id: string): Promise<Data> {
+  const { state } = await evaluateClose(db, id)
+  const { checks, tasks, start, end } = state
   const notes = await all(db, 'SELECT * FROM pt_notes WHERE period = ? ORDER BY approved_at DESC, id', id)
-  await reviewEvidence(db, { id, start, end, status, period: p, checks, tasks, requests, approvals, questions })
   const ready = checks.every(x => x.ok) && tasks.length > 0 && tasks.every(t => t.status === 'done')
   // Every entry keeps its receipt: spending without one is listed here, to add one or say why none is needed.
   const receipts = { missing: await missingReceipts(db, start, end), waived: await all(db, 'SELECT w.*, e.memo, e.entry_date FROM pt_receipt_waivers w JOIN pt_journal_entries e ON e.id = w.entry_id WHERE e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date', start, end) }
-  return { id, start, end, status, period: p, checks, tasks, requests, approvals, notes, ready, receipts, questions, payrollTieOut: payroll, assignees: await closeAssignees(db) }
+  return { ...state, notes, ready, receipts, assignees: await closeAssignees(db) }
+}
+
+export async function packetFindings(db: D1Database, period: string, packetId: string) {
+  const { state, sources, currency } = await evaluateClose(db, period)
+  const tasks = state.tasks.filter(t => t.packetEligible && t.proposal_id === packetId)
+  requireThat(sources && tasks.length && state.checks.every(c => c.ok), 'Packet finding unavailable', 403)
+  const findings = tasks.map(task => ({
+    id: task.id, revision: task.revision, kind: task.judgment_kind,
+    fact: task.routine.fact, evidence: task.routine.evidence, ...packetCitations(task),
+  }))
+  // Project only from the lines that passed the evidence check. Never fetch
+  // a journal by a caller-supplied ID. Share amounts only for comparisons.
+  const compare = findings.some(f => f.priorEntries.length)
+  const ids = new Set(findings.flatMap(f => [...f.entries, ...f.priorEntries]))
+  const citations = new Map<string, Data>()
+  for (const line of sources.lines) {
+    if (!ids.has(line.id)) continue
+    if (!citations.has(line.id)) citations.set(line.id, {
+      id: line.id, date: line.entry_date, support: sources.documented.has(line.id) ? 'document' : 'reconciled-deposit',
+      ...(compare ? { currency, lines: [] } : {}),
+    })
+    if (compare) citations.get(line.id)!.lines.push({
+      accountId: line.account_id, debitCents: line.debit_cents, creditCents: line.credit_cents,
+    })
+  }
+  return { findings, citations: [...citations.values()] }
 }
 
 const ensureTasks: Command = { need: 'record', async run(c, b) {
@@ -147,19 +180,24 @@ const completeTask: Command = { need: 'record', async run(c, b) {
   return closeState(c.db, task.period)
 } }
 
-// Only the signed routine tool constructs this plan. The dispatch capability
+// Only the signed close tools construct this plan. The dispatch capability
 // fences the evidence and policy from classification through the write batch.
-export async function routinePlan(db: D1Database, b: Data) {
-  const state = await closeState(db, b.period)
+export async function routinePlan(db: D1Database, b: Data, scope: 'close:routine' | 'close:packet') {
+  const { state } = await evaluateClose(db, b.period)
+  const task = state.tasks.find(t => t.id === b.id && t.revision === b.revision)
+  const packet = scope === 'close:packet'
+  // Give a packet-only caller no distinction between absent, locked,
+  // unshared, stale and human-only tasks.
+  if (packet) requireThat(task?.packetEligible && task.proposal_id === b.packetId, 'Packet finding unavailable', 403)
   requireThat(state.status === 'open', 'Period locked', 409)
-  const task = state.tasks.find((t: Data) => t.id === b.id && t.revision === b.revision)
   requireThat(task?.status === 'open', 'Task changed', 409)
-  requireThat(task.routine && state.checks.every((c: Data) => c.ok), 'Human review required', 403)
-  requireThat(task.routine.evidence === b.evidence && task.routine.entries.includes(b.entryId), 'Close evidence changed', 409)
-  return { task, entryId: b.entryId, note: text(b.note, 'Evidence note', 300) }
+  requireThat(task.routine && state.checks.every(c => c.ok), 'Human review required', 403)
+  const citations = packet ? packetCitations(task) : task.routine
+  requireThat(task.routine.evidence === b.evidence && citations.entries.includes(b.entryId), 'Close evidence changed', 409)
+  return { task, scope, entryId: b.entryId, note: packet ? task.routine.fact : text(b.note, 'Evidence note', 300) }
 }
 
-export const recordRoutine: Command = { need: 'record', async run(c, { task, entryId, note }) {
+export const recordRoutine: Command = { need: 'record', async run(c, { task, scope, entryId, note }) {
   requireThat(c.actor.kind === 'agent' && 'delegated' in c.actor, 'Signed delegation required', 403)
   const { digest, evidence, fact } = task.routine
   const revision = uid()
@@ -170,7 +208,7 @@ export const recordRoutine: Command = { need: 'record', async run(c, { task, ent
       `${note} · Journal ${entryId}`, c.actor.email, now(), revision, task.id, task.revision, task.period, task.proposal_id, task.judgment_kind), changed(),
     audit(who(c.actor), 'close.routine-recorded', 'close-task', task.id, {
       period: task.period, proposal: task.proposal_id, kind: task.judgment_kind, reviewedRevision: task.revision,
-      digest, evidence, fact, entryId, note,
+      digest, evidence, fact, entryId, note, scope,
     })])
   return { id: task.id, revision, status: 'done' }
 } }

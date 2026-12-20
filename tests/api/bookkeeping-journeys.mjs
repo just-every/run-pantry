@@ -11,6 +11,7 @@ import prepare from './bookkeeping-fixtures.mjs'
 import { standingScenario } from './standing-journey.mjs'
 import { books } from './harness.mjs'
 import { routineJourneys } from './close-routine.mjs'
+import { packetJourneys } from './close-packet.mjs'
 
 const error = r => r.value.error?.data ?? r.value.result?._meta?.['com.runeditrun/error']
 const check = (r, name) => {
@@ -316,6 +317,7 @@ export const bookkeepingJourneys = [
   ['REPORT-003 signed cash flow matches native posted books across close and restart', cashFlowJourney],
   ['REPORT-003 cash flow requires its own grant and live installation authority', cashFlowAuthority],
   ...routineJourneys,
+  ...packetJourneys,
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
   ['PAN-15 missing permission, narrowed grants, changed policy, revocation and Stop refuse signed work', restricted],

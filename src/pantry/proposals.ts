@@ -199,17 +199,21 @@ const decide: Command = { need: 'record', async run(c, b) {
       AND json_extract(detail, '$.coordinated') = 1`, p.id)
     const live = generated ? await closeEvidence(c.db, state) : null
     if (generated) requireThat(live?.digest === packet.routine.digest, 'Close evidence changed. Prepare this month again.', 409)
+    // Only an explicit choice on this native decision can open the packet
+    // to close:packet. Never infer it from the preparer's payload or a grant.
+    const delegation = b.delegatePacket === true ? { packetRevision: p.revision } : {}
+    if (b.delegatePacket === true) requireThat(live, 'Only supported monthly findings can be delegated', 409)
     const tasks = p.payload.exceptions.flatMap((e: string, i: number) => {
       const id = uid(), kind = packet?.judgments[i]?.kind ?? null
       const insert = q("INSERT INTO pt_close_tasks (id, period, title, status, revision, judgment_kind, proposal_id) VALUES (?, ?, ?, 'open', ?, ?, ?)", id, period, e.slice(0, 200), uid(), kind, packet ? p.id : null)
       if (!live?.findings.some(f => f.kind === kind)) return [insert]
-      return [insert, audit(who(c.actor), 'close.routine-available', 'close-task', id, { period, proposal: p.id, digest: live.digest })]
+      return [insert, audit(who(c.actor), 'close.routine-available', 'close-task', id, { period, proposal: p.id, digest: live.digest, ...delegation })]
     })
     await run(c.db, [authority(c.actor, 'record'), guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE id = ? AND status = 'locked')", period),
       ...(live ? [guard('(SELECT coalesce(max(rowid),0) FROM pt_audit) = ?', watermark)] : []),
       q("INSERT INTO pt_notes (id, kind, period, body, evidence, proposal_id, approved_by, approved_at) VALUES (?, 'close-packet', ?, ?, ?, ?, ?, ?)", noteId, period, optionalText(p.payload.notes, 'Notes', 5000), JSON.stringify(p.payload.exceptions), p.id, c.actor.email, now()),
       ...tasks,
-      ...mark('approved', 'note', noteId), audit(who(c.actor), 'proposal.approve', 'proposal', p.id, { kind: p.kind, tasks: p.payload.exceptions.length })])
+      ...mark('approved', 'note', noteId), audit(who(c.actor), 'proposal.approve', 'proposal', p.id, { kind: p.kind, tasks: p.payload.exceptions.length, ...delegation })])
   } else {
     const noteId = uid()
     await run(c.db, [authority(c.actor, 'record'),

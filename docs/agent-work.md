@@ -92,14 +92,34 @@ A unique statement line with one equal posting on the same date gets a typed mat
 
 ## Record a routine close check
 
-The `journals:read` grant allows journal reads across periods. The `close:task` grant allows ordinary checklist work across open periods. Both work independently before packet approval. Grant each only if that broader access is intended.
+Finish reconciliation and resolve the missing sources, questions and proposals counted for the month in **Close**. A valid variance note for a later month can stay pending even when it cites this month’s entries. Prepare again after corrections. Approval leaves every review task open.
 
-1. Finish reconciliation and resolve missing sources, questions and proposals counted for the selected month in **Close**. A variance note for a different month may stay pending even when it cites this month’s entries. Prepare the month again after corrections. The owner or accountant reviews the coordinated packet in **Agent work** and approves it. Check **Close → Review tasks**. Preparation, scheduling and approval leave all four tasks open.
-2. To delegate, the installation owner grants the signed Business bookkeeper `close:routine`, `close:read`, `close:task` and `journals:read`. The company chooses how to handle standard calls, including approval before execution or retrospective review. A proposal token and existing checklist grants alone cannot record these checks. To reserve one task for human review, the owner or accountant can edit and save it.
-3. Call `pantry.close.inspect` with the same `period` (YYYY-MM). Choose one open task with a `routine` finding. Read its `fact` and compare `entries` and `priorEntries` through `resources/read` at `pantry://journal/{id}`. Stop if the sources are missing, ambiguous or disputed. Leave tasks without a finding to the owner or accountant.
-4. Call `pantry.close.routine` with a unique `idempotency_key` and one `check` object. Include `period`, task `id` and `revision`, the task’s `routine.evidence` as `evidence`, one verified current `entryId` and a `note` describing what you checked. For a hold, wait for the sponsor in `/agents`. Retry only with the same key and arguments. A retrospective review means the check already ran.
-5. Inspect again. **Activity** records the agent and evidence. Resolve changed evidence in **Close** by reopening each marked task for fresh human review. A ready month still needs a separate lock decision. Use the normal request and decision process for any reopening of a locked month.
+### Delegate just the packet
+
+1. In **Agent work**, the owner or accountant opens **Routine checks and sources** on a coordinated packet. Check the findings and cited entries. Select **Allow agents with close:packet** before approving this revision. Leaving it clear keeps the packet out of this scope. Earlier approvals stay excluded, even if the owner grants access later.
+2. Give the signed manager the month and packet ID from **Decided → Close evidence → Routine checks and sources**. The installation owner separately consents to just `close:packet` in the Business. This scope covers packets explicitly shared with its holders. A proposal credential, packet ID or existing grant alone cannot authorize these calls. Verify `tools/list` shows just the two packet tools and `resources/templates/list` is empty.
+3. Call `pantry.close.packet.inspect` with `period` (YYYY-MM) and `packetId`. Check the returned `findings` against `citations`. Each finding includes current `entries`. Comparisons also include `priorEntries` and show account splits in book currency minor units. For a schedule or reopening check alone, expect one current citation, its date and type of support. Pantry checks the underlying documents, cleared deposits and posting dimensions. It keeps private text, contacts and files out of this response.
+4. Call `pantry.close.packet.record` with a unique `idempotency_key` and one `check` containing the same `period`, `packetId`, finding `id`, `revision`, `evidence` and one verified current `entryId` from that finding. Pantry records the computed fact and citation. A missing, disputed or changed source, an edited task or a refusal means stop and return the work to the reviewer. An unavailable packet reveals no other tasks or period status.
+
+### When broader access is intended
+
+Grants add together. A manager with the existing four grants retains all of these capabilities regardless of the packet sharing choice.
+
+| Grant | What the holder can do |
+| --- | --- |
+| `close:read` | Inspect monthly checks and tasks, including titles, revisions and status, before approval. |
+| `close:task` | Complete or reopen ordinary checklist items across open months before approval. |
+| `journals:read` | Read any known posted journal across months before approval, including uncited entries. |
+| `close:routine` | With the other three, inspect and record eligible findings after native packet approval. |
+
+For that path call `pantry.close.inspect` with the month. Verify `routine.entries` and `routine.priorEntries` through `resources/read` at `pantry://journal/{id}`. Use `pantry.close.routine` with a unique `idempotency_key` and one `check` containing `period`, task `id`, `revision`, `routine.evidence` as `evidence`, one current `entryId` and a `note` describing what you verified.
+
+### Review and retire access
+
+Company policy governs standard calls on both paths. For `approval_required`, wait for the sponsor in `/agents`. Repeat an approved read with the returned `requestState`. Retry the same write with identical arguments and key. A retrospective review means the operation already ran. Review **Activity** for the agent, citation and decision. In **Close → Review tasks**, the owner or accountant can edit and save a task to reserve it for human review. Reopen any task marked with changed evidence for fresh review. A ready month still requires a separate lock decision.
 
 Pantry compares documented postings in the month and its predecessor. A cleared deposit can use its matched statement proof. Missing sources, skipped or undecided duplicates used as the only document, open check flags, unresolved reconciliation differences, reversals and adjusting entries keep the review with a person. Matching posting amounts, splits and dimensions permit recording unchanged amounts and coding. Recognition schedules require estimate review. Reopening history requires a person. Recording a finding never sets a threshold, changes an estimate, recodes an entry or approves a request.
 
-Withdraw the grant and revoke outstanding consent. Reject pending holds or verify that they expired. A narrower token alone does not retire existing consent. For an undo with the same store, stop agent work and review recorded checks in **Activity** before reverting the code. In open periods, reopen those tasks for the owner or accountant. Keep locked periods intact unless their authorized reopening is approved. Back up the stopped installation and retain its audit history. No schema change is required. Older code reads recorded tasks as done and lacks the new evidence check.
+To retire or replace a grant, pause work, list each agent in `/agents` and check its pending decisions and Business consents, then withdraw the grants and revoke the old consents. Reject pending holds or confirm expiry. Confirm that discovery and retries fail with the old credential. A new narrower credential alone leaves old access active. Check for other active holders before sharing a packet.
+
+For an undo on the same store, review recorded checks in **Activity**. Reopen affected tasks in open months for the owner or accountant and save any remaining shared tasks for human review before reverting. Keep locked periods intact unless a reopening is separately requested and approved. Stop writes, [back up the installation](/docs/backup) and retain the approval and audit history. The earlier 0.3.13 candidate (`ad4fc0af`) reads the same tasks and evidence checks without a schema change. It keeps completed tasks done and the broader grants working. It lacks the packet tools. Leave revoked grants withdrawn if you reinstall the update.

@@ -22,7 +22,8 @@ function ProposalBody({ p, accounts }: { p: D; accounts: D[] }) {
       <ul>{p.payload.exceptions.map((e: string, i: number) => <li key={i}>{e}</li>)}</ul>
       {Array.isArray(packet?.routine?.findings) && Array.isArray(packet.routine.entries) && Array.isArray(packet.routine.priorEntries) && <details>
         <summary>Routine checks and sources</summary>
-        <p>Approval leaves all tasks open. With a separate grant, a bookkeeper agent can record these checks while the evidence still agrees.</p>
+        <p>Approval leaves all tasks open. Existing journal and checklist grants work across months even before approval. To limit access, grant only close:packet and share selected packets at approval.</p>
+        {p.status === 'approved' && <p>Packet ID for {p.payload.period} · <code>{p.id}</code></p>}
         <ul>{packet.routine.findings.map((f: D) => <li key={f.kind}><strong>{f.kind}</strong> · {f.fact}</li>)}</ul>
         {[packet.routine.entries, packet.routine.priorEntries].map((entries: string[], i) => entries.length > 0 && <div key={i}>
           <strong>{i ? 'Previous month' : 'Close month'}</strong>

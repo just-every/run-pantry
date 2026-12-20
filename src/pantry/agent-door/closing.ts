@@ -1,4 +1,4 @@
-import { closeCommands, closeState, recordRoutine, routinePlan } from '../close'
+import { closeCommands, closeState, packetFindings, recordRoutine, routinePlan } from '../close'
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
 import { id, month, readTool, reason, schema, writeTool, type Dispatch } from './tools'
@@ -50,10 +50,31 @@ export function closingTools(dispatch: Dispatch) {
       input: schema({ check: schema({ period: month, id, revision: id, evidence: id, entryId: id, note: reason }) }),
       command: recordRoutine, authorized: routineScopes, receipt: row => row,
       async inspect(db, b) {
-        const body = await routinePlan(db, b.check)
+        const body = await routinePlan(db, b.check, 'close:routine')
         const { task, entryId, note } = body
         return { count: 1, source: task, body,
           description: `Record ${task.period} · ${task.judgment_kind} · ${task.routine.fact} Journal ${entryId} · ${note}` }
+      },
+    }),
+    readTool({
+      name: 'close.packet.inspect', scope: 'close:packet', clause: 'AGENT-005', title: 'Read shared packet findings',
+      description: 'Use the approved packetId and YYYY-MM supplied by the reviewer. Read shared findings and compare their cited postings in book currency minor units. No journal lookup or checklist access.',
+      input: schema({ period: month, packetId: id }),
+    }, async ({ period, packetId }, { db }) => {
+      const result = await packetFindings(db, period, packetId)
+      const count = result.citations.reduce((n, entry) => n + 1 + (entry.lines?.length ?? 0), result.findings.length)
+      return { result, count }
+    }),
+    writeTool(dispatch, {
+      name: 'close.packet.record', scope: 'close:packet', clause: 'AGENT-005', title: 'Record one shared packet finding',
+      description: 'Use pantry.close.packet.inspect for the packetId and month. Supply the finding’s id, revision and evidence and one current entryId from its entries. Records only the verified fact.',
+      input: schema({ check: schema({ period: month, packetId: id, id, revision: id, evidence: id, entryId: id }) }),
+      command: recordRoutine, receipt: row => row,
+      async inspect(db, b) {
+        const body = await routinePlan(db, b.check, 'close:packet')
+        const { task, entryId } = body
+        return { count: 1, source: task, body,
+          description: `Record ${task.period} · Packet ${task.proposal_id} · ${task.judgment_kind} · ${task.routine.fact} Journal ${entryId}` }
       },
     }),
     writeTool(dispatch, {

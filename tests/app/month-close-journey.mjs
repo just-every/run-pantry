@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { TOKEN } from './worker.mjs'
 import { providerWorker } from './provider-worker.mjs'
+import { books } from '../api/harness.mjs'
 import { monthCloseScenario } from '../api/month-close-journey.mjs'
 
-// The existing close journey also reviews the coordinator's real proposals.
-export async function monthCloseBrowser(browser) {
+async function withOwner(browser, journey) {
   const app = await providerWorker({ bindings: {}, clock: true }), owner = await browser.newContext(), origin = app.origin
   const headers = { origin, connection: 'close' }
   try {
@@ -17,13 +17,25 @@ export async function monthCloseBrowser(browser) {
     }
     // Trigger the real scheduled handler at the scenario's accounting date.
     const h = { command: (op, data) => json('/api/pantry/command/' + op, data), view: path => json('/api/pantry/' + path), cron: app.cron }
+    const prepare = async (token, period) => {
+      const response = await owner.request.post(origin + '/api/pantry/agent/month-close', {
+        headers: { ...headers, authorization: 'Bearer ' + token }, data: { period },
+      })
+      assert.equal(response.status(), 200, await response.text())
+      return response.json()
+    }
+    await journey({ owner, origin, headers, h, prepare })
+  } finally { await owner.close(); await app.close() }
+}
+
+// The existing close journey also reviews the coordinator's real proposals.
+export async function monthCloseBrowser(browser) {
+  await withOwner(browser, async ({ owner, origin, headers, h, prepare }) => {
     const seeded = await monthCloseScenario(h)
     const document = await h.command('document.upload', { name: 'synthetic-pantry-40.txt', mediaType: 'text/plain', base64: Buffer.from('Synthetic office allocation 17 dollars.').toString('base64') })
     await h.command('journal.save-draft', { date: '2026-09-25', memo: 'synthetic-pantry-41 supported close draft', documentId: document.id, lines: [{ accountId: seeded.acct['6000'], debit: '17.00' }, { accountId: seeded.acct['3000'], credit: '17.00' }] })
     const { token } = await h.command('agent.create', { name: 'synthetic-pantry-11' })
-    const response = await owner.request.post(`${origin}/api/pantry/agent/month-close`, { headers: { ...headers, authorization: 'Bearer ' + token }, data: { period: '2026-09' } })
-    assert.equal(response.status(), 200, await response.text())
-    const report = await response.json()
+    const report = await prepare(token, '2026-09')
     assert.equal(report.judgments.length, 4)
     const proof = process.env.PANTRY_PROOF_DIR
     if (proof) await mkdir(proof, { recursive: true })
@@ -46,6 +58,7 @@ export async function monthCloseBrowser(browser) {
         await page.goto(origin + '/app/agents')
         await page.getByText('2026-09 coordinated close review', { exact: true }).waitFor()
         for (const kind of ['materiality', 'estimates', 'reclassification', 'reopening']) await page.getByText(kind + ':', { exact: false }).first().waitFor()
+        assert.equal(await page.getByRole('checkbox', { name: /Allow agents with close:packet/ }).count(), 0)
         // Both the evidence and the existing approval door remain visible.
         await page.getByText('Statement balances and matched postings agree.', { exact: false }).waitFor()
         const links = page.getByRole('link', { name: 'Open cited entry', exact: true })
@@ -70,5 +83,52 @@ export async function monthCloseBrowser(browser) {
       } finally { await context.close() }
     }
     assert.equal((await h.view('reconciliation/' + seeded.statement.id)).completed, null)
-  } finally { await owner.close(); await app.close() }
+  })
+  await withOwner(browser, packetSharing)
+}
+
+async function packetSharing({ owner, origin, h, prepare }) {
+  const seeded = await books(h)
+  const period = '2026-05'
+  const doc = await h.command('document.upload', { name: 'equipment.txt', mediaType: 'text/plain',
+    base64: Buffer.from('Synthetic contributed equipment, 20.00').toString('base64') })
+  const draft = await h.command('journal.save-draft', { date: period + '-10', memo: 'Equipment contribution', documentId: doc.id,
+    lines: [{ accountId: seeded.acct['1500'], debit: '20' }, { accountId: seeded.acct['3000'], credit: '20' }] })
+  await h.command('journal.post', { id: draft.id, revision: draft.revision })
+  const { token } = await h.command('agent.create', { name: 'Synthetic packet preparer' })
+  const { packet } = await prepare(token, period)
+  assert.deepEqual(packet.payload.monthClose.routine.findings.map(f => f.kind), ['estimates', 'reopening'])
+  const page = await owner.newPage()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(origin + '/app/agents')
+  const card = page.locator('section').filter({ has: page.getByText(packet.summary, { exact: true }) }).last()
+  const share = card.getByRole('checkbox', { name: /Allow agents with close:packet/ })
+  assert.equal(await share.isChecked(), false)
+  await share.check()
+  const decision = page.waitForResponse(r => r.url().endsWith('/command/proposal.decide'))
+  await card.getByRole('button', { name: 'Approve', exact: true }).click()
+  assert.equal((await decision).status(), 200)
+  const row = page.getByRole('row').filter({ hasText: packet.summary })
+  await row.getByText('Close evidence', { exact: true }).click()
+  await row.getByText('Routine checks and sources', { exact: true }).click()
+  await row.getByText(packet.id, { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  const tasks = (await h.view('close/' + period)).tasks
+  assert.ok(tasks.every(t => t.status === 'open'))
+  assert.deepEqual(tasks.filter(t => t.packetEligible).map(t => t.judgment_kind), ['estimates', 'reopening'])
+  await page.goto(origin + '/app/close?period=' + period)
+  const shared = page.getByText('Shared with close:packet agents.', { exact: false })
+  await shared.first().waitFor()
+  assert.equal(await shared.count(), 2)
+}
+
+// Run directly after build:app for just the native month-close controls.
+if (import.meta.main) {
+  const { test } = await import('node:test')
+  const { chromium } = await import('@playwright/test')
+  test('AGENT-005 native packet sharing and close review', async t => {
+    const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
+    t.after(() => browser.close())
+    await monthCloseBrowser(browser)
+  })
 }

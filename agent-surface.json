@@ -152,6 +152,20 @@
       "clauses": ["AGENT-005"]
     },
     {
+      "name": "pantry.close.packet.inspect",
+      "scope": "close:packet",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["AGENT-005"]
+    },
+    {
+      "name": "pantry.close.packet.record",
+      "scope": "close:packet",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["AGENT-005"]
+    },
+    {
       "name": "pantry.period.lock",
       "scope": "periods:lock",
       "readOnly": false,
@@ -417,6 +431,30 @@
           "evidence": {"$from": "routine-inspect", "pointer": "/tasks/3/routine/evidence"},
           "entryId": {"$from": "routine-inspect", "pointer": "/tasks/3/routine/entries/0"},
           "note": "Verified the open equipment contribution month has no reopening requests."
+        }
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "packet-inspect",
+      "tool": "pantry.close.packet.inspect",
+      "args": {
+        "period": {"$fixture": "books", "pointer": "/routinePeriod"},
+        "packetId": {"$fixture": "books", "pointer": "/packetId"}
+      },
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "packet-estimates",
+      "tool": "pantry.close.packet.record",
+      "args": {
+        "check": {
+          "period": {"$fixture": "books", "pointer": "/routinePeriod"},
+          "packetId": {"$fixture": "books", "pointer": "/packetId"},
+          "id": {"$from": "packet-inspect", "pointer": "/findings/0/id"},
+          "revision": {"$from": "packet-inspect", "pointer": "/findings/0/revision"},
+          "evidence": {"$from": "packet-inspect", "pointer": "/findings/0/evidence"},
+          "entryId": {"$from": "packet-inspect", "pointer": "/findings/0/entries/0"}
         }
       },
       "expect": [{"class": "standard", "facts": {"measure": 1}}]

@@ -49,6 +49,9 @@ export function ProposalEffects({ effects, onReopen }: { effects: D; onReopen: (
 
 export function ProposalApproval({ p, onDone, canApprove = true, approveLabel }: { p: D; onDone: () => Promise<void>; canApprove?: boolean; approveLabel?: string }) {
   const financial = p.kind === 'journal' || p.kind === 'match'
+  const packet = canApprove && p.kind === 'close-packet' && !!p.payload.monthClose?.routine?.findings?.length
+  const [delegatedRevision, setDelegatedRevision] = useState<string | null>(null)
+  const delegatePacket = packet && delegatedRevision === p.revision
   const [date, setDate] = useState(''), [effects, setEffects] = useState<D | null>(null), [error, setError] = useState(''), [refresh, setRefresh] = useState(0)
   useEffect(() => {
     if (!financial) return
@@ -61,8 +64,11 @@ export function ProposalApproval({ p, onDone, canApprove = true, approveLabel }:
       {effects ? <ProposalEffects effects={effects} onReopen={() => setRefresh(r => r + 1)} /> : <p role={error ? 'alert' : 'status'} className={error ? 'error' : 'hint'}>{error || 'Calculating report effects…'}</p>}
       <Action run={async () => { setRefresh(r => r + 1) }}>Refresh effects</Action>
     </>}
+    {packet && <label className="check"><input type="checkbox" checked={delegatePacket} onChange={e => setDelegatedRevision(e.target.checked ? p.revision : null)} />
+      Allow agents with close:packet to read this packet’s routine findings and cited figures and record those findings. The owner grants access separately.
+    </label>}
     {canApprove && <div className="row-actions"><Action tone="primary" disabled={financial && (!effects || !!effects.locks.length)} run={async () => {
-      try { await command('proposal.decide', { id: p.id, revision: p.revision, decision: 'approve', ...(financial ? { date: effects!.date, previewToken: effects!.token } : {}) }); await onDone() }
+      try { await command('proposal.decide', { id: p.id, revision: p.revision, decision: 'approve', ...(delegatePacket ? { delegatePacket } : {}), ...(financial ? { date: effects!.date, previewToken: effects!.token } : {}) }); await onDone() }
       catch (err) { setEffects(null); setError((err as Error).message); throw err }
     }}>{approveLabel || (p.kind === 'journal' ? 'Approve and post' : 'Approve')}</Action>
       <Action run={async () => { await command('proposal.decide', { id: p.id, revision: p.revision, decision: 'reject' }); await onDone() }}>Reject</Action></div>}

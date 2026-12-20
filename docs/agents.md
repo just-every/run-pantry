@@ -38,9 +38,11 @@ company may block sensitive and still allow masked investigation.
 | `pantry.close.inspect` | `close:read` | Read only | standard | PAN-13 |
 | `pantry.close.task` | `close:task` | Write | standard | PAN-13 |
 | `pantry.close.routine` | `close:routine` | Write | standard | AGENT-005 |
+| `pantry.close.packet.inspect` | `close:packet` | Read only | standard | AGENT-005 |
+| `pantry.close.packet.record` | `close:packet` | Write | standard | AGENT-005 |
 | `pantry.period.lock` | `periods:lock` | Write | standard + commitment | PAN-13 |
 
-Call `pantry.setup.status` with an empty object to see owner confirmation,
+Where granted, call `pantry.setup.status` with an empty object to see owner confirmation,
 accounting setup, currency and US state. The owner sets up the books. Grant
 each tool by kind before use. Discovery alone grants no authority. Local
 proposal tokens and sibling credentials keep their separate permissions.
@@ -67,16 +69,16 @@ proposal tokens and sibling credentials keep their separate permissions.
    [`pantry.cash_flow.inspect`](/docs/agent-work#explain-a-change-in-cash)
    with inclusive `from` and `to` dates. Report ledger agreement separately
    from dashboard freshness. Bank settlement remains unverified.
-6. Prepare and inspect the close. Use `pantry.close.task` for ordinary
-   checklist items. For an approved monthly packet, follow the
-   [routine check steps](/docs/agent-work#record-a-routine-close-check).
-   The owner must separately grant `close:routine` alongside `close:read`,
-   `close:task` and `journals:read`. Verify the cited postings before recording
-   each finding. Leave actual judgments and reopening to their reviewers.
-   Journal reads and ordinary checklist work are independent grants across
-   periods, including before packet approval. Review proposals affecting
-   [the selected month](/docs/close), including earlier corrections and
-   unresolved references. Lock only a ready period under a separate grant.
+6. For [routine checks](/docs/agent-work#record-a-routine-close-check) alone,
+   grant only `close:packet`. The reviewer must select sharing at approval
+   and supply the packet ID and month. Inspect the finding and cited evidence
+   with `pantry.close.packet.inspect`, then record one verified fact with
+   `pantry.close.packet.record`. Earlier approvals remain excluded.
+   The existing `close:routine` path requires `close:read`, `close:task` and
+   `journals:read`. These allow full checklist inspection, ordinary edits in
+   open months and reads of any known posted journal even before approval.
+   Grants add together. Review [affected proposals](/docs/close) and leave
+   judgments, reopening and locking to their authorized reviewers.
 
 Send a stable `idempotency_key` on each write. Retry the same operation
 with the same arguments and key. Stop on a refusal or a missing permission.

@@ -7,6 +7,11 @@ import { reconciliationFingerprint, reconciliationState } from './reconcile'
 import { closeDocuments } from './receipts/attachments'
 
 export async function closeEvidence(db: D1Database, state: Data) {
+  // The saved proposal includes only the digest, findings and references.
+  return (await evidenceSources(db, state))?.routine ?? null
+}
+
+async function evidenceSources(db: D1Database, state: Data) {
   const { start, end, requests, questions } = state
   // The packet itself enters the queue. Keep the evidence digest stable as
   // proposals are decided. The live month checklist gates use of the finding.
@@ -67,14 +72,21 @@ export async function closeEvidence(db: D1Database, state: Data) {
   ]
   const digest = await sha256(JSON.stringify([state.id, state.period, checks, lines, documents, statements, schedules,
     recurring.templates.map(t => [t.id, t.revision]), questions, requests, state.approvals]))
-  return { digest, findings, entries: [...new Set(current.map(l => l.id))], priorEntries: [...new Set(prior.map(l => l.id))] }
+  const routine = { digest, findings, entries: [...new Set(current.map(l => l.id))], priorEntries: [...new Set(prior.map(l => l.id))] }
+  return { routine, lines, documented }
 }
 
 // Only the original revision of a task created by native packet approval
 // qualifies. Editing or reopening one elects human review even with the same title.
 export async function reviewEvidence(db: D1Database, state: Data) {
   if (!state.tasks.some((t: Data) => t.judgment_kind)) return
-  const events = await all(db, `SELECT t.id, t.revision, a.action, json_extract(a.detail, '$.digest') AS digest
+  const events = await all(db, `SELECT t.id, t.revision, a.action, json_extract(a.detail, '$.digest') AS digest,
+    EXISTS (SELECT 1 FROM pt_proposals p JOIN pt_approvals r
+      ON r.subject_kind = 'proposal' AND r.subject_id = p.id AND r.action = 'close-packet' AND r.decision = 'approved'
+      WHERE p.id = t.proposal_id AND p.kind = 'close-packet' AND p.status = 'approved'
+        AND a.actor_kind = 'person' AND r.actor_email = a.actor_email
+        AND json_extract(a.detail, '$.proposal') = p.id AND json_extract(a.detail, '$.period') = t.period
+        AND json_extract(a.detail, '$.packetRevision') = r.subject_revision) AS delegated
     FROM pt_close_tasks t JOIN pt_audit a ON a.subject_kind = 'close-task' AND a.subject_id = t.id
       AND a.subject_revision = t.revision AND a.action IN ('close.routine-available', 'close.routine-recorded')
     WHERE t.period = ?`, state.id)
@@ -83,7 +95,8 @@ export async function reviewEvidence(db: D1Database, state: Data) {
   // independently so that disposing of a proposal cannot hide stale sources.
   const ready = state.checks.every((c: Data) => c.ok)
   if (!ready && !events.some(e => e.action === 'close.routine-recorded')) return
-  const live = await closeEvidence(db, state)
+  const sources = await evidenceSources(db, state)
+  const live = sources?.routine
   const stale = []
   for (const event of events) {
     const task = state.tasks.find((t: Data) => t.id === event.id && t.revision === event.revision)
@@ -99,8 +112,18 @@ export async function reviewEvidence(db: D1Database, state: Data) {
     } else if (task.status === 'open' && ready) {
       const evidence = await sha256(JSON.stringify([live.digest, task.proposal_id, task.id, task.revision, finding]))
       task.routine = { digest: live.digest, evidence, fact: finding.fact, entries: live.entries, priorEntries: live.priorEntries }
+      if (event.action === 'close.routine-available' && event.delegated) task.packetEligible = true
     }
   }
   if (stale.length) state.checks.push({ key: 'routine-evidence', title: 'Recheck changed close evidence', ok: false,
     detail: 'The evidence changed. Reopen the marked tasks for owner or accountant review.', items: stale })
+  return sources
+}
+
+// The two comparisons need both sets of postings. A check of schedules
+// or reopening history needs just one current citation and no prior month.
+export function packetCitations(task: Data) {
+  const { entries, priorEntries } = task.routine
+  return task.judgment_kind === 'materiality' || task.judgment_kind === 'reclassification'
+    ? { entries, priorEntries } : { entries: entries.slice(0, 1), priorEntries: [] }
 }
