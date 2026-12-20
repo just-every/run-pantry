@@ -192,8 +192,8 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8 · Regist
 2. Lock the month with the lock grant; locked dates refuse people and agents under the same period rule.
 3. Request reopening with a reason and have another reopen-grant holder approve it.
 
-**Evidence.** `src/pantry/close.ts`, `src/pantry/questions/close.ts`, `migrations/core/0014_pantry.sql`, `tests/api/close.test.mjs`, `tests/api/questions.test.mjs`, `tests/api/close-routine.mjs`
-**Gap.** Asserted: Period-specific proposal blockers, held routine approval and restart. Missing bank/evidence checks and all-ready transition; Month locks. Unasserted: Every named checklist category and named reviewer, beyond the all-ready status. Unasserted: Every agent/financial refusal and unchanged state; the helper refusal assertion is outside old Evidence. Unasserted: Reopening reason read-back.
+**Evidence.** `src/pantry/close.ts`, `src/pantry/close-proposals.ts`, `src/pantry/close-proposal-records.ts`, `src/pantry/questions/close.ts`, `migrations/core/0014_pantry.sql`, `tests/api/close.test.mjs`, `tests/api/questions.test.mjs`, `tests/api/close-routine.mjs`
+**Gap.** Asserted: Period-specific proposal blockers, carried balances, credit and payment targets, invalid citations, held routine and lock approvals and restart. Missing bank/evidence checks and all-ready transition; Month locks. Unasserted: Every named checklist category and named reviewer, beyond the all-ready status. Unasserted: Every agent/financial refusal and unchanged state; the helper refusal assertion is outside old Evidence. Unasserted: Reopening reason read-back.
 
 #### PAN-14 — Leave with the books
 
@@ -2195,7 +2195,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008 · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** Through the month the bookkeeper reconciles agreeing feeds and statements, runs schedules, rolls accruals, prepares entry-cited variance explanations and assembles the close packet. It presents materiality, estimates, reclassification and reopening judgments with their evidence and recommendation. Preparation carries standard; accounting judgments and locking carry commitment. The company’s policy decides those calls. The held-policy journey leaves the final lock to the accountant. After packet approval, a separately delegated bookkeeper can record one supported routine finding at a time under standard policy. Changed evidence blocks reliance on that finding at lock. Judgments and reopening keep their native review.
+**Requirement.** Through the month the bookkeeper reconciles agreeing feeds and statements, runs schedules, rolls accruals, prepares entry-cited variance explanations and assembles the close packet. It presents materiality, estimates, reclassification and reopening judgments with their evidence and recommendation. Preparation carries standard; accounting judgments and locking carry commitment. The company’s policy decides those calls. The held-policy journey leaves the final lock to the accountant. After packet approval, a separately delegated bookkeeper can record one supported routine finding at a time under standard policy. Changed evidence blocks reliance on that finding at lock. A pending proposal with an unresolved effect blocks routine work and locking. Journal reads and ordinary checklist work remain independent grants across periods, including before packet approval. Judgments and reopening keep their native review.
 
 **Acceptance.**
 1. Run a seeded month under the held company policy for standard and commitment calls.

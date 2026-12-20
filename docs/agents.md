@@ -73,7 +73,10 @@ proposal tokens and sibling credentials keep their separate permissions.
    The owner must separately grant `close:routine` alongside `close:read`,
    `close:task` and `journals:read`. Verify the cited postings before recording
    each finding. Leave actual judgments and reopening to their reviewers.
-   Lock only a ready period under a separate grant.
+   Journal reads and ordinary checklist work are independent grants across
+   periods, including before packet approval. Review proposals affecting
+   [the selected month](/docs/close), including earlier corrections and
+   unresolved references. Lock only a ready period under a separate grant.
 
 Send a stable `idempotency_key` on each write. Retry the same operation
 with the same arguments and key. Stop on a refusal or a missing permission.

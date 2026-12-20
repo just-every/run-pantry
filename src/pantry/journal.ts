@@ -43,8 +43,7 @@ export const balanced = (lines: Line[]) => {
   return { debit, credit, ok: lines.length >= 2 && debit === credit && debit > 0 }
 }
 
-/** Parse person- or agent-supplied lines: one side per line, real active accounts. */
-export async function parseLines(db: D1Database, raw: unknown, { control = false } = {}): Promise<Line[]> {
+export function balancedLines(raw: unknown) {
   requireThat(Array.isArray(raw) && raw.length >= 2, 'A journal needs at least two lines')
   const lines = raw.map((l: Data, i) => {
     const label = `Line ${i + 1}`
@@ -53,6 +52,14 @@ export async function parseLines(db: D1Database, raw: unknown, { control = false
     requireThat((debit > 0) !== (credit > 0), `${label} needs either a debit or a credit`)
     return { ...dimensionTags(l), accountId: text(l.accountId, `${label} account`), debit, credit, memo: optionalText(l.memo, `${label} memo`, 500), contactId: l.contactId ? text(l.contactId, `${label} contact`) : null }
   })
+  const b = balanced(lines)
+  requireThat(b.ok, `Entry does not balance: debits ${(b.debit / 100).toFixed(2)}, credits ${(b.credit / 100).toFixed(2)}`)
+  return lines
+}
+
+/** Parse person- or agent-supplied lines: one side per line, real active accounts. */
+export async function parseLines(db: D1Database, raw: unknown, { control = false } = {}): Promise<Line[]> {
+  const lines = balancedLines(raw)
   const accounts = new Map((await all(db, 'SELECT id, subtype, active, name FROM pt_accounts')).map(a => [a.id, a]))
   for (const [i, l] of lines.entries()) {
     const a = accounts.get(l.accountId)
@@ -60,8 +67,6 @@ export async function parseLines(db: D1Database, raw: unknown, { control = false
     requireThat(control || !['receivable', 'payable'].includes(a.subtype), `Line ${i + 1}: ${a.name} is a control account; record invoices, bills and payments instead`)
     if (l.contactId) requireThat(await one(db, 'SELECT 1 FROM pt_contacts WHERE id = ?', l.contactId), `Line ${i + 1}: contact not found`)
   }
-  const b = balanced(lines)
-  requireThat(b.ok, `Entry does not balance: debits ${(b.debit / 100).toFixed(2)}, credits ${(b.credit / 100).toFixed(2)}`)
   return lines
 }
 

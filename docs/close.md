@@ -11,12 +11,12 @@ Pantry calculates each check from your books; nobody ticks them by hand.
 - **Bills have source documents**, or a recorded reason.
 - **Receivables and payables agree to control accounts.**
 - **Trial balance balances.**
-- **No agent proposals waiting** that could affect this month.
+- **No pending proposals affecting this month.**
 - **Pantry's questions answered**: every question Pantry asked about the month is answered, or settled by the books (see [Questions from Pantry](/docs/questions)).
 
 A check that fails shows **Not yet** with a link to the screen where you fix it.
 
-Open **Agent work** to review the proposals listed for the month. A December variance note can cite November entries and stay pending while you close November. A December bank deposit matched to a November posting needs review for both months. Earlier corrections can change balances carried into the month. If Pantry cannot determine what a proposal affects, review it before locking.
+The checklist counts proposals that need review for this month. Open **Agent work** to review them in the full queue. A December variance note can cite November entries and stay pending while you close November. A December bank deposit matched to a November posting needs review for both months. Earlier corrections can change balances carried into the month. If Pantry cannot determine what a proposal affects, review it before locking.
 
 After resolving the listed proposals, refresh **Close**. Prepare the packet again if the books changed. Have the owner or accountant approve the packet and complete the required reviews or delegate supported [routine checks](/docs/agent-work). Inspect again before locking. If new work interrupts approval, resolve it and inspect the current evidence before requesting a fresh decision.
 

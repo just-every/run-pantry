@@ -10,7 +10,7 @@ export function closingTools(dispatch: Dispatch) {
   return [
     readTool({
       name: 'close.inspect', scope: 'close:read', clause: 'PAN-13', title: 'Inspect a month',
-      description: 'Read the close checks and task revisions for YYYY-MM. Investigate failures before locking.',
+      description: 'Read the close checks and task revisions for YYYY-MM. Review pending proposals affecting this month, earlier balances or unknown periods before locking.',
       input: schema({ period: month }),
     }, async (b, { db, scopes }) => {
       const s = await closeState(db, b.period)

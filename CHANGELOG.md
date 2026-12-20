@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.13 — 2026-12-20
+
+A December variance note can stay pending while November closes, even if it cites November rent. Pantry checks the dates of postings, corrections, allocations and matches, including earlier records that affect later balances. Missing or stale citations and unknown effects still block close. Inspect the month again after resolving blockers. The lock rechecks for intervening changes.
+
+No grants change. Journal reads and ordinary checklist work remain independent across periods, including before packet approval. Only supported routine checks require the approved packet and all four grants. Locking still requires separate authority.
+
+Back up before updating. No migration is required. To undo, pause writes and schedules, retire pending approval requests and back up again. Run v0.3.12 on the same store with configuration, locks, books, pending proposals, documents, history and receipts intact. That version checks the entire pending queue for every month. Leave locked periods locked.
+
 ## 0.3.12 — 2026-12-20
 
 A Business can grant close:routine alongside close:read, close:task and journals:read. After the owner or accountant approves a monthly packet, the bookkeeper can cite a posted journal and record one verified finding about unchanged amounts, unchanged coding, absent recognition schedules or no reopening history. Pantry rechecks the evidence through lock. Judgments, packet approval, reopening and locking retain their own controls. Cash flow still requires cash-flow:read.

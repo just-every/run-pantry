@@ -429,10 +429,39 @@ async function crossMonthEffects(t) {
   assert.deepEqual(await blockers('09'), [])
   assert.deepEqual(await blockers('10'), [journal.id])
   assert.deepEqual(await blockers('11'), [journal.id], 'earlier posting changes balances carried into November')
+  await h.command('proposal.decide', { id: journal.id, revision: journal.revision, decision: 'reject' })
+
+  const customer = await h.command('contact.save', { kind: 'customer', name: 'Synthetic Studio', termsDays: 30 })
+  const sale = { customerId: customer.id, lines: [{ description: 'Design', quantity: '1', rate: '25', accountId: acct['4000'], taxCode: 'exempt' }] }
+  const original = await h.command('invoice.save-draft', { ...sale, issueDate: '2026-11-10' })
+  await h.command('invoice.approve', { id: original.id, revision: original.revision })
+  await h.command('invoice.issue', { id: original.id })
+  const credit = await h.command('invoice.save-draft', { ...sale, issueDate: '2026-12-10', kind: 'credit', creditFor: original.id })
+  const approved = await h.command('invoice.approve', { id: credit.id, revision: credit.revision })
+  const payment = await h.command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-12-11',
+    amount: '25', bankAccountId: bank.id, reference: 'December deposit', allocations: [] })
+  for (const payload of [
+    { action: 'issue-invoice', id: approved.id, revision: approved.revision },
+    { action: 'allocate-payment', id: payment.id, allocations: [{ targetId: original.id, amount: '25' }] },
+  ]) {
+    const pending = await agent.call('proposals', { kind: 'journal', summary: 'December settlement', payload })
+    assert.deepEqual(await blockers('10'), [])
+    assert.deepEqual(await blockers('11'), [pending.id], 'November receivable is affected')
+    await h.command('proposal.decide', { id: pending.id, revision: pending.revision, decision: 'reject' })
+  }
+
+  const future = await agent.call('proposals', { kind: 'journal', summary: 'December sale', payload: { ...journal.payload, date: '2026-12-03' } })
+  assert.deepEqual(await blockers('11'), [])
+  for (const refs of [[], future.refs.slice(1), [...future.refs, { kind: 'document', id: 'missing' }],
+    future.refs.map(r => r.revision ? { ...r, revision: 'stale' } : r)]) {
+    await h.db.prepare('UPDATE pt_proposals SET refs = ? WHERE id = ?').bind(JSON.stringify(refs), future.id).run()
+    assert.deepEqual(await blockers('11'), [future.id])
+  }
+  await h.db.prepare('UPDATE pt_proposals SET refs = ? WHERE id = ?').bind(JSON.stringify(future.refs), future.id).run()
   // Simulate retained data that the current filing door cannot produce.
   for (const payload of ['{', 'null', '{"action":"unknown","date":"2026-12-01"}']) {
-    await h.db.prepare('UPDATE pt_proposals SET payload = ? WHERE id = ?').bind(payload, journal.id).run()
-    assert.deepEqual(await blockers('09'), [journal.id])
+    await h.db.prepare('UPDATE pt_proposals SET payload = ? WHERE id = ?').bind(payload, future.id).run()
+    assert.deepEqual(await blockers('09'), [future.id])
   }
 }
 

@@ -82,6 +82,8 @@ For a net deposit, read `pantry://statement/{id}` with statement, bank-line and 
 
 For [aggregate cash flow](docs/agent-work.md#explain-a-change-in-cash), call `pantry.cash_flow.inspect` with `cash-flow:read` and inclusive `from` and `to` dates. Compare with `GET /api/pantry/reports/cash-flow` for the same interval. The grant is independent of `reports:inspect` and provides no drill-down.
 
+The proposal check in `pantry.close.inspect` includes pending work affecting the selected month, earlier financial effects and unresolved dependencies. Read-only citations in a valid variance note for another month do not block close. The `journals:read` grant allows journal reads across periods. The `close:task` grant allows ordinary checklist work across open periods. Both work independently before packet approval. Grant each only if that broader access is intended.
+
 For an approved monthly packet, `pantry.close.inspect` exposes eligible tasks with `routine.fact`, `routine.evidence`, `routine.entries` and `routine.priorEntries` to a bookkeeper with `close:routine`, `close:read`, `close:task` and `journals:read`. Follow the [review sequence](docs/agent-work.md#record-a-routine-close-check) and call `pantry.close.routine` with `{check: {period, id, revision, evidence, entryId, note}, idempotency_key}` for one verified finding. A changed task or stale source requires fresh review.
 
 ## Proposal agents at `/api/pantry/agent/*`

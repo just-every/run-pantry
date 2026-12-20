@@ -16,7 +16,7 @@ import { requireEntity } from './settings'
 import { missingCardCharges, missingReceipts } from './receipts/attachments'
 import { openSummary, periodThread, questionsOutstanding } from './questions/close'
 import type { Command } from './context'
-import { pendingForClose } from './proposals'
+import { pendingForClose } from './close-proposals'
 import { reviewEvidence } from './close-evidence'
 
 const DEFAULT_TASKS = ['Review the trial balance', 'Review receivables and payables aging', 'Review adjusting entries']
@@ -96,7 +96,7 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
     detail: ties.length ? ties.map(t => `${t.account_name}: expected ${moneyText(t.expected_cents)}, posted ${moneyText(t.actual_cents)}, difference ${moneyText(t.difference_cents)}${t.exceptions.length ? `; ${t.exceptions.length} missing or failed occurrences` : ''}`).join('; ') : 'No prepaid, accrual or deferred-revenue schedules' })
 
   const proposals = await pendingForClose(db, end)
-  checks.push({ key: 'proposals', title: 'No agent proposals waiting', ok: proposals.length === 0, items: proposals, detail: proposals.length ? `${proposals.length} waiting for a person` : 'None waiting' })
+  checks.push({ key: 'proposals', title: 'No pending proposals affecting this month', ok: proposals.length === 0, items: proposals, detail: proposals.length ? `${proposals.length} waiting for a person` : 'None waiting' })
 
   // The books agent's questions about this month: every one answered (or settled) before the lock.
   const questions = await periodThread(db, id), waiting = questions.filter(x => x.status === 'open' || x.status === 'confirm')
