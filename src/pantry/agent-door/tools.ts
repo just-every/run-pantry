@@ -27,7 +27,7 @@ const refusals = {
   invalid_record: ['Pantry could not validate this record.', 'Check the dates, amounts and source references.'],
 }
 
-async function checked<T>(work: () => Promise<T>) {
+export async function checked<T>(work: () => Promise<T>) {
   try { return await work() } catch (error) {
     if (!(error instanceof Fault)) throw error
     const code = error.status === 403 ? 'native_denied' : error.status === 404 ? 'record_unavailable'

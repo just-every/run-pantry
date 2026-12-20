@@ -117,6 +117,13 @@
       "clauses": ["REPORT-003"]
     },
     {
+      "name": "pantry.receivables.aging",
+      "scope": "receivables-aging:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-12"]
+    },
+    {
       "name": "pantry.report.inspect",
       "scope": "reports:inspect",
       "readOnly": true,
@@ -401,6 +408,12 @@
       "tool": "pantry.cash_flow.inspect",
       "args": {"from": "2026-09-01", "to": "2026-10-31"},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "receivables-aging",
+      "tool": "pantry.receivables.aging",
+      "args": {"asOf": "2026-10-31"},
+      "expect": [{"class": "standard"}]
     },
     {
       "id": "report-inspect",

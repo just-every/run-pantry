@@ -1,0 +1,62 @@
+import { defineTool, preparedRead, ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
+import { date, requireThat, sha256, type Data } from '../core'
+import { one } from '../db'
+import { BUCKETS } from '../reports'
+import { isInstallationOwner } from './invoice-evidence'
+import { receivables } from './receivables'
+import { checked, day, id, readTool, schema } from './tools'
+
+// Bind an approval to the masked report, even when a change leaves the
+// invoice count intact. The target, policy measure and response share one read.
+const snapshot = preparedRead((args: Data, ctx: ToolContext) => checked(async () => {
+  requireThat(ctx.door === 'mcp' && ctx.consent && isInstallationOwner(ctx.person), 'Owner delegation required', 403)
+  const result = await receivables(ctx.db, date(args.asOf))
+  return { result, count: 1 + result.invoices.length + result.missingEvidence.postingCount }
+}))
+
+const aging = readTool({
+  name: 'receivables.aging', scope: 'receivables-aging:read', clause: 'PAN-12', title: 'Age open customer invoices',
+  description: 'Read accrual receivables through asOf in book currency minor units. Due today is current. Report unapplied credits, missing evidence and any control difference separately. Invoice IDs require invoices:read for verification.',
+  input: schema({ asOf: day }),
+}, (args, ctx) => snapshot.take(args, ctx))
+
+const evidence = (ctx: ToolContext, result: unknown) => sha256(JSON.stringify([ctx.consent, result]))
+
+const amount = { type: 'integer', minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }
+const optionalAmount = { ...amount, type: ['integer', 'null'] }
+const optionalDay = { ...day, type: ['string', 'null'] }
+const flag = { type: 'boolean' }
+const count = { type: 'integer', minimum: 0 }
+const invoice = schema({
+  invoiceId: id, issueDate: optionalDay, dueDate: optionalDay, daysOverdue: { ...count, type: ['integer', 'null'] },
+  bucket: { enum: [...BUCKETS, null] }, total: amount, appliedPayments: amount, appliedCredits: amount, open: amount,
+})
+
+export const receivablesAging = defineTool({
+  ...aging,
+  outputSchema: schema({
+    asOf: day, basis: { const: 'accrual' }, currency: { type: 'string', pattern: '^[A-Z]{3}$' }, unit: { const: 'minor' },
+    booksStart: day, predatesBooks: flag, invoices: { type: 'array', items: invoice },
+    buckets: { type: 'array', items: schema({ bucket: { enum: BUCKETS }, count, open: amount }) },
+    current: amount, overdue: amount, unaged: amount, openTotal: amount,
+    unappliedPayments: amount, unappliedCredits: amount, subledger: amount,
+    controlBalance: optionalAmount, unexplained: optionalAmount, agrees: flag,
+    missingEvidence: schema({ control: flag, postingCount: count, dueDateCount: count }),
+  }),
+  async target(args, ctx) {
+    const { result } = await snapshot.prepare(args, ctx)
+    return { kind: 'receivables-aging', id: await evidence(ctx, result) }
+  },
+  async run(args, ctx) {
+    const answer = await aging.run(args, ctx)
+    // Approved reads run again on requestState retrieval. The door checks
+    // current policy, but a prior approval must not release changed balances.
+    if (ctx.approvers.length) {
+      const original = await one(ctx.db, `SELECT json_extract(row,'$.resource.id') AS digest
+        FROM agent_door_audit WHERE id=? AND agent=?`, ctx.operationId, ctx.agent.id)
+      if (original?.digest !== await evidence(ctx, answer.result))
+        throw new ToolRefusal('approval_evidence_changed', 'Request a fresh decision for this report.')
+    }
+    return answer
+  },
+})

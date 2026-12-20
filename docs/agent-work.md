@@ -26,6 +26,50 @@ Pantry starts with accrual income and applies its indirect adjustments to posted
 
 `currentScope` is `dashboard`. As of `to`, `currentThrough` is the later of the latest locked month end and the earliest latest reconciliation end across active bank and card accounts opened before that day. The latter requires a completed reconciliation for every such account and at least one account. `currentSource` identifies the winning date (`locked` wins ties, otherwise `fully-reconciled`). Both fields are null without a date. A lock may cover just one month. The dashboard account set may differ from the statement’s cash equivalents. Neither marker nor a ledger tie establishes continuous coverage or settlement of individual transactions. This tool always reports `bankSettlement` as `unverified`. Never infer a bank balance from zero activity. Leave classification and unresolved items for the owner.
 
+## Age open invoices
+
+For an aging review alone, the owner grants `receivables-aging:read`. It covers every book date in this installation. The date selects a report, so grant access only to a reader allowed to see all open invoice balances. An existing report, investigation, invoice or close packet grant cannot authorize aging.
+
+Send these JSON-RPC requests separately to `POST /mcp` with the signed Business credential. With this grant alone, expect one read-only tool and no resource templates.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"resources/templates/list","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pantry.receivables.aging","arguments":{"asOf":"2026-09-30"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pantry.receivables.aging","arguments":{"asOf":"2026-10-31"}}}
+```
+
+Check the decision and any error before reading `structuredContent`. Standard policy counts one report plus each nonzero native open item, including items withheld for missing posting evidence. On a hold, wait for the owner in **/agents**. Repeat the exact call with the returned `requestState` alongside `arguments`. Changed balances can require a fresh decision even when the count stays the same.
+
+### Reconcile the answer
+
+- Use the inclusive book date and accrual basis. All amounts are integer hundredths of `currency`. For each `invoiceId`, subtract `appliedPayments` and `appliedCredits` from `total` to get `open`. A receipt reversal restores the balance on its reversal date. Opening items start at their carried balance.
+- A positive balance due today or later is current. Overdue bands cover 1–30, 31–60, 61–90 and over 90 days. An unusable due date gives null `dueDate`, `daysOverdue` and `bucket`. Opening items with equal issue and due dates are ambiguous because older records may substitute the issue date. Keep them unaged. Native invoices with same-day terms age normally.
+- Add `current + overdue + unaged` to get `openTotal`. Unaged also includes any negative invoice balances. Subtract `unappliedPayments` and `unappliedCredits` to get `subledger`. Successful refunds reduce their own source. A credit can reduce receivables without any money changing hands.
+- Compare `unexplained = controlBalance - subledger` with zero. A missing control gives null balances for this comparison and `agrees: false`. Check `missingEvidence` separately even when the arithmetic agrees. A missing posting excludes the item and increments `postingCount`. Check `dueDateCount` and `predatesBooks` too. Refer gaps to the owner. These figures do not establish bank settlement or authorize outreach.
+
+A native reviewer can compare **Reports → Receivables** with the receivables line of the accrual trial balance on each date. With separate `invoices:read` permission and policy clearance, substitute the returned ID in this request. The [invoice resource](#follow-invoice-evidence-over-mcp) shows the current recorded balance, which can differ from historical aging.
+
+```json
+{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"pantry://invoice/INVOICE_ID"}}
+```
+
+### Reproduce the local review
+
+After the frozen install, run the built Worker journey with the pinned toolchain. It uses disposable CAD books. September includes a partially paid invoice and one due on the 30th. October includes a later receipt, its reversal, an applied credit, a separate unapplied credit and a new invoice.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-name-pattern='PAN-12' tests/api/bookkeeping-journeys.mjs
+```
+
+| As of | Current | Overdue | Unapplied payments | Unapplied credits | Subledger and control | Unexplained |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2026-09-30 | 5012 | 10030 | 0 | 0 | 15042 | 0 |
+| 2026-10-31 | 3025 | 9029 | 311 | 403 | 11340 | 0 |
+
+To retire this access, pause the agent, reject pending aging holds and withdraw the grant and consent. Verify the old credential cannot discover or retry the read. To return to the prior code, stop writes, [back up the installation](/docs/backup) and restart the previous build on the same store. Keep decisions, audit history and revocations intact. Aging adds no schema or business records.
+
 ## Give your agent a proposal token
 
 The owner opens **Settings → Agent access**, enters a name and chooses **Create agent token**. The token is shown once: copy it into your agent's settings straight away. Pantry keeps only its hash, and you can deactivate the agent at any time.

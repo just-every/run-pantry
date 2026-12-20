@@ -141,6 +141,12 @@ const bucket = (overdue: number) => overdue <= 0 ? 0 : overdue <= 30 ? 1 : overd
 
 /** Open items as of a date and their tie-out to the control account. */
 export async function ageing(db: D1Database, kind: 'receivable' | 'payable', asOf: string, dimension?: DimensionScope) {
+  return (await ageingEvidence(db, kind, asOf, dimension)).report
+}
+
+/** Keep the signed adjustments available to projections without a second as-of read.
+ * The native report itself never returns these underlying records. */
+export async function ageingEvidence(db: D1Database, kind: 'receivable' | 'payable', asOf: string, dimension?: DimensionScope) {
   const items = kind === 'receivable'
     ? await all(db, "SELECT i.id, i.number AS ref, i.issue_date AS doc_date, i.due_date, i.total_cents, c.name AS contact, c.id AS contact_id FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id WHERE i.kind = 'invoice' AND i.status = 'issued' AND (i.void_date IS NULL OR i.void_date > ?) AND i.issue_date <= ? ORDER BY i.due_date, i.number, i.id", asOf, asOf)
     : await all(db, `SELECT b.id, b.reference AS ref, b.bill_date AS doc_date, b.due_date, b.total_cents, c.name AS contact, c.id AS contact_id FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE ${billOpenAt} AND b.bill_date <= ? ORDER BY b.due_date, b.reference, b.id`, asOf, asOf)
@@ -150,7 +156,8 @@ export async function ageing(db: D1Database, kind: 'receivable' | 'payable', asO
   const open = items.map(i => ({ ...i, total_cents:scoped?.documents.get(i.id)?.amount??i.total_cents, open: scoped?(scoped.documents.get(i.id)?.amount??0)-(scoped.recognized.get(i.id)??0):i.total_cents - (applied.get(i.id) ?? 0), overdue: daysBetween(i.due_date, asOf) })).filter(i => i.open !== 0)
   for (const i of open) (i as Data).bucket = BUCKETS[bucket(i.overdue)]
   // Money received or credited but not yet applied lowers what is owed overall.
-  const unapplied = (scoped?.unapplied??await unappliedRows(db, kind, asOf)).reduce((n, r) => n + r.amount, 0)
+  const adjustments = scoped?.unapplied ?? await unappliedRows(db, kind, asOf)
+  const unapplied = adjustments.reduce((n, r) => n + r.amount, 0)
   const totals = BUCKETS.map(name => open.filter(i => (i as Data).bucket === name).reduce((s, i) => s + i.open, 0))
   const itemsTotal = open.reduce((s, i) => s + i.open, 0)
   const control = (await balances(db, asOf,undefined,'accrual',dimension)).find(b => b.subtype === kind)
@@ -158,9 +165,10 @@ export async function ageing(db: D1Database, kind: 'receivable' | 'payable', asO
   const valuations = kind === 'payable' ? (await payableValuations(db, asOf)).filter(row => inDimension(row, dimension)) : []
   const valuation = valuations.reduce((sum, row) => sum + row.amount, 0)
   const subledger = itemsTotal - unapplied + valuation
-  return { ...(dimension?{dimension}:{}), basis: 'accrual' as const, kind, asOf, buckets: BUCKETS, items: open, totals, itemsTotal, unapplied,
+  const report = { ...(dimension?{dimension}:{}), basis: 'accrual' as const, kind, asOf, buckets: BUCKETS, items: open, totals, itemsTotal, unapplied,
     ...(valuations.length ? { valuation, valuations } : {}), subledger,
     control: control ? { id: control.id, code: control.code, name: control.name, balance: controlBalance } : null, agrees: !!control && subledger === controlBalance }
+  return { report, adjustments }
 }
 
 export function prevDay(day: string) {

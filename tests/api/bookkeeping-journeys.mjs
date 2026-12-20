@@ -1,3 +1,5 @@
+import { agingAuthority } from './mcp-aging-authority.mjs'
+import { agingGaps, agingJourney } from './mcp-receivables.mjs'
 import { cashFlowAuthority, cashFlowJourney } from './mcp-cash-flow.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -317,6 +319,9 @@ async function volume(t) {
 // The API shard exercises the native test entry. Run this file directly
 // after building to exercise the same scenarios against the emitted Worker.
 export const bookkeepingJourneys = [
+  ['PAN-12 signed receivables aging agrees with native posted books across months', agingJourney],
+  ['PAN-12 signed aging separates missing evidence from the control difference', agingGaps],
+  ['PAN-12 signed aging measures real rows and respects independent grants, approval, revocation and Stop', agingAuthority],
   ['REPORT-003 signed cash flow matches native posted books across close and restart', cashFlowJourney],
   ['REPORT-003 cash flow requires its own grant and live installation authority', cashFlowAuthority],
   ...routineJourneys,

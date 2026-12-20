@@ -52,7 +52,12 @@ proposal tokens and sibling credentials keep their separate permissions.
    [\`pantry.cash_flow.inspect\`](/docs/agent-work#explain-a-change-in-cash)
    with inclusive \`from\` and \`to\` dates. Report ledger agreement separately
    from dashboard freshness. Bank settlement remains unverified.
-6. For [routine checks](/docs/agent-work#record-a-routine-close-check) alone,
+6. For [invoice aging](/docs/agent-work#age-open-invoices), grant only
+   \`receivables-aging:read\` and call \`pantry.receivables.aging\` with
+   \`asOf\`. Reconcile open invoices and unapplied amounts to the control.
+   Check missing evidence separately. Verification by invoice ID needs
+   \`invoices:read\` and its own policy decision.
+7. For [routine checks](/docs/agent-work#record-a-routine-close-check) alone,
    grant only \`close:packet\`. The reviewer must select sharing at approval
    and supply the packet ID and month. Each holder can use every eligible
    shared packet, including later opt-ins. The month and \`packetId\` select

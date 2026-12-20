@@ -177,9 +177,10 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 **Acceptance.**
 1. Calculate trial balance, general ledger with running balances, profit and loss, balance sheet with current and prior-year earnings, and receivables/payables aging from the same posted lines.
 2. Tie the subledgers to their control accounts.
+3. With only `receivables-aging:read`, compare signed open invoice balances and due-date buckets with the posted books at two month ends. Distinguish receipts, reversals, credits, missing evidence and any unexplained control difference. Keep customer data and journal contents private. Invoice verification requires separate authority.
 
-**Evidence.** `src/pantry/reports.ts`, `tests/api/close.test.mjs`
-**Gap.** Asserted: Trial balance agrees to posted lines; Profit and loss totals. Unasserted: Prior-year earnings and each running balance are not all read back in the cited report set.
+**Evidence.** `src/pantry/reports.ts`, `tests/api/close.test.mjs`, `src/pantry/agent-door/receivables.ts`, `src/pantry/agent-door/aging.ts`, `tests/api/mcp-receivables.mjs`, `tests/api/mcp-aging-authority.mjs`
+**Gap.** Trial balance agrees to posted lines. Tests cover profit and loss totals, signed aging at two month ends, missing evidence, control differences, separate grants and fresh decisions on changed balances. Unasserted: Prior-year earnings and each running balance are not all read back in the cited report set.
 
 #### PAN-13 — Close and lock
 
