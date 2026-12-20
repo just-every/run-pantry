@@ -1,3 +1,5 @@
+import { projectionScope, projectionDecisions } from './mcp-projection-authority.mjs'
+import { projectionJourney, projectionReversals, projectionCoverage } from './mcp-cash-projection.mjs'
 import { payableDecisions, payableScope } from './mcp-payables-authority.mjs'
 import { payableJourney, payableOpening } from './mcp-payables.mjs'
 import { agingAuthority } from './mcp-aging-authority.mjs'
@@ -321,6 +323,11 @@ async function volume(t) {
 // The API shard exercises the native test entry. Run this file directly
 // after building to exercise the same scenarios against the emitted Worker.
 export const bookkeepingJourneys = [
+  ['CASH-001 signed projection matches native weeks and moves the first shortfall', projectionJourney],
+  ['CASH-001 signed projection reopens reversed receipts and recomputes expected dates', projectionReversals],
+  ['CASH-001 signed projection distinguishes zero and missing cash and excludes live payroll', projectionCoverage],
+  ['CASH-001 signed projection enforces independent grants, summary privacy and usage', projectionScope],
+  ['CASH-001 signed projection binds exact evidence through holds, replay, revocation and Stop', projectionDecisions],
   ['PAN-12 signed payables age bills and separate valuations, reversals, voids and credits across month ends', payableJourney],
   ['PAN-12 signed payables distinguish staged and ambiguous opening evidence from a control difference', payableOpening],
   ['PAN-12 signed payables require separate scope and measure actual open items', payableScope],

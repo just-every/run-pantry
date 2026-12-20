@@ -26,6 +26,47 @@ Pantry starts with accrual income and applies its indirect adjustments to posted
 
 `currentScope` is `dashboard`. As of `to`, `currentThrough` is the later of the latest locked month end and the earliest latest reconciliation end across active bank and card accounts opened before that day. The latter requires a completed reconciliation for every such account and at least one account. `currentSource` identifies the winning date (`locked` wins ties, otherwise `fully-reconciled`). Both fields are null without a date. A lock may cover just one month. The dashboard account set may differ from the statement’s cash equivalents. Neither marker nor a ledger tie establishes continuous coverage or settlement of individual transactions. This tool always reports `bankSettlement` as `unverified`. Never infer a bank balance from zero activity. Leave classification and unresolved items for the owner.
 
+## Find a projected cash shortfall
+
+The installation owner can grant just `cash-projection:read` in the paired Business. The grant covers **all start dates** for this installation. The date selects a projection. Only delegate to someone who may see aggregate cash estimates across the books. The grant has no record links, bank access or write authority. Posted reports, aging and `close:packet` keep separate permissions.
+
+Send each line separately to `POST /mcp` with the lab Business’s signed credential, `Content-Type: application/json`, `Accept: application/json, text/event-stream` and `MCP-Protocol-Version: 2025-11-25`.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"resources/templates/list","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pantry.cash_projection.inspect","arguments":{"asOf":"2027-03-01"}}}
+```
+
+Expect one read-only tool and no resource templates. Check the decision and errors before using `result.structuredContent`. On `approval_required`, wait for the owner in **/agents**. Repeat the exact call with the returned `result.requestState` in `params.requestState` alongside `arguments`. A change to the underlying dates can require fresh approval even when every week closes at the same amount.
+
+### Read the estimate
+
+- Amounts are integer hundredths of `currency`. The 13 seven-day weeks run from `asOf` through day 90 inclusive. Each `closing` equals `opening` plus `change`. For `status` of `shortfall`, report `firstShortfallWeek` as the **start of the first week closing below zero** and `firstShortfallClosing` as its estimated balance. A later week can close lower. A `no-negative-close` result can still hide a cash shortage during a week.
+- Check `coverage` first. A date before `booksStart`, a missing opening, unusable input dates or amounts, missing or differing open-item controls, or a schedule exceeding the 110-occurrence limit gives `unknown`, null figures and no weeks. An entered zero is valid evidence. `oldestBalanceDate` is the earliest starting balance date across eligible active asset bank accounts. The planner advances each last statement or entered opening by recorded movements. Missing movements, incomplete history and unverified settlement can affect the estimate.
+- Past expectations count in week one. For each customer, the planner rounds the median days to payment up, using the latest 12 fully paid invoices in the prior year. Reversed receipts leave that history. With fewer than three paid invoices or valid autopay the due date applies. Bills use a planned payment date when present, then the due date. Current recurring schedules include forecast drafts. A past start date does not reconstruct past scheduling decisions.
+- The summary always excludes payroll forecasts and what-if items. An authorized person can compare `GET /api/pantry/cash-planner?asOf=2027-03-01` in their own session. Use the default zero threshold and compare local inputs only. Live payroll can change the native outcome. Leave source checks and decisions to people.
+
+Standard policy measures one report, each eligible starting balance, each open document and ungenerated recurring occurrence assessed, and each distinct paid invoice used for timing. This includes expected dates falling after the horizon. Extra arguments cannot change the estimate or the measure.
+
+### Reproduce the shortfall in disposable books
+
+With the pinned toolchain and frozen install, run the focused journeys from the seed root.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-name-pattern='CASH-001 signed' tests/api/bookkeeping-journeys.mjs
+```
+
+The CAD fixture opens at 100.00. A 150.25 bill is overdue and a 30.26 invoice is due March 10. Compare the same signed request above before and after the native owner changes the bill’s planned date to March 17.
+
+| Planned date | Week of March 1 | Week of March 8 | Week of March 15 | First shortfall week |
+| --- | ---: | ---: | ---: | --- |
+| Unscheduled | −5025 | −1999 | −1999 | 2027-03-01 |
+| 2027-03-17 | 10000 | 13026 | −1999 | 2027-03-15 |
+
+To withdraw access, pause the agent, reject pending requests and withdraw the grant and consent. Confirm the old credential cannot discover, call or retrieve the projection. For code rollback, stop writes, [back up the installation](/docs/backup) and restart the previous build on the same store. Preserve audit history, usage, decisions, revocations and erasure records. This read adds no schema or accounting records.
+
 ## Age open invoices
 
 For an aging review alone, the owner grants `receivables-aging:read`. It covers every book date in this installation. The date selects a report, so grant access only to a reader allowed to see all open invoice balances. An existing report, investigation, invoice or close packet grant cannot authorize aging.
