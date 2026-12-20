@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.17 — 2026-12-20
+
+The installation owner can grant payables-aging:read to a signed agent for all book dates. Call pantry.payables.aging with asOf to see open bill IDs, dates and balances in book currency minor units. Bills due today are current. Ambiguous opening dates stay unaged.
+
+Subtract unapplied payments and credits from open bills and add the closing valuation to reconcile the payable control. Valuation leaves unpaid amounts unchanged. Check missing evidence even when totals agree. Changed evidence requires a fresh decision even at the same bill count. This grant gives no vendor details, payment, journal, close packet or import authority. Other grants do not confer bill aging.
+
+Back up before updating. No migration is required. To undo, pause agents and schedules, reconcile pending holds, withdraw the grant and revoke its consents. Check that retries fail. Stop writes and back up the database, documents and configuration together. Run v0.3.16 on the retained store with imports off. Preserve the ledger, findings, policy, locks, approvals, audit history and revocations. Verify both native reports before resuming.
+
 ## 0.3.16 — 2026-12-20
 
 The owner can grant receivables-aging:read to a signed agent for all book dates. Call pantry.receivables.aging with asOf to see open invoice IDs, dates and balances in book currency minor units. Compare current, overdue and unaged amounts less unapplied payments and credits with the receivables control. Check missing evidence even when the totals agree.
