@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.9 — 2026-12-20
+
+Agents can follow invoice payments and refunded credits to a reconciled bank deposit and see fees deducted by an approved match. Refund and fee evidence require separate refunds:read and fees:read grants. Agent responses omit customer names, contact names and bank transaction descriptions. Cash report details now link the refund to its journal and bank line.
+
+Back up the installation and keep local settings and grants. No new migrations are required from v0.3.8. Compare cash and accrual totals and follow a refunded credit to its bank line. Update any readers that used the omitted fields. To roll back, redeploy v0.3.8 with the current database, files and migration history intact.
+
 ## 0.3.8 — 2026-12-16
 
 Overview groups work by task and puts questions and overdue amounts near the top. Sales & bills shows the count and total value of invoices at each stage. Choose an invoice to open its details. The main menu separates daily work from books and reports, and the Sales & bills tabs and phone picker now share the same groups.

@@ -1,8 +1,8 @@
 {
-  "version": "0.3.8",
-  "previousVersion": "0.3.7",
-  "publicReleaseNotes": "Overview groups work by task and puts questions and overdue amounts near the top. Sales & bills shows the count and total value of invoices at each stage. Choose an invoice to open its details. The main menu separates daily work from books and reports, and the Sales & bills tabs and phone picker now share the same groups.",
+  "version": "0.3.9",
+  "previousVersion": "0.3.8",
+  "publicReleaseNotes": "Agents can follow invoice payments and refunded credits to a reconciled bank deposit and see fees deducted by an approved match. Refund and fee evidence require separate refunds:read and fees:read grants. Agent responses omit customer names, contact names and bank transaction descriptions. Cash report details now link the refund to its journal and bank line.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the books and merge v0.3.8 with local changes. Keep local settings, resource IDs, access controls and branding. Use rer 0.2.245 and install frozen dependencies. There are no new migrations from v0.3.7. Compare Overview figures and invoice totals with the previous version. Check role-specific menus and open an invoice on desktop and phone. To roll back, restore the v0.3.7 code with local changes and keep the database and migration ledger intact. Follow docs/backup.md for restore and authorization precautions."
+  "agentUpdateInstructions": "Back up the installation and keep local settings and grants. No new migrations are required from v0.3.8. Compare cash and accrual totals and follow a refunded credit to its bank line. Update any readers that used the omitted fields. To roll back, redeploy v0.3.8 with the current database, files and migration history intact."
 }
