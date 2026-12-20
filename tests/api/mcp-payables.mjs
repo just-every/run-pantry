@@ -77,7 +77,10 @@ async function revalue(h, bill) {
 export async function payableJourney(t) {
   const { h, read, activity, bill, payment, expense, vendor } = await lab(t)
   const empty = await read('2025-12-31')
-  assert.deepEqual([empty.predatesBooks, empty.bills, empty.controlBalance, empty.agrees], [true, [], 0, true])
+  assert.deepEqual([empty.predatesBooks, empty.bills, empty.controlBalance, empty.subledger, empty.unexplained, empty.agrees],
+    [true, [], 0, 0, 0, false])
+  const opening = await read(empty.booksStart)
+  assert.deepEqual([opening.predatesBooks, opening.unexplained, opening.agrees], [false, 0, true])
   const first = await bill('2026-09-01', '2026-09-15', '120.37')
   const foreign = await bill('2026-09-01', september, '110.00')
   const voided = await bill('2026-09-03', '2026-09-03', '8.09')
@@ -158,7 +161,7 @@ export async function payableOpening(t) {
   const native = await h.view('reports/payables?to=' + september)
   assert.deepEqual([native.itemsTotal, native.items[0].due_date, native.control.balance], [1703, '2026-08-12', 0])
   const staged = await read(september)
-  assert.deepEqual([staged.bills, staged.missingEvidence.postingCount, staged.unexplained], [[], 1, 0])
+  assert.deepEqual([staged.bills, staged.missingEvidence.postingCount, staged.unexplained, staged.agrees], [[], 1, 0, false])
   const { id, revision } = (await h.view('move-in')).cutovers.find(c => c.status === 'staged')
   await h.command('move-in.accept', { id, revision })
   assert.deepEqual(await read('2026-08-30'), { ...staged, asOf: '2026-08-30' })

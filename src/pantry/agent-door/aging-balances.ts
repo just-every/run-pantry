@@ -77,12 +77,16 @@ export async function agingBalances(db: D1Database, kind: 'receivable' | 'payabl
   const subledger = report.subledger - withheld
   const controlBalance = report.control?.balance ?? null
   const unexplained = controlBalance === null ? null : controlBalance - subledger
+  const predatesBooks = asOf < entity.books_start
+  // Withholding an item can cancel a real gap in the visible arithmetic.
+  // Require a native tie and complete posting coverage. Due dates only affect aging.
+  const agrees = !predatesBooks && missingEvidence.postingCount === 0 && report.agrees
   requireThat(unappliedPayments + unappliedCredits === report.unapplied, 'Unapplied evidence changed', 409)
   return {
     header: { asOf, basis: report.basis, currency: entity.book_currency, unit: 'minor',
-      booksStart: entity.books_start, predatesBooks: asOf < entity.books_start },
+      booksStart: entity.books_start, predatesBooks },
     items, valuation: report.valuation ?? 0,
     totals: { buckets, current, overdue, unaged, openTotal, unappliedPayments, unappliedCredits,
-      subledger, controlBalance, unexplained, agrees: unexplained === 0, missingEvidence },
+      subledger, controlBalance, unexplained, agrees, missingEvidence },
   }
 }

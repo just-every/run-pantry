@@ -89,7 +89,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "df0c2ef6ae54dc910d84e526d20fd024acdbff20f9fe353b832a9a5f51a3a8bd",
+      "sha256": "3534b27b56c7b23815e166578f881e06351b7cab0a2d3bb1f645ae4408f8bf9e",
       "executable": false
     },
     "ADAPTING.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "575363d3a985623bf719f8b7f2965855d6cb4a35f846a436ff0f8f51270bc621",
+      "sha256": "e9cc14386cb5deec7b043a5db4a7570af6148cee030d169805505fe08b8b5fa3",
       "executable": false
     },
     "DEMO.md": {
@@ -149,7 +149,7 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "708699dd439baa5476cdd9256e84c7fa697e259f3866c1bd55856f0fa9057ba3",
+      "sha256": "cec242a5f731e25f6fc556c2a669cfff483c844dd89ec0d5bcdc05322a0fef7a",
       "executable": false
     },
     "docs/agents.md": {
@@ -4713,11 +4713,11 @@
       "executable": false
     },
     "src/pantry/agent-door/aging-balances.ts": {
-      "sha256": "43f75871ea53bc4a717a66b8634cdb3e12b922e55d18217b1916df9941fc31d2",
+      "sha256": "9113af43374e7ee23ddd7b654e7959b59c7ceb812128f8f887eda6222deec769",
       "executable": false
     },
     "src/pantry/agent-door/aging.ts": {
-      "sha256": "2bc083fc86e44f395bf4c45fe7073aea23ddf7abdb55a23a5c9745c7727958b6",
+      "sha256": "ea080f816274a147b030d2ba0eaffd3d79ecff8b73145e207dbf8ebda7770fe3",
       "executable": false
     },
     "src/pantry/agent-door/authority.ts": {
@@ -7529,7 +7529,7 @@
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "b210860f4ecd8e7c32ba02482ec6726ca6f3a5bf6cfa3a59e6a50eef5d433cdb",
+      "sha256": "06b533a48ad0f375d9b5c097106a951bbf84709a1a14856b5591d1bbb5949f8b",
       "executable": false
     },
     "tests/api/business-installation.mjs": {
@@ -7704,6 +7704,10 @@
       "sha256": "b15015fd1bcc9d517799d98796b7c30c76d523d1ff2fa83d23390c03bec041bb",
       "executable": false
     },
+    "tests/api/mcp-aging-controls.mjs": {
+      "sha256": "500bcdcb570be419f8f561a023efe8eb8020114da29541b54ba2ca8477b27668",
+      "executable": false
+    },
     "tests/api/mcp-cash-flow.mjs": {
       "sha256": "36fdf9e2bf8675d2af6814ee895eaa8cc09620f3bf5f1bd082d4cc4ab889a271",
       "executable": false
@@ -7717,11 +7721,11 @@
       "executable": false
     },
     "tests/api/mcp-payables.mjs": {
-      "sha256": "9ec7d831fb61cf8ad0ee38f2cd879dd17312f73aacb38a73081a648bdbb5e1c7",
+      "sha256": "11e4b0887fb738837a07eb73ba1b48cecc2ba189a87f38712c43ca1a1c8eb814",
       "executable": false
     },
     "tests/api/mcp-receivables.mjs": {
-      "sha256": "c33859253e1044aec70e4c5c941ee5f69fc025bcd75b892aeac196450c2d0992",
+      "sha256": "a767ed420cd4d5edf4851983ecfc6b60106c65c7a800cf6655a33e01ec911100",
       "executable": false
     },
     "tests/api/member-at.mjs": {

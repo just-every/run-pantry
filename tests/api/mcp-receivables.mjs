@@ -60,7 +60,10 @@ export async function lab(t) {
 export async function agingJourney(t) {
   const { h, mcp, company, grant, read, audit, issue, receipt, bank, draft } = await lab(t)
   const empty = await read('2025-12-31')
-  assert.deepEqual([empty.predatesBooks, empty.invoices, empty.controlBalance, empty.agrees], [true, [], 0, true])
+  assert.deepEqual([empty.predatesBooks, empty.invoices, empty.controlBalance, empty.subledger, empty.unexplained, empty.agrees],
+    [true, [], 0, 0, 0, false])
+  const opening = await read(empty.booksStart)
+  assert.deepEqual([opening.predatesBooks, opening.unexplained, opening.agrees], [false, 0, true])
   const first = await issue('2026-09-01', '2026-09-15', '120.37')
   await receipt('2026-09-10', '20.07', first)
   const second = await issue('2026-09-12', september, '50.12')
@@ -171,6 +174,9 @@ export async function agingGaps(t) {
   assert.deepEqual([undated.current, undated.overdue, undated.unaged, undated.missingEvidence.dueDateCount],
     [2500, 0, 1703, 1])
   assert.deepEqual([undated.subledger, undated.unexplained], [4203, -123])
+  const tied = await read(october)
+  assert.deepEqual([tied.unaged, tied.missingEvidence.dueDateCount, tied.subledger, tied.controlBalance, tied.unexplained, tied.agrees],
+    [1703, 1, 5080, 5080, 0, true])
   await h.db.prepare('UPDATE pt_invoices SET journal_id=NULL WHERE id=?').bind(sameDay.id).run()
   const before = await audit()
   const unsupported = await read(september)

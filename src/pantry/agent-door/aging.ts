@@ -34,7 +34,8 @@ function agingTool(kind: 'receivables' | 'payables', title: string, description:
     return { result, count: 1 + items.length + result.missingEvidence.postingCount }
   }))
   const aging = readTool({
-    name: kind + '.aging', scope, clause: 'PAN-12', title, description, input: schema({ asOf: day }),
+    name: kind + '.aging', scope, clause: 'PAN-12', title, input: schema({ asOf: day }),
+    description: description + ' Check agrees even when unexplained is zero. Missing postings or a date before booksStart prevent agreement. Missing due dates affect aging only.',
   }, (args, ctx) => snapshot.take(args, ctx))
 
   return defineTool({

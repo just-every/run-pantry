@@ -26,6 +26,33 @@ Pantry starts with accrual income and applies its indirect adjustments to posted
 
 `currentScope` is `dashboard`. As of `to`, `currentThrough` is the later of the latest locked month end and the earliest latest reconciliation end across active bank and card accounts opened before that day. The latter requires a completed reconciliation for every such account and at least one account. `currentSource` identifies the winning date (`locked` wins ties, otherwise `fully-reconciled`). Both fields are null without a date. A lock may cover just one month. The dashboard account set may differ from the statement’s cash equivalents. Neither marker nor a ledger tie establishes continuous coverage or settlement of individual transactions. This tool always reports `bankSettlement` as `unverified`. Never infer a bank balance from zero activity. Leave classification and unresolved items for the owner.
 
+## Check aging against the control
+
+For both signed reads, use `agrees` to decide whether the reported balance ties. The signed `subledger` includes only supported open items, with the native adjustments. When a control exists, `unexplained = controlBalance - subledger` measures the difference **on those visible amounts**. Check each warning even when the difference is zero.
+
+| What you see | What to report |
+| --- | --- |
+| `predatesBooks: true` | The date is before `booksStart`. The read keeps the requested date and returns `agrees: false`, even for two zero balances. Ask the owner about earlier coverage. |
+| `missingEvidence.control: true` | No control is available. Both `controlBalance` and `unexplained` are null and `agrees` is false. Ask the owner to check the chart. |
+| `missingEvidence.postingCount > 0` | Posting support is incomplete. Each unsupported item is withheld and `agrees` is false. Report the count and the visible difference if available. Ask an authorized reviewer to check the full difference in the native report. |
+| In the books, control present, all postings supported, `unexplained` nonzero | Report the signed gap to the owner. A negative value means the control is lower than the subledger. |
+| `agrees: true` | The supported total ties to the control. Check `unaged` and `missingEvidence.dueDateCount` separately. A missing or ambiguous due date keeps the supported balance in the total without assigning an overdue band. |
+
+A tie establishes neither bank settlement nor readiness to close. The aging grants are independent of `close:read`, `close:packet` and `reports:inspect`. Each requires its own authorization. If the posting evidence changes while a read is held or after approval, an unchanged item count can still produce `approval_evidence_changed`. Request a fresh decision. Respect owner rejection, pause, revocation and Stop.
+
+### Reproduce the June gap
+
+After the frozen install and `corepack pnpm@10.12.4 run build:app`, run `node --test --test-name-pattern='June gap' tests/api/bookkeeping-journeys.mjs`. Each journey uses separate disposable CAD books. The lab records 61.25 on June 1 and 2.87 on June 2, then applies a June 29 receipt or bill payment of 2.87 to a July 1 document for 10.00. Only the disposable fixture removes the June 2 posting link.
+
+Send each line separately to `POST /mcp` with its [invoice](#age-open-invoices) or [bill](#age-open-bills) grant. An authorized owner can compare `GET /api/pantry/reports/receivables?to=2026-06-30` or `GET /api/pantry/reports/payables?to=2026-06-30` with `GET /api/pantry/reports/trial-balance?basis=accrual&to=2026-06-30`. Use the receivable net or the negative of the payable net.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pantry.receivables.aging","arguments":{"asOf":"2026-06-30"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pantry.payables.aging","arguments":{"asOf":"2026-06-30"}}}
+```
+
+In CAD minor units, the owner sees control 6125 and subledger 6412, a difference of −287. With both posting links the signed read shows the same gap. With one link missing it shows 6125 on both sides, `unexplained: 0`, `postingCount: 1` and **`agrees: false`**. Policy still counts three items including the report. Repeat with `2026-07-01`. The owner now sees a tie at 7125. The incomplete signed read shows 6838 against 7125, a visible difference of 287. Escalate the missing evidence before drawing a conclusion about the books.
+
 ## Age open invoices
 
 For an aging review alone, the owner grants `receivables-aging:read`. It covers every book date in this installation. The date selects a report, so grant access only to a reader allowed to see all open invoice balances. An existing report, investigation, invoice or close packet grant cannot authorize aging.
@@ -46,7 +73,7 @@ Check the decision and any error before reading `structuredContent`. Standard po
 - Use the inclusive book date and accrual basis. All amounts are integer hundredths of `currency`. For each `invoiceId`, subtract `appliedPayments` and `appliedCredits` from `total` to get `open`. A receipt reversal restores the balance on its reversal date. Opening items start at their carried balance.
 - A positive balance due today or later is current. Overdue bands cover 1–30, 31–60, 61–90 and over 90 days. An unusable due date gives null `dueDate`, `daysOverdue` and `bucket`. Opening items with equal issue and due dates are ambiguous because older records may substitute the issue date. Keep them unaged. Native invoices with same-day terms age normally.
 - Add `current + overdue + unaged` to get `openTotal`. Unaged also includes any negative invoice balances. Subtract `unappliedPayments` and `unappliedCredits` to get `subledger`. Successful refunds reduce their own source. A credit can reduce receivables without any money changing hands.
-- Compare `unexplained = controlBalance - subledger` with zero. A missing control gives null balances for this comparison and `agrees: false`. Check `missingEvidence` separately even when the arithmetic agrees. A missing posting excludes the item and increments `postingCount`. Check `dueDateCount` and `predatesBooks` too. Refer gaps to the owner. These figures do not establish bank settlement or authorize outreach.
+- [Check the control and coverage](#check-aging-against-the-control) before claiming agreement. These figures do not authorize outreach.
 
 A native reviewer can compare **Reports → Receivables** with the receivables line of the accrual trial balance on each date. With separate `invoices:read` permission and policy clearance, substitute the returned ID in this request. The [invoice resource](#follow-invoice-evidence-over-mcp) shows the current recorded balance, which can differ from historical aging.
 
@@ -68,7 +95,7 @@ node --test --test-name-pattern='PAN-12' tests/api/bookkeeping-journeys.mjs
 | 2026-09-30 | 5012 | 10030 | 0 | 0 | 15042 | 0 |
 | 2026-10-31 | 3025 | 9029 | 311 | 403 | 11340 | 0 |
 
-To retire this access, pause the agent, reject pending aging holds and withdraw the grant and consent. Verify the old credential cannot discover or retry the read. To return to the prior code, stop writes, [back up the installation](/docs/backup) and restart the previous build on the same store. Keep decisions, audit history and revocations intact. Aging adds no schema or business records.
+To retire access or return to the previous build, see [Undo with the store retained](#undo-with-the-store-retained) for either aging read.
 
 ## Age open bills
 
@@ -93,7 +120,7 @@ Use integer hundredths of the indicated book currency. On the inclusive accrual 
 
 - A positive balance due today or later is current. Sum the 1–30, 31–60, 61–90 and over 90 day bands for `overdue`. With an unusable due date, `dueDate`, `daysOverdue` and `bucket` are null. An import can fill a blank with the bill date, so equal dates on opening bills are ambiguous. Keep those balances and any negative balances in `unaged`. Ordinary same-day terms age normally.
 - Add `current + overdue + unaged` for `openTotal`. Calculate `subledger = openTotal - unappliedPayments - unappliedCredits + valuation`. A signed closing valuation changes the liability for that date only. It never increases a bill’s settlement amount or its overdue balance.
-- Compare `unexplained = controlBalance - subledger` with zero. Without a control, both `controlBalance` and `unexplained` are null and `agrees` is false. Check `predatesBooks` and `missingEvidence` even when the amounts agree. A date before `booksStart` can have incomplete coverage. An unsupported posting increments `postingCount` and excludes the bill. Opening bills need an accepted opening entry posted by the report date. An ambiguous or missing due date increments `dueDateCount` and leaves the bill in the total. Bring gaps to the owner. These figures cannot confirm bank settlement. `authorizesPayment` is always false.
+- [Check the control and coverage](#check-aging-against-the-control). Opening bills need an accepted opening entry posted by the report date. `authorizesPayment` is always false.
 
 An authorized native reviewer can compare `GET /api/pantry/reports/payables?to=2026-09-30` and `GET /api/pantry/reports/trial-balance?basis=accrual&to=2026-09-30`. Repeat with `to=2026-10-31`. Use the negative of the payable row’s debit-minus-credit net. Native aging can put a substituted opening date in a band or show a staged item before sign-off. Check those exceptions separately.
 
@@ -113,7 +140,9 @@ The September payment reverses in October and a separate bill is voided. The EUR
 
 ### Undo with the store retained
 
-Pause agents in **/agents** and pause schedules. Have the owner reject outstanding payables holds and withdraw the grant and consent. Confirm the old credential cannot discover, call or retry this read. Stop writes, stop the app and [back up the installation](/docs/backup). Restart the previous build on the **same store** with agents still paused. Keep approvals, audit history, revocations, erasure records and accounting data intact. No migration or reversing entry is needed. Verify the pause, the absence of the payables tool and both native reports before the owner decides whether to resume other work.
+Pause agents in **/agents** and pause schedules. Have the owner reject pending aging requests and withdraw the affected grants and consents. Confirm the old credentials cannot discover, call or retry either read. Stop writes and the app, then [back up the installation](/docs/backup). Restart the previous build on the **same store** with agents still paused. Keep approvals, audit history, revocations, erasure records and accounting data intact. No migration or reversing entry is needed.
+
+Verify both native reports and confirm withdrawn access stays blocked before the owner resumes work. The previous build can claim agreement on incomplete or pre-book figures. Keep aging access withdrawn until the owner can verify coverage.
 
 ## Give your agent a proposal token
 
