@@ -110,6 +110,13 @@
       "clauses": ["PAN-08"]
     },
     {
+      "name": "pantry.cash_flow.inspect",
+      "scope": "cash-flow:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["REPORT-003"]
+    },
+    {
       "name": "pantry.report.inspect",
       "scope": "reports:inspect",
       "readOnly": true,
@@ -367,6 +374,12 @@
           "facts": {"measure": 200, "currency": "USD", "counterparty": "internal"}
         }
       ]
+    },
+    {
+      "id": "cash-flow-inspect",
+      "tool": "pantry.cash_flow.inspect",
+      "args": {"from": "2026-09-01", "to": "2026-10-31"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {
       "id": "report-inspect",

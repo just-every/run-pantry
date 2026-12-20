@@ -4,6 +4,20 @@ For signed work, start with `pantry.setup.status` and `pantry.books.inspect`. Us
 
 For corrections, undo affected reconciliations newest first before undoing a match. Correct a mistyped balance with a reason. Use a linked reversal for a manual journal or a receipt recorded through MCP. Recheck the figures in `pantry.report.inspect`, prepare the close and cite what you checked on each task. Lock only when every native check passes. A lock grant carries no permission to reopen.
 
+## Explain a change in cash
+
+Grant `cash-flow:read` separately. Send this signed Business request to `POST /mcp`.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pantry.cash_flow.inspect","arguments":{"from":"2026-10-01","to":"2026-10-31"}}}
+```
+
+Read `structuredContent` after checking the decision and errors. Dates are inclusive. Start with `opening` on `openingDate`, the day before the interval. Explain the signed contributions from `totalOperating`, `totalInvesting` and `totalFinancing`. Check that `opening` plus `netChange` equals `closing`. Amounts use integer minor units of `currency` (100 per unit). Negative contributions reduce cash.
+
+Pantry starts with accrual income and applies its indirect adjustments to posted entries. An invoice can earn income today, be paid into noncash clearing tomorrow and affect cash only when settled into checking. Both legs of a transfer between cash accounts cancel. Account overrides apply, and accounts without an explicit classification use native defaults. There is no separate unclassified total. Unposted items stay outside the statement.
+
+`ties` compares `netChange` with `balanceSheetChange`. If false, report the discrepancy without assigning it to a section. A tie alone cannot confirm settlement. Flag incomplete coverage if the interval predates `booksStart`, `hasCashAccounts` is false or `currentThrough` is null or earlier than `to`. The dashboard's `currentSource` distinguishes a locked month from full reconciliation as of the end date. Never infer a bank balance from zero activity. Leave classification and unresolved items for the owner.
+
 ## Give your agent a proposal token
 
 The owner opens **Settings → Agent access**, enters a name and chooses **Create agent token**. The token is shown once: copy it into your agent's settings straight away. Pantry keeps only its hash, and you can deactivate the agent at any time.

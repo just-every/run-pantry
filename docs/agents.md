@@ -32,6 +32,7 @@ company may block sensitive and still allow masked investigation.
 | `pantry.reconciliation.complete` | `reconciliations:complete` | Write | standard + commitment | PAN-09 |
 | `pantry.reconciliation.undo` | `reconciliations:undo` | Write | standard + commitment | BANK-007 |
 | `pantry.match.undo` | `matches:undo` | Write | standard + commitment | PAN-08 |
+| `pantry.cash_flow.inspect` | `cash-flow:read` | Read only | standard | REPORT-003 |
 | `pantry.report.inspect` | `reports:inspect` | Read only | standard | PAN-12 |
 | `pantry.close.prepare` | `close:prepare` | Write | standard | PAN-13 |
 | `pantry.close.inspect` | `close:read` | Read only | standard | PAN-13 |
@@ -61,7 +62,10 @@ proposal tokens and sibling credentials keep their separate permissions.
    bases. Follow the [invoice evidence](/docs/agent-work) with separate
    grants for each destination. Only the explicit `investigations:read`
    grant opts existing masked resources into standard policy.
-5. Prepare and inspect the close. Cite evidence when completing each
+5. To explain the change in cash, request only `cash-flow:read` and call
+   [`pantry.cash_flow.inspect`](/docs/agent-work#explain-a-change-in-cash)
+   with inclusive `from` and `to` dates. Check coverage before reporting a tie.
+6. Prepare and inspect the close. Cite evidence when completing each
    checklist revision. Lock only a ready period under a separate grant.
    Requested accountant judgments and reopening retain their own review.
 

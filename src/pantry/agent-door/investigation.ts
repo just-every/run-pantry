@@ -1,4 +1,6 @@
 import { date, monthBounds, type Data } from '../core'
+import { cashFlow } from '../cash-flow'
+import { booksCurrent } from '../dashboard'
 import { all } from '../db'
 import { figureDetail } from '../drilldown'
 import { requireEntity } from '../settings'
@@ -43,6 +45,24 @@ export const investigationTools = [
     const banks = await all(db, 'SELECT id,account_id,name,number_last4 FROM pt_bank_accounts ORDER BY name,id')
     const statements = await all(db, 'SELECT id,bank_account_id,start_date,end_date FROM pt_statements ORDER BY end_date,id')
     return { result: { accounts, banks, statements }, count: accounts.length + banks.length + statements.length }
+  }),
+  readTool({
+    name: 'cash_flow.inspect', scope: 'cash-flow:read', clause: 'REPORT-003', title: 'Explain the change in cash',
+    description: 'Read posted indirect cash flow for inclusive dates in book currency minor units. A balance-sheet tie alone does not prove bank settlement. Check cash account coverage and books current through the end date.',
+    input: schema({ from: day, to: day }),
+  }, async (b, { db }) => {
+    const entity = await requireEntity(db)
+    const report = await cashFlow(db, date(b.from), date(b.to))
+    const { currentThrough, currentSource } = await booksCurrent(db, report.to)
+    // Keep the native tie separate from evidence of reconciliation or close.
+    return { count: 1, result: {
+      from: report.from, to: report.to, openingDate: report.openingDate,
+      method: report.method, basis: report.basis, currency: entity.book_currency, unit: 'minor',
+      opening: report.opening, totalOperating: report.totalOperating, totalInvesting: report.totalInvesting,
+      totalFinancing: report.totalFinancing, netChange: report.netChange, closing: report.closing,
+      balanceSheetChange: report.balanceSheetChange, ties: report.ties,
+      booksStart: entity.books_start, hasCashAccounts: report.cashAccounts.length > 0, currentThrough, currentSource,
+    } }
   }),
   readTool({
     name: 'report.inspect', scope: 'reports:inspect', clause: 'PAN-12', title: 'Trace a posted figure',

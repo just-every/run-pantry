@@ -80,6 +80,8 @@ Use a Business-issued credential with explicit consent and the [scope for each t
 
 For a net deposit, read `pantry://statement/{id}` with statement, bank-line and journal grants. Pass its line and posting IDs to `pantry.match.record`. Supply any missing fee as a decimal amount with an expense account. `pantry.reconciliation.complete` recomputes the proof. Compare `pantry.report.inspect` with `GET /api/pantry/reports/detail` using the same report, line, dates and basis. Amounts in evidence and policy facts are minor units. The [evidence guide](docs/agent-work.md) lists each destination grant.
 
+For [aggregate cash flow](docs/agent-work.md#explain-a-change-in-cash), call `pantry.cash_flow.inspect` with `cash-flow:read` and inclusive `from` and `to` dates. Compare with `GET /api/pantry/reports/cash-flow` for the same interval. The grant is independent of `reports:inspect` and provides no drill-down.
+
 ## Proposal agents at `/api/pantry/agent/*`
 
 `Authorization: Bearer pantry_agent_…` (the token the owner created; only its hash is stored). An agent cannot use the people routes above.

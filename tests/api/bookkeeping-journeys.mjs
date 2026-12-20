@@ -1,3 +1,4 @@
+import { cashFlowAuthority, cashFlowJourney } from './mcp-cash-flow.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
@@ -298,6 +299,8 @@ async function volume(t) {
 // The API shard exercises the native test entry. Run this file directly
 // after building to exercise the same scenarios against the emitted Worker.
 export const bookkeepingJourneys = [
+  ['REPORT-003 signed cash flow matches native posted books across close and restart', cashFlowJourney],
+  ['REPORT-003 cash flow requires its own grant and live installation authority', cashFlowAuthority],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
   ['PAN-15 missing permission, narrowed grants, changed policy, revocation and Stop refuse signed work', restricted],

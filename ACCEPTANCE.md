@@ -1298,8 +1298,9 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 **Acceptance.**
 1. Run the statement for a quarter that includes an equipment purchase, a loan draw and an owner distribution.
 2. See each in its section and the net change equal the balance sheet change in cash and cash equivalents.
+3. With the separate `cash-flow:read` grant, compare the signed aggregate with the native statement. Keep the ledger tie distinct from reconciliation and close coverage. Return no accounts or source rows.
 
-**Evidence.** `src/pantry/cash-flow.ts`, `src/ui/cash-flow.tsx`, `src/pantry/package.ts`, `tests/api/reports.test.mjs`
+**Evidence.** `src/pantry/cash-flow.ts`, `src/ui/cash-flow.tsx`, `src/pantry/package.ts`, `tests/api/reports.test.mjs`, `src/pantry/agent-door/investigation.ts`, `tests/api/mcp-cash-flow.mjs`
 **Gap.** Asserted: Operating, investing and financing amounts; Net change equals balance-sheet cash change. Unasserted: Individual equipment/loan/distribution membership must be read, not inferred from the section totals. Unasserted: Each named transaction’s individual section placement is not shown by the total-only assertion.
 
 #### REPORT-004 — The everyday report library
