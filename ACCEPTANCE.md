@@ -2194,14 +2194,15 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008 · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** Through the month the bookkeeper reconciles agreeing feeds and statements, runs schedules, rolls accruals, prepares entry-cited variance explanations and assembles the close packet. It presents materiality, estimates, reclassification and reopening judgments with their evidence and recommendation. Preparation carries standard; accounting judgments and locking carry commitment. The company’s policy decides those calls. The held-policy journey leaves the final lock to the accountant.
+**Requirement.** Through the month the bookkeeper reconciles agreeing feeds and statements, runs schedules, rolls accruals, prepares entry-cited variance explanations and assembles the close packet. It presents materiality, estimates, reclassification and reopening judgments with their evidence and recommendation. Preparation carries standard; accounting judgments and locking carry commitment. The company’s policy decides those calls. The held-policy journey leaves the final lock to the accountant. After packet approval, a separately delegated bookkeeper can record one supported routine finding at a time under standard policy. Changed evidence blocks reliance on that finding at lock. Judgments and reopening keep their native review.
 
 **Acceptance.**
 1. Run a seeded month under the held company policy for standard and commitment calls.
 2. See every mechanical check completed or proposed, exactly four judgment items with evidence and recommendations, variance citations that open, and the period still unlocked until the accountant locks it under that policy.
+3. Verify documented, unchanged postings through the signed door. Require explicit grants and an individual citation for each routine check. Verify human decisions on changes, refusal without support, elected review, withdrawal, attribution, replay and restart before lock.
 
-**Evidence.** `tests/api/agent.test.mjs`, `tests/api/month-close-journey.mjs`, `tests/app/app.test.mjs`, `tests/app/month-close-journey.mjs`
-**Gap.** Asserted: Seeded month presents mechanical keys and four judgment kinds; Recurring posting and accrual reversal actually exist. Unasserted: The full mechanical reconciliation cannot be inferred from an empty not-done list alone; each of all eight checks still needs an asserting source-state/tie-out line.
+**Evidence.** `tests/api/agent.test.mjs`, `tests/api/month-close-journey.mjs`, `tests/app/app.test.mjs`, `tests/app/month-close-journey.mjs`, `tests/api/close-routine.mjs`, `tests/api/bookkeeping-journeys.mjs`
+**Gap.** Signed journeys cover separate grants, documentary and reconciliation evidence, changed sources, human decisions, policy review, withdrawal, Stop, attribution and replay through lock. Asserted: Seeded month presents mechanical keys and four judgment kinds; Recurring posting and accrual reversal actually exist. Unasserted: The full mechanical reconciliation cannot be inferred from an empty not-done list alone; each of all eight checks still needs an asserting source-state/tie-out line.
 
 #### AGENT-006 — Repeated questions become source-funded plans
 

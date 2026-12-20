@@ -14,6 +14,16 @@ const PATHS = [
   "SELECT p.journal_id AS entry_id, d.id AS document_id FROM pt_payments p JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'bill' JOIN pt_documents d ON d.linked_kind = 'bill' AND d.linked_id = a.target_id",
 ]
 
+/** Retained originals behind the two months compared at close. */
+export async function closeDocuments(db: D1Database, start: string, end: string) {
+  const rows = await Promise.all(PATHS.map(path => all(db, `SELECT DISTINCT x.entry_id, d.id, d.sha256 FROM (${path}) x
+    JOIN pt_journal_entries j ON j.id = x.entry_id JOIN pt_documents d ON d.id = x.document_id
+    JOIN pt_document_objects o ON o.document_id = d.id
+    WHERE j.status = 'posted' AND j.entry_date BETWEEN ? AND ? AND d.erased_at IS NULL
+    AND o.state IN ('staged', 'ready') ORDER BY x.entry_id, d.id`, start, end)))
+  return rows.flat()
+}
+
 /** SQL condition: the entry `alias` keeps at least one document. */
 export const hasDocument = (alias: string) => '(' + PATHS.map(p => `EXISTS (SELECT 1 FROM (${p}) x WHERE x.entry_id = ${alias}.id)`).join(' OR ') + ')'
 

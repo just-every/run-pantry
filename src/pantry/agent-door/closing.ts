@@ -1,7 +1,10 @@
-import { closeCommands, closeState } from '../close'
+import { closeCommands, closeState, recordRoutine, routinePlan } from '../close'
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
 import { id, month, readTool, reason, schema, writeTool, type Dispatch } from './tools'
+
+const routineScopes = (granted: readonly string[]) =>
+  ['close:read', 'close:task', 'close:routine', 'journals:read'].every(scope => granted.includes(scope))
 
 export function closingTools(dispatch: Dispatch) {
   return [
@@ -9,11 +12,17 @@ export function closingTools(dispatch: Dispatch) {
       name: 'close.inspect', scope: 'close:read', clause: 'PAN-13', title: 'Inspect a month',
       description: 'Read the close checks and task revisions for YYYY-MM. Investigate failures before locking.',
       input: schema({ period: month }),
-    }, async (b, { db }) => {
+    }, async (b, { db, scopes }) => {
       const s = await closeState(db, b.period)
       const checks = s.checks.map(({ key, title, ok }: Data) => ({ key, title, ok }))
-      const tasks = s.tasks.map(({ id, title, status, revision, judgment_kind }: Data) => ({ id, title, status, revision, judgment_kind }))
-      return { result: { status: s.status, ready: s.ready, checks, tasks }, count: checks.length + tasks.length }
+      const tasks = s.tasks.map(({ id, title, status, revision, judgment_kind, routine, evidenceChanged }: Data) => ({
+        id, title, status, revision, judgment_kind,
+        ...(evidenceChanged ? { evidenceChanged } : {}),
+        ...(routine && routineScopes(scopes) ? { routine: { evidence: routine.evidence, fact: routine.fact,
+          entries: routine.entries, priorEntries: routine.priorEntries } } : {}),
+      }))
+      const citations = tasks.reduce((n: number, t: Data) => n + (t.routine ? t.routine.entries.length + t.routine.priorEntries.length : 0), 0)
+      return { result: { status: s.status, ready: s.ready, checks, tasks }, count: checks.length + tasks.length + citations }
     }),
     writeTool(dispatch, {
       name: 'close.prepare', scope: 'close:prepare', clause: 'PAN-13', title: 'Prepare a month checklist',
@@ -26,12 +35,26 @@ export function closingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'close.task', scope: 'close:task', clause: 'PAN-13', title: 'Record a close check',
-      description: 'Complete or reopen an exact checklist revision. Include a note citing the evidence checked.',
+      description: 'Complete or reopen an ordinary checklist revision. Cite the evidence checked. Packet reviews require separate authority.',
       input: schema({ id, revision: id, done: { type: 'boolean' }, note: reason }), command: closeCommands['close.task'],
       async inspect(db, b) {
         const task = await one(db, 'SELECT * FROM pt_close_tasks WHERE id=? AND revision=?', b.id, b.revision)
         requireThat(task, 'Task changed', 409)
         return { count: 1, source: task, description: (b.done ? 'Complete ' : 'Reopen ') + task.period + ' · ' + task.title + ' · ' + b.note }
+      },
+    }),
+    writeTool(dispatch, {
+      name: 'close.routine', scope: 'close:routine', clause: 'AGENT-005', title: 'Record one supported month check',
+      description: 'Inspect with close:read, close:task and journals:read. Verify the routine finding, cite a current entry and include the exact evidence and revision. No judgment, approval or lock.',
+      // Keep the finding closed even though the door ignores extra envelope fields.
+      input: schema({ check: schema({ period: month, id, revision: id, evidence: id, entryId: id, note: reason }) }),
+      command: recordRoutine, receipt: row => row,
+      async inspect(db, b, ctx) {
+        requireThat(routineScopes(ctx.scopes), 'Close and journal access required', 403)
+        const body = await routinePlan(db, b.check)
+        const { task, entryId, note } = body
+        return { count: 1, source: task, body,
+          description: `Record ${task.period} · ${task.judgment_kind} · ${task.routine.fact} Journal ${entryId} · ${note}` }
       },
     }),
     writeTool(dispatch, {

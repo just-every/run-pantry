@@ -30,7 +30,9 @@ export function ReviewTasks({ s, canRecord, onChange }: { s: D; canRecord: boole
   const people = s.assignees.map((p: D) => ({ value: p.email, label: p.name || p.email }))
   return <Card title="Review tasks" actions={open && (!s.tasks.length || s.checks.some((c: D) => c.key === 'year-end-reviews' && !c.ok)) && <Action tone="primary" disabled={pending} run={() => update('close.tasks', { period: s.id })}>Add the standard review tasks</Action>}>
     <Table heads={['Task', 'Assigned to', 'Due', 'Status', 'Completed by', '']} empty="No review tasks yet. Add the standard ones, or your own.">
-      {s.tasks.map((t: D) => <tr key={t.id}><td><strong>{t.title}</strong>{t.note && <small className="sub">{t.note}</small>}{t.judgment_kind && <><p>Accountant judgment: {t.judgment_kind}</p><a href="/app/agents">Review agent evidence</a></>}
+      {s.tasks.map((t: D) => <tr key={t.id}><td><strong>{t.title}</strong>{t.note && <small className="sub">{t.note}</small>}{t.judgment_kind && <><p>{t.evidenceChanged ? 'Evidence changed. Reopen for human review.' :
+          t.routine ? `Eligible with a separate agent grant. ${t.routine.fact}` :
+          t.routineRecorded ? 'Routine check recorded by agent.' : `Accountant judgment: ${t.judgment_kind}`}</p><a href="/app/agents">Review agent evidence</a></>}
         {open && editing === t.id && <Form label="Save review task" submit={b => update('close.task-save', { id: t.id, revision: t.revision, ...b })}>
           <Field label="Task title" name="title" defaultValue={t.title} required />
           <Field label="Task assignee" name="assignee" options={people} defaultValue={t.assignee ?? ''} empty="Unassigned" />

@@ -16,6 +16,7 @@ import { requireEntity } from './settings'
 import { missingCardCharges, missingReceipts } from './receipts/attachments'
 import { openSummary, periodThread, questionsOutstanding } from './questions/close'
 import type { Command } from './context'
+import { reviewEvidence } from './close-evidence'
 
 const DEFAULT_TASKS = ['Review the trial balance', 'Review receivables and payables aging', 'Review adjusting entries']
 
@@ -112,6 +113,7 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
   const requests = await all(db, 'SELECT * FROM pt_reopen_requests WHERE period = ? ORDER BY requested_at DESC, id', id)
   const approvals = await all(db, "SELECT * FROM pt_approvals WHERE subject_kind = 'period' AND subject_id = ? ORDER BY at DESC, id", id)
   const notes = await all(db, 'SELECT * FROM pt_notes WHERE period = ? ORDER BY approved_at DESC, id', id)
+  await reviewEvidence(db, { id, start, end, status, period: p, checks, tasks, requests, approvals, questions })
   const ready = checks.every(x => x.ok) && tasks.length > 0 && tasks.every(t => t.status === 'done')
   // Every entry keeps its receipt: spending without one is listed here, to add one or say why none is needed.
   const receipts = { missing: await missingReceipts(db, start, end), waived: await all(db, 'SELECT w.*, e.memo, e.entry_date FROM pt_receipt_waivers w JOIN pt_journal_entries e ON e.id = w.entry_id WHERE e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date', start, end) }
@@ -144,9 +146,38 @@ const completeTask: Command = { need: 'record', async run(c, b) {
   return closeState(c.db, task.period)
 } }
 
+// Only the signed routine tool constructs this plan. The dispatch capability
+// fences the evidence and policy from classification through the write batch.
+export async function routinePlan(db: D1Database, b: Data) {
+  const state = await closeState(db, b.period)
+  requireThat(state.status === 'open', 'Period locked', 409)
+  const task = state.tasks.find((t: Data) => t.id === b.id && t.revision === b.revision)
+  requireThat(task?.status === 'open', 'Task changed', 409)
+  requireThat(task.routine && state.checks.every((c: Data) => c.ok), 'Human review required', 403)
+  requireThat(task.routine.evidence === b.evidence && task.routine.entries.includes(b.entryId), 'Close evidence changed', 409)
+  return { task, entryId: b.entryId, note: text(b.note, 'Evidence note', 300) }
+}
+
+export const recordRoutine: Command = { need: 'record', async run(c, { task, entryId, note }) {
+  requireThat(c.actor.kind === 'agent' && 'delegated' in c.actor, 'Signed delegation required', 403)
+  const { digest, evidence, fact } = task.routine
+  const revision = uid()
+  await run(c.db, [authority(c.actor, 'record'),
+    guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE id = ? AND status = 'locked')", task.period),
+    q(`UPDATE pt_close_tasks SET status = 'done', note = ?, done_by = ?, done_at = ?, revision = ?
+      WHERE id = ? AND revision = ? AND period = ? AND status = 'open' AND proposal_id = ? AND judgment_kind = ?`,
+      `${note} · Journal ${entryId}`, c.actor.email, now(), revision, task.id, task.revision, task.period, task.proposal_id, task.judgment_kind), changed(),
+    audit(who(c.actor), 'close.routine-recorded', 'close-task', task.id, {
+      period: task.period, proposal: task.proposal_id, kind: task.judgment_kind, reviewedRevision: task.revision,
+      digest, evidence, fact, entryId, note,
+    })])
+  return { id: task.id, revision, status: 'done' }
+} }
+
 /** The batch that locks a period whose checks pass and whose tasks are done. */
 export async function lockPlan(db: D1Database, actor: Actor, id: string, note: string): Promise<Sql[]> {
   const entity = await requireEntity(db)
+  const watermark = (await one(db, 'SELECT coalesce(max(rowid),0) AS n FROM pt_audit'))!.n
   const state = await closeState(db, id)
   requireThat(state.status !== 'locked', 'Period is already locked', 409)
   const failing = state.checks.filter((x: Data) => !x.ok).map((x: Data) => x.title)
@@ -161,6 +192,8 @@ export async function lockPlan(db: D1Database, actor: Actor, id: string, note: s
     ...await Promise.all(payrollPeriods.filter(isQuarterEnd).map(period => payrollCloseGuard(db, period))),
     ...await recognitionCloseGuards(db, state.end),
     ...await clearingCloseGuards(db),
+    // A supported posting can change without a failed trial balance.
+    ...(state.tasks.some((t: Data) => t.routineRecorded) ? [guard('(SELECT coalesce(max(rowid),0) FROM pt_audit) = ?', watermark)] : []),
     // The checked state must still hold: no task reopened, no draft or posting added in the period meanwhile.
     guard("(SELECT COUNT(*) FROM pt_close_tasks WHERE period = ? AND status <> 'done') = 0", id),
     guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'draft' AND entry_date BETWEEN ? AND ?)", state.start, state.end),
