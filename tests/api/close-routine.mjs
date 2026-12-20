@@ -12,12 +12,15 @@ function result(r) {
   return r.value.result.structuredContent
 }
 
-async function month(t, { period = '2026-05', amount = '25', supported = true, deposits = false } = {}) {
+async function month(t, { period = '2026-05', currency, amount = '25', supported = true, deposits = false } = {}) {
   const installation = await businessInstallation(t, { entry: t.entry })
   const { h, pair, adopt, mcp } = installation
   await pair()
   await adopt()
-  const { acct } = await books(h)
+  const { acct, state } = await books(h)
+  if (currency) await h.command('entity.save', { revision: state.settings.entity.revision,
+    legalName: 'Synthetic close book', entityType: 'other', currency,
+    fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2026-01-01' })
   const bank = deposits && await h.command('bank-account.save', { name: 'Synthetic checking', institution: 'Synthetic bank',
     accountId: acct['1000'], numberLast4: '1234', openingDate: '2026-03-31', openingBalance: '0' })
   const agent = await h.agent('Synthetic packet preparer')

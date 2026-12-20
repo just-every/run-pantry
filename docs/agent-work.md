@@ -196,6 +196,33 @@ Finish reconciliation and resolve the missing sources, questions and proposals c
 3. Call `pantry.close.packet.inspect` with `period` (YYYY-MM) and `packetId`. Check the returned `findings` against `citations`. Each finding includes current `entries`. Comparisons also include `priorEntries` and show account splits in book currency minor units. For a schedule or reopening check alone, expect one current citation, its date and type of support. Pantry checks the underlying documents, cleared deposits and posting dimensions. It keeps private text, contacts and files out of this response.
 4. Call `pantry.close.packet.record` with a unique `idempotency_key` and one `check` containing the same `period`, `packetId`, finding `id`, `revision`, `evidence` and one verified current `entryId` from that finding. Pantry records the computed fact and citation. A missing, disputed or changed source, an edited task or a refusal means stop and return the work to the reviewer. An unavailable packet reveals no other tasks or period status.
 
+### Inspect a shared packet after restart
+
+Use the original packet ID and month. Pantry reads the book currency when it rechecks the approved amounts. An unchanged packet needs no owner visit or second sharing decision. If inspection is refused, stop and check access and sources with the reviewer.
+
+To reproduce this locally after the frozen install, run the March example against the built Worker.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-name-pattern='^AGENT-005 cold' tests/api/bookkeeping-journeys.mjs
+```
+
+The lab posts a documented 25.00 expense on February 10 and March 10 in each of two disposable books. It prepares March through `POST /api/pantry/agent/month-close` and the owner approves that revision with `delegatePacket` set to `true`. After restart, the signed manager with only `close:packet` makes this first call to `POST /mcp`, substituting the packet ID from that book.
+
+```json
+{
+  "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+  "params": {
+    "name": "pantry.close.packet.inspect",
+    "arguments": { "period": "2026-03", "packetId": "<shared packet ID>" }
+  }
+}
+```
+
+Expect four unchanged findings and two document citations. Each entry has a debit and credit of 2500 minor units in its own book currency. A separate aging read and the owner's later `GET /api/pantry/close/2026-03` leave the inspection unchanged. Check the native trial balance for CA$50.00 on each side in CAD and $50.00 in USD. Inspection leaves all tasks open. Recording each fact still leaves the lock to a separately authorized reviewer.
+
+To undo the currency fix, pause agents and schedules, review pending decisions, stop writes and [back up the installation](/docs/backup). Restart the previous build on the same store. Keep documents, decisions, recordings, locks, audit history, revocations and erasure records intact. No migration or reversing entry is needed. The older build can refuse a valid non-USD packet after restart. Keep that work paused for native review.
+
 ### When broader access is intended
 
 Grants add together. Each journal, checklist read or ordinary task grant works independently of packet sharing and across months. The broader routine path needs all four grants below.

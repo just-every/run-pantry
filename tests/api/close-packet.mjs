@@ -26,8 +26,10 @@ async function setup(t, options) {
   const read = (fields = {}, bearer = grant) => call('close.packet.inspect', { ...target, ...fields }, bearer)
   const check = ({ id, revision, evidence, entries }) => ({ ...target, id, revision, evidence, entryId: entries[0] })
   const write = (check, idempotency_key, bearer = grant) => call('close.packet.record', { check, idempotency_key }, bearer)
-  return { ...book, packet, target, grant, broad, share, read, check, write }
+  return { ...book, packet, target, act, grant, broad, share, read, check, write }
 }
+
+export { setup as packetBook }
 
 async function boundaries(t) {
   const { h, mcp, call, post, current, packet, approve, inspect, record, close, audit, grant, broad, read, write, target } = await setup(t)
@@ -210,8 +212,8 @@ async function judgment(t) {
   assert.equal((await audit()).length, 1)
 }
 
-async function changed(t) {
-  const { h, share, read, check, write, post, close, adopt, audit } = await setup(t)
+async function changed(t, options) {
+  const { h, share, read, check, write, post, close, adopt, audit } = await setup(t, options)
   await share()
   const [estimates, comparison, coding] = result(await read()).findings
   result(await write(check(estimates), 'original'))
@@ -222,6 +224,7 @@ async function changed(t) {
   await post('2026-04-18', '4')
   await post('2026-05-18', '4')
   await h.restart()
+  denied(await read())
   assert.equal((await decide(h, held, 'approve')).state, 'refused')
   await adopt()
   denied(await read())
@@ -410,5 +413,6 @@ export const packetJourneys = [
   ['AGENT-005 packet manager cites only shared findings through holds, later notes, restart, revocation and Stop', review],
   ['AGENT-005 packet manager leaves differences, edited reviews and lock to people', judgment],
   ['AGENT-005 packet manager loses held and recorded support when sources change', changed],
+  ['AGENT-005 cold CAD packet refuses changed postings even when both months still tie', t => changed(t, { currency: 'CAD' })],
   ['AGENT-005 packet manager cannot replay an approved read after proof withdrawal', approvedRead],
 ]

@@ -1,7 +1,7 @@
 // The workspace currency: every amount Pantry stores is an integer count of cents (minor units) of the
 // one currency the business chose at set-up (pt_entity.book_currency, USD until set). It is a label, not a
-// conversion: Pantry never converts the books. The server loads it per request, Cron tick and email
-// (loadHomeCurrency in pantry/settings.ts); the browser sets it from the books' state (ui/shell.tsx).
+// conversion: Pantry never converts the books. The native API, Cron and email load the display
+// default via loadHomeCurrency. The browser sets it from the books' state (ui/shell.tsx).
 let code = 'USD', symbol = '$'
 
 /** Two-decimal ISO 4217 codes a workspace can keep its books in. Pantry stores cents, so zero- and three-decimal currencies are not offered. */
@@ -21,8 +21,18 @@ export function setHomeCurrency(value: string | null | undefined) {
 
 export const homeCurrency = () => code
 
+/** Keep one book's formatting across awaits without reading or changing the display default. */
+export function moneyForCurrency(currency: string) {
+  const prefix = currencySymbol(currency)
+  return (c: number) => formatCents(c, prefix, '-')
+}
+
 /** Integer cents as the workspace currency: −A$1,234.56. `minus` is the sign character the caller shows. */
 export function formatMoney(c: number, minus = '-') {
+  return formatCents(c, symbol, minus)
+}
+
+function formatCents(c: number, symbol: string, minus: string) {
   const sign = c < 0 ? minus : '', abs = Math.abs(c)
   return `${sign}${symbol}${Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(abs % 100).padStart(2, '0')}`
 }
