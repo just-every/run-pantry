@@ -66,6 +66,7 @@ type Effect = {
 type Write = Definition & {
   command: Command; financial?: boolean; statement?: boolean
   inspect(db: D1Database, args: Data, ctx: ToolContext): Promise<Effect>
+  authorized?(scopes: readonly string[]): boolean
   receipt?(row: Data): Data
   resource?: { scope: string; kind: string }
 }
@@ -97,6 +98,9 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
   return defineTool({
     ...base(def), readOnly: false, classes: def.financial ? ['standard', 'commitment'] : def.statement ? ['standard', 'sensitive'] : ['standard'],
     async classify(b, ctx, completed) {
+      if (def.authorized && !def.authorized(ctx.scopes)) {
+        throw new ToolRefusal('native_denied', refusals.native_denied[0], { next: refusals.native_denied[1] })
+      }
       if (completed) {
         // A completed write replays its original links. Do not disclose a link
         // after its grant is withdrawn, or require read access for an unlinked retry.

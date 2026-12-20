@@ -8,6 +8,7 @@ import { openBalance } from './invoices'
 import { refunded } from './refunds/store'
 import { mechanicalActionRefs } from './month-close-actions'
 import { closeState } from './close'
+import { closeEvidence } from './close-evidence'
 import { fileProposal, proposal, stillCurrent } from './proposals'
 import { reconciliationState, reconciliationFingerprint } from './reconcile'
 import { recognitionView } from './recognition'
@@ -24,7 +25,7 @@ async function prepare(db: D1Database, actor: Agent, input: Data) {
   await run(db, [authority(actor, 'record'),
     q("UPDATE pt_proposals SET status = 'stale', revision = ? WHERE agent_id = ? AND kind = ? AND summary = ? AND status = 'proposed' AND json_extract(payload, '$.period') IS ?", crypto.randomUUID(), actor.id, input.kind, input.summary, input.payload.period ?? null),
     audit(who(actor), 'proposal.refresh', 'agent', actor.id, { kind: input.kind, period: input.payload.period ?? null, summary: input.summary })])
-  return fileProposal(db, actor, input)
+  return fileProposal(db, actor, input, 'month-close')
 }
 
 export async function prepareMonthClose(db: D1Database, actor: Agent, period: string) {
@@ -120,11 +121,12 @@ export async function prepareMonthClose(db: D1Database, actor: Agent, period: st
     { kind: 'reclassification', evidence: { report, entries: [...new Set(lines.filter(l => l.entry_date >= start).map(l => l.id))] }, recommendation: 'Review the cited account coding. Retain it unless evidence supports an explicitly approved correcting entry.' },
     { kind: 'reopening', evidence: { period, status: state.status, requests: state.requests, approvals: state.approvals }, recommendation: 'Keep this period open while reviewing. Reopen an earlier locked period only through its existing request and independent approval workflow.' },
   ]
+  const routine = await closeEvidence(db, state)
   const exceptions = judgments.map(j => `${j.kind}: ${j.recommendation}`)
   const unresolved = mechanical.filter((m: Data) => m.status !== 'done')
   const packet = await prepare(db, actor, { kind: 'close-packet', summary: `${period} coordinated close review`, payload: {
     period, exceptions, notes: `${unresolved.length} mechanical checks still need action; ${scheduleExceptions.length} schedule exceptions; ${reconciliations.filter(r => r.status === 'proposed').length} reconciliations proposed. Review the attached work list before completing judgment tasks.`,
-    monthClose: { mechanical, reconciliations, corrections, scheduleExceptions, judgments, variances },
+    monthClose: { mechanical, reconciliations, corrections, scheduleExceptions, judgments, variances, ...(routine ? { routine } : {}) },
   }, refs: [...new Map(lines.map(l => [l.id, { kind: 'journal', id: l.id, revision: l.revision }])).values(), ...recognition.schedules.map(s => ({ kind: 'recognition-schedule', id: s.id, revision: s.revision })), ...recurring.templates.map((t: Data) => ({ kind: 'recurring-journal', id: t.id, revision: t.revision }))] })
   return { period, status: state.status, mechanical, reconciliations, corrections, scheduleExceptions, judgments, variances, packet }
 }

@@ -145,6 +145,13 @@
       "clauses": ["PAN-13"]
     },
     {
+      "name": "pantry.close.routine",
+      "scope": "close:routine",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["AGENT-005"]
+    },
+    {
       "name": "pantry.period.lock",
       "scope": "periods:lock",
       "readOnly": false,
@@ -392,6 +399,27 @@
         "to": "2026-10-31"
       },
       "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "routine-inspect",
+      "tool": "pantry.close.inspect",
+      "args": {"period": {"$fixture": "books", "pointer": "/routinePeriod"}},
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "routine-reopening",
+      "tool": "pantry.close.routine",
+      "args": {
+        "check": {
+          "period": {"$fixture": "books", "pointer": "/routinePeriod"},
+          "id": {"$from": "routine-inspect", "pointer": "/tasks/3/id"},
+          "revision": {"$from": "routine-inspect", "pointer": "/tasks/3/revision"},
+          "evidence": {"$from": "routine-inspect", "pointer": "/tasks/3/routine/evidence"},
+          "entryId": {"$from": "routine-inspect", "pointer": "/tasks/3/routine/entries/0"},
+          "note": "Verified the open equipment contribution month has no reopening requests."
+        }
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {
       "id": "close-prepare",

@@ -15,7 +15,23 @@ function ProposalBody({ p, accounts }: { p: D; accounts: D[] }) {
     <blockquote className="evidence">{p.payload.passages.map((x: string, i: number) => <p key={i}>“{x}”</p>)}<footer>Quoted from the cited document. <a href={`/api/pantry/documents/${p.payload.documentId}`}>Open document</a></footer></blockquote>
   </>
   if (p.kind === 'close-packet' && p.payload.statementId) return <p>Statement balances and matched postings agree. <a href={`/app/bank?statement=${p.payload.statementId}`}>Review statement proof</a>. Approval records the reconciliation; it does not lock the period.</p>
-  if (p.kind === 'close-packet') return <><p>{p.payload.notes}</p><ul>{p.payload.exceptions.map((e: string, i: number) => <li key={i}>{e}</li>)}</ul>{p.payload.monthClose && <Details facts={{ 'Mechanical work': JSON.stringify(p.payload.monthClose.mechanical), 'Statement work': JSON.stringify(p.payload.monthClose.reconciliations), 'Corrections': JSON.stringify(p.payload.monthClose.corrections), 'Schedule exceptions': JSON.stringify(p.payload.monthClose.scheduleExceptions), 'Judgment evidence': JSON.stringify(p.payload.monthClose.judgments) }} />}</>
+  if (p.kind === 'close-packet') {
+    const packet = p.payload.monthClose
+    return <>
+      <p>{p.payload.notes}</p>
+      <ul>{p.payload.exceptions.map((e: string, i: number) => <li key={i}>{e}</li>)}</ul>
+      {Array.isArray(packet?.routine?.findings) && Array.isArray(packet.routine.entries) && Array.isArray(packet.routine.priorEntries) && <details>
+        <summary>Routine checks and sources</summary>
+        <p>Approval leaves all tasks open. With a separate grant, a bookkeeper agent can record these checks while the evidence still agrees.</p>
+        <ul>{packet.routine.findings.map((f: D) => <li key={f.kind}><strong>{f.kind}</strong> · {f.fact}</li>)}</ul>
+        {[packet.routine.entries, packet.routine.priorEntries].map((entries: string[], i) => entries.length > 0 && <div key={i}>
+          <strong>{i ? 'Previous month' : 'Close month'}</strong>
+          <ul>{entries.map((id, index) => <li key={id}><a href={`/api/pantry/reports/record/entry/${encodeURIComponent(id)}`}>Open cited entry {index + 1}</a></li>)}</ul>
+        </div>)}
+      </details>}
+      {packet && <Details facts={{ 'Mechanical work': JSON.stringify(packet.mechanical), 'Statement work': JSON.stringify(packet.reconciliations), 'Corrections': JSON.stringify(packet.corrections), 'Schedule exceptions': JSON.stringify(packet.scheduleExceptions), 'Judgment evidence': JSON.stringify(packet.judgments) }} />}
+    </>
+  }
   if (p.kind === 'variance-note') return <><p>{p.payload.body}</p><p className="hint">Explanation only: it cites {p.payload.citations.length} posted entries and changes no figure.</p><ul>{p.payload.citations.map((id: string) => <li key={id}><a href={`/api/pantry/reports/record/entry/${id}`}>Open cited entry</a></li>)}</ul></>
   return <p className="hint">{p.payload.bankLineIds.length} statement line(s) to {(p.payload.journalLineIds ?? []).length} posting(s). Review it on the statement in Bank.</p>
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.12 — 2026-12-20
+
+A Business can grant close:routine alongside close:read, close:task and journals:read. After the owner or accountant approves a monthly packet, the bookkeeper can cite a posted journal and record one verified finding about unchanged amounts, unchanged coding, absent recognition schedules or no reopening history. Pantry rechecks the evidence through lock. Judgments, packet approval, reopening and locking retain their own controls. Cash flow still requires cash-flow:read.
+
+Back up before updating. No migration is required from v0.3.11. To roll back, pause work, withdraw the grant, revoke outstanding consent and retire pending approvals. In Activity identify agent checks in open periods. Reopen those tasks for human review before switching to v0.3.11, which lacks the evidence recheck. Keep locked periods intact. Stop writes and back up the current store. Preserve books, documents, history, migration records, signing settings, revocations and receipts. If a locked period is later reopened on the older version, return its agent checks to human review before locking again.
+
 ## 0.3.11 — 2026-12-20
 
 A Business can grant cash-flow:read independently. Call pantry.cash_flow.inspect with inclusive dates to explain how operating, investing and financing activity changed cash. Figures use the native statement in book currency minor units. The result omits accounts and source records. A ledger tie and the dashboard date cannot confirm bank settlement.

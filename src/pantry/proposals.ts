@@ -8,10 +8,11 @@ import { ledgerBankAuthority } from './access-policy/banks'
 // grants at that moment. Agents never post, approve or lock.
 import { authority, who, type Actor, type Agent } from './access'
 import { date, now, optionalText, requireThat, text, uid, Fault, type Data } from './core'
-import { all, approval, assertOpen, audit, changed, one, q, run, type Sql } from './db'
+import { all, approval, assertOpen, audit, changed, guard, one, q, run, type Sql } from './db'
 import { entryStatements, parseLines } from './journal'
 import { matchInput, matchPlan } from './matching'
 import { closeState } from './close'
+import { closeEvidence } from './close-evidence'
 import { completion, reconciliationState, reconciliationFingerprint } from './reconcile'
 import type { Command, Context } from './context'
 import { projectedBooks } from './effects/projection'
@@ -100,16 +101,18 @@ async function checkPayload(db: D1Database, actor: Actor, kind: string, payload:
   throw new Fault(400, 'Proposal kind is match, journal, close-packet or variance-note')
 }
 
-export async function fileProposal(db: D1Database, actor: Agent, b: Data) {
+export async function fileProposal(db: D1Database, actor: Agent, b: Data, source?: 'month-close') {
   const kind = text(b.kind, 'Kind'), summary = text(b.summary, 'Summary', 300)
   requireThat(b.payload && typeof b.payload === 'object' && !Array.isArray(b.payload), 'Payload is an object')
   requireThat(JSON.stringify(b.payload).length <= 100_000, 'Payload is too large')
+  const coordinated = source === 'month-close' && !!b.payload.monthClose
+  requireThat(coordinated || !Object.hasOwn(b.payload, 'monthClose'), 'Use monthly preparation for coordinated packets')
   const checked = await checkPayload(db, actor, kind, b.payload)
   const refs = await citedRefs(db, [...checked.refs, ...(Array.isArray(b.refs) ? b.refs : [])])
   const id = uid()
   await run(db, [authority(actor, 'record'),
     q("INSERT INTO pt_proposals (id, agent_id, kind, summary, payload, refs, status, created_at, revision) VALUES (?, ?, ?, ?, ?, ?, 'proposed', ?, ?)", id, actor.id, kind, summary, JSON.stringify(b.payload), JSON.stringify(refs), now(), uid()),
-    audit(who(actor), 'proposal.file', 'proposal', id, { kind, summary })])
+    audit(who(actor), 'proposal.file', 'proposal', id, { kind, summary, ...(coordinated ? { coordinated } : {}) })])
   return proposal(db, id)
 }
 
@@ -201,12 +204,28 @@ const decide: Command = { need: 'record', async run(c, b) {
       ...effectGuard, ...plan.statements,
       ...mark('approved', 'journal', id), audit(who(c.actor), 'journal.post', 'journal', id, { proposal: p.id, preparedBy: `agent:${p.agent_name}`, correctionDate: plan.day, previewToken: b.previewToken })])
   } else if (p.kind === 'close-packet') {
+    const watermark = p.payload.monthClose?.routine
+      ? (await one(c.db, 'SELECT coalesce(max(rowid),0) AS n FROM pt_audit'))!.n : null
     const period = text(p.payload.period, 'Period'), state = await closeState(c.db, period)
     requireThat(state.status !== 'locked', `${period} is locked`, 409)
-    const noteId = uid()
-    await run(c.db, [authority(c.actor, 'record'),
+    const noteId = uid(), packet = p.payload.monthClose
+    // A proposal credential cannot supply the provenance marker. Existing
+    // packets and ordinary exceptions retain their original review rules.
+    const generated = packet?.routine && await one(c.db, `SELECT 1 FROM pt_audit
+      WHERE subject_kind = 'proposal' AND subject_id = ? AND action = 'proposal.file'
+      AND json_extract(detail, '$.coordinated') = 1`, p.id)
+    const live = generated ? await closeEvidence(c.db, state) : null
+    if (generated) requireThat(live?.digest === packet.routine.digest, 'Close evidence changed. Prepare this month again.', 409)
+    const tasks = p.payload.exceptions.flatMap((e: string, i: number) => {
+      const id = uid(), kind = packet?.judgments[i]?.kind ?? null
+      const insert = q("INSERT INTO pt_close_tasks (id, period, title, status, revision, judgment_kind, proposal_id) VALUES (?, ?, ?, 'open', ?, ?, ?)", id, period, e.slice(0, 200), uid(), kind, packet ? p.id : null)
+      if (!live?.findings.some(f => f.kind === kind)) return [insert]
+      return [insert, audit(who(c.actor), 'close.routine-available', 'close-task', id, { period, proposal: p.id, digest: live.digest })]
+    })
+    await run(c.db, [authority(c.actor, 'record'), guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE id = ? AND status = 'locked')", period),
+      ...(live ? [guard('(SELECT coalesce(max(rowid),0) FROM pt_audit) = ?', watermark)] : []),
       q("INSERT INTO pt_notes (id, kind, period, body, evidence, proposal_id, approved_by, approved_at) VALUES (?, 'close-packet', ?, ?, ?, ?, ?, ?)", noteId, period, optionalText(p.payload.notes, 'Notes', 5000), JSON.stringify(p.payload.exceptions), p.id, c.actor.email, now()),
-      ...p.payload.exceptions.map((e: string, i: number) => q("INSERT INTO pt_close_tasks (id, period, title, status, revision, judgment_kind, proposal_id) VALUES (?, ?, ?, 'open', ?, ?, ?)", uid(), period, e.slice(0, 200), uid(), p.payload.monthClose?.judgments[i]?.kind ?? null, p.payload.monthClose ? p.id : null)),
+      ...tasks,
       ...mark('approved', 'note', noteId), audit(who(c.actor), 'proposal.approve', 'proposal', p.id, { kind: p.kind, tasks: p.payload.exceptions.length })])
   } else {
     const noteId = uid()

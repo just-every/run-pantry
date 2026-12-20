@@ -1,8 +1,8 @@
 {
-  "version": "0.3.11",
-  "previousVersion": "0.3.10",
-  "publicReleaseNotes": "A Business can grant cash-flow:read independently. Call pantry.cash_flow.inspect with inclusive dates to explain how operating, investing and financing activity changed cash. Figures use the native statement in book currency minor units. The result omits accounts and source records. A ledger tie and the dashboard date cannot confirm bank settlement.",
+  "version": "0.3.12",
+  "previousVersion": "0.3.11",
+  "publicReleaseNotes": "A Business can grant close:routine alongside close:read, close:task and journals:read. After the owner or accountant approves a monthly packet, the bookkeeper can cite a posted journal and record one verified finding about unchanged amounts, unchanged coding, absent recognition schedules or no reopening history. Pantry rechecks the evidence through lock. Judgments, packet approval, reopening and locking retain their own controls. Cash flow still requires cash-flow:read.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation. No new migrations are required from v0.3.10. Compare the result with the native cash flow statement and flag dates before books start or gaps in coverage. To roll back, withdraw the grant and revoke outstanding consent, then redeploy v0.3.10 over the retained store. Preserve journals, files, settings, migration history, signing configuration, revocations and replay receipts."
+  "agentUpdateInstructions": "Back up before updating. No migration is required from v0.3.11. To roll back, pause work, withdraw the grant, revoke outstanding consent and retire pending approvals. In Activity identify agent checks in open periods. Reopen those tasks for human review before switching to v0.3.11, which lacks the evidence recheck. Keep locked periods intact. Stop writes and back up the current store. Preserve books, documents, history, migration records, signing settings, revocations and receipts. If a locked period is later reopened on the older version, return its agent checks to human review before locking again."
 }

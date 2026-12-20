@@ -38,7 +38,7 @@ function ReceiptsCard({ s, onChange }: { s: D; onChange: () => Promise<void> }) 
 }
 
 const LINK: Record<string, string> = { 'stripe-clearing': '/app/settings/stripe', bank: '/app/bank', feeds: '/app/bank', drafts: '/app/books', evidence: '/app/sales', subledgers: '/app/reports', 'trial-balance': '/app/reports', proposals: '/app/agents', 'year-end-1099': '/app/reports?report=contractors', 'year-end-payroll': '/app/settings/payroll', questions: '/app/questions' }
-const CLOSE_ANCHORS: Record<string, string> = { recognition: '#recognition', 'card-receipts': '#close-receipts', 'payroll-tie-out': '#payroll-tie-out', 'year-end-payroll-tie-out': '#fiscal-year-end' }
+const CLOSE_ANCHORS: Record<string, string> = { 'routine-evidence': '#review-tasks', recognition: '#recognition', 'card-receipts': '#close-receipts', 'payroll-tie-out': '#payroll-tie-out', 'year-end-payroll-tie-out': '#fiscal-year-end' }
 
 export function Close() {
   const shared = useShared(), who = useWho(), [period, setPeriod] = useState(() => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('period') ?? shared.state.overview.closing ?? thisMonth())
@@ -66,7 +66,7 @@ export function Close() {
         <RecurringJournals />
         <div id="recognition"><RecognitionSchedules to={s.end} onChange={refresh} /></div>
         <MonthQuestions questions={s.questions} month={monthName(period)} onDone={refresh} />
-        <ReviewTasks key={period} s={s} canRecord={can.record} onChange={refresh} />
+        <div id="review-tasks"><ReviewTasks key={period} s={s} canRecord={can.record} onChange={refresh} /></div>
         <ReceiptsCard s={s} onChange={async () => { await reload(); await shared.reload() }} />
         {s.notes.length > 0 && <Card title="Approved notes">{s.notes.map((n: D) => <div key={n.id} className="note"><strong>{n.kind === 'variance' ? 'Variance explanation' : 'Close packet'}</strong><p>{n.body || JSON.parse(n.evidence).join('; ')}</p><small>Approved by {who(n.approved_by)}, {day(n.approved_at)}</small></div>)}</Card>}
       </div>

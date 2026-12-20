@@ -5,14 +5,26 @@ import { type Data } from '../core'
 import { all } from '../db'
 
 // D1 limits compound SELECTs, so each path is its own query or EXISTS term.
-const PATHS = [
+const directPaths = [
   "SELECT e.id AS entry_id, e.document_id FROM pt_journal_entries e WHERE e.document_id IS NOT NULL",
   "SELECT d.linked_id AS entry_id, d.id AS document_id FROM pt_documents d WHERE d.linked_kind = 'journal'",
   "SELECT p.journal_id AS entry_id, d.id AS document_id FROM pt_payments p JOIN pt_documents d ON d.linked_kind = 'payment' AND d.linked_id = p.id",
   "SELECT b.journal_id AS entry_id, d.id AS document_id FROM pt_bills b JOIN pt_documents d ON d.linked_kind = 'bill' AND d.linked_id = b.id WHERE b.journal_id IS NOT NULL",
   "SELECT i.journal_id AS entry_id, d.id AS document_id FROM pt_invoices i JOIN pt_documents d ON d.linked_kind = 'invoice' AND d.linked_id = i.id WHERE i.journal_id IS NOT NULL",
-  "SELECT p.journal_id AS entry_id, d.id AS document_id FROM pt_payments p JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'bill' JOIN pt_documents d ON d.linked_kind = 'bill' AND d.linked_id = a.target_id",
 ]
+const billPaymentPath = "SELECT p.journal_id AS entry_id, d.id AS document_id FROM pt_payments p JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'bill' JOIN pt_documents d ON d.linked_kind = 'bill' AND d.linked_id = a.target_id"
+const PATHS = [...directPaths, billPaymentPath]
+
+/** Retained originals behind the two months compared at close. */
+export async function closeDocuments(db: D1Database, start: string, end: string) {
+  const rows = await Promise.all([...directPaths, billPaymentPath + " WHERE a.voided_by IS NULL"].map(path => all(db, `SELECT DISTINCT x.entry_id, d.id, d.sha256 FROM (${path}) x
+    JOIN pt_journal_entries j ON j.id = x.entry_id JOIN pt_documents d ON d.id = x.document_id
+    JOIN pt_document_objects o ON o.document_id = d.id
+    WHERE j.status = 'posted' AND j.entry_date BETWEEN ? AND ? AND d.erased_at IS NULL
+    AND (d.duplicate_of IS NULL OR d.duplicate_decision = 'keep')
+    AND o.state IN ('staged', 'ready') ORDER BY x.entry_id, d.id`, start, end)))
+  return rows.flat()
+}
 
 /** SQL condition: the entry `alias` keeps at least one document. */
 export const hasDocument = (alias: string) => '(' + PATHS.map(p => `EXISTS (SELECT 1 FROM (${p}) x WHERE x.entry_id = ${alias}.id)`).join(' OR ') + ')'

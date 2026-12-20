@@ -52,9 +52,13 @@ proposal tokens and sibling credentials keep their separate permissions.
    [\`pantry.cash_flow.inspect\`](/docs/agent-work#explain-a-change-in-cash)
    with inclusive \`from\` and \`to\` dates. Report ledger agreement separately
    from dashboard freshness. Bank settlement remains unverified.
-6. Prepare and inspect the close. Cite evidence when completing each
-   checklist revision. Lock only a ready period under a separate grant.
-   Requested accountant judgments and reopening retain their own review.
+6. Prepare and inspect the close. Use \`pantry.close.task\` for ordinary
+   checklist items. For an approved monthly packet, follow the
+   [routine check steps](/docs/agent-work#record-a-routine-close-check).
+   The owner must separately grant \`close:routine\` alongside \`close:read\`,
+   \`close:task\` and \`journals:read\`. Verify the cited postings before recording
+   each finding. Leave actual judgments and reopening to their reviewers.
+   Lock only a ready period under a separate grant.
 
 Send a stable \`idempotency_key\` on each write. Retry the same operation
 with the same arguments and key. Stop on a refusal or a missing permission.
