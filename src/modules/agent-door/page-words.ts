@@ -43,7 +43,8 @@ export function actionName(rt: Runtime, tool: string, resource?: unknown): strin
 export function measureText({ class: cls, facts }: ClassAndFacts): string {
   const parts: string[] = []
   const unit = isClass(cls) ? measureOf(cls) : undefined
-  if (unit === 'amount' || unit === 'value') parts.push(`${facts.measure.toLocaleString('en')}${facts.currency ? ` ${facts.currency}` : ''}`)
+  // Pantry policy measures are cents for every supported workspace currency.
+  if (unit === 'amount' || unit === 'value') parts.push(`${(facts.measure / 100).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${facts.currency}`)
   else if (unit) parts.push(`${facts.measure.toLocaleString('en')} ${measures[unit][facts.measure === 1 ? 0 : 1]}`)
   if (facts.counterparty) parts.push(counterparties[facts.counterparty] ?? facts.counterparty)
   if (facts.direction) parts.push(facts.direction === 'widens' ? 'gives access' : 'removes access')

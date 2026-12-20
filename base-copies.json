@@ -1433,7 +1433,16 @@
         "modules/agent-door/transport.ts",
         "modules/agent-door/types.ts",
         "modules/agent-door/wire.ts"
-      ]
+      ],
+      "adapted": {
+        "src/modules/agent-door/page-words.ts": "270c0a32603162ce6a0ac1c945230a0d3fe2e419"
+      },
+      "acknowledged": {
+        "src/modules/agent-door/page-words.ts": {
+          "sha256": "ee7e9093fdb50d8fce476069d0b25baf91cda3521b9e7c680d2664a015bd1e5c",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/ai",

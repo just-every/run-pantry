@@ -113,7 +113,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "eded8ffcf37b5294f15f8980afbd57ce2dfa73b7bd4a14a57c72f8bd18030ffe",
+      "sha256": "c356f1f6e6fddbdf3dd3cb0e098fd4c3cbf1c98040d3fb23a511dd9c72c12e53",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -2645,7 +2645,7 @@
       "executable": false
     },
     "src/modules/agent-door/page-words.ts": {
-      "sha256": "7380c31be6f4a959c339733ba9b453617b46a7f08429002cb4bece487bf19c81",
+      "sha256": "ee7e9093fdb50d8fce476069d0b25baf91cda3521b9e7c680d2664a015bd1e5c",
       "executable": false
     },
     "src/modules/agent-door/pages.ts": {
@@ -4745,7 +4745,7 @@
       "executable": false
     },
     "src/pantry/agent-door/tools.ts": {
-      "sha256": "a8f335b8eeca87686cca80a606827d1a5e45329e306bc645da53ccd8dd35450e",
+      "sha256": "e9cf691a359a6dc33ac20539d07641d7de8b5ad9ce6ab336da9ecbf2274d65de",
       "executable": false
     },
     "src/pantry/api.ts": {

@@ -87,7 +87,8 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     const digest = await sha256(JSON.stringify([b, effect.source]))
     return { actor, facts, body: effect.body ?? b, summary: {
       items: [effect.description, 'Evidence ' + digest],
-      ...(def.financial ? { amount: { value: effect.value!, currency } } : {}),
+      // Decision facts use cents. The owner summary formats currency units.
+      ...(def.financial ? { amount: { value: effect.value! / 100, currency } } : {}),
     } }
   })
   // Each request constructs its own registry. The shared door reclassifies
