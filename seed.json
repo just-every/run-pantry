@@ -1,7 +1,7 @@
 {
   "id": "pantry",
   "name": "Pantry",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "maturity": "first-release-local",
   "category": "accounting",
   "spine": {

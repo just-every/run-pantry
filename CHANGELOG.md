@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.16 — 2026-12-20
+
+The owner can grant receivables-aging:read to a signed agent for all book dates. Call pantry.receivables.aging with asOf to see open invoice IDs, dates and balances in book currency minor units. Compare current, overdue and unaged amounts less unapplied payments and credits with the receivables control. Check missing evidence even when the totals agree.
+
+Aging alone gives no journal or contact details, invoice verification, collections or write access. Invoice verification needs invoices:read and a separate policy decision. Existing grants including close:packet do not confer aging. Changed balances can require fresh approval even when the count stays the same.
+
+Back up before updating. No migration is required. To undo, pause agents and schedules, reject pending aging holds, withdraw the grant and revoke its consents. Verify retries fail. Stop writes and back up the database, documents and configuration together. Run v0.3.15 on the retained store with imports off. Preserve locks, policy, ledger, revocations, findings and audit history. That version has no aging tool for agents.
+
 ## 0.3.15 — 2026-12-20
 
 A December bank warning can stay open while an authorized manager finishes November’s routine checks. Pantry verifies the later opening, dates, statement lines and dependencies for unreconciled statements and stale review queues. Uncertain evidence, linked transfers and other open rules still require a person. December still needs reconciliation. Review earlier packets again if the bank count changed. Keep locked months intact.
