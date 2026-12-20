@@ -1,6 +1,6 @@
 **Close** checks the books and records who completed each task. A lock stops changes dated in that month.
 
-A signed Business bookkeeper can prepare the checklist, complete ordinary tasks and lock a ready month with separate grants. For routine findings alone, the owner can instead grant just `close:packet`. The reviewer must also choose sharing on that packet at approval. Existing journal and checklist grants remain independent before approval and across months. A requested accountant judgment or a reopening still needs its native review. See [Agent work](/docs/agent-work).
+A signed Business bookkeeper can prepare the checklist, complete ordinary tasks and lock a ready month with separate grants. For routine findings alone, the owner can instead grant just `close:packet`. The reviewer chooses sharing at approval. Each holder can use all eligible shared packets, including future opt-ins. Month and `packetId` select the call only. Existing journal and checklist grants remain independent before approval and across months. A requested accountant judgment or a reopening still needs its native review. See [Agent work](/docs/agent-work).
 
 ## The checklist
 
@@ -24,7 +24,7 @@ After resolving the listed proposals, refresh **Close**. Prepare the packet agai
 
 The **Continuous checks** card shows warnings across the books. You can leave a December statement or review queue warning open while closing November if the bank account opened after November and Pantry can verify that all its activity belongs to later dates. The warning and its history stay visible. Reconcile the statement in **Bank** before locking December.
 
-If a routine finding is unavailable, check the cited records, the bank opening, statement dates and matched postings. An earlier or overlapping date, a payment or transfer with other dependencies, or another kind of open warning keeps the review with a person. After correcting a source or changing a rule, choose **Run the checks now** and refresh **Close**. Leave valid warnings open.
+If a routine finding is unavailable, check the cited records, the bank opening, statement dates and matched postings. A bank opened on the last day of the month still touches that month. An earlier or overlapping date, missing lines, a linked payment, a pending or paired transfer, or another kind of open warning keeps the review with a person. After correcting a source or changing a rule, choose **Run the checks now** and refresh **Close**. Leave valid warnings open.
 
 An older packet may have counted a later bank as reconciled. If the count has changed, prepare a pending packet again. For an approved packet showing **Recheck changed close evidence**, use **Reopen task** on each marked finding and have the owner or accountant review it. Leave locked months intact.
 

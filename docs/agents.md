@@ -71,11 +71,13 @@ proposal tokens and sibling credentials keep their separate permissions.
    from dashboard freshness. Bank settlement remains unverified.
 6. For [routine checks](/docs/agent-work#record-a-routine-close-check) alone,
    grant only `close:packet`. The reviewer must select sharing at approval
-   and supply the packet ID and month. Inspect the finding and cited evidence
+   and supply the packet ID and month. Each holder can use every eligible
+   shared packet, including later opt-ins. The month and `packetId` select
+   only the call. Inspect the finding and cited evidence
    with `pantry.close.packet.inspect`, then record one verified fact with
    `pantry.close.packet.record`. Earlier approvals remain excluded.
    The existing `close:routine` path requires `close:read`, `close:task` and
-   `journals:read`. These allow full checklist inspection, ordinary edits in
+   `journals:read`. These independently allow checklist inspection, ordinary edits in
    open months and reads of any known posted journal even before approval.
    Grants add together. Review [affected proposals](/docs/close) and leave
    judgments, reopening and locking to their authorized reviewers.

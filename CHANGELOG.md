@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.15 — 2026-12-20
+
+A December bank warning can stay open while an authorized manager finishes November’s routine checks. Pantry verifies the later opening, dates, statement lines and dependencies for unreconciled statements and stale review queues. Uncertain evidence, linked transfers and other open rules still require a person. December still needs reconciliation. Review earlier packets again if the bank count changed. Keep locked months intact.
+
+Every holder of close:packet can use every eligible shared packet, including later opt-ins. The month and packetId select a call only. Independent grants can still allow journal reads and ordinary checklist work across months before approval. Judgment and locking require separate authority.
+
+Back up before updating. No migration is required. To undo, pause agents and schedules, review outstanding approvals and revoke unwanted consents. Stop writes, back up the database, documents and configuration together and run v0.3.14 on the same store. Preserve findings, history, revocations and locks. That version counts later banks and blocks routine evidence on any open flag. Return affected open tasks to human review and leave valid warnings open.
+
 ## 0.3.14 — 2026-12-20
 
 The owner can grant close:packet alone. When the owner or accountant shares a coordinated packet at approval, a signed manager can inspect the cited facts and record one verified finding at a time. Give the manager the approved packet ID and month from Agent work. Earlier approvals remain excluded. Existing journal and checklist grants retain their broader reach. Judgment and locking require separate authority.

@@ -11,7 +11,7 @@ import { businessDay, sendingSettings } from '../delivery'
 import { payrollMismatch, clearingDifference } from './provider-rules'
 import { duplicates, unusualAmounts } from './payable-rules'
 import { staleQueue, suspense, unreconciled, wrongSide } from './ledger-rules'
-import { checkSettings, checkSettingsCommands } from './settings'
+import { checkSettings, checkSettingsCommands, DEFAULTS } from './settings'
 import { RULES, type Finding } from './types'
 
 const signature = (f: Finding) => sha256(JSON.stringify([f.rule, f.subject, f.lines.map(l => [l.kind, l.id, l.amountCents ?? null, l.date ?? null]), f.extra?.ids ?? null, f.extra?.balance ?? null, f.extra?.median2 ?? null, f.extra?.difference ?? null, f.extra?.reason ?? null, f.extra?.total ?? null]))
@@ -56,15 +56,19 @@ export async function runContinuousChecks(db: D1Database, today: string) {
 const bankRules = { unreconciled, 'stale-queue': staleQueue }
 
 export async function flagsBlockRoutine(db: D1Database, end: string) {
-  const flags = await all(db, `SELECT rule, subject, lines, setting, signature, date(last_seen_on, '+0 days') AS observed
+  const flags = await all(db, `SELECT rule, subject, lines, setting, signature, last_seen_on, date(last_seen_on, '+0 days') AS observed
     FROM pt_check_flags WHERE status = 'open'`)
   if (!flags.length) return false
   if (flags.some(f => !Object.hasOwn(bankRules, f.rule))) return true
 
   // Reproduce the saved citations with read-only rules. Use the last run
   // date only to calculate how old the statements and queue lines were.
-  const { values, lastRunOn } = await checkSettings(db)
-  if (!lastRunOn || flags.some(f => f.observed !== lastRunOn)) return true
+  const settings = await one(db, `SELECT settings, last_run_on FROM pt_check_settings
+    WHERE id = 1 AND json_type(settings) = 'object' AND datetime(last_run_at) IS NOT NULL`)
+  if (!settings?.last_run_on || flags.some(f => f.observed !== settings.last_run_on || f.observed !== f.last_seen_on)) return true
+  const lastRunOn = settings.last_run_on
+  const values = { ...DEFAULTS, ...JSON.parse(settings.settings) }
+  if ([values.unreconciledDays, values.staleQueueDays].some(n => !Number.isInteger(n) || n < 1 || n > 365)) return true
   for (const [rule, evaluate] of Object.entries(bankRules)) {
     const saved = flags.filter(f => f.rule === rule)
     if (!saved.length) continue
@@ -79,16 +83,26 @@ export async function flagsBlockRoutine(db: D1Database, end: string) {
 
   // A statement can span months and a match can clear earlier postings.
   // Check the whole account, including queue lines beyond the display limit.
-  // Payments, corrections and transfers can reach other records.
+  // Payments, corrections and transfers can reach other records. Either
+  // bank can identify a transfer before there is a journal.
   const banks = [...new Set(flags.map(f => f.subject))]
   const later = await all(db, `SELECT b.id FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
     WHERE b.id IN (SELECT value FROM json_each(?1)) AND a.active = 1 AND a.subtype = 'bank'
       AND b.opening_date > ?2 AND date(b.opening_date, '+0 days') = b.opening_date
       AND NOT EXISTS (SELECT 1 FROM pt_statements s WHERE s.bank_account_id = b.id
         AND (s.start_date <= ?2 OR s.start_date > s.end_date OR date(s.start_date, '+0 days') IS NOT s.start_date
-          OR date(s.end_date, '+0 days') IS NOT s.end_date))
+          OR date(s.end_date, '+0 days') IS NOT s.end_date
+          OR NOT EXISTS (SELECT 1 FROM pt_documents d JOIN pt_document_objects o ON o.document_id = d.id
+            WHERE d.id = s.document_id AND d.erased_at IS NULL AND d.sha256 = s.source_sha256 AND o.state IN ('staged', 'ready'))
+          OR s.line_count > (SELECT COUNT(*) FROM pt_bank_lines l WHERE l.statement_id = s.id AND l.bank_account_id = b.id
+            AND l.posted_date BETWEEN s.start_date AND s.end_date AND l.removed_at IS NULL)
+          OR s.closing_cents - s.opening_cents <> (SELECT COALESCE(SUM(l.amount_cents), 0) FROM pt_bank_lines l
+            WHERE l.bank_account_id = b.id AND l.posted_date BETWEEN s.start_date AND s.end_date AND l.removed_at IS NULL)))
       AND NOT EXISTS (SELECT 1 FROM pt_bank_lines l WHERE l.bank_account_id = b.id
-        AND (l.posted_date <= ?2 OR date(l.posted_date, '+0 days') IS NOT l.posted_date))
+        AND (l.posted_date <= ?2 OR date(l.posted_date, '+0 days') IS NOT l.posted_date
+          OR (l.arrived_at IS NOT NULL AND date(substr(l.arrived_at, 1, 10), '+0 days') IS NOT substr(l.arrived_at, 1, 10))))
+      AND NOT EXISTS (SELECT 1 FROM pt_transfer_halves h JOIN pt_bank_lines l ON l.id = h.bank_line_id
+        WHERE h.status <> 'dismissed' AND (l.bank_account_id = b.id OR h.expected_bank_account_id = b.id))
       AND NOT EXISTS (SELECT 1 FROM pt_journal_lines l JOIN pt_journal_entries j ON j.id = l.entry_id
         WHERE l.account_id = b.account_id AND (j.entry_date <= ?2 OR date(j.entry_date, '+0 days') IS NOT j.entry_date
           OR j.source_kind NOT IN ('manual', 'bank') OR j.source_id IS NOT NULL OR j.reverses_id IS NOT NULL

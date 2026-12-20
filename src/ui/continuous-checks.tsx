@@ -30,8 +30,8 @@ export function ContinuousChecks() {
   return <Card title="Continuous checks" actions={open.length ? <Chip tone="warn">{open.length} flagged</Chip> : <Chip tone="good">Nothing flagged</Chip>}>
     <p className="hint">Pantry runs these every day, not only at close{data.settings.lastRunOn && <>; last run {day(data.settings.lastRunOn)}</>}. Each flag cites its lines and the rule and setting that raised it, and stays dismissed until its lines change.</p>
     <Table heads={['Check', 'Flag', 'Lines', 'Rule and setting', '']} empty="No check is flagged.">
-      {open.map((f: D) => <tr key={f.id}><td><strong>{f.ruleTitle}</strong><small className="sub">since {day(f.firstFlaggedOn)}</small></td><td>{f.title}<small className="sub">{f.detail}</small></td>
-        <td><ul className="plain">{f.lines.map((l: D) => <li key={`${l.kind}:${l.id}`}>{l.label}{l.date ? ` · ${day(l.date)}` : ''}{l.amountCents != null ? ` · ${moneyText(l.amountCents)}` : ''}</li>)}</ul></td>
+      {open.map((f: D) => <tr key={f.id}><td><strong>{f.ruleTitle}</strong><small className="sub block">since {day(f.firstFlaggedOn)}</small></td><td>{f.title}<small className="sub block">{f.detail}</small></td>
+        <td><ul className="plain">{f.lines.map((l: D) => <li key={`${l.kind}:${l.id}`}>{l.label}{l.date && f.rule !== 'unreconciled' && <> · {day(l.date)}</>}{l.amountCents != null ? ` · ${moneyText(l.amountCents)}` : ''}</li>)}</ul></td>
         <td><small className="sub">{data.rules.find((r: D) => r.rule === f.rule)?.title}: {Object.keys(f.setting).length ? Object.entries(f.setting).map(([k, v]) => `${k} ${k.endsWith('Cents') ? moneyText(v as number) : v}`).join(', ') : 'no setting'}</small></td>
         <td>{can.record && (dismissing === f.id
           ? <Form label="Dismiss" submit={b => command('continuous-check.dismiss', { id: f.id, revision: f.revision, ...b })} onDone={async () => { setDismissing(null); await reload() }} className="inline-form"><Field label="Why dismiss" name="reason" required /></Form>

@@ -58,7 +58,7 @@ export function closingTools(dispatch: Dispatch) {
     }),
     readTool({
       name: 'close.packet.inspect', scope: 'close:packet', clause: 'AGENT-005', title: 'Read shared packet findings',
-      description: 'Use the approved packetId and YYYY-MM supplied by the reviewer. Read shared findings and compare their cited postings in book currency minor units. No journal lookup or checklist access.',
+      description: 'Every holder can access all eligible shared packets, including later opt-ins. The reviewer’s packetId and YYYY-MM select this call only. Read shared findings and compare their cited postings in book currency minor units. No journal lookup or checklist access.',
       input: schema({ period: month, packetId: id }),
     }, async ({ period, packetId }, { db }) => {
       const result = await packetFindings(db, period, packetId)
@@ -67,7 +67,7 @@ export function closingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'close.packet.record', scope: 'close:packet', clause: 'AGENT-005', title: 'Record one shared packet finding',
-      description: 'Use pantry.close.packet.inspect for the packetId and month. Supply the finding’s id, revision and evidence and one current entryId from its entries. Records only the verified fact.',
+      description: 'Inspect the shared packet with pantry.close.packet.inspect using the reviewer’s packetId and month. Supply the finding’s id, revision and evidence and one current entryId from its entries. Records only the verified fact.',
       input: schema({ check: schema({ period: month, packetId: id, id, revision: id, evidence: id, entryId: id }) }),
       command: recordRoutine, receipt: row => row,
       async inspect(db, b) {

@@ -367,6 +367,19 @@ async function flagLinks(t) {
   const [first, second] = result(await read()).findings
   result(await write(check(first), 'both-later'))
 
+  // A transfer can implicate another bank before there is a posting.
+  const reserve = await h.command('account.save', { code: '1010', name: 'Reserve', type: 'asset', subtype: 'bank' })
+  const other = await h.command('bank-account.save', { name: 'Reserve', institution: 'Synthetic bank',
+    accountId: reserve.id, numberLast4: '6543', openingDate: '2025-11-30', openingBalance: '0' })
+  const bankLineId = flags[0].lines[0].id
+  await h.command('transfer.expect', { bankLineId, otherBankAccountId: other.id })
+  denied(await read())
+  denied(await write(check(second), 'transfer'))
+  assert.equal((await close()).tasks.find(t => t.id === first.id).evidenceChanged, true)
+  const transfer = await h.db.prepare('SELECT revision FROM pt_transfer_halves WHERE bank_line_id = ?').bind(bankLineId).first()
+  await h.command('transfer.dismiss', { bankLineId, revision: transfer.revision, reason: 'Confirmed customer deposit' })
+  assert.deepEqual(result(await read()).findings[0], second)
+
   // The visible December posting alone cannot date an account balance.
   const acct = Object.fromEntries((await h.view('state')).accounts.map(a => [a.code, a.id]))
   const draft = await h.command('journal.save-draft', { date: '2025-12-20', memo: 'Synthetic card overpayment',
