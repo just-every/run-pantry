@@ -34,6 +34,7 @@ company may block sensitive and still allow masked investigation.
 | `pantry.match.undo` | `matches:undo` | Write | standard + commitment | PAN-08 |
 | `pantry.cash_flow.inspect` | `cash-flow:read` | Read only | standard | REPORT-003 |
 | `pantry.receivables.aging` | `receivables-aging:read` | Read only | standard | PAN-12 |
+| `pantry.payables.aging` | `payables-aging:read` | Read only | standard | PAN-12 |
 | `pantry.report.inspect` | `reports:inspect` | Read only | standard | PAN-12 |
 | `pantry.close.prepare` | `close:prepare` | Write | standard | PAN-13 |
 | `pantry.close.inspect` | `close:read` | Read only | standard | PAN-13 |
@@ -75,7 +76,11 @@ proposal tokens and sibling credentials keep their separate permissions.
    `asOf`. Reconcile open invoices and unapplied amounts to the control.
    Check missing evidence separately. Verification by invoice ID needs
    `invoices:read` and its own policy decision.
-7. For [routine checks](/docs/agent-work#record-a-routine-close-check) alone,
+7. For [bill aging](/docs/agent-work#age-open-bills), grant only
+   `payables-aging:read` and call `pantry.payables.aging` with `asOf`.
+   Separate overdue bills from unapplied amounts and valuation. Report
+   missing evidence even when the control agrees. Never infer permission to pay.
+8. For [routine checks](/docs/agent-work#record-a-routine-close-check) alone,
    grant only `close:packet`. The reviewer must select sharing at approval
    and supply the packet ID and month. Each holder can use every eligible
    shared packet, including later opt-ins. The month and `packetId` select

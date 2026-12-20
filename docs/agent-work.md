@@ -70,6 +70,51 @@ node --test --test-name-pattern='PAN-12' tests/api/bookkeeping-journeys.mjs
 
 To retire this access, pause the agent, reject pending aging holds and withdraw the grant and consent. Verify the old credential cannot discover or retry the read. To return to the prior code, stop writes, [back up the installation](/docs/backup) and restart the previous build on the same store. Keep decisions, audit history and revocations intact. Aging adds no schema or business records.
 
+## Age open bills
+
+For a manager reviewing supplier obligations, the installation owner grants only `payables-aging:read` in the paired Business. This covers **all book dates**. The date selects one report. A receivables, report, investigation or close grant alone cannot read it. The manager gets no supplier directory, bill references, notes, bank data, journal details or payment authority.
+
+### Make the signed lab calls
+
+Use the lab Business’s signed bearer credential for this installation’s `/mcp` audience. Keep it in the client. Send each line separately to `POST /mcp` with `Content-Type: application/json`, `Accept: application/json, text/event-stream` and `MCP-Protocol-Version: 2025-11-25`.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"resources/templates/list","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pantry.payables.aging","arguments":{"asOf":"2026-09-30"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pantry.payables.aging","arguments":{"asOf":"2026-10-31"}}}
+```
+
+Expect one read-only tool and no resource templates. Check errors and the policy decision before using `result.structuredContent`. Standard policy counts one report plus each nonzero native open bill, including those withheld for missing posting evidence. If the call returns `approval_required`, wait for the owner in **/agents**. Repeat the same call with `result.requestState` copied into `params.requestState` beside `arguments`. A change in balances can require a fresh decision even at the same count. Respect a rejection, pause, revocation or Stop.
+
+### Check the payable control
+
+Use integer hundredths of the indicated book currency. On the inclusive accrual date, read each `billId` with its `billDate`, `dueDate` and remaining `open` balance. Start from `total` (the carried amount for opening items) and subtract `appliedPayments` and `appliedCredits`. A payment reversal restores its allocation on the reversal date. A later void leaves earlier reports intact.
+
+- A positive balance due today or later is current. Sum the 1–30, 31–60, 61–90 and over 90 day bands for `overdue`. With an unusable due date, `dueDate`, `daysOverdue` and `bucket` are null. An import can fill a blank with the bill date, so equal dates on opening bills are ambiguous. Keep those balances and any negative balances in `unaged`. Ordinary same-day terms age normally.
+- Add `current + overdue + unaged` for `openTotal`. Calculate `subledger = openTotal - unappliedPayments - unappliedCredits + valuation`. A signed closing valuation changes the liability for that date only. It never increases a bill’s settlement amount or its overdue balance.
+- Compare `unexplained = controlBalance - subledger` with zero. Without a control, both `controlBalance` and `unexplained` are null and `agrees` is false. Check `predatesBooks` and `missingEvidence` even when the amounts agree. A date before `booksStart` can have incomplete coverage. An unsupported posting increments `postingCount` and excludes the bill. Opening bills need an accepted opening entry posted by the report date. An ambiguous or missing due date increments `dueDateCount` and leaves the bill in the total. Bring gaps to the owner. These figures cannot confirm bank settlement. `authorizesPayment` is always false.
+
+An authorized native reviewer can compare `GET /api/pantry/reports/payables?to=2026-09-30` and `GET /api/pantry/reports/trial-balance?basis=accrual&to=2026-09-30`. Repeat with `to=2026-10-31`. Use the negative of the payable row’s debit-minus-credit net. Native aging can put a substituted opening date in a band or show a staged item before sign-off. Check those exceptions separately.
+
+After a frozen install, reproduce the signed reads and native comparisons in disposable CAD books with Node 22.20.0.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-name-pattern='PAN-12 signed payables' tests/api/bookkeeping-journeys.mjs
+```
+
+| As of | Current | Overdue | Open total | Unapplied payments | Unapplied credits | Valuation | Subledger and control | Unexplained |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2026-09-30 | 11000 | 9838 | 20838 | 311 | 403 | 200 | 20324 | 0 |
+| 2026-10-31 | 0 | 22036 | 22036 | 0 | 403 | 0 | 21633 | 0 |
+
+The September payment reverses in October and a separate bill is voided. The EUR bill keeps its 11000 carrying amount when the 200 valuation reverses. In the opening case, 1703 stays unaged with a matching control. A payment allocated before its bill separately produces a −123 difference until the bill date.
+
+### Undo with the store retained
+
+Pause agents in **/agents** and pause schedules. Have the owner reject outstanding payables holds and withdraw the grant and consent. Confirm the old credential cannot discover, call or retry this read. Stop writes, stop the app and [back up the installation](/docs/backup). Restart the previous build on the **same store** with agents still paused. Keep approvals, audit history, revocations, erasure records and accounting data intact. No migration or reversing entry is needed. Verify the pause, the absence of the payables tool and both native reports before the owner decides whether to resume other work.
+
 ## Give your agent a proposal token
 
 The owner opens **Settings → Agent access**, enters a name and chooses **Create agent token**. The token is shown once: copy it into your agent's settings straight away. Pantry keeps only its hash, and you can deactivate the agent at any time.

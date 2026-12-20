@@ -1,3 +1,5 @@
+import { payableDecisions, payableScope } from './mcp-payables-authority.mjs'
+import { payableJourney, payableOpening } from './mcp-payables.mjs'
 import { agingAuthority } from './mcp-aging-authority.mjs'
 import { agingGaps, agingJourney } from './mcp-receivables.mjs'
 import { cashFlowAuthority, cashFlowJourney } from './mcp-cash-flow.mjs'
@@ -319,6 +321,10 @@ async function volume(t) {
 // The API shard exercises the native test entry. Run this file directly
 // after building to exercise the same scenarios against the emitted Worker.
 export const bookkeepingJourneys = [
+  ['PAN-12 signed payables age bills and separate valuations, reversals, voids and credits across month ends', payableJourney],
+  ['PAN-12 signed payables distinguish staged and ambiguous opening evidence from a control difference', payableOpening],
+  ['PAN-12 signed payables require separate scope and measure actual open items', payableScope],
+  ['PAN-12 signed payables bind approvals to evidence and actor across pause, revocation and Stop', payableDecisions],
   ['PAN-12 signed receivables aging agrees with native posted books across months', agingJourney],
   ['PAN-12 signed aging separates missing evidence from the control difference', agingGaps],
   ['PAN-12 signed aging measures real rows and respects independent grants, approval, revocation and Stop', agingAuthority],

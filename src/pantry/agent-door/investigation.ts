@@ -8,7 +8,7 @@ import { findIssues } from '../questions/checks'
 import { agentSettings } from '../questions/store'
 import { creditRefunds, depositFees } from '../deposit-evidence'
 import { link, scopes, statementEvidence } from './invoice-evidence'
-import { receivablesAging } from './aging'
+import { payablesAging, receivablesAging } from './aging'
 import { day, id, month, readTool, schema } from './tools'
 
 export const investigationTools = [
@@ -68,6 +68,7 @@ export const investigationTools = [
     } }
   }),
   receivablesAging,
+  payablesAging,
   readTool({
     name: 'report.inspect', scope: 'reports:inspect', clause: 'PAN-12', title: 'Trace a posted figure',
     description: 'Read a cash or accrual profit-and-loss or balance-sheet figure and its posted sources. Use net-income, assets or a ledger account ID. Links require the corresponding record grant.',

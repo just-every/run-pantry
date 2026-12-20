@@ -124,6 +124,13 @@
       "clauses": ["PAN-12"]
     },
     {
+      "name": "pantry.payables.aging",
+      "scope": "payables-aging:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-12"]
+    },
+    {
       "name": "pantry.report.inspect",
       "scope": "reports:inspect",
       "readOnly": true,
@@ -414,6 +421,12 @@
       "tool": "pantry.receivables.aging",
       "args": {"asOf": "2026-10-31"},
       "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "payables-aging",
+      "tool": "pantry.payables.aging",
+      "args": {"asOf": "2026-10-31"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {
       "id": "report-inspect",
