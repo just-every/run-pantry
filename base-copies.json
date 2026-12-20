@@ -1193,8 +1193,8 @@
         "src/modules/agent-door/operation.ts": "c19184a76360149cce1c307cf0cd538f203371630055e5dfa52c060a78aa4cab",
         "src/modules/agent-door/operator-people.ts": "c07a80ef6acac4c105d8672af5cce121642b0a1e3532e72eeaf54066db7a9aae",
         "src/modules/agent-door/page-style.ts": "7cb531ab768ff8f216cf72b606c1af560f22b2eae5a1144d8dfdef27e88fbdd1",
-        "src/modules/agent-door/page-words.ts": "7380c31be6f4a959c339733ba9b453617b46a7f08429002cb4bece487bf19c81",
-        "src/modules/agent-door/pages.ts": "c082d55c4e5c08e2407100174b9551ba432d1ec564473e3c822bbb93be2386d1",
+        "src/modules/agent-door/page-words.ts": "9593c815f8355b2cc2b5eb9f452fc286ee16493792ae1067b9f5a326504977ad",
+        "src/modules/agent-door/pages.ts": "ed28854581278280ac2173837c12b7e9ef40dcc760003bfb2ae76764f8bf7792",
         "src/modules/agent-door/people.ts": "c4da1bec970f06ddf754c98522bb7bddfa38e58976e76c684c2bcc1e0f196bd2",
         "src/modules/agent-door/person-doors.ts": "e3efbceff8051af23539a8b030ec095ca5d6a90b8f9d28ebeeec1f7097ef8bb0",
         "src/modules/agent-door/pipeline.ts": "bc8c0343461099a49105532686b807a289640d8d8535f659545b51113b388150",
@@ -1435,11 +1435,16 @@
         "modules/agent-door/wire.ts"
       ],
       "adapted": {
-        "src/modules/agent-door/page-words.ts": "270c0a32603162ce6a0ac1c945230a0d3fe2e419"
+        "src/modules/agent-door/page-words.ts": "01d7827b62e473ce53187380dad8b48d5a8eb36f",
+        "src/modules/agent-door/pages.ts": "01d7827b62e473ce53187380dad8b48d5a8eb36f"
       },
       "acknowledged": {
         "src/modules/agent-door/page-words.ts": {
-          "sha256": "ee7e9093fdb50d8fce476069d0b25baf91cda3521b9e7c680d2664a015bd1e5c",
+          "sha256": "9593c815f8355b2cc2b5eb9f452fc286ee16493792ae1067b9f5a326504977ad",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/pages.ts": {
+          "sha256": "ed28854581278280ac2173837c12b7e9ef40dcc760003bfb2ae76764f8bf7792",
           "mode": "100644"
         }
       }

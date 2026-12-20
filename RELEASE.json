@@ -1,8 +1,8 @@
 {
-  "version": "0.3.13",
-  "previousVersion": "0.3.12",
-  "publicReleaseNotes": "A December variance note can stay pending while November closes, even if it cites November rent. Pantry checks the dates of postings, corrections, allocations and matches, including earlier records that affect later balances. Missing or stale citations and unknown effects still block close. Inspect the month again after resolving blockers. The lock rechecks for intervening changes. No grants change. Journal reads and ordinary checklist work remain independent across periods, including before packet approval. Only supported routine checks require the approved packet and all four grants. Locking still requires separate authority.",
+  "version": "0.3.14",
+  "previousVersion": "0.3.13",
+  "publicReleaseNotes": "The owner can grant close:packet alone. When the owner or accountant shares a coordinated packet at approval, a signed manager can inspect the cited facts and record one verified finding at a time. Give the manager the approved packet ID and month from Agent work. Earlier approvals remain excluded. Existing journal and checklist grants retain their broader reach. Judgment and locking require separate authority. Owner approval and review pages now show known commitments in book currency. A measure of 1234 USD hundredths displays as USD 12.34. Policy facts stay unchanged. Check saved Amount summaries against the books because older versions used different units. Pantry flags them as unit unknown.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up before updating. No migration is required. To undo, pause writes and schedules, retire pending approval requests and back up again. Run v0.3.12 on the same store with configuration, locks, books, pending proposals, documents, history and receipts intact. That version checks the entire pending queue for every month. Leave locked periods locked."
+  "agentUpdateInstructions": "Back up before updating. No migration is required. Before rollback, pause agents and schedules, revoke all packet consents, reject pending holds or confirm expiry and verify that retries fail. In open months reopen recorded tasks and edit and save remaining shared tasks for human review. Leave locks intact. Stop writes, back up and run v0.3.13 on the same store with books, documents, approvals, history, revocations and receipts intact. That version lacks packet tools and can misstate commitments. Verify amounts in the ledger."
 }

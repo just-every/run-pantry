@@ -12,6 +12,7 @@ import { standingScenario } from './standing-journey.mjs'
 import { books } from './harness.mjs'
 import { routineJourneys } from './close-routine.mjs'
 import { packetJourneys } from './close-packet.mjs'
+import { checkApprovalDisplay, commitmentDisplay } from './commitment-display.mjs'
 
 const error = r => r.value.error?.data ?? r.value.result?._meta?.['com.runeditrun/error']
 const check = (r, name) => {
@@ -61,6 +62,8 @@ async function reviewed(t) {
         assert.equal((await h.send('/agents/api/approvals/' + id + '/approve', {}, { headers: { authorization: 'Bearer ' + bearer } })).status, 403)
         await h.restart()
       }
+      const commitment = step.expect.find(c => c.class === 'commitment')
+      if (commitment) await checkApprovalDisplay(h, id, commitment.facts)
       const approval = await decide(h, id)
       assert.equal(approval.state, 'executed', step.tool + ' ' + approval.code)
       response = await call(step.tool, args)
@@ -318,6 +321,8 @@ export const bookkeepingJourneys = [
   ['REPORT-003 cash flow requires its own grant and live installation authority', cashFlowAuthority],
   ...routineJourneys,
   ...packetJourneys,
+  ['PAN-15 owner reads signed USD commitments across review, restart and period lock', t => commitmentDisplay(t, 'USD')],
+  ['PAN-15 owner reads CAD commitments and unverifiable history before deciding', t => commitmentDisplay(t, 'CAD')],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
   ['PAN-15 missing permission, narrowed grants, changed policy, revocation and Stop refuse signed work', restricted],

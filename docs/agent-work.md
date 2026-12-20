@@ -4,6 +4,12 @@ For signed work, start with `pantry.setup.status` and `pantry.books.inspect`. Us
 
 For corrections, undo affected reconciliations newest first before undoing a match. Correct a mistyped balance with a reason. Use a linked reversal for a manual journal or a receipt recorded through MCP. Recheck the figures in `pantry.report.inspect`, prepare the close and cite what you checked on each task. Lock only when every native check passes. A lock grant carries no permission to reopen.
 
+## Read commitment amounts
+
+On **/agents**, check **Commitments** against the underlying records before deciding or marking work reviewed. For example, a journal with a policy measure of 1234 in USD shows **USD 12.34**. A period lock counts posted debits for the month. A reconciliation counts the larger of gross statement activity and the absolute closing balance. These figures measure the work covered by the decision.
+
+The separate **Amount** line preserves the saved summary. Pantry 0.3.10 recorded hundredths there and later versions record whole currency units including decimals. Both can appear in the same queue. When you see **unit unknown**, verify the amount in the books. Never infer the unit from the size of the number.
+
 ## Explain a change in cash
 
 Grant `cash-flow:read` separately. Send this signed Business request to `POST /mcp`.
@@ -122,4 +128,4 @@ Pantry compares documented postings in the month and its predecessor. A cleared 
 
 To retire or replace a grant, pause work, list each agent in `/agents` and check its pending decisions and Business consents, then withdraw the grants and revoke the old consents. Reject pending holds or confirm expiry. Confirm that discovery and retries fail with the old credential. A new narrower credential alone leaves old access active. Check for other active holders before sharing a packet.
 
-For an undo on the same store, review recorded checks in **Activity**. Reopen affected tasks in open months for the owner or accountant and save any remaining shared tasks for human review before reverting. Keep locked periods intact unless a reopening is separately requested and approved. Stop writes, [back up the installation](/docs/backup) and retain the approval and audit history. The earlier 0.3.13 candidate (`ad4fc0af`) reads the same tasks and evidence checks without a schema change. It keeps completed tasks done and the broader grants working. It lacks the packet tools. Leave revoked grants withdrawn if you reinstall the update.
+For an undo on the same store, review recorded checks in **Activity**. In each open month use **Reopen task** on recorded findings. For each remaining shared task choose **Edit** and **Save review task**. This changes the task revision and leaves the review with the owner or accountant. Keep locked periods intact unless a reopening is separately requested and approved. Stop writes, [back up the installation](/docs/backup) and retain the approval and audit history. [Pantry v0.3.13](https://github.com/just-every/run-pantry/releases/tag/v0.3.13) reads the same tasks and evidence checks without a schema change. It keeps completed tasks done and the broader grants working. It lacks the packet tools and may display commitments at 100 times their value. Check the ledger before deciding. Leave revoked grants withdrawn if you reinstall the update.

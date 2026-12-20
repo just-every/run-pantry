@@ -89,7 +89,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "293b959326a913153bca7edc875c1313ccd7b5c6b9cb4c995a2ef8f359c121f6",
+      "sha256": "22aad844ebd08ef2e851390d864c50c5a5e449bc89d5d152e69fcd4cdc61aab8",
       "executable": false
     },
     "ADAPTING.md": {
@@ -113,11 +113,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "c356f1f6e6fddbdf3dd3cb0e098fd4c3cbf1c98040d3fb23a511dd9c72c12e53",
+      "sha256": "6da2d97cf67692be2b4d639aaeabee199a1d06d0815579d1f3c8c772a2df1333",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "47526da067f0933b0516c5ab75d006dea5fe9318d0ecaac4add740d8a639c99d",
+      "sha256": "e292b8f3f6de3697b76fe9efc3127b3481c4be48e569bf1b602ff7581a2f0289",
       "executable": false
     },
     "composition.lock.json": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "348a9de05fbf68ff2d2ea39b30fe6912699176ccd62193acda21d0b33751d7af",
+      "sha256": "ddd5763114d58382afc5e2d42f104947feffc6a35d98f94e356e1ef97fcff19b",
       "executable": false
     },
     "DEMO.md": {
@@ -149,7 +149,7 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "e75731aaac9682e99eeccb4fcc5551e013141abbf52cb7fc30dd9e879b44faf7",
+      "sha256": "affc276def4d063d0a44d89bbc45fd1000bc4fb3fd07d03c04ae82cf4852d517",
       "executable": false
     },
     "docs/agents.md": {
@@ -1085,7 +1085,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "360c84bcf3fc1954db5bb9dcf1839ade2f92b52c1ac03a4a94a635e8238d264c",
+      "sha256": "c574dcbaf7c8294a85c0a398c7e81a74c7bc97c5fbfa8c1c854683aa9bc5e08d",
       "executable": false
     },
     "packaging.json": {
@@ -1381,7 +1381,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "5509015026212548a7dc119a0a46f754f99285206dfea9bb613a9ea05230434b",
+      "sha256": "2398a7459aa7f5d7818ca2034b523a4146812352710eafb0864a5f5179b9729c",
       "executable": false
     },
     "rer-project.json": {
@@ -2189,7 +2189,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "65d288a7e10d3b18074155c2cff2bec0ddfecdfe44c4937b9ad6344c70c432af",
+      "sha256": "9a8335de9330b541adf6baaa13cd515bd60b3983d8e04433ac24ff5ceb00df11",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -2645,11 +2645,11 @@
       "executable": false
     },
     "src/modules/agent-door/page-words.ts": {
-      "sha256": "ee7e9093fdb50d8fce476069d0b25baf91cda3521b9e7c680d2664a015bd1e5c",
+      "sha256": "9593c815f8355b2cc2b5eb9f452fc286ee16493792ae1067b9f5a326504977ad",
       "executable": false
     },
     "src/modules/agent-door/pages.ts": {
-      "sha256": "c082d55c4e5c08e2407100174b9551ba432d1ec564473e3c822bbb93be2386d1",
+      "sha256": "ed28854581278280ac2173837c12b7e9ef40dcc760003bfb2ae76764f8bf7792",
       "executable": false
     },
     "src/modules/agent-door/people.ts": {
@@ -4725,7 +4725,7 @@
       "executable": false
     },
     "src/pantry/agent-door/index.ts": {
-      "sha256": "69dba27b9f1448c5591f1bd1164fc845faa924f71b155aa50022c321376cbe52",
+      "sha256": "179926f85277331d0d45828f4ea2a9dd1178a3984595ce978c4b4d136a444a5f",
       "executable": false
     },
     "src/pantry/agent-door/investigation.ts": {
@@ -7513,7 +7513,7 @@
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "51362c2f0e9d731ff3c8efed6d07eba3bd5557af25cad0013e84d2c19f3de0f7",
+      "sha256": "c3ee0861214fa95b8d6dd4730a496ba5d0c36932866bdd0da1948b3a0a7658ce",
       "executable": false
     },
     "tests/api/business-installation.mjs": {
@@ -7554,6 +7554,10 @@
     },
     "tests/api/collections-journey.mjs": {
       "sha256": "9c2d01a7aa135113eff8bf0a059ecb1de9b65e37de20d862692fe000acc9f6ac",
+      "executable": false
+    },
+    "tests/api/commitment-display.mjs": {
+      "sha256": "a47e6276aac63d808b96d8bd9596d3efeeb566d1d582576029f87f7a46a94f8b",
       "executable": false
     },
     "tests/api/connected.test.mjs": {

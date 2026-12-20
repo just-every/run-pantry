@@ -222,8 +222,8 @@ Core · published · **partial** · Cites BASE-AGENT-003, BASE-AGENT-005, BASE-A
 3. With consent and an explicit grant for each signed action, apply autonomous, retrospective review, approval or blocked policy. Preserve proposal-only credentials, require the owner sponsor and deny revoked or stopped access before replay.
 4. Trace a signed receipt, credit refund, matched fee and net deposit through scoped resources and native cash and accrual figures after reimport. Preserve balanced journals and the period lock.
 
-**Evidence.** `src/pantry/proposals.ts`, `scripts/pantry-agent.mjs`, `tests/api/agent.test.mjs`, `src/pantry/agent-door/authority.ts`, `tests/api/bookkeeping-journeys.mjs`
-**Gap.** Signed review, autonomous posting, grant narrowing, revocation, Stop, retained replay and deposit proof on both bases. Asserted: Untrusted document context; Match proposal state. Unasserted: Quoted passages and every requested context field are not read back as a complete set. Unasserted: Rejection, posting grant and locked-effect assertions in the exact held-policy path are incomplete in the old cited file.
+**Evidence.** `src/pantry/proposals.ts`, `scripts/pantry-agent.mjs`, `tests/api/agent.test.mjs`, `src/pantry/agent-door/authority.ts`, `tests/api/bookkeeping-journeys.mjs`, `tests/api/commitment-display.mjs`
+**Gap.** Owner approval and review pages show book-currency commitments and flag ambiguous summaries while preserving policy facts. Signed review, autonomous posting, grant narrowing, revocation, Stop, retained replay and deposit proof on both bases. Asserted: Untrusted document context; Match proposal state. Unasserted: Quoted passages and every requested context field are not read back as a complete set. Unasserted: Rejection, posting grant and locked-effect assertions in the exact held-policy path are incomplete in the old cited file.
 
 #### PAN-16 — Move in from QuickBooks Online or Xero exports
 
