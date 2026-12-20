@@ -672,11 +672,13 @@ async function apiWebhookTimeoutsDurableRetriesAndSecretRotation(t) {
 
 test('API-001 and SURFACE-004 expose scoped native records and settlement evidence', async t => {
   const { journey } = await import('./resources-journey.mjs')
+  const { bookkeepingJourneys } = await import('./bookkeeping-journeys.mjs')
   const { followInvoiceEvidence, followAppliedAdvanceEvidence, followNetDeposit } = await import('./mcp-invoice-evidence.mjs')
   await runJourneys(t, [
     ['Record-type readers expose bounded native records with granular consent and safe projections', journey],
     ['MCP follows native invoice evidence through a locked period and enforces each read scope', followInvoiceEvidence],
     ['MCP follows an applied advance and uses each bank line’s own reconciliation proof', followAppliedAdvanceEvidence],
+    ...bookkeepingJourneys,
     ['MCP and native report detail trace two receipts, a refunded credit and a fee to one deposit', followNetDeposit],
   ])
   t.diagnostic('MCP discovery passed: 401 with resource-metadata challenge; 200 tools/list matched agent-surface.json.')

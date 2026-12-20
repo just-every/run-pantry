@@ -68,10 +68,14 @@ export async function one<T = Data>(db: D1Database, sql: string, ...params: unkn
   return await db.prepare(sql).bind(...params).first<T>()
 }
 
-export type AuditActor = { email: string; kind: 'person' | 'agent' | 'system' | 'integration' }
+export type AuditActor = {
+  email: string; kind: 'person' | 'agent' | 'system' | 'integration'
+  business?: { operation: string; sponsor: string; policySequence: number; approvers: string[] }
+}
 
 /** Metadata is resolved inside the same batch, after the record write. */
 export function audit(actor: AuditActor, action: string, subjectKind: string, subjectId: string, detail: Data = {}): Sql {
+  if (actor.business) detail = { ...detail, business: actor.business }
   const event = { id: uid(), at: now(), actor, action, subjectKind, subjectId, detail }
   return { ...q('INSERT INTO pt_audit (id, at, actor_email, actor_kind, action, subject_kind, subject_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     event.id, event.at, actor.email, actor.kind, action, subjectKind, subjectId, JSON.stringify(detail)), auditEvent: event }
@@ -126,7 +130,7 @@ async function auditStatement(db: D1Database, e: AuditEvent): Promise<Sql> {
   const authorityId = autopayClaim ? d.customerId : rule ?? (authorityKind === 'recurring' ? e.subjectId : scheduledJournal)
   const [revision, authorityRevision] = await Promise.all([revisionExpression(db, e.subjectKind, e.subjectId), authorityId ? revisionExpression(db, authorityKind!, authorityId) : Promise.resolve(q('NULL'))])
   const approvedKind = d.proposal ? 'proposal' : e.subjectKind, approvedId = d.proposal ?? e.subjectId
-  const reliesOnApproval = /\.(post|issue|approve|lock|reverse|reopen|run|price-approve)$/.test(e.action)
+  const reliesOnApproval = !e.actor.business && /\.(post|issue|approve|lock|reverse|reopen|run|price-approve)$/.test(e.action)
   const approvalId = autopayClaim ? q("(SELECT id FROM pt_approvals WHERE subject_kind='autopay' AND subject_id=? AND subject_revision=? AND decision='approved' ORDER BY at DESC,rowid DESC LIMIT 1)", d.customerId,d.policyRevision) : !reliesOnApproval ? q('NULL') : e.subjectKind === 'capture-draft'
     ? q("(SELECT a.id FROM pt_approvals a JOIN pt_capture_drafts d ON a.subject_kind = d.kind AND a.subject_id = COALESCE(d.bill_id, d.id) AND a.subject_revision = d.revision WHERE d.id = ? AND a.decision = 'approved' ORDER BY a.at DESC, a.rowid DESC LIMIT 1)", e.subjectId)
     : q("(SELECT id FROM pt_approvals WHERE subject_kind = ? AND subject_id = ? AND decision = 'approved' ORDER BY at DESC, rowid DESC LIMIT 1)", approvedKind, approvedId)

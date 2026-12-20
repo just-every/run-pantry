@@ -9,9 +9,9 @@ The primary journey: Set up the business, bring in its books, connect bank and p
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Core | 24 | 116 | 16 | 156 |
-| Agent surface | 0 | 1 | 4 | 5 |
+| Agent surface | 0 | 4 | 1 | 5 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 24 | 117 | 20 | 161 |
+| Full target | 24 | 120 | 17 | 161 |
 
 Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e80799` (21 October 2026). Field proof register: 18 rows; 0 passed, 0 failed, 18 not run.
 
@@ -90,7 +90,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person records a payment received or made outside Pantry (check, wire, Zelle, cash, a provider Pantry is not connected to) against a bank account and allocates it, wholly or partly, to open invoices or bills; unapplied money stays visible as a credit. Recording moves no funds. Reversing a payment reopens what it paid. Provider-backed collection and bill pay are PAY-001 and BILLPAY-001. Paying bills from a credit card or line of credit is BILL-003.
+**Requirement.** A person records a payment received or made outside Pantry (check, wire, Zelle, cash, a provider Pantry is not connected to) against a bank account and allocates it, wholly or partly, to open invoices or bills; unapplied money stays visible as a credit. Recording moves no funds. Reversing a payment reopens what it paid. Provider-backed collection and bill pay are PAY-001 and BILLPAY-001. Paying bills from a credit card or line of credit is BILL-003. A signed bookkeeper with the corresponding grant may record an outside receipt, reverse a signed receipt or record a completed outside refund of an issued credit. These operations move no funds and approve no provider request.
 
 **Acceptance.**
 1. Record outside payments in both directions against a bank account and allocate them wholly or partly to open invoices and bills.
@@ -104,7 +104,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **done** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person imports a CSV or OFX (QFX, QBO) bank statement for a named bank account. OFX must name that account; a CSV is confirmed by its last four digits. Re-importing the same file adds nothing; an overlapping download adds only new lines; a statement in the other format overlapping the same days is refused. The original file is kept. This remains the path for any account without a live feed and for history before a feed's reach (BANK-002).
+**Requirement.** A person imports a CSV or OFX (QFX, QBO) bank statement for a named bank account. OFX must name that account; a CSV is confirmed by its last four digits. Re-importing the same file adds nothing; an overlapping download adds only new lines; a statement in the other format overlapping the same days is refused. The original file is kept. This remains the path for any account without a live feed and for history before a feed's reach (BANK-002). Signed imports require a separate grant and sensitive policy. Import alone cannot match or post. A signed correction checks the unreconciled original and retains the reason.
 
 **Acceptance.**
 1. Import CSV and OFX, including QFX and QBO, for the named bank account; OFX names that account and CSV requires its last four.
@@ -132,7 +132,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A statement reconciles only when its opening follows the last reconciled closing, its lines account for the change in balance, every line is matched, and the ledger's bank balance less items not yet on a statement equals the closing balance. Every remaining difference is listed; a completed reconciliation stores its proof and freezes its matches. Balances typed wrongly from a statement can be corrected, with a reason, before reconciliation.
+**Requirement.** A statement reconciles only when its opening follows the last reconciled closing, its lines account for the change in balance, every line is matched, and the ledger's bank balance less items not yet on a statement equals the closing balance. Every remaining difference is listed; a completed reconciliation stores its proof and freezes its matches. Balances typed wrongly from a statement can be corrected, with a reason, before reconciliation. The signed completion and undo grants are independent. A surviving proof continues to bind a match across statements.
 
 **Acceptance.**
 1. Refuse reconciliation until the opening follows the last closing, the lines explain the balance change, every line is matched and the bank ledger less outstanding items equals the statement closing.
@@ -146,7 +146,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person prepares a balanced manual entry, optionally citing a document; someone else with the post grant posts the exact revision they reviewed. Preparer, poster and approval are kept. Control accounts post only through invoices, bills and payments.
+**Requirement.** A person prepares a balanced manual entry, optionally citing a document; someone else with the post grant posts the exact revision they reviewed. Preparer, poster and approval are kept. Control accounts post only through invoices, bills and payments. A separate signed posting grant permits a new balanced entry under company policy. The native audit records the agent, sponsor, operation and any actual approvers. This route cannot approve an existing draft.
 
 **Acceptance.**
 1. Prepare a balanced manual journal, optionally citing a document, and have another post-grant holder post the exact reviewed revision.
@@ -159,7 +159,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person with the post grant corrects a posted entry with a dated reversal linked both ways. Both entries stay in the ledger; an invoice is corrected by a credit instead; a matched posting must be unmatched first.
+**Requirement.** A person with the post grant corrects a posted entry with a dated reversal linked both ways. Both entries stay in the ledger; an invoice is corrected by a credit instead; a matched posting must be unmatched first. A signed reversal grant covers manual postings and requires a reason. The company decides the commitment and the same lock and match checks apply.
 
 **Acceptance.**
 1. Make a dated reversal as a post-grant holder and read its links in both directions while both entries remain in the ledger.
@@ -185,7 +185,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8 · Register R-4
 
-**Requirement.** A period's checklist calculates whether every bank account is reconciled through month end, nothing is left unposted, bills have evidence, subledgers agree with control accounts, the trial balance balances, no agent proposal waits and every question Pantry asked about the month is answered (PAN-18); review tasks are completed by named people. Someone with the lock grant locks the month. A reopening is requested with a reason and approved by a different person holding the reopen grant.
+**Requirement.** A period's checklist calculates whether every bank account is reconciled through month end, nothing is left unposted, bills have evidence, subledgers agree with control accounts, the trial balance balances, no agent proposal waits and every question Pantry asked about the month is answered (PAN-18); ordinary review tasks identify the person or authorized Business agent who completed them. Requested accountant judgments keep their own review. A separate lock grant and a ready checklist are required to lock the month. A reopening is requested with a reason and approved by a different person holding the reopen grant.
 
 **Acceptance.**
 1. Read a close checklist covering every bank reconciliation through month end, unposted work, bill evidence, subledger/control ties, balanced trial balance, unanswered proposals and questions, and named review tasks.
@@ -218,10 +218,12 @@ Core · published · **partial** · Cites BASE-AGENT-003, BASE-AGENT-005, BASE-A
 
 **Acceptance.**
 1. Under the held company policy for standard and commitment calls, an agent reads scoped unmatched lines, postings, untrusted documents and close status, then prepares a match, document-cited journal with quoted passages, close exceptions or an entry-cited variance explanation.
-2. Under that policy a person approves or rejects the prepared revision; changed sources make it stale and the period and posting grant are rechecked before an effect.
+2. Under that policy a person approves or rejects the prepared revision. Changed sources make it stale and the period and posting grant are rechecked before an effect.
+3. With consent and an explicit grant for each signed action, apply autonomous, retrospective review, approval or blocked policy. Preserve proposal-only credentials, require the owner sponsor and deny revoked or stopped access before replay.
+4. Trace a signed receipt, credit refund, matched fee and net deposit through scoped resources and native cash and accrual figures after reimport. Preserve balanced journals and the period lock.
 
-**Evidence.** `src/pantry/proposals.ts`, `scripts/pantry-agent.mjs`, `tests/api/agent.test.mjs`
-**Gap.** Asserted: Untrusted document context; Match proposal state. Unasserted: Quoted passages and every requested context field are not read back as a complete set. Unasserted: Rejection, posting grant and locked-effect assertions in the exact held-policy path are incomplete in the old cited file.
+**Evidence.** `src/pantry/proposals.ts`, `scripts/pantry-agent.mjs`, `tests/api/agent.test.mjs`, `src/pantry/agent-door/authority.ts`, `tests/api/bookkeeping-journeys.mjs`
+**Gap.** Signed review, autonomous posting, grant narrowing, revocation, Stop, retained replay and deposit proof on both bases. Asserted: Untrusted document context; Match proposal state. Unasserted: Quoted passages and every requested context field are not read back as a complete set. Unasserted: Rejection, posting grant and locked-effect assertions in the exact held-policy path are incomplete in the old cited file.
 
 #### PAN-16 — Move in from QuickBooks Online or Xero exports
 
@@ -2289,7 +2291,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### SURFACE-001 — Accounting registry and specialist coverage
 
-Agent surface · target · **missing** · From new · Cites BASE-AGENT-001, BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-013 · Register R-15, R-16, R-17, R-18
+Agent surface · target · **partial** · From new · Cites BASE-AGENT-001, BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-013 · Register R-15, R-16, R-17, R-18
 
 **Requirement.** The bookkeeper registry covers the accounting jobs in the tool table, with the stated record resources and connector/device boundaries.
 
@@ -2298,12 +2300,12 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-001, BASE
 2. The generated accounting documentation and specialist prompts name those same jobs, resource templates and the fixture behind each computed class.
 3. The Base conformance journey exercises these accounting actions through MCP and the corresponding browser actions on the same books.
 
-**Evidence.** None.
-**Gap.** No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet.
+**Evidence.** `src/pantry/agent-door/index.ts`, `tests/api/bookkeeping-journeys.mjs`
+**Gap.** The declared tools, scopes, classes, templates and signed journey cover bookkeeping through close. Full catalogue and browser parity remain open.
 
 #### SURFACE-002 — Accounting content and financial classes
 
-Agent surface · target · **missing** · From new · Cites BASE-AGENT-006, BASE-AGENT-007
+Agent surface · target · **partial** · From new · Cites BASE-AGENT-006, BASE-AGENT-007
 
 **Requirement.** Pantry computes all applicable content and financial classes from the current financial records and target audience, as described above, retaining their combination with authority, custody and running-service classes for the same call.
 
@@ -2315,12 +2317,12 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-006, BASE
 5. Creating an outside mail, bank, broker or tax account adds accounts with its provider.
 6. A provider consent, hosted card entry, identity verification or person-named terms step adds gated with provider and step, including a provider response newly requiring that step.
 
-**Evidence.** None.
-**Gap.** No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet.
+**Evidence.** `src/pantry/agent-door/tools.ts`, `tests/api/bookkeeping-journeys.mjs`
+**Gap.** Signed writes classify the actual internal value and affected records. The held journey checks the approval boundary and standard review. Provider actions and external disclosure remain outside this proof.
 
 #### SURFACE-003 — Authority, custody and running-service classes
 
-Agent surface · target · **missing** · From new · Cites BASE-AGENT-005, BASE-AGENT-006, BASE-AGENT-007
+Agent surface · target · **partial** · From new · Cites BASE-AGENT-005, BASE-AGENT-006, BASE-AGENT-007
 
 **Requirement.** Pantry computes authority and custody classes from the records and configuration its accounting call reads or changes, retaining every applicable class alongside the call’s financial and outside-exposure classes.
 
@@ -2331,8 +2333,8 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-005, BASE
 4. A read, change, import or export of full bank, card, tax-identity or payroll identifiers adds sensitive with record count and data kind, including original documents, migration archives and CONNECT-003 full-TIN filing CSVs. Filing, binding transmitter authorization or financial sign-off retains commitment alongside sensitive, and outside disclosure also retains external; a masked-only read does not add sensitive.
 5. Changing a running hosted broker, mail route, public accounting service or scheduled service configuration adds live with the affected service, including capture/mail routes and scheduled invoice sends, reminders, receipt requests, collections and autopay. Posting rules and recurring journal/invoice schedules also retain commitment for bound financial authority; changing a grant retains access.
 
-**Evidence.** None.
-**Gap.** No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet.
+**Evidence.** `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/bookkeeping-journeys.mjs`
+**Gap.** Statement file import includes sensitive. Masked investigation requires explicit grants and each destination scope. The original resource grants keep their sensitive decision. Authority and service changes remain outside this proof.
 
 #### SURFACE-004 — Accounting records, changes and handoffs
 
@@ -2345,8 +2347,8 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-003, BASE
 2. Post the captured bill, settle its payment, complete reconciliation and lock the period; the bill, payment, reconciliation and period events identify those exact records and retain the same event identities on the webhook handoff.
 3. A supplier bill can hand off a missing W-9 request to the records clerk; its response attaches evidence to the same vendor and bill without posting a second bill.
 
-**Evidence.** `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/integrations.test.mjs`, `tests/api/mcp-invoice-evidence.mjs`
-**Gap.** A connected MCP bookkeeper can follow an invoice number through allocated payments, advances and refunded credits to matched bank lines, deposit fees, completed reconciliations and closing-month locks. Separate read scopes gate each resource and its links. The same deposit and postings survive statement reimport and a Worker restart. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved.
+**Evidence.** `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/integrations.test.mjs`, `tests/api/mcp-invoice-evidence.mjs`, `src/pantry/records.ts`, `src/pantry/report-sources.ts`, `tests/api/bookkeeping-journeys.mjs`
+**Gap.** Signed net deposits retain the fee, receipt, refund and exact reconciliation proof on cash and accrual drilldowns. A connected MCP bookkeeper can follow an invoice number through allocated payments, advances and refunded credits to matched bank lines, deposit fees, completed reconciliations and closing-month locks. Separate read scopes gate each resource and its links. The same deposit and postings survive statement reimport and a Worker restart. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved.
 
 #### SURFACE-005 — A stranger bookkeeper completes a seeded week
 

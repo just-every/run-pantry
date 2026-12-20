@@ -19,7 +19,7 @@
           "slug": "agents",
           "title": "MCP agent door",
           "file": "agents.md",
-          "summary": "Discover the Business-authorized bookkeeping tool and native evidence resources."
+          "summary": "Discover the Business bookkeeping tools, their required scopes and the evidence behind each figure."
         }
       ]
     },
@@ -84,7 +84,7 @@
           "slug": "agent-work",
           "title": "Agent work",
           "file": "agent-work.md",
-          "summary": "Give the agent you already use a token; it proposes matches and entries and a person approves each one."
+          "summary": "Delegate bookkeeping under Business policy or use a local token for proposals."
         }
       ]
     },

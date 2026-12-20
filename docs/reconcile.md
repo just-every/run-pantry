@@ -27,7 +27,7 @@ If you typed a balance from the statement wrongly, correct it with a reason befo
 
 ## When your agent proposes a match
 
-Lines your agent has matched show **Proposed by agent**. Review the proposal under the tables and choose **Approve match** or **Reject**. Approving re-checks every line and posting it used. See [Agent work](/docs/agent-work).
+A signed Business bookkeeper may record matches and complete reconciliations under separate grants. Company policy controls approval. A local token can only propose a match. Those lines show **Proposed by agent**. Review the proposal under the tables and choose **Approve match** or **Reject**. Approving re-checks every line and posting it used. See [Agent work](/docs/agent-work).
 
 ## Reconcile a connected account
 

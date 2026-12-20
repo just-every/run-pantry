@@ -4,6 +4,7 @@
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { Fault, requireThat, sha256 } from './core'
 import { guard, one, type AuditActor, type Sql } from './db'
+import { delegatedCondition, type Bookkeeper } from './agent-door/authority'
 import { standingReadCondition } from './report-delivery/authority'
 
 export type Need = 'read' | 'record' | 'post' | 'lock' | 'reopen' | 'owner'
@@ -16,7 +17,7 @@ export type Person = {
 }
 export type Agent = { kind: 'agent'; id: string; email: string; name: string; tokenHash: string }
 export type Integration = { kind: 'integration'; id: string; email: string; name: string; tokenHash: string; scope: string }
-export type Actor = Person | Agent | Integration
+export type Actor = Person | Agent | Integration | Bookkeeper
 
 export async function person(request: Request, original: Bindings): Promise<Person> {
   const env = runtimeBindings(original)
@@ -58,7 +59,10 @@ export function allowed(actor: Person, need: Need) {
 
 export function must(actor: Actor, need: Need) {
   if (actor.kind === 'integration') throw new Fault(403, 'Integration credentials use only the integration API')
-  if (actor.kind === 'agent') throw new Fault(403, 'Agents prepare proposals; a person approves them')
+  if (actor.kind === 'agent') {
+    if (delegatedCondition(actor, need)) return
+    throw new Fault(403, 'This credential cannot perform that bookkeeping action')
+  }
   if (!allowed(actor, need)) throw new Fault(403, ({ read: 'Viewing', record: 'Recording', post: 'Posting', lock: 'Locking periods', reopen: 'Approving reopening', owner: 'Owner access' } as const)[need] + ' is not part of your role')
 }
 
@@ -72,6 +76,7 @@ export function authorityCondition(actor: Actor, need: Need): { sql: string; par
     sql: `EXISTS (SELECT 1 FROM pt_integrations i WHERE i.id = ? AND i.token_hash = ? AND i.revoked_at IS NULL AND EXISTS (SELECT 1 FROM json_each(i.scopes) WHERE value = ?)${need === 'post' ? " AND EXISTS (SELECT 1 FROM json_each(i.scopes) WHERE value = 'post')" : ''})`,
     params: [actor.id, actor.tokenHash, actor.scope],
   }
+  if (actor.kind === 'agent' && 'delegated' in actor) return delegatedCondition(actor, need) ?? { sql: '0', params: [] }
   if (actor.kind === 'agent') return { sql: 'EXISTS (SELECT 1 FROM pt_agents WHERE id = ? AND token_hash = ? AND active = 1)', params: [actor.id, actor.tokenHash] }
   if (actor.role === 'owner') return { sql: `${sessionLive} AND o.role = 'owner')`, params: [actor.session, actor.id] }
   if (need === 'owner') return { sql: '0', params: [] }
@@ -86,7 +91,9 @@ export function authority(actor: Actor, need: Need): Sql {
   return guard(c.sql, ...c.params)
 }
 
-export const who = (actor: Actor | AuditActor): AuditActor => ({ email: actor.email, kind: actor.kind })
+export const who = (actor: Actor | AuditActor): AuditActor => ({
+  email: actor.email, kind: actor.kind, ...('business' in actor && actor.business ? { business: actor.business } : {}),
+})
 
 /** Pantry itself, acting in due work or on a provider's confirmation; `role` names the job. */
 export const pantry = (role: 'checks' | 'reminders' | 'recurring' | 'auto-match' | 'stripe' | 'gusto' | 'customer'): AuditActor => ({ email: `pantry:${role}`, kind: 'system' })

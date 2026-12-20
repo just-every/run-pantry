@@ -6,7 +6,7 @@ import { dimensionTags } from './dimensions'
 import { nativeApprovalAuthority } from './access-policy/approvals'
 import { bankAuthority, ledgerBankAuthority } from './access-policy/banks'
 import { authority, who, type Actor } from './access'
-import { cents, date, now, optionalText, requireThat, text, uid, list, type Data } from './core'
+import { cents, date, now, optionalText, requireThat, text, uid, type Data } from './core'
 import { all, approval, assertOpen, audit, changed, guard, one, q, run, type AuditActor, type Sql } from './db'
 import type { Command } from './context'
 import { entryDocuments } from './receipts/attachments'
@@ -45,7 +45,8 @@ export const balanced = (lines: Line[]) => {
 
 /** Parse person- or agent-supplied lines: one side per line, real active accounts. */
 export async function parseLines(db: D1Database, raw: unknown, { control = false } = {}): Promise<Line[]> {
-  const lines = list<Data>(raw, 'Journal lines', 200).map((l, i) => {
+  requireThat(Array.isArray(raw) && raw.length >= 2, 'A journal needs at least two lines')
+  const lines = raw.map((l: Data, i) => {
     const label = `Line ${i + 1}`
     const debit = l.debit === undefined || l.debit === '' ? 0 : cents(l.debit, `${label} debit`, { zero: true })
     const credit = l.credit === undefined || l.credit === '' ? 0 : cents(l.credit, `${label} credit`, { zero: true })
@@ -158,7 +159,7 @@ export async function reversalStatements(db: D1Database, actor: AuditActor, orig
     ...bankAuthority(actor,paymentBanks.map(p=>p.bank_account_id)),
     ...nativeApprovalAuthority(actor, original.source_kind === 'bill' ? 'bill' : original.source_kind === 'payment' ? 'payment' : 'journal', lines.reduce((sum, l) => sum + l.debit, 0), original.source_kind === 'bank' ? 'record' : undefined),
     ...await ledgerBankAuthority(db, actor, lines.map(l => l.accountId), original.source_kind === 'manual' ? 'post' : 'record'),
-    ...entryStatements({ id, date: day, memo, sourceKind: 'reversal', sourceId: original.id, preparedBy: actor.email, preparedKind: 'person', lines }),
+    ...entryStatements({ id, date: day, memo, sourceKind: 'reversal', sourceId: original.id, preparedBy: actor.email, preparedKind: actor.kind === 'agent' ? 'agent' : 'person', lines }),
     q('UPDATE pt_journal_entries SET reverses_id = ? WHERE id = ?', original.id, id),
     ...postStatements(id, actor.email),
     q('UPDATE pt_journal_entries SET reversed_by_id = ? WHERE id = ? AND reversed_by_id IS NULL', id, original.id), changed(),
@@ -199,7 +200,9 @@ const reverse: Command = { need: 'post', async run(c, b) {
   }
   if (original.source_kind === 'payment') extra.push(q('UPDATE pt_payments SET reversal_id = ? WHERE journal_id = ? AND reversal_id IS NULL', r.id, original.id), changed(),
     ...await reverseEarlyDiscounts(c.db, who(c.actor), original.source_id, day, memo))
-  await run(c.db, [authority(c.actor, 'post'), approval(who(c.actor), 'journal', original.id, original.revision, 'reverse', 'approved', memo), ...r.statements, ...extra, audit(who(c.actor), 'journal.reverse', 'journal', original.id, { reversal: r.id, date: day, memo })])
+  await run(c.db, [authority(c.actor, 'post'),
+    ...(c.actor.kind === 'agent' ? [] : [approval(who(c.actor), 'journal', original.id, original.revision, 'reverse', 'approved', memo)]),
+    ...r.statements, ...extra, audit(who(c.actor), 'journal.reverse', 'journal', original.id, { reversal: r.id, date: day, memo })])
   return entry(c.db, r.id)
 } }
 

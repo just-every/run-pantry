@@ -1,6 +1,6 @@
 # Pantry
 
-Books and close for one service business: a ledger in the business's own currency kept by the owner, a bookkeeper and an outside accountant, fed by your bank, reconciled to statements, closed each month and handed over as an accountant package. Invoices send and follow up; payments match themselves; every report opens to the records behind it, on the cash or accrual basis. Your own agent can prepare matches, entries and close work; a person approves each one. MIT licensed: nothing to buy, no account to create.
+Books and close for one service business: a ledger in the business's own currency kept by the owner, a bookkeeper and an outside accountant, fed by your bank, reconciled to statements, closed each month and handed over as an accountant package. Invoices send and follow up; payments match themselves; every report opens to the records behind it, on the cash or accrual basis. Your Business can delegate bookkeeping and choose which actions need review. Local agent tokens prepare proposals for approval. MIT licensed: nothing to buy, no account to create.
 
 **Regions.** Pantry supports US businesses fully today. A business elsewhere chooses its currency at set-up (**Settings → Business details → Currency**; it locks once entries are posted) and keeps its ledger, invoices, bills, reconciliation, reports and close in it. The US legal profile stays US and goes unused outside the US: US entity type and state of organization, state sales tax and nexus, 1099 and W-9, US check printing and bank routing numbers, Gusto payroll, and Stripe card, ACH and autopay (US dollars only). A non-US business's own tax regime (GST, VAT) and payment rails are what your agent adds; see [AGENTS.md](AGENTS.md#regions-and-currency).
 
@@ -68,4 +68,6 @@ Pantry stores books in D1 and original document and receipt bytes in its documen
 Pair Pantry through your Business using the installation owner. Connect the agent to
 `/mcp` at the installation origin with a Business-issued credential carrying
 `setup:read`. Call `pantry.setup.status` to see which setup steps are complete.
+Grant each additional [bookkeeping scope](docs/agents.md) separately. An owner
+can allow autonomous work, require review or approval, or block a class of work.
 Review the policy and audit trail at `/agents` in an owner session.

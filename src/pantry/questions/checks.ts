@@ -116,16 +116,19 @@ function lineFacts(line: Data) {
   return { Date: longDay(line.posted_date), Account: line.bank_name, 'The bank says': line.description, ...(line.payee ? { Payee: line.payee } : {}), Amount: moneyText(line.amount_cents), From: line.source === 'feed' ? 'Bank feed' : 'Imported statement' }
 }
 
+// Compute all live open amounts in one query per subledger. A truncated
+// candidate list can make a still-open investigation look resolved.
+const applied = (kind: 'invoice' | 'bill') => `SELECT a.target_id,sum(a.amount_cents) AS used
+  FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id
+  WHERE a.target_kind='${kind}' AND a.voided_by IS NULL AND (a.source_kind='credit' OR p.reversal_id IS NULL)
+  GROUP BY a.target_id`
+
 async function deposits(c: Ctx, lines: Data[]): Promise<Issue[]> {
   const out: Issue[] = []
-  const invoices = await all(c.db, `SELECT i.id, i.number, i.issue_date, i.total_cents, i.customer_id, c.name AS customer FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id
-    WHERE i.kind = 'invoice' AND i.status = 'issued' ORDER BY i.issue_date, i.number`)
-  const open: Data[] = []
-  for (const inv of invoices) {
-    const applied = Number((await one(c.db, `SELECT COALESCE(SUM(a.amount_cents), 0) AS n FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id
-      WHERE a.target_kind = 'invoice' AND a.target_id = ? AND (a.source_kind = 'credit' OR p.reversal_id IS NULL) AND a.voided_by IS NULL`, inv.id))?.n ?? 0)
-    if (inv.total_cents - applied > 0) open.push({ ...inv, open: inv.total_cents - applied })
-  }
+  const open = await all(c.db, `SELECT i.id, i.number, i.issue_date, i.customer_id, c.name AS customer,
+      i.total_cents - coalesce(a.used,0) AS open FROM pt_invoices i JOIN pt_contacts c ON c.id=i.customer_id
+      LEFT JOIN (${applied('invoice')}) a ON a.target_id=i.id
+      WHERE i.kind='invoice' AND i.status='issued' AND i.total_cents>coalesce(a.used,0) ORDER BY i.issue_date,i.number`)
   for (const line of lines.filter(l => l.amount_cents > 0 && daysBetween(l.posted_date, c.today) >= c.settings.deposit_days)) {
     const choices: Choice[] = await recorded(c, line)
     for (const inv of open.filter(i => i.open === line.amount_cents && i.issue_date <= line.posted_date).slice(0, 2))
@@ -150,15 +153,14 @@ async function deposits(c: Ctx, lines: Data[]): Promise<Issue[]> {
 
 async function unfiled(c: Ctx, lines: Data[]): Promise<Issue[]> {
   const out: Issue[] = []
-  const bills = await all(c.db, `SELECT b.id, b.reference, b.bill_date, b.total_cents, b.vendor_id, v.name AS vendor FROM pt_bills b JOIN pt_contacts v ON v.id = b.vendor_id WHERE b.status = 'posted' ORDER BY b.bill_date`)
+  const bills = await all(c.db, `SELECT b.id,b.reference,b.bill_date,b.vendor_id,v.name AS vendor,
+      b.total_cents - coalesce(a.used,0) AS open FROM pt_bills b JOIN pt_contacts v ON v.id=b.vendor_id
+      LEFT JOIN (${applied('bill')}) a ON a.target_id=b.id
+      WHERE b.status='posted' AND b.total_cents>coalesce(a.used,0) ORDER BY b.bill_date DESC,b.id`)
   for (const line of lines.filter(l => l.amount_cents < 0 && daysBetween(l.posted_date, c.today) >= c.settings.file_days)) {
     const abs = -line.amount_cents, choices: Choice[] = await recorded(c, line)
-    for (const bill of bills.filter(b => b.bill_date <= line.posted_date).slice(-20)) {
-      if (choices.length >= 1) break
-      const applied = Number((await one(c.db, `SELECT COALESCE(SUM(a.amount_cents), 0) AS n FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id
-        WHERE a.target_kind = 'bill' AND a.target_id = ? AND (a.source_kind = 'credit' OR p.reversal_id IS NULL)`, bill.id))?.n ?? 0)
-      if (bill.total_cents - applied === abs) choices.push({ id: `bill:${bill.id}`, label: `Paying ${bill.vendor}'s bill ${bill.reference}`, effect: `Records the payment to ${bill.vendor} and marks bill ${bill.reference} paid; net income does not change.`, action: { type: 'bill', billId: bill.id, contactId: bill.vendor_id } })
-    }
+    const bill = bills.find(b => b.bill_date <= line.posted_date && b.open === abs)
+    if (!choices.length && bill) choices.push({ id: `bill:${bill.id}`, label: `Paying ${bill.vendor}'s bill ${bill.reference}`, effect: `Records the payment to ${bill.vendor} and marks bill ${bill.reference} paid; net income does not change.`, action: { type: 'bill', billId: bill.id, contactId: bill.vendor_id } })
     for (const h of (await history(c, line)).slice(0, 2)) { const x = await asBefore(c, line, h); if (x) choices.push(x) }
     if (!choices.some(x => x.from === 'history'))
       for (const a of (await usual(c, 'expense')).slice(0, 2)) if (!choices.some(x => x.id === `account:${a.id}`)) choices.push(await categoryChoice(c, line, a, a.name, 'usual'))
@@ -179,7 +181,7 @@ async function receipts(c: Ctx): Promise<Issue[]> {
   const before = addDays(c.today, -c.settings.file_days), out: Issue[] = []
   const bills = await all(c.db, `SELECT b.id, b.reference, b.bill_date, b.total_cents, v.name AS vendor FROM pt_bills b JOIN pt_contacts v ON v.id = b.vendor_id
     WHERE b.status = 'posted' AND b.evidence_waived IS NULL AND b.bill_date <= ? AND b.total_cents >= ?
-      AND NOT EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind = 'bill' AND d.linked_id = b.id) ORDER BY b.bill_date LIMIT 100`, before, c.settings.receipt_cents)
+      AND NOT EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind = 'bill' AND d.linked_id = b.id) ORDER BY b.bill_date, b.id`, before, c.settings.receipt_cents)
   for (const b of bills) out.push({
     kind: 'missing-receipt', fingerprint: `receipt:bill:${b.id}`, subjectKind: 'bill', subjectId: b.id, period: b.bill_date.slice(0, 7), recordDate: b.bill_date, amount: -b.total_cents,
     title: `Receipt for ${b.vendor} bill ${b.reference}`,
@@ -214,7 +216,7 @@ async function duplicates(c: Ctx): Promise<Issue[]> {
   const pairs = await all(c.db, `SELECT a.id AS a_id, b.id AS b_id, a.payment_date AS a_date, b.payment_date AS b_date, a.amount_cents, a.reference AS a_ref, b.reference AS b_ref, v.name AS vendor
     FROM pt_payments a JOIN pt_payments b ON b.contact_id = a.contact_id AND b.amount_cents = a.amount_cents AND b.id > a.id AND b.direction = 'paid' AND b.reversal_id IS NULL
     JOIN pt_contacts v ON v.id = a.contact_id
-    WHERE a.direction = 'paid' AND a.reversal_id IS NULL AND abs(julianday(a.payment_date) - julianday(b.payment_date)) <= 10 LIMIT 50`)
+    WHERE a.direction = 'paid' AND a.reversal_id IS NULL AND abs(julianday(a.payment_date) - julianday(b.payment_date)) <= 10 ORDER BY a.id,b.id`)
   for (const p of pairs) {
     const [first, second] = p.a_date <= p.b_date ? [p.a_date, p.b_date] : [p.b_date, p.a_date]
     out.push({
@@ -227,7 +229,8 @@ async function duplicates(c: Ctx): Promise<Issue[]> {
     })
   }
   // The bank charged the same payee the same amount twice within three days.
-  const lines = await all(c.db, `SELECT l.*, b.name AS bank_name FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id WHERE l.removed_at IS NULL AND l.amount_cents < 0 AND l.posted_date >= ? ORDER BY l.posted_date, l.id`, addDays(c.today, -120))
+  const lines = await all(c.db, `SELECT l.*, b.name AS bank_name FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id WHERE l.removed_at IS NULL AND l.amount_cents < 0
+    ORDER BY l.posted_date, l.id`)
   for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length && daysBetween(lines[i].posted_date, lines[j].posted_date) <= 3; j++) {
     const a = lines[i], b = lines[j], key = payeeKey(a)
     if (a.bank_account_id !== b.bank_account_id || a.amount_cents !== b.amount_cents || !key || payeeKey(b) !== key) continue
@@ -283,7 +286,7 @@ export async function findIssues(db: D1Database, settings: Settings, today: stri
     locked: await all(db, "SELECT * FROM pt_periods WHERE status = 'locked'"),
     banks: await all(db, 'SELECT * FROM pt_bank_accounts ORDER BY name'),
   }
-  const lines = (await all(db, `${OPEN_LINES} ORDER BY l.posted_date, l.id LIMIT 500`)).filter(l => !lockedOn(c, l.posted_date))
+  const lines = (await all(db, `${OPEN_LINES} ORDER BY l.posted_date, l.id`)).filter(l => !lockedOn(c, l.posted_date))
   const issues = [...await deposits(c, lines), ...await unfiled(c, lines), ...await receipts(c), ...await duplicates(c), ...await balances(c)]
   return issues.filter(i => !lockedOn(c, i.recordDate)).sort((a, b) => a.recordDate.localeCompare(b.recordDate) || a.fingerprint.localeCompare(b.fingerprint))
 }

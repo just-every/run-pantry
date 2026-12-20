@@ -1,0 +1,74 @@
+import { date, monthBounds, type Data } from '../core'
+import { all } from '../db'
+import { figureDetail } from '../drilldown'
+import { requireEntity } from '../settings'
+import { findIssues } from '../questions/checks'
+import { agentSettings } from '../questions/store'
+import { creditRefunds, depositFees } from '../deposit-evidence'
+import { link, scopes, statementEvidence } from './invoice-evidence'
+import { day, id, month, readTool, schema } from './tools'
+
+export const investigationTools = [
+  readTool({
+    name: 'investigation.inspect', scope: 'investigations:read', clause: 'PAN-18', title: 'Investigate open items',
+    description: 'Run the native discrepancy checks as of a date. List masked findings and issued invoices and credits in a month by grant. No contact, changes or model calls.',
+    input: schema({ period: month, asOf: day }),
+  }, async (b, { db, scopes: granted }) => {
+    const { start, end } = monthBounds(b.period)
+    const findings = await findIssues(db, await agentSettings(db), date(b.asOf))
+    const issues = findings.filter(i => i.period === b.period && i.recordDate <= b.asOf).map(i => {
+      const key = i.subjectKind as keyof typeof scopes
+      const links = Object.hasOwn(scopes, key) && granted.includes(scopes[key]) ? [link(key, i.subjectId)] : []
+      return { kind: i.kind, date: i.recordDate, amount: i.amount, links }
+    })
+    const sales = granted.includes(scopes.invoice) ? await all(db, `SELECT id,kind,number,issue_date,total_cents,credit_for
+      FROM pt_invoices WHERE status='issued' AND issue_date BETWEEN ? AND ? AND early_reversal_id IS NULL
+      ORDER BY issue_date,number`, start, end < b.asOf ? end : b.asOf) : []
+    return { result: { issues, sales }, count: issues.length + sales.length }
+  }),
+  readTool({
+    name: 'statement.inspect', scope: 'statements:read', clause: 'PAN-09', title: 'Inspect reconciliation evidence',
+    description: 'Inspect balances and blockers by statement ID. Lines, postings and the undo chain require bank-lines:read, journals:read and reconciliations:read respectively.',
+    input: schema({ id }),
+  }, async (b, { db, scopes }) => {
+    const result = await statementEvidence(db, b.id, scopes)
+    return { result, count: 1 + result.lines.length + result.postings.length }
+  }),
+  readTool({
+    name: 'books.inspect', scope: 'books:inspect', clause: 'PAN-15', title: 'Find accounting records',
+    description: 'List the chart, masked bank accounts and statement IDs for investigation. No routing numbers or customer data.',
+    input: schema({}),
+  }, async (_, { db }) => {
+    const accounts = await all(db, 'SELECT id,code,name,type,subtype FROM pt_accounts WHERE active=1 ORDER BY code')
+    const banks = await all(db, 'SELECT id,account_id,name,number_last4 FROM pt_bank_accounts ORDER BY name,id')
+    const statements = await all(db, 'SELECT id,bank_account_id,start_date,end_date FROM pt_statements ORDER BY end_date,id')
+    return { result: { accounts, banks, statements }, count: accounts.length + banks.length + statements.length }
+  }),
+  readTool({
+    name: 'report.inspect', scope: 'reports:inspect', clause: 'PAN-12', title: 'Trace a posted figure',
+    description: 'Read a cash or accrual profit-and-loss or balance-sheet figure and its posted sources. Use net-income, assets or a ledger account ID. Links require the corresponding record grant.',
+    input: schema({ report: { enum: ['profit-and-loss', 'balance-sheet'] }, line: id, from: day, to: day, basis: { enum: ['cash', 'accrual'] } }),
+  }, async (b, { db, scopes: granted }) => {
+    const entity = await requireEntity(db)
+    const detail = await figureDetail(db, { report: b.report, line: b.line, from: date(b.from), to: date(b.to), basis: b.basis }, entity.fiscal_year_start)
+    const refunds = granted.includes(scopes.refund) ? await creditRefunds(db) : []
+    const invoices = granted.includes(scopes.invoice) ? new Map((await all(db, 'SELECT id,coalesce(credit_for,id) AS invoice FROM pt_invoices')).map(i => [i.id, i.invoice])) : new Map()
+    const fees = granted.includes(scopes.fee) ? new Set((await depositFees(db)).map(f => f.id)) : new Set()
+    const rows = detail.rows.map((r: Data) => {
+      const links = []
+      const by = r.settlement?.by
+      const invoice = r.record.kind === 'invoice' && invoices.get(r.record.id)
+      if (invoice) links.push(link('invoice', invoice))
+      if (granted.includes(scopes.payment) && by?.kind === 'payment') links.push(link('payment', by.id))
+      for (const refund of refunds) {
+        if (by ? by.kind === 'entry' && by.id === refund.journal_id : r.record.kind === 'invoice' && r.record.id === refund.credit_id)
+          links.push(link('refund', refund.id))
+      }
+      if (fees.has(r.entry.id)) links.push(link('fee', r.entry.id))
+      if (granted.includes(scopes.journal)) links.push(link('journal', r.entry.id))
+      if (granted.includes(scopes['bank-line'])) for (const line of r.bank) links.push(link('bank-line', line.id))
+      return { date: r.date, amount: r.amount, account: r.account.code, links }
+    })
+    return { result: { figure: detail.figure, total: detail.total, ties: detail.ties, currency: entity.book_currency, rows }, count: rows.length }
+  }),
+]

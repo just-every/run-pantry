@@ -133,7 +133,7 @@ async function correctionPlan(db: D1Database, actor: Actor, p: Data, selectedDat
       preparedBy: `agent:${p.agent_name}`, preparedKind: 'agent', proposalId: p.id, documentId: p.payload.documentId, lines }, actor.email)] }
   }
   const input = matchInput(p.payload)
-  const bankLines = await all(db, `SELECT posted_date FROM pt_bank_lines WHERE id IN (${input.bankLineIds.map(() => '?').join(',')})`, ...input.bankLineIds)
+  const bankLines = await all(db, `SELECT posted_date FROM pt_bank_lines WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(input.bankLineIds))
   const day = date(selectedDate ?? p.payload.date ?? [...bankLines.map(l => l.posted_date), ...input.create.map(i => i.date).filter(Boolean)].sort().at(-1), 'Correction date')
   const plan = await matchPlan(reading, actor, { ...input, create: input.create.map(i => ({ ...i, date: day })), proposalId: p.id })
   return { ...plan, day, dates: plan.entryIds.length ? [day] : [], lockDates: bankLines.map(l => l.posted_date) }
@@ -219,8 +219,8 @@ const decide: Command = { need: 'record', async run(c, b) {
 
 export const proposalCommands: Record<string, Command> = { 'proposal.preview': preview, 'proposal.decide': decide }
 
-export async function proposalsView(db: D1Database) {
-  const rows = await all(db, 'SELECT p.*, a.name AS agent_name FROM pt_proposals p JOIN pt_agents a ON a.id = p.agent_id ORDER BY CASE p.status WHEN \'proposed\' THEN 0 ELSE 1 END, p.created_at DESC, p.id LIMIT 200')
+export async function proposalsView(db: D1Database, agentId?: string) {
+  const rows = await all(db, 'SELECT p.*, a.name AS agent_name FROM pt_proposals p JOIN pt_agents a ON a.id = p.agent_id WHERE (? IS NULL OR p.agent_id = ?) ORDER BY CASE p.status WHEN \'proposed\' THEN 0 ELSE 1 END, p.created_at DESC, p.id', agentId ?? null, agentId ?? null)
   return rows.map(r => ({ ...r, payload: JSON.parse(r.payload), refs: JSON.parse(r.refs) }) as Data)
 }
 
@@ -242,7 +242,7 @@ export async function agentContext(c: Context, period?: string) {
     documents,
     billsMissingEvidence: await all(c.db, "SELECT b.id, b.reference, b.bill_date, b.total_cents, b.revision FROM pt_bills b WHERE b.status = 'posted' AND b.evidence_waived IS NULL AND NOT EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind = 'bill' AND d.linked_id = b.id)"),
     close: period ? await closeState(c.db, period) : null,
-    proposals: (await proposalsView(c.db)).filter(p => p.agent_id === c.actor.id),
+    proposals: await proposalsView(c.db, c.actor.id),
   }
 }
 

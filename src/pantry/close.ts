@@ -171,7 +171,8 @@ export async function lockPlan(db: D1Database, actor: Actor, id: string, note: s
       ? q("UPDATE pt_periods SET status = 'locked', locked_by = ?, locked_at = ?, revision = ? WHERE id = ? AND revision = ? AND status = 'open'", actor.email, now(), revision, id, state.period.revision)
       : q("INSERT INTO pt_periods (id, start_date, end_date, status, locked_by, locked_at, revision) VALUES (?, ?, ?, 'locked', ?, ?, ?)", id, state.start, state.end, actor.email, now(), revision),
     changed(),
-    approval(who(actor), 'period', id, state.period?.revision ?? 'new', 'lock', 'approved', note),
+    // Signed decisions are recorded by the door. Never create a native self-approval.
+    ...(actor.kind === 'agent' ? [] : [approval(who(actor), 'period', id, state.period?.revision ?? 'new', 'lock', 'approved', note)]),
     audit(who(actor), 'period.lock', 'period', id)]
 }
 

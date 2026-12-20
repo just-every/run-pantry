@@ -1,3 +1,4 @@
+import { creditRefunds, depositFees } from './deposit-evidence'
 import { recordEvidence } from './record-evidence'
 // The records behind report lines: what each posting came from, the documents
 // attached to it and the bank statement lines it was matched to, and one view
@@ -54,18 +55,29 @@ export async function attachments(db: D1Database) {
 
 /** Statement lines matched to ledger postings, by posting and by payment. */
 export async function bankMatches(db: D1Database) {
-  const rows = await all(db, `SELECT mp.journal_line_id, jl.entry_id, b.id, b.posted_date, b.description, b.amount_cents, s.id AS statement_id, s.document_id, ba.name AS bank, r.completed_at AS reconciled_at
+  const rows = await all(db, `SELECT mp.journal_line_id, jl.entry_id, b.id, b.posted_date, b.description, b.amount_cents, s.id AS statement_id, s.document_id, ba.name AS bank, r.id AS reconciliation_id, m.id AS match_id
     FROM pt_match_postings mp JOIN pt_matches m ON m.id = mp.match_id AND m.status = 'approved' JOIN pt_match_bank_lines mb ON mb.match_id = m.id AND mb.active = 1
     JOIN pt_bank_lines b ON b.id = mb.bank_line_id JOIN pt_statements s ON s.id = b.statement_id JOIN pt_bank_accounts ba ON ba.id = b.bank_account_id JOIN pt_journal_lines jl ON jl.id = mp.journal_line_id
-    LEFT JOIN pt_reconciliations r ON r.statement_id = s.id
+    LEFT JOIN pt_reconciliations r ON r.bank_account_id=b.bank_account_id AND EXISTS (
+      SELECT 1 FROM json_each(r.proof,'$.lines') item WHERE json_extract(item.value,'$.id')=b.id
+        AND json_extract(item.value,'$.match')=m.id)
     WHERE mp.active = 1 ORDER BY b.posted_date, b.id`)
-  const paymentJournal = new Map((await all(db, 'SELECT id, journal_id FROM pt_payments')).map(p => [p.id, p.journal_id]))
-  const allocated = await all(db, "SELECT target_kind, target_id, source_id FROM pt_allocations WHERE source_kind = 'payment'")
-  const view = (r: Data) => ({ id: r.id, date: r.posted_date, description: r.description, amount: r.amount_cents, bank: r.bank, statementDocumentId: r.document_id, reconciled: !!r.reconciled_at })
+  const paymentJournal = new Map((await all(db, `SELECT p.id, coalesce(d.journal_id, p.journal_id) AS journal_id
+    FROM pt_payments p LEFT JOIN pt_customer_deposits d ON d.id=p.customer_deposit_id WHERE p.reversal_id IS NULL`)).map(p => [p.id, p.journal_id]))
+  const allocated = await all(db, "SELECT target_kind, target_id, source_id FROM pt_allocations WHERE source_kind = 'payment' AND voided_by IS NULL")
+  const refunds = await creditRefunds(db)
+  const view = (r: Data) => ({ id: r.id, date: r.posted_date, description: r.description, amount: r.amount_cents, bank: r.bank, statementDocumentId: r.document_id, statementId: r.statement_id, matchId: r.match_id, reconciliationId: r.reconciliation_id, reconciled: !!r.reconciliation_id })
   const unique = (list: Data[]) => [...new Map(list.map(r => [r.id, view(r)])).values()]
   const forEntry = (entryId: string | undefined) => unique(rows.filter(r => r.entry_id === entryId))
   const forPayment = (paymentId: string) => forEntry(paymentJournal.get(paymentId))
+  function forDocument(kind: string, id: string) {
+    const journals = new Set(allocated.filter(a => a.target_kind === kind && a.target_id === id).map(a => paymentJournal.get(a.source_id)))
+    if (kind === 'invoice') for (const r of refunds) if (r.credit_id === id) journals.add(r.journal_id)
+    return unique(rows.filter(r => journals.has(r.entry_id)))
+  }
   return {
+    refunds,
+    forDocument,
     forPayment,
     forEntry,
     /** A posting's own bank match; for an invoice or bill, the bank lines of the payments applied to it; otherwise the
@@ -74,7 +86,7 @@ export async function bankMatches(db: D1Database) {
       const own = rows.filter(r => r.journal_line_id === lineId)
       if (own.length) return unique(own)
       if (record.kind !== 'invoice' && record.kind !== 'bill') return forEntry(entryId)
-      return unique(allocated.filter(a => a.target_id === record.id).flatMap(a => rows.filter(r => r.entry_id === paymentJournal.get(a.source_id))))
+      return forDocument(record.kind, record.id)
     },
   }
 }
@@ -97,12 +109,22 @@ async function recordData(db: D1Database, kind: string, id: string) {
     const links = applied.map(a => a.source_id === id ? ref('invoice', a.target_id, `${(a.amount_cents / 100).toFixed(2)} applied ${a.allocation_date}`)
       : ref(a.source_kind === 'credit' ? 'invoice' : 'payment', a.source_id, `${(a.amount_cents / 100).toFixed(2)} applied ${a.allocation_date}${a.reversal_id ? ' (payment reversed)' : ''}`))
     if (i.credit_for) links.unshift(ref('invoice', i.credit_for, 'Invoice this credit is for'))
+    const related = bank.refunds.filter(r => r.invoice_id === id || r.credit_id === id)
+    for (const r of related) {
+      if (r.credit_id !== id && !links.some(l => l.id === r.credit_id)) links.push(ref('invoice', r.credit_id, 'Refunded credit'))
+      links.push(ref('entry', r.journal_id, 'Posted refund'))
+    }
+    const evidence = bank.forDocument(kind, id)
+    const lineIds = new Set(evidence.map(l => l.id))
+    if (lineIds.size) for (const f of await depositFees(db)) {
+      if (lineIds.has(f.bank_line_id) && !links.some(l => l.id === f.id)) links.push(ref('entry', f.id, 'Fee for the whole deposit match'))
+    }
     const payments = applied.filter(a => a.source_kind === 'payment').map(a => a.source_id)
     return { kind, id, sourceKind: i.kind, title: labels.label('invoice', id), date: i.issue_date, status: i.status, total: i.total_cents, open: i.open_cents,
       lines: i.lines.map((l: Data) => ({ description: l.description, amount: l.amount_cents, tax: l.tax_cents, taxCode: l.tax_code === 'exempt' ? 'Exempt' : taxNames.get(l.tax_code) ?? '' })),
       entries: [await entryView(db, i.journal_id),await entryView(db,i.void_reversal_id)].filter(Boolean), links,
       documents: docs.forRecords([{ kind: 'invoice', id }, ...(i.journal_id ? [{ kind: 'entry' as const, id: i.journal_id }] : []), ...payments.map(p => ({ kind: 'payment' as const, id: p }))]),
-      bank: payments.flatMap(p => bank.forPayment(p)) }
+      bank: evidence }
   }
   if (kind === 'bill') {
     const b = await bill(db, id)
@@ -112,7 +134,7 @@ async function recordData(db: D1Database, kind: string, id: string) {
       entries: [await entryView(db, b.journal_id)].filter(Boolean),
       links: applied.map(a => ref(a.source_kind === 'credit' ? 'entry' : 'payment', labels.vendorCreditEntries.get(a.source_id) ?? a.source_id, `${(a.amount_cents / 100).toFixed(2)} applied ${a.allocation_date}${a.reversal_id ? ' (payment reversed)' : ''}`)),
       documents: docs.forRecords([{ kind: 'bill', id }, ...(b.journal_id ? [{ kind: 'entry' as const, id: b.journal_id }] : []), ...applied.map(a => ({ kind: 'payment' as const, id: a.source_id }))]),
-      evidenceWaived: b.evidence_waived, bank: applied.flatMap(a => bank.forPayment(a.source_id)) }
+      evidenceWaived: b.evidence_waived, bank: bank.forDocument(kind, id) }
   }
   if (kind === 'payment') {
     const p = await one(db, 'SELECT p.*, b.name AS bank_name FROM pt_payments p JOIN pt_bank_accounts b ON b.id = p.bank_account_id WHERE p.id = ?', id)
@@ -129,7 +151,8 @@ async function recordData(db: D1Database, kind: string, id: string) {
     JOIN pt_currency_documents d ON d.id = x.document_id WHERE x.journal_id = ? OR x.reversal_id = ?`, id, id)
   const source = e.source_kind === 'reversal' ? ref('entry', e.source_id, 'The entry this reverses')
     : labels.vendorCreditEntries.has(e.source_id) ? null : ['invoice', 'credit'].includes(e.source_kind) ? ref('invoice', e.source_id, 'Source record') : e.source_kind === 'bill' ? ref('bill', e.source_id, 'Source record') : e.source_kind === 'payment' ? ref('payment', e.source_id, 'Source record') : null
-  const links = [source, e.reversed_by_id ? ref('entry', e.reversed_by_id, 'Reversed by') : null,
+  const refund = bank.refunds.find(r => r.journal_id === id)
+  const links = [source, refund ? ref('invoice', refund.credit_id, 'Refunded credit') : null, e.reversed_by_id ? ref('entry', e.reversed_by_id, 'Reversed by') : null,
     revaluation ? ref('bill', revaluation.bill_id, 'Bill used for the exchange revaluation') : null].filter(Boolean)
   return { kind, id, title: labels.label('entry', id), date: e.entry_date, status: e.status, total: e.lines.reduce((s: number, l: Data) => s + l.debit_cents, 0),
     lines: [], entries: [await entryView(db, id)], links,

@@ -25,7 +25,7 @@ export function Agents() {
   if (!data) return <Loading error={error} what="agent work" />
   const waiting = data.proposals.filter((p: D) => p.status === 'proposed'), decided = data.proposals.filter((p: D) => p.status !== 'proposed')
   return <>
-    <PageHead title="Agent work" lead="Your agent prepares; a person approves. Approval re-checks every record the agent cited, the period lock and your role." />
+    <PageHead title="Agent work" lead="Review local proposals here. Approval rechecks the cited records, the period lock and your role. Signed Business work follows company policy." />
     <TaxReadiness />
     {!waiting.length && <Card title="Nothing waiting" className="empty-card"><Empty><p>No proposals are waiting. {shared.state.actor.can.owner ? 'Create an agent token in Settings › Agent access, then follow Agent work in the Pantry docs.' : ''}</p></Empty></Card>}
     {waiting.map((p: D) => <Card key={p.id} title={<><Icon name="agent" /> {KIND[p.kind]} from {p.agent_name}</>} actions={<Chip tone="agent">Proposed</Chip>}>

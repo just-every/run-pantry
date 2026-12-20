@@ -74,7 +74,13 @@ Writes: `POST /api/pantry/command/:action` with a JSON object.
   native invoice list with columns named `custom:<key>`.
   `GET /api/pantry/invoice-documents/:id/pdf` returns the customer document.
 
-## Agents: `/api/pantry/agent/*`
+## Signed Business bookkeeping at `/mcp`
+
+Use a Business-issued credential with explicit consent and the [scope for each tool](docs/agents.md). Send JSON-RPC `tools/list`, `tools/call`, `resources/templates/list` and `resources/read` by POST. Check the decision and error metadata even on HTTP 200. Use a stable `idempotency_key` per intended write. A policy hold returns `approval_required`. After an owner decision at `/agents`, repeat the exact call to read the outcome. Retrospective review leaves the completed operation in place.
+
+For a net deposit, read `pantry://statement/{id}` with statement, bank-line and journal grants. Pass its line and posting IDs to `pantry.match.record`. Supply any missing fee as a decimal amount with an expense account. `pantry.reconciliation.complete` recomputes the proof. Compare `pantry.report.inspect` with `GET /api/pantry/reports/detail` using the same report, line, dates and basis. Amounts in evidence and policy facts are minor units. The [evidence guide](docs/agent-work.md) lists each destination grant.
+
+## Proposal agents at `/api/pantry/agent/*`
 
 `Authorization: Bearer pantry_agent_…` (the token the owner created; only its hash is stored). An agent cannot use the people routes above.
 

@@ -23,7 +23,7 @@ export function Owner() {
 export function Agents() {
   const { state, reload } = useShared(), [token, setToken] = useState<D | null>(null)
   return <Card title={<><Icon name="agent" /> Agent access</>}>
-    <p>An agent reads your books through its token and files proposals. A person approves each one; agents never post, approve or lock.</p>
+    <p>Tokens created here only prepare proposals for a person to decide. For delegated posting and close, review your Business policy in <a href="/agents">Agents</a>.</p>
     {token && <div className="callout callout-warn" role="status"><strong>Copy this token now — it is shown once.</strong><code className="token">{token.token}</code><span>Give it to {token.name}; it is that agent's key to these books.</span>
       <details className="setup-steps"><summary>Set up the agent with its token</summary><p className="hint">The agent reads the token from <code>PANTRY_AGENT_TOKEN</code>.</p></details></div>}
     <Table heads={['Agent', 'Created', 'Status', '']} empty="No agents yet.">

@@ -156,7 +156,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 #### PAN-06 — Payments recorded from outside Pantry
 
-**Requirement.** A person records a payment received or made outside Pantry (check, wire, Zelle, cash, a provider Pantry is not connected to) against a bank account and allocates it, wholly or partly, to open invoices or bills; unapplied money stays visible as a credit. Recording moves no funds. Reversing a payment reopens what it paid. Provider-backed collection and bill pay are PAY-001 and BILLPAY-001. Paying bills from a credit card or line of credit is BILL-003.
+**Requirement.** A person records a payment received or made outside Pantry (check, wire, Zelle, cash, a provider Pantry is not connected to) against a bank account and allocates it, wholly or partly, to open invoices or bills; unapplied money stays visible as a credit. Recording moves no funds. Reversing a payment reopens what it paid. Provider-backed collection and bill pay are PAY-001 and BILLPAY-001. Paying bills from a credit card or line of credit is BILL-003. A signed bookkeeper with the corresponding grant may record an outside receipt, reverse a signed receipt or record a completed outside refund of an issued credit. These operations move no funds and approve no provider request.
 
 **Acceptance.**
 1. Record outside payments in both directions against a bank account and allocate them wholly or partly to open invoices and bills.
@@ -165,7 +165,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 #### PAN-07 — Statement import
 
-**Requirement.** A person imports a CSV or OFX (QFX, QBO) bank statement for a named bank account. OFX must name that account; a CSV is confirmed by its last four digits. Re-importing the same file adds nothing; an overlapping download adds only new lines; a statement in the other format overlapping the same days is refused. The original file is kept. This remains the path for any account without a live feed and for history before a feed's reach (BANK-002).
+**Requirement.** A person imports a CSV or OFX (QFX, QBO) bank statement for a named bank account. OFX must name that account; a CSV is confirmed by its last four digits. Re-importing the same file adds nothing; an overlapping download adds only new lines; a statement in the other format overlapping the same days is refused. The original file is kept. This remains the path for any account without a live feed and for history before a feed's reach (BANK-002). Signed imports require a separate grant and sensitive policy. Import alone cannot match or post. A signed correction checks the unreconciled original and retains the reason.
 
 **Acceptance.**
 1. Import CSV and OFX, including QFX and QBO, for the named bank account; OFX names that account and CSV requires its last four.
@@ -183,7 +183,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 #### PAN-09 — Reconciliation
 
-**Requirement.** A statement reconciles only when its opening follows the last reconciled closing, its lines account for the change in balance, every line is matched, and the ledger's bank balance less items not yet on a statement equals the closing balance. Every remaining difference is listed; a completed reconciliation stores its proof and freezes its matches. Balances typed wrongly from a statement can be corrected, with a reason, before reconciliation.
+**Requirement.** A statement reconciles only when its opening follows the last reconciled closing, its lines account for the change in balance, every line is matched, and the ledger's bank balance less items not yet on a statement equals the closing balance. Every remaining difference is listed; a completed reconciliation stores its proof and freezes its matches. Balances typed wrongly from a statement can be corrected, with a reason, before reconciliation. The signed completion and undo grants are independent. A surviving proof continues to bind a match across statements.
 
 **Acceptance.**
 1. Refuse reconciliation until the opening follows the last closing, the lines explain the balance change, every line is matched and the bank ledger less outstanding items equals the statement closing.
@@ -192,7 +192,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 #### PAN-10 — Journals
 
-**Requirement.** A person prepares a balanced manual entry, optionally citing a document; someone else with the post grant posts the exact revision they reviewed. Preparer, poster and approval are kept. Control accounts post only through invoices, bills and payments.
+**Requirement.** A person prepares a balanced manual entry, optionally citing a document; someone else with the post grant posts the exact revision they reviewed. Preparer, poster and approval are kept. Control accounts post only through invoices, bills and payments. A separate signed posting grant permits a new balanced entry under company policy. The native audit records the agent, sponsor, operation and any actual approvers. This route cannot approve an existing draft.
 
 **Acceptance.**
 1. Prepare a balanced manual journal, optionally citing a document, and have another post-grant holder post the exact reviewed revision.
@@ -200,7 +200,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 #### PAN-11 — Reversal
 
-**Requirement.** A person with the post grant corrects a posted entry with a dated reversal linked both ways. Both entries stay in the ledger; an invoice is corrected by a credit instead; a matched posting must be unmatched first.
+**Requirement.** A person with the post grant corrects a posted entry with a dated reversal linked both ways. Both entries stay in the ledger; an invoice is corrected by a credit instead; a matched posting must be unmatched first. A signed reversal grant covers manual postings and requires a reason. The company decides the commitment and the same lock and match checks apply.
 
 **Acceptance.**
 1. Make a dated reversal as a post-grant holder and read its links in both directions while both entries remain in the ledger.
@@ -216,7 +216,7 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 #### PAN-13 — Close and lock
 
-**Requirement.** A period's checklist calculates whether every bank account is reconciled through month end, nothing is left unposted, bills have evidence, subledgers agree with control accounts, the trial balance balances, no agent proposal waits and every question Pantry asked about the month is answered (PAN-18); review tasks are completed by named people. Someone with the lock grant locks the month. A reopening is requested with a reason and approved by a different person holding the reopen grant.
+**Requirement.** A period's checklist calculates whether every bank account is reconciled through month end, nothing is left unposted, bills have evidence, subledgers agree with control accounts, the trial balance balances, no agent proposal waits and every question Pantry asked about the month is answered (PAN-18); ordinary review tasks identify the person or authorized Business agent who completed them. Requested accountant judgments keep their own review. A separate lock grant and a ready checklist are required to lock the month. A reopening is requested with a reason and approved by a different person holding the reopen grant.
 
 **Acceptance.**
 1. Read a close checklist covering every bank reconciliation through month end, unposted work, bill evidence, subledger/control ties, balanced trial balance, unanswered proposals and questions, and named review tasks.
@@ -239,7 +239,9 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 **Acceptance.**
 1. Under the held company policy for standard and commitment calls, an agent reads scoped unmatched lines, postings, untrusted documents and close status, then prepares a match, document-cited journal with quoted passages, close exceptions or an entry-cited variance explanation.
-2. Under that policy a person approves or rejects the prepared revision; changed sources make it stale and the period and posting grant are rechecked before an effect.
+2. Under that policy a person approves or rejects the prepared revision. Changed sources make it stale and the period and posting grant are rechecked before an effect.
+3. With consent and an explicit grant for each signed action, apply autonomous, retrospective review, approval or blocked policy. Preserve proposal-only credentials, require the owner sponsor and deny revoked or stopped access before replay.
+4. Trace a signed receipt, credit refund, matched fee and net deposit through scoped resources and native cash and accrual figures after reimport. Preserve balanced journals and the period lock.
 
 #### PAN-16 — Move in from QuickBooks Online or Xero exports
 
@@ -1784,11 +1786,13 @@ Each row declares possible classes, decided per call from its arguments, current
 
 - **live:** changes to a running broker, hosted mail route, public service or schedule configuration, naming the service.
 
+The tool column names the target catalogue. The Today column identifies available operations, including partial coverage. The [signed registry](docs/agents.md) lists current names, grants and policy classes. The native proposal API remains a separate permission.
+
 | Tool | Does | Core clauses | Risk class | Today |
 
 | --- | --- | --- | --- | --- |
 
-| `pantry.pan.set_up_the_business_01` | Set up the business | PAN-01 | standard or commitment or access or sensitive | No MCP tool |
+| `pantry.pan.set_up_the_business_01` | Set up the business | PAN-01 | standard or commitment or access or sensitive | `pantry.setup.status` |
 
 | `pantry.pan.chart_of_accounts_and_02` | Chart of accounts and opening balances | PAN-02 | standard or commitment or sensitive | No MCP tool |
 
@@ -1798,31 +1802,31 @@ Each row declares possible classes, decided per call from its arguments, current
 
 | `pantry.pan.bills_and_evidence_05` | Bills and evidence | PAN-05 | standard or commitment or sensitive | No MCP tool |
 
-| `pantry.pan.payments_recorded_from_outside_06` | Payments recorded from outside Pantry | PAN-06 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.payments_recorded_from_outside_06` | Payments recorded from outside Pantry | PAN-06 | standard or commitment or sensitive | `pantry.receipt.record`, `pantry.receipt.reverse`, `pantry.refund.record` |
 
-| `pantry.pan.statement_import_07` | Statement import | PAN-07 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.statement_import_07` | Statement import | PAN-07 | standard or commitment or sensitive | `pantry.statement.import`, `pantry.statement.correct` |
 
-| `pantry.pan.matching_08` | Matching | PAN-08 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.matching_08` | Matching | PAN-08 | standard or commitment or sensitive | `pantry.match.record`, `pantry.match.undo` |
 
-| `pantry.pan.reconciliation_09` | Reconciliation | PAN-09 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.reconciliation_09` | Reconciliation | PAN-09 | standard or commitment or sensitive | `pantry.statement.inspect`, `pantry.reconciliation.complete` |
 
-| `pantry.pan.journals_10` | Journals | PAN-10 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.journals_10` | Journals | PAN-10 | standard or commitment or sensitive | `pantry.journal.record` |
 
-| `pantry.pan.reversal_11` | Reversal | PAN-11 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.reversal_11` | Reversal | PAN-11 | standard or commitment or sensitive | `pantry.journal.reverse` |
 
-| `pantry.pan.reports_12` | Reports | PAN-12 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.reports_12` | Reports | PAN-12 | standard or commitment or sensitive | `pantry.report.inspect` |
 
-| `pantry.pan.close_and_lock_13` | Close and lock | PAN-13 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.close_and_lock_13` | Close and lock | PAN-13 | standard or commitment or sensitive | `pantry.close.prepare`, `pantry.close.inspect`, `pantry.close.task`, `pantry.period.lock` |
 
 | `pantry.pan.leave_with_the_books_14` | Leave with the books | PAN-14 | standard or commitment or sensitive | No MCP tool |
 
-| `pantry.pan.agent_preparation_15` | Agent preparation | PAN-15 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.agent_preparation_15` | Agent preparation | PAN-15 | standard or commitment or sensitive | `pantry.books.inspect` |
 
 | `pantry.pan.move_in_from_quickbooks_16` | Move in from QuickBooks Online or Xero exports | PAN-16 | standard or external or commitment or gated or access or security or sensitive | No MCP tool |
 
 | `pantry.pan.receipts_caught_read_and_17` | Receipts caught, read and attached | PAN-17 | standard or external or sensitive or commitment | No MCP tool |
 
-| `pantry.pan.pantry_asks_about_what_18` | Pantry asks about what doesn't add up | PAN-18 | standard or external or commitment or sensitive | No MCP tool |
+| `pantry.pan.pantry_asks_about_what_18` | Pantry asks about what doesn't add up | PAN-18 | standard or external or commitment or sensitive | `pantry.investigation.inspect` |
 
 | `pantry.pan.stripe_payouts_book_themselves_19` | Stripe payouts book themselves | PAN-19 | standard or external or commitment or access or security or sensitive | No MCP tool |
 
@@ -1840,7 +1844,7 @@ Each row declares possible classes, decided per call from its arguments, current
 
 | `pantry.bank.direct_business_bank_and_006` | Direct business-bank and spend-platform connections | BANK-006 | standard or external or commitment or gated or access or security or sensitive | No MCP tool |
 
-| `pantry.bank.undo_a_reconciliation_007` | Undo a reconciliation | BANK-007 | standard or commitment or sensitive | No MCP tool |
+| `pantry.bank.undo_a_reconciliation_007` | Undo a reconciliation | BANK-007 | standard or commitment or sensitive | `pantry.reconciliation.undo` |
 
 | `pantry.rule.one_review_queue_for_001` | One review queue for every new line | RULE-001 | standard or commitment | No MCP tool |
 
@@ -2380,8 +2384,8 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 19 | 0 | 20 |
-| Target and push further | 23 | 98 | 20 | 141 |
-| All | 24 | 117 | 20 | 161 |
+| Target and push further | 23 | 101 | 17 | 141 |
+| All | 24 | 120 | 17 | 161 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2399,7 +2403,7 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 | `PAN-12` | Reports | published | partial | `src/pantry/reports.ts`, `tests/api/close.test.mjs` | Asserted: Trial balance agrees to posted lines; Profit and loss totals. Unasserted: Prior-year earnings and each running balance are not all read back in the cited report set. |
 | `PAN-13` | Close and lock | published | partial | `src/pantry/close.ts`, `src/pantry/questions/close.ts`, `migrations/core/0014_pantry.sql`, `tests/api/close.test.mjs`, `tests/api/questions.test.mjs` | Asserted: Missing bank/evidence checks and all-ready transition; Month locks. Unasserted: Every named checklist category and named reviewer, beyond the all-ready status. Unasserted: Every agent/financial refusal and unchanged state; the helper refusal assertion is outside old Evidence. Unasserted: Reopening reason read-back. |
 | `PAN-14` | Leave with the books | published | partial | `src/pantry/package.ts`, `tests/api/close.test.mjs`, `tests/restore/restore.test.mjs`, `tests/restore/business-authority.mjs` | A fresh owner claim requires new Business settings and policy before agent access. Unfinished agent approvals expire. Asserted: Entity, close state and report agreement; Reconciled bank closing balances. Unasserted: Every listed package field, notably notes and monthly/year-to-date report distinctions, is not individually asserted. Unasserted: Fresh restored books equal original (the assertion moved to tests/restore/journey.mjs outside the old cited Evidence). Unasserted: Exact original document bytes and move-in journal equality require separate outcome reads beyond this snapshot. Unasserted: Starting over restores the same books (the assertion moved to tests/restore/journey.mjs outside the old cited Evidence). Unasserted: Unbalanced archive and existing-destination refusals; exact CLI assertions are reviewed separately and are not inferred from successful restore. Unasserted: Credential tables are excluded from the actual archive (the assertion moved to tests/restore/journey.mjs outside the old cited Evidence). Unasserted: Credential-only and pending-delivery rows absent (the assertions moved to tests/restore/journey.mjs outside the old cited Evidence). |
-| `PAN-15` | Agent preparation | published | partial | `src/pantry/proposals.ts`, `scripts/pantry-agent.mjs`, `tests/api/agent.test.mjs` | Asserted: Untrusted document context; Match proposal state. Unasserted: Quoted passages and every requested context field are not read back as a complete set. Unasserted: Rejection, posting grant and locked-effect assertions in the exact held-policy path are incomplete in the old cited file. |
+| `PAN-15` | Agent preparation | published | partial | `src/pantry/proposals.ts`, `scripts/pantry-agent.mjs`, `tests/api/agent.test.mjs`, `src/pantry/agent-door/authority.ts`, `tests/api/bookkeeping-journeys.mjs` | Signed review, autonomous posting, grant narrowing, revocation, Stop, retained replay and deposit proof on both bases. Asserted: Untrusted document context; Match proposal state. Unasserted: Quoted passages and every requested context field are not read back as a complete set. Unasserted: Rejection, posting grant and locked-effect assertions in the exact held-policy path are incomplete in the old cited file. |
 | `PAN-16` | Move in from QuickBooks Online or Xero exports | published | partial | `src/pantry/cutover/`, `src/ui/move-in-xero.tsx`, `tests/api/move-in.test.mjs` | Asserted: Counts and cutover date; Refused reason and missing documents. Unasserted: Every omission from both seven/six-file formats. Unasserted: Every unique control and bank-statement tie asserted individually rather than checks.every. Unasserted: Import journal and all original files read back. Unasserted: Each carried file’s exact bytes and undo absence require their own linked-file assertions. Unasserted: Owner continuity and missing-state assertions reside in tests/api/oauth-return.test.mjs, outside the old PAN-16 Evidence set. |
 | `PAN-17` | Receipts caught, read and attached | published | partial | `src/pantry/receipts/`, `src/pantry/documents.ts`, `src/ui/receipts.tsx`, `migrations/core/0019_receipts.sql`, `tests/api/receipts.test.mjs` | Asserted: Photo original bytes and hash; Whole forwarded email and PDF bytes. Unasserted: Every uploaded/saved format’s custody is not independently asserted as a format matrix. Unasserted: Expense account and no-key/manual-path outcomes need their specific assertions, not a successful model response. Unasserted: Posted receipt attach route and all four target families with confirmation are not all read back as one evidenced set. Unasserted: Rule uniqueness and recorded waiver reason read-back. Unasserted: Entry, report drill-down and general-ledger CSV all open the same receipt. |
 | `PAN-18` | Pantry asks about what doesn't add up | published | partial | `src/pantry/questions/`, `src/ui/questions.tsx`, `migrations/core/0021_books_questions.sql`, `tests/api/questions.test.mjs` | Asserted: Unfiled and missing-receipt findings; Unmatched deposit amount. Unasserted: Hourly schedule, duplicate cases and balance-difference findings as a complete set. Unasserted: Daily question bound and all attachment reply outcomes. Unasserted: Recorded-grant refusals, waiver reason and automatic-resolution explanation are not all asserted in old cited files. |
@@ -2541,8 +2545,8 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 | `AGENT-009` | Tax readiness all year | push-further | partial | `tests/api/agent.test.mjs`, `tests/app/app.test.mjs` | Unasserted: W-9 proposal, 85-percent nexus signal, reminders, deadline authority and complete year-end/open-question package are asserted in tests/api/w9-journey.mjs and tests/app/w9-request-journey.mjs; neither is in AGENT-009’s old Evidence set. |
 | `AGENT-010` | Agent governance | push-further | partial | `src/pantry/access.ts`, `src/pantry/proposals.ts`, `src/pantry/questions/model.ts`, `src/pantry/receipts/settings.ts`, `tests/api/agent.test.mjs` | Existing held-company-policy evidence: Owner-issued, revocable tokens can only read context and file proposals; Pantry's own reading uses the installation's sealed Anthropic or OpenAI-compatible key and treats documents and replies as untrusted; Base's ai module, per-agent permissions and data scope, the USD spending limit, rate limits, a full agent read log and the stop switch do not exist. The company’s policy must decide future tool calls by their declared classes; the current bounded behavior supplies no product disposition. |
 | `AGENT-011` | Tax-readiness reminders by email and calendar | push-further | partial | `tests/api/agent.test.mjs`, `tests/restore/restore.test.mjs`, `tests/app/app.test.mjs` | Existing held-company-policy evidence: owner-only approval of each immutable recipient list and generated wording, explicit audited consent, sticky per-vendor opt-out, ten messages per batch and twenty-five per UTC day shared by form and tax messages, no automatic resend, current source and consent checked at send, and restored consent disabled. Erasure removes private deadline text and cancels affected pending batches; cancelled sends cannot resume. W-9 messages create a fresh TAXFORM-003 one-use hashed link with fourteen-day expiry; no TIN enters batch records, audit, exports, mail bodies or URLs. Gap: Google and Microsoft calendar connections are not implemented. Calendar delivery is an explicitly approved standard ICS download with a one-day display alarm and estimates clearly labelled, using active recorded deadlines only. Mail goes only to the owner after opt-in and exact batch approval. No payment or filing is authorized; no live provider receipt is claimed. The company’s policy must decide future tool calls by their declared classes; the current bounded behavior supplies no product disposition. The adopted ct ruling changes no status; remaining engineering and provider-outcome proof is owed. |
-| `SURFACE-001` | Accounting registry and specialist coverage | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
-| `SURFACE-002` | Accounting content and financial classes | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
-| `SURFACE-003` | Authority, custody and running-service classes | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |
-| `SURFACE-004` | Accounting records, changes and handoffs | target | partial | `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/integrations.test.mjs`, `tests/api/mcp-invoice-evidence.mjs` | A connected MCP bookkeeper can follow an invoice number through allocated payments, advances and refunded credits to matched bank lines, deposit fees, completed reconciliations and closing-month locks. Separate read scopes gate each resource and its links. The same deposit and postings survive statement reimport and a Worker restart. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved. |
+| `SURFACE-001` | Accounting registry and specialist coverage | target | partial | `src/pantry/agent-door/index.ts`, `tests/api/bookkeeping-journeys.mjs` | The declared tools, scopes, classes, templates and signed journey cover bookkeeping through close. Full catalogue and browser parity remain open. |
+| `SURFACE-002` | Accounting content and financial classes | target | partial | `src/pantry/agent-door/tools.ts`, `tests/api/bookkeeping-journeys.mjs` | Signed writes classify the actual internal value and affected records. The held journey checks the approval boundary and standard review. Provider actions and external disclosure remain outside this proof. |
+| `SURFACE-003` | Authority, custody and running-service classes | target | partial | `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/bookkeeping-journeys.mjs` | Statement file import includes sensitive. Masked investigation requires explicit grants and each destination scope. The original resource grants keep their sensitive decision. Authority and service changes remain outside this proof. |
+| `SURFACE-004` | Accounting records, changes and handoffs | target | partial | `src/pantry/agent-door/invoice-evidence.ts`, `tests/api/integrations.test.mjs`, `tests/api/mcp-invoice-evidence.mjs`, `src/pantry/records.ts`, `src/pantry/report-sources.ts`, `tests/api/bookkeeping-journeys.mjs` | Signed net deposits retain the fee, receipt, refund and exact reconciliation proof on cash and accrual drilldowns. A connected MCP bookkeeper can follow an invoice number through allocated payments, advances and refunded credits to matched bank lines, deposit fees, completed reconciliations and closing-month locks. Separate read scopes gate each resource and its links. The same deposit and postings survive statement reimport and a Worker restart. Bill and document resources, typed accounting changes and webhook identity, and same-record W-9 handoff remain unproved. |
 | `SURFACE-005` | A stranger bookkeeper completes a seeded week | target | missing |  | No Pantry MCP registry and risk-policy conformance journey prove these accounting deltas yet. |

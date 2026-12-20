@@ -25,12 +25,13 @@ export async function runStanding(db:D1Database,lineIds?:string[]){
  const active=await rules(db),lines=await all(db,`SELECT l.* FROM pt_bank_lines l WHERE l.removed_at IS NULL AND l.excluded_at IS NULL AND l.rules_off=0 AND NOT EXISTS(SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id=l.id AND m.active=1) AND NOT EXISTS(SELECT 1 FROM pt_agent_actions a WHERE a.bank_line_id=l.id) ${lineIds?'AND l.id IN(SELECT value FROM json_each(?))':''} ORDER BY l.posted_date,l.id`,...(lineIds?[JSON.stringify(lineIds)]:[]))
  const deposits=await depositProposals(db,lines),recorded=await recordedPaymentCandidates(db,lines);let filed=0
  for(const line of lines){
-  if(filed>=200)break
   if(deposits[line.id]||recorded[line.id]?.length)continue
   const rule=active.find(r=>ruleMatches(r,line));if(!rule||rule.mode!=='suggest')continue
   const payee=normalize(line.payee||line.description),permission=permissions.find(p=>p.rule_id===rule.id&&p.rule_revision===rule.revision&&p.bank_account_id===line.bank_account_id&&p.payee===payee&&Math.abs(line.amount_cents)<=p.max_cents)
   if(!permission)continue
-  try{await run(db,await fileStatements(db,rule,line,{actor:system,authority:guard('EXISTS(SELECT 1 FROM pt_agent_permissions WHERE id=? AND revision=? AND active=1)',permission.id,permission.revision),permission}));filed++}
+  try{await run(db,await fileStatements(db,rule,line,{actor:system,authority:guard(`EXISTS(SELECT 1 FROM pt_agent_permissions p
+    JOIN oa_operators o ON o.id=p.owner_id AND o.role='owner' AND o.status='active'
+    WHERE p.id=? AND p.revision=? AND p.active=1)`,permission.id,permission.revision),permission}));filed++}
   catch(e){if(!(e instanceof Fault&&e.status===409))throw e}
  }
  return {filed}

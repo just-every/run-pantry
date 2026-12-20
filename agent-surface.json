@@ -2,35 +2,150 @@
   "schema": "rer-agent-surface/1",
   "seed": "pantry",
   "specialist": "bookkeeper",
-  "capabilities": [
-    "tools",
-    "policy",
-    "pause",
-    "audit",
-    "idempotency",
-    "resources"
-  ],
+  "capabilities": ["tools", "policy", "pause", "audit", "idempotency", "resources"],
   "tools": [
     {
       "name": "pantry.setup.status",
       "scope": "setup:read",
       "readOnly": true,
-      "classes": [
-        "standard"
-      ],
-      "clauses": [
-        "PAN-01"
-      ]
-    }
-  ],
-  "notTools": [
+      "classes": ["standard"],
+      "clauses": ["PAN-01"]
+    },
     {
-      "clauses": [
-        "PAN-15"
-      ],
-      "reason": "screen"
+      "name": "pantry.books.inspect",
+      "scope": "books:inspect",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-15"]
+    },
+    {
+      "name": "pantry.investigation.inspect",
+      "scope": "investigations:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-18"]
+    },
+    {
+      "name": "pantry.receipt.record",
+      "scope": "receipts:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-06"]
+    },
+    {
+      "name": "pantry.receipt.reverse",
+      "scope": "receipts:reverse",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-06"]
+    },
+    {
+      "name": "pantry.refund.record",
+      "scope": "refunds:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-06"]
+    },
+    {
+      "name": "pantry.journal.record",
+      "scope": "journals:post",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-10"]
+    },
+    {
+      "name": "pantry.journal.reverse",
+      "scope": "journals:reverse",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-11"]
+    },
+    {
+      "name": "pantry.statement.import",
+      "scope": "statements:import",
+      "readOnly": false,
+      "classes": ["standard", "sensitive"],
+      "clauses": ["PAN-07"]
+    },
+    {
+      "name": "pantry.statement.correct",
+      "scope": "statements:correct",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-07"]
+    },
+    {
+      "name": "pantry.statement.inspect",
+      "scope": "statements:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-09"]
+    },
+    {
+      "name": "pantry.match.record",
+      "scope": "matches:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-08"]
+    },
+    {
+      "name": "pantry.reconciliation.complete",
+      "scope": "reconciliations:complete",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-09"]
+    },
+    {
+      "name": "pantry.reconciliation.undo",
+      "scope": "reconciliations:undo",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["BANK-007"]
+    },
+    {
+      "name": "pantry.match.undo",
+      "scope": "matches:undo",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-08"]
+    },
+    {
+      "name": "pantry.report.inspect",
+      "scope": "reports:inspect",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-12"]
+    },
+    {
+      "name": "pantry.close.prepare",
+      "scope": "close:prepare",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-13"]
+    },
+    {
+      "name": "pantry.close.inspect",
+      "scope": "close:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-13"]
+    },
+    {
+      "name": "pantry.close.task",
+      "scope": "close:task",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-13"]
+    },
+    {
+      "name": "pantry.period.lock",
+      "scope": "periods:lock",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-13"]
     }
   ],
+  "notTools": [],
   "resources": [
     "pantry://invoice/{id}",
     "pantry://payment/{id}",
@@ -38,25 +153,287 @@
     "pantry://fee/{id}",
     "pantry://bank-line/{id}",
     "pantry://reconciliation/{id}",
-    "pantry://period/{id}"
+    "pantry://period/{id}",
+    "pantry://statement/{id}",
+    "pantry://journal/{id}"
   ],
-  "witness": {
-    "tool": "pantry.setup.status",
-    "args": {}
-  },
+  "witness": {"tool": "pantry.setup.status", "args": {}},
   "journey": [
     {
       "id": "setup-status",
       "tool": "pantry.setup.status",
       "args": {},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "books-inspect",
+      "tool": "pantry.books.inspect",
+      "args": {},
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "investigation-inspect",
+      "tool": "pantry.investigation.inspect",
+      "args": {"period": "2026-10", "asOf": "2026-10-31"},
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "receipt-record",
+      "tool": "pantry.receipt.record",
+      "args": {
+        "invoiceId": {"$fixture": "books", "pointer": "/sale"},
+        "date": "2026-10-02",
+        "amount": "10",
+        "bankAccountId": {"$fixture": "books", "pointer": "/bank"},
+        "reference": "Outside receipt"
+      },
       "expect": [
+        {"class": "standard"},
         {
-          "class": "standard",
-          "facts": {
-            "measure": 1
+          "class": "commitment",
+          "facts": {"measure": 1000, "currency": "USD", "counterparty": "internal"}
+        }
+      ],
+      "resource": {
+        "uriTemplate": "pantry://payment/{id}",
+        "state": {
+          "record": {
+            "id": {"$from": "receipt-record", "pointer": "/id"},
+            "amount_cents": 1000,
+            "direction": "received"
           }
         }
+      }
+    },
+    {
+      "id": "receipt-reverse",
+      "tool": "pantry.receipt.reverse",
+      "args": {
+        "paymentId": {"$from": "receipt-record", "pointer": "/id"},
+        "date": "2026-10-03",
+        "reason": "Incorrect receipt"
+      },
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 1000, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "refund-record",
+      "tool": "pantry.refund.record",
+      "args": {
+        "creditId": {"$fixture": "books", "pointer": "/credit"},
+        "date": "2026-10-03",
+        "amount": "10",
+        "bankAccountId": {"$fixture": "books", "pointer": "/bank"},
+        "reason": "Outside refund"
+      },
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 1000, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "journal-record",
+      "tool": "pantry.journal.record",
+      "args": {
+        "date": "2026-10-03",
+        "memo": "Reclassify charge",
+        "lines": [
+          {"accountId": {"$fixture": "books", "pointer": "/expense"}, "debit": "1"},
+          {"accountId": {"$fixture": "books", "pointer": "/fee"}, "credit": "1"}
+        ]
+      },
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 100, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "journal-reverse",
+      "tool": "pantry.journal.reverse",
+      "args": {
+        "id": {"$from": "journal-record", "pointer": "/id"},
+        "date": "2026-10-04",
+        "memo": "Correct coding"
+      },
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 100, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "statement-import",
+      "tool": "pantry.statement.import",
+      "args": {
+        "bankAccountId": {"$fixture": "books", "pointer": "/bank"},
+        "fileName": "bank.csv",
+        "content": "Date,Description,Amount\n2026-09-07,Service charge,-2.00\n",
+        "start": "2026-09-01",
+        "end": "2026-09-30",
+        "opening": "0",
+        "closing": "-1",
+        "confirmLast4": "1234"
+      },
+      "expect": [{"class": "standard"}, {"class": "sensitive", "facts": {"measure": 1, "kind": "statement"}}]
+    },
+    {
+      "id": "statement-correct",
+      "tool": "pantry.statement.correct",
+      "args": {
+        "id": {"$from": "statement-import", "pointer": "/id"},
+        "opening": "0",
+        "closing": "-2",
+        "reason": "Transcription"
+      },
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 100, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "statement-inspect",
+      "tool": "pantry.statement.inspect",
+      "args": {"id": {"$from": "statement-import", "pointer": "/id"}},
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "match-record",
+      "tool": "pantry.match.record",
+      "args": {
+        "bankLineIds": [{"$from": "statement-inspect", "pointer": "/lines/0/id"}],
+        "journalLineIds": [],
+        "create": [{"type": "fee", "accountId": {"$fixture": "books", "pointer": "/fee"}, "amount": "2"}]
+      },
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 200, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "reconciliation-complete",
+      "tool": "pantry.reconciliation.complete",
+      "args": {"statementId": {"$from": "statement-import", "pointer": "/id"}},
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 200, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "reconciliation-undo",
+      "tool": "pantry.reconciliation.undo",
+      "args": {
+        "statementId": {"$from": "statement-import", "pointer": "/id"},
+        "reconciliationIds": [{"$from": "reconciliation-complete", "pointer": "/id"}],
+        "reason": "Review charge"
+      },
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 200, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "match-undo",
+      "tool": "pantry.match.undo",
+      "args": {"id": {"$from": "match-record", "pointer": "/id"}, "reason": "Correct coding"},
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 200, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "report-inspect",
+      "tool": "pantry.report.inspect",
+      "args": {
+        "report": "profit-and-loss",
+        "line": "net-income",
+        "basis": "cash",
+        "from": "2026-09-01",
+        "to": "2026-10-31"
+      },
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "close-prepare",
+      "tool": "pantry.close.prepare",
+      "args": {"period": {"$fixture": "books", "pointer": "/period"}},
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "close-inspect",
+      "tool": "pantry.close.inspect",
+      "args": {"period": {"$fixture": "books", "pointer": "/period"}},
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "close-task-0",
+      "tool": "pantry.close.task",
+      "args": {
+        "id": {"$from": "close-inspect", "pointer": "/tasks/0/id"},
+        "revision": {"$from": "close-inspect", "pointer": "/tasks/0/revision"},
+        "done": true,
+        "note": "Checked against empty period"
+      },
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "close-task-1",
+      "tool": "pantry.close.task",
+      "args": {
+        "id": {"$from": "close-inspect", "pointer": "/tasks/1/id"},
+        "revision": {"$from": "close-inspect", "pointer": "/tasks/1/revision"},
+        "done": true,
+        "note": "Checked against empty period"
+      },
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "close-task-2",
+      "tool": "pantry.close.task",
+      "args": {
+        "id": {"$from": "close-inspect", "pointer": "/tasks/2/id"},
+        "revision": {"$from": "close-inspect", "pointer": "/tasks/2/revision"},
+        "done": true,
+        "note": "Checked against empty period"
+      },
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "period-lock",
+      "tool": "pantry.period.lock",
+      "args": {"period": {"$fixture": "books", "pointer": "/period"}},
+      "expect": [
+        {"class": "standard"},
+        {"class": "commitment", "facts": {"measure": 0, "currency": "USD", "counterparty": "internal"}}
       ]
     }
-  ]
+  ],
+  "verification": {"fixtures": {"module": "tests/api/bookkeeping-fixtures.mjs"}}
 }

@@ -1,4 +1,6 @@
-**Close** brings the month to an end: a checklist calculated from the books, review tasks done by named people, and a lock that stops every change dated in the month.
+**Close** checks the books and records who completed each task. A lock stops changes dated in that month.
+
+A signed Business bookkeeper can prepare the checklist, complete ordinary tasks and lock a ready month with separate grants. The same checks apply on both paths. A requested accountant judgment or a reopening still needs its native review. See [Agent work](/docs/agent-work).
 
 ## The checklist
 

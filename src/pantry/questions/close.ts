@@ -7,14 +7,17 @@ import { parse, withThreads, type Question } from './store'
 
 /** Close checks the live evidence, waiver and threshold before the next questions run. */
 export const questionsOutstanding = `p.status IN ('open', 'confirm') AND NOT (
-  p.kind = 'missing-receipt' AND p.subject_kind = 'journal' AND NOT ${expenseReceiptOutstanding('p.subject_id')})`
+  (p.kind = 'missing-receipt' AND p.subject_kind = 'journal' AND NOT ${expenseReceiptOutstanding('p.subject_id')})
+  OR (p.kind IN ('unmatched-deposit','unfiled') AND p.subject_kind='bank-line' AND EXISTS (
+    SELECT 1 FROM pt_match_bank_lines mb JOIN pt_matches m ON m.id=mb.match_id AND m.status='approved'
+    WHERE mb.bank_line_id=p.subject_id AND mb.active=1)))`
 
 export async function periodThread(db: D1Database, period: string) {
   const rows = await all(db, `SELECT p.*, (${questionsOutstanding}) AS outstanding FROM pt_questions p
     WHERE p.period = ? ORDER BY p.record_date, p.asked_at, p.id`, period)
   return withThreads(db, rows.map(({ outstanding, ...row }) => parse(
     !outstanding && ['open', 'confirm'].includes(row.status)
-      ? { ...row, status: 'resolved', pending: null, answer: 'This expense no longer needs a receipt for close.' }
+      ? { ...row, status: 'resolved', pending: null, answer: row.subject_kind === 'bank-line' ? 'The bank line is now matched.' : 'This expense no longer needs a receipt for close.' }
       : row)))
 }
 

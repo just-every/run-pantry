@@ -5,7 +5,7 @@ import { Icon } from './icons'
 import { countText, offered } from './destinations'
 
 const LINE: Record<string, string> = {
-  '/app/agents': 'Your agent prepares; a person approves.',
+  '/app/agents': 'Review proposals from local agent tokens.',
   '/app/cash-planner': 'Estimates for thirteen weeks, with the records and assumptions behind each balance.',
   '/app/collections': 'Review the facts and exact message before sending.',
   '/app/documents': 'Receipts, vendor invoices and statements, kept exactly as uploaded.',

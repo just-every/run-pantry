@@ -1,13 +1,17 @@
+import { creditRefunds, depositFees, matchedPostings } from '../deposit-evidence'
 import type { Person, ResourceContext, ResourceDefinition } from '../../modules/agent-door/index.ts'
 import { bankLineRecords } from '../bank-lines'
 import { periodState } from '../close'
 import { Fault, period, type Data } from '../core'
 import { all, one } from '../db'
+import { entry } from '../journal'
 import { invoice } from '../invoices'
 import { paymentsView } from '../payables'
-import { reconciliationForBankLine, reconciliationRecord } from '../reconcile'
+import { reconciliationForBankLine, reconciliationRecord, reconciliationState } from '../reconcile'
 
-const scopes = {
+export const scopes = {
+  journal: 'journals:read',
+  statement: 'statements:read',
   invoice: 'invoices:read',
   payment: 'payments:read',
   refund: 'refunds:read',
@@ -25,16 +29,7 @@ export function isInstallationOwner(person: Person | null): person is Person {
 }
 
 const prefix = (kind: Kind) => `pantry://${kind}/`
-const link = (rel: Kind, id: string): Link => ({ rel, uri: prefix(rel) + encodeURIComponent(id) })
-
-// A manual match need not name a payment. Follow its active posting on the same bank account.
-const matchedPostings = `
-  FROM pt_journal_lines j
-  JOIN pt_bank_accounts b ON b.account_id = j.account_id
-  JOIN pt_match_postings mp ON mp.journal_line_id = j.id AND mp.active = 1
-  JOIN pt_matches m ON m.id = mp.match_id AND m.bank_account_id = b.id AND m.status = 'approved'
-  JOIN pt_match_bank_lines mb ON mb.match_id = m.id AND mb.active = 1
-  JOIN pt_bank_lines l ON l.id = mb.bank_line_id AND l.bank_account_id = b.id`
+export const link = (rel: Kind, id: string): Link => ({ rel, uri: prefix(rel) + encodeURIComponent(id) })
 
 async function bankLinks(ctx: ResourceContext, record: Data) {
   if (!ctx.scopes.includes(scopes['bank-line']) || record.reversal_id) return []
@@ -46,41 +41,21 @@ async function bankLinks(ctx: ResourceContext, record: Data) {
   return lines.map(line => link('bank-line', line.id))
 }
 
-// Discovery and direct reads must agree on which credits have actually been refunded.
-function creditRefunds(db: D1Database, key: 'invoice_id' | 'id', id: string) {
-  return all(db, `SELECT r.id, r.refund_date, r.amount_cents, r.status, r.journal_id, r.bank_account_id,
-      c.id AS credit_id, c.number AS credit_number
-    FROM pt_customer_refunds r
-    JOIN pt_invoices c ON c.id = r.source_id AND c.kind = 'credit' AND c.credit_for = r.invoice_id
-    JOIN pt_journal_entries e ON e.id = r.journal_id AND e.status = 'posted' AND e.reversed_by_id IS NULL
-    WHERE r.${key} = ? AND r.source_kind = 'credit' AND r.status = 'succeeded'
-      AND c.status = 'issued' AND c.early_reversal_id IS NULL
-    ORDER BY r.refund_date, r.id`, id)
-}
-
-// Only expense deductions created by the approved deposit match are fee evidence.
-// Group split bank postings per entry and line so a shared fee is counted once.
-function depositFees(db: D1Database, key: 'line' | 'entry', id: string) {
-  return all(db, `SELECT e.id, e.number, e.entry_date, expense.account_id, l.id AS bank_line_id,
-      SUM(j.credit_cents - j.debit_cents) AS amount_cents
-    ${matchedPostings}
-    JOIN pt_match_created_entries x ON x.match_id = m.id AND x.entry_id = j.entry_id AND x.payment_id IS NULL
-    JOIN pt_journal_entries e ON e.id = x.entry_id AND e.source_kind = 'bank' AND e.status = 'posted' AND e.reversed_by_id IS NULL
-    JOIN pt_journal_lines expense ON expense.entry_id = e.id AND expense.debit_cents > 0
-    JOIN pt_accounts a ON a.id = expense.account_id AND a.type = 'expense'
-    WHERE ${key === 'line' ? 'l.id' : 'e.id'} = ? AND l.amount_cents > 0
-    GROUP BY e.id, l.id HAVING SUM(j.credit_cents - j.debit_cents) > 0
-    ORDER BY e.entry_date, e.id, l.posted_date, l.id`, id)
-}
-
 function evidenceResource(
   kind: Kind, name: string, description: string, fields: string[],
   readRecord: (id: string, ctx: ResourceContext) => Promise<Evidence | null>,
 ): ResourceDefinition {
   return {
     uriTemplate: prefix(kind) + '{id}', name, description, mimeType: 'application/json', scope: scopes[kind],
-    classes: ['sensitive'],
-    classify: () => [{ class: 'sensitive', facts: { measure: 1, kind } }],
+    // Old credentials retain the sensitive decision. Only a new, explicit
+    // investigation grant opts into routine masked reads on these records.
+    classes: kind === 'statement' || kind === 'journal' ? ['standard'] : ['standard', 'sensitive'],
+    classify: ({ json }, ctx) => {
+      if (kind !== 'statement' && kind !== 'journal' && !ctx.scopes.includes('investigations:read'))
+        return [{ class: 'sensitive', facts: { measure: 1, kind } }]
+      const { record } = json as Evidence
+      return [{ class: 'standard', facts: { measure: 1 + (record.lines?.length ?? 0) + (record.postings?.length ?? 0) } }]
+    },
     async read(uri, ctx) {
       // The authenticated sponsor must still hold the native owner role.
       if (!isInstallationOwner(ctx.person)) return null
@@ -99,7 +74,33 @@ function evidenceResource(
   }
 }
 
+export async function statementEvidence(db: D1Database, id: string, granted: readonly string[]) {
+  const state = await reconciliationState(db, id)
+  const { start_date, end_date, opening_cents, closing_cents } = state.statement
+  return { id, start_date, end_date, opening_cents, closing_cents, ready: state.ready, difference: state.difference,
+    blockers: state.blockers.map(({ kind, amount }: Data) => ({ kind, amount: amount ?? null })),
+    lines: granted.includes(scopes['bank-line']) ? state.lines.map(({ id, posted_date, amount_cents, match_id }: Data) =>
+      ({ id, posted_date, amount_cents, match_id })) : [],
+    postings: granted.includes(scopes.journal) ? state.postings.map(({ id, entry_date, number, amount, match_id }: Data) =>
+      ({ id, entry_date, number, amount, match_id })) : [],
+    reconciliationIds: granted.includes(scopes.reconciliation) ? state.undo?.reconciliations.map((r: Data) => r.id) ?? [] : [] }
+}
+
 export const invoiceEvidenceResources = [
+  evidenceResource('journal', 'Journal', 'Read posted debit and credit lines and linked reversals without memos or contacts.',
+    ['id', 'number', 'entry_date', 'status', 'lines', 'reverses_id', 'reversed_by_id'],
+    async (id, { db }) => {
+      const record = await entry(db, id)
+      if (record.status !== 'posted') return null
+      record.lines = record.lines.map(({ id, account_id, debit_cents, credit_cents }: Data) => ({ id, account_id, debit_cents, credit_cents }))
+      return { record, links: [record.reverses_id, record.reversed_by_id].filter(Boolean).map(key => link('journal', key)) }
+    }),
+  evidenceResource('statement', 'Statement', 'Inspect balances and blockers. Bank-line, posting and undo details require their own read grants.',
+    ['id', 'start_date', 'end_date', 'opening_cents', 'closing_cents', 'difference', 'ready', 'blockers', 'lines', 'postings', 'reconciliationIds'],
+    async (id, { db, scopes: granted }) => {
+      const record = await statementEvidence(db, id, granted)
+      return { record, links: record.lines.map((l: Data) => link('bank-line', l.id)) }
+    }),
   evidenceResource('invoice', 'Invoice', 'Find an invoice by ID or number and follow applied payments and refunded credits.',
     ['id', 'number', 'issue_date', 'due_date', 'status', 'total_cents', 'open_cents', 'revision'],
     async (key, { db, scopes: granted }) => {

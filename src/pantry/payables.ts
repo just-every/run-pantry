@@ -155,11 +155,11 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
   const lines: Line[] = received ? [bankLines[0],controlLine,...bankLines.slice(1)] : [controlLine,...bankLines]
   const statements: Sql[] = [
     ...nativeApprovalAuthority(actor, 'payment', amount), ...bankAuthority(actor, [bank.id]),
-    ...entryStatements({ id: journalId, date: day, memo: `${received ? 'Payment from' : 'Payment to'} ${who_.name}`, sourceKind: 'payment', sourceId: id, preparedBy: actor.email, preparedKind: actor.kind === 'system' ? 'import' : 'person', lines }, actor.email),
+    ...entryStatements({ id: journalId, date: day, memo: `${received ? 'Payment from' : 'Payment to'} ${who_.name}`, sourceKind: 'payment', sourceId: id, preparedBy: actor.email, preparedKind: actor.business ? 'agent' : actor.kind === 'system' ? 'import' : 'person', lines }, actor.email),
     q('INSERT INTO pt_payments (id, direction, contact_id, payment_date, amount_cents, bank_account_id, reference, memo, method, card_last4, journal_id, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, direction, who_.id, day, amount, bank.id, optionalText(b.reference, 'Reference', 80), optionalText(b.memo, 'Memo', 500), method, cardLast4, journalId, actor.email, now()),
     ...early.before, ...early.allocations.map(a => allocationInsert(actor, id, received ? 'invoice' : 'bill', a, day)), ...allocated.guards, ...early.after,
-    ...(received ? [paymentReceivedAlert(id)] : []),
+    ...(received && !actor.business ? [paymentReceivedAlert(id)] : []),
     audit(who(actor), 'payment.record', 'payment', id, { ...dimensionTags(b), direction, amount, method, cardLast4, allocations: early.allocations }),
   ]
   return { id, journalId, bankLedgerAccount: bank.account_id, statements, signed: received ? amount : -amount }

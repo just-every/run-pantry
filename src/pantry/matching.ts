@@ -20,10 +20,10 @@ export type MatchInput = { bankLineIds: string[]; journalLineIds: string[]; crea
 
 export function matchInput(b: Data): MatchInput {
   const ids = (v: unknown, label: string) => {
-    requireThat(v === undefined || (Array.isArray(v) && v.length <= 100 && v.every(x => typeof x === 'string')), `${label} must be a list of ids`)
+    requireThat(v === undefined || (Array.isArray(v) && v.every(x => typeof x === 'string')), `${label} must be a list of ids`)
     return [...new Set((v ?? []) as string[])]
   }
-  const input = { bankLineIds: ids(b.bankLineIds, 'Statement lines'), journalLineIds: ids(b.journalLineIds, 'Ledger postings'), create: Array.isArray(b.create) ? b.create.slice(0, 20) : [], note: optionalText(b.note, 'Note', 500) }
+  const input = { bankLineIds: ids(b.bankLineIds, 'Statement lines'), journalLineIds: ids(b.journalLineIds, 'Ledger postings'), create: Array.isArray(b.create) ? b.create : [], note: optionalText(b.note, 'Note', 500) }
   requireThat(input.bankLineIds.length, 'Choose at least one statement line')
   requireThat(input.journalLineIds.length || input.create.length, 'Choose ledger postings or add the missing items')
   return input
@@ -31,7 +31,7 @@ export function matchInput(b: Data): MatchInput {
 
 /** Validate a match and build its batch. Pantry's own matches are `automatic` and name the receipt they record. */
 export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchInput, { automatic = false, recordedReceipt = false } = {}) {
-  const lines = await all(db, `SELECT * FROM pt_bank_lines WHERE id IN (${input.bankLineIds.map(() => '?').join(',')}) ORDER BY posted_date,id`, ...input.bankLineIds)
+  const lines = await all(db, `SELECT * FROM pt_bank_lines WHERE id IN (SELECT value FROM json_each(?)) ORDER BY posted_date,id`, JSON.stringify(input.bankLineIds))
   requireThat(lines.length === input.bankLineIds.length, 'A statement line was not found', 404)
   requireThat(lines.every(l => !l.excluded_at),'Restore an excluded line before filing it',409)
   requireThat(lines.every(l => !l.removed_at), 'A bank line was removed; reload before matching', 409)
@@ -39,15 +39,15 @@ export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchI
   requireThat(lines.every(l => l.bank_account_id === bankId), 'Match lines from one bank account at a time')
   const bank = (await one(db, 'SELECT * FROM pt_bank_accounts WHERE id = ?', bankId))!
   for (const l of lines) await assertOpen(db, l.posted_date)
-  const taken = await all(db, `SELECT bank_line_id FROM pt_match_bank_lines WHERE active = 1 AND bank_line_id IN (${lines.map(() => '?').join(',')})`, ...lines.map(l => l.id))
+  const taken = await all(db, `SELECT bank_line_id FROM pt_match_bank_lines WHERE active = 1 AND bank_line_id IN (SELECT value FROM json_each(?))`, JSON.stringify(lines.map(l => l.id)))
   requireThat(!taken.length, 'A statement line is already matched', 409)
-  const postings = input.journalLineIds.length ? await all(db, `SELECT l.*, e.status, e.reversed_by_id, e.entry_date FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id WHERE l.id IN (${input.journalLineIds.map(() => '?').join(',')})`, ...input.journalLineIds) : []
+  const postings = input.journalLineIds.length ? await all(db, `SELECT l.*, e.status, e.reversed_by_id, e.entry_date FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id WHERE l.id IN (SELECT value FROM json_each(?))`, JSON.stringify(input.journalLineIds)) : []
   requireThat(postings.length === input.journalLineIds.length, 'A ledger posting was not found', 404)
   for (const p of postings) {
     requireThat(p.status === 'posted' && !p.reversed_by_id, 'Match only posted, unreversed entries')
     requireThat(p.account_id === bank.account_id, `A chosen posting is not on ${bank.name}'s ledger account`)
   }
-  const usedPostings = postings.length ? await all(db, `SELECT journal_line_id FROM pt_match_postings WHERE active = 1 AND journal_line_id IN (${postings.map(() => '?').join(',')})`, ...postings.map(p => p.id)) : []
+  const usedPostings = postings.length ? await all(db, `SELECT journal_line_id FROM pt_match_postings WHERE active = 1 AND journal_line_id IN (SELECT value FROM json_each(?))`, JSON.stringify(postings.map(p => p.id))) : []
   requireThat(!usedPostings.length, 'A ledger posting is already matched', 409)
 
   const day = lines.map(l => l.posted_date).sort().at(-1)!
@@ -103,7 +103,7 @@ export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchI
       const tax=code?scale(amount,code.rate_milli_percent,100000+code.rate_milli_percent):0
       const entryId = uid(), into = direction === 'in'
       const category:Line={...dimensions,accountId:other.id,debit:into?0:amount-tax,credit:into?amount-tax:0,memo,contactId}
-      statements.push(...nativeApprovalAuthority(actor, 'journal', amount, 'record'), ...entryStatements({ id: entryId, date: item.date ?? day, memo: memo || `${type === 'transfer' ? 'Transfer' : other.name} — ${lines[0].description}`, sourceKind: 'bank', documentId: item.documentId ?? null, preparedBy: actor.email, preparedKind: 'person', lines: [
+      statements.push(...nativeApprovalAuthority(actor, 'journal', amount, 'record'), ...entryStatements({ id: entryId, date: item.date ?? day, memo: memo || `${type === 'transfer' ? 'Transfer' : other.name} — ${lines[0].description}`, sourceKind: 'bank', documentId: item.documentId ?? null, preparedBy: actor.email, preparedKind: actor.kind === 'agent' ? 'agent' : 'person', lines: [
         ...(type==='transfer'?(into?[...bankLines,...bankLines.map(l=>({...l,accountId:other.id,debit:l.credit,credit:l.debit}))]:[...bankLines.map(l=>({...l,accountId:other.id,debit:l.credit,credit:l.debit})),...bankLines]):into?[bankLines[0],category,...bankLines.slice(1)]:[category,...bankLines]),
         ...(tax?[{accountId:code!.account_id,debit:into?0:tax,credit:into?tax:0,memo,...dimensions}]:[]),
       ] }, actor.email))
@@ -126,7 +126,7 @@ export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchI
 const approveMatch: Command = { need: 'record', async run(c, b) {
   const input = matchInput(b)
   const plan = await matchPlan(c.db, c.actor, input)
-  const lines = await all(c.db, `SELECT * FROM pt_bank_lines WHERE id IN (${input.bankLineIds.map(() => '?').join(',')})`, ...input.bankLineIds)
+  const lines = await all(c.db, `SELECT * FROM pt_bank_lines WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(input.bankLineIds))
   const selected = input.create.filter(i => i.type === 'fee' || i.type === 'income').map(i => i.accountId)
   for (const payment of input.create.filter(i => i.type === 'payment')) for (const allocation of payment.allocations ?? []) {
     for (const line of await all(c.db, 'SELECT account_id FROM pt_bill_lines WHERE bill_id = ?', allocation.targetId)) selected.push(line.account_id)
@@ -142,7 +142,12 @@ const approveMatch: Command = { need: 'record', async run(c, b) {
 const undoMatch: Command = { need: 'record', async run(c, b) {
   const match = await one(c.db, 'SELECT * FROM pt_matches WHERE id = ?', text(b.id, 'Match'))
   requireThat(match && match.status === 'approved', 'Match not found', 404)
-  requireThat(!match.reconciliation_id, 'This match is part of a completed reconciliation', 409)
+  // A group can span statements. Undoing the newest reconciliation clears
+  // its shortcut on the match, but the earlier proof still binds the group.
+  const unproved = `NOT EXISTS (SELECT 1 FROM pt_reconciliations r, json_each(r.proof, '$.lines') line
+    WHERE r.bank_account_id=? AND json_extract(line.value, '$.match')=?)`
+  requireThat(!match.reconciliation_id && await one(c.db, `SELECT 1 WHERE ${unproved}`, match.bank_account_id, match.id),
+    'This match is part of a completed reconciliation', 409)
   const days = await all(c.db, 'SELECT l.posted_date FROM pt_match_bank_lines m JOIN pt_bank_lines l ON l.id = m.bank_line_id WHERE m.match_id = ?', match.id)
   for (const d of days) await assertOpen(c.db, d.posted_date)
   const reversal: Sql[] = []
@@ -163,6 +168,7 @@ const undoMatch: Command = { need: 'record', async run(c, b) {
       ...await reverseEarlyDiscounts(c.db,who(c.actor),record.payment_id,original.entry_date,'the bank match that recorded its payment was undone'))
   }
   await run(c.db, [authority(c.actor, 'record'), ...bankAuthority(c.actor, [match.bank_account_id]),
+    guard(unproved, match.bank_account_id, match.id),
     q("UPDATE pt_matches SET status = 'undone', revision = ? WHERE id = ? AND status = 'approved' AND reconciliation_id IS NULL", uid(), match.id), changed(),
     q('UPDATE pt_match_bank_lines SET active = 0 WHERE match_id = ?', match.id), q('UPDATE pt_match_postings SET active = 0 WHERE match_id = ?', match.id),
     ...reversal,

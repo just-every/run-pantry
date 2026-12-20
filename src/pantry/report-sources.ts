@@ -22,7 +22,7 @@ export async function reportSourceRows(db: D1Database, s: SourceScope, basis: Ba
     const record = recordOf(l, labels)
     return { class_name:l.class_name,location_name:l.location_name,project_name:l.project_name,contactId: l.contact_id ?? null, invoiceContactId: labels.invoiceContact(l.reverses_id ?? l.entry_id), sourceContactId: labels.sourceContact(l.reverses_id ?? l.entry_id), key: l.line_id, date: l.entry_date, account: account(l.account_id), amount: s.sign * (l.debit_cents - l.credit_cents), debit: l.debit_cents, credit: l.credit_cents,
       description: l.entry_memo, lineMemo: l.memo, entry: { id: l.entry_id, number: l.number }, record, settlement: null,
-      documents: docs.forRecords([record, { kind: 'entry', id: l.entry_id }], l.document_id), bank: bank.forLine(l.line_id, l.entry_id, record) }
+      documents: docs.forRecords([record, { kind: 'entry', id: l.entry_id }], l.document_id), bank: record.kind === 'payment' ? bank.forPayment(record.id) : bank.forLine(l.line_id, l.entry_id, record) }
   })
   const ref = (kind: RecordRef['kind'], id: string): RecordRef => ({ kind, id, label: labels.label(kind, id) })
   if (basis === 'cash') for (const [i, c] of (await cashLines(db, s.from, s.to)).entries()) {
