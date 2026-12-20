@@ -17,6 +17,7 @@ import { standingScenario } from './standing-journey.mjs'
 import { books } from './harness.mjs'
 import { routineJourneys } from './close-routine.mjs'
 import { packetJourneys } from './close-packet.mjs'
+import { currencyJourneys } from './close-packet-currency.mjs'
 import { checkApprovalDisplay, commitmentDisplay } from './commitment-display.mjs'
 
 const error = r => r.value.error?.data ?? r.value.result?._meta?.['com.runeditrun/error']
@@ -335,6 +336,7 @@ export const bookkeepingJourneys = [
   ['REPORT-003 cash flow requires its own grant and live installation authority', cashFlowAuthority],
   ...routineJourneys,
   ...packetJourneys,
+  ...currencyJourneys,
   ['PAN-15 owner reads signed USD commitments across review, restart and period lock', t => commitmentDisplay(t, 'USD')],
   ['PAN-15 owner reads CAD commitments and unverifiable history before deciding', t => commitmentDisplay(t, 'CAD')],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],

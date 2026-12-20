@@ -38,7 +38,7 @@ For both signed reads, use `agrees` to decide whether the reported balance ties.
 | In the books, control present, all postings supported, `unexplained` nonzero | Report the signed gap to the owner. A negative value means the control is lower than the subledger. |
 | `agrees: true` | The supported total ties to the control. Check `unaged` and `missingEvidence.dueDateCount` separately. A missing or ambiguous due date keeps the supported balance in the total without assigning an overdue band. |
 
-A tie establishes neither bank settlement nor readiness to close. The aging grants are independent of `close:read`, `close:packet` and `reports:inspect`. Each requires its own authorization. If the posting evidence changes while a read is held or after approval, an unchanged item count can still produce `approval_evidence_changed`. Request a fresh decision. Respect owner rejection, pause, revocation and Stop.
+Check each open row. A negative balance can offset an overdue amount even with no missing dates. An early allocation to a later document can leave a gap until that document enters the report. A tie establishes neither bank settlement nor readiness to close. The aging grants are independent of `close:read`, `close:packet` and `reports:inspect`. Each requires its own authorization. If the posting evidence changes while a read is held or after approval, an unchanged item count can still produce `approval_evidence_changed`. Request a fresh decision. Respect owner rejection, pause, revocation and Stop.
 
 ### Reproduce the June gap
 
@@ -99,7 +99,7 @@ To retire access or return to the previous build, see [Undo with the store retai
 
 ## Age open bills
 
-For a manager reviewing supplier obligations, the installation owner grants only `payables-aging:read` in the paired Business. This covers **all book dates**. The date selects one report. A receivables, report, investigation or close grant alone cannot read it. The manager gets no supplier directory, bill references, notes, bank data, journal details or payment authority.
+To review supplier obligations, use a signed owner delegation limited to `payables-aging:read`. If the issuer cannot supply this grant, leave imports off and ask the owner to review the native report. This covers **all book dates**. The date selects one report. A receivables, report, investigation or close grant alone cannot read it. The manager gets no supplier directory, bill references, notes, bank data, journal details or payment authority.
 
 ### Make the signed lab calls
 
@@ -224,6 +224,33 @@ Finish reconciliation and resolve the missing sources, questions and proposals c
 2. Give the signed manager the month and packet ID from **Decided → Close evidence → Routine checks and sources**. The installation owner separately consents to just `close:packet` in the Business. Every holder can use **every eligible shared packet**, including packets shared later. The month and `packetId` select one call. They do not limit the grant. A proposal credential, packet ID or existing grant alone cannot authorize these calls. Verify `tools/list` shows just the two packet tools and `resources/templates/list` is empty.
 3. Call `pantry.close.packet.inspect` with `period` (YYYY-MM) and `packetId`. Check the returned `findings` against `citations`. Each finding includes current `entries`. Comparisons also include `priorEntries` and show account splits in book currency minor units. For a schedule or reopening check alone, expect one current citation, its date and type of support. Pantry checks the underlying documents, cleared deposits and posting dimensions. It keeps private text, contacts and files out of this response.
 4. Call `pantry.close.packet.record` with a unique `idempotency_key` and one `check` containing the same `period`, `packetId`, finding `id`, `revision`, `evidence` and one verified current `entryId` from that finding. Pantry records the computed fact and citation. A missing, disputed or changed source, an edited task or a refusal means stop and return the work to the reviewer. An unavailable packet reveals no other tasks or period status.
+
+### Inspect a shared packet after restart
+
+Use the original packet ID and month. Pantry reads the book currency when it rechecks the approved amounts. An unchanged packet needs no owner visit or second sharing decision. Under the same policy revision, the same manager can retrieve an approved inspection with a different active packet consent. When withdrawing access, retire all affected consents. If inspection is refused, stop and check access and sources with the reviewer.
+
+To reproduce this locally after the frozen install, run the March example against the built Worker.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-name-pattern='^AGENT-005 cold' tests/api/bookkeeping-journeys.mjs
+```
+
+The lab posts a documented 25.00 expense on February 10 and March 10 in each of two disposable books. It prepares March through `POST /api/pantry/agent/month-close` and the owner approves that revision with `delegatePacket` set to `true`. After restart, the signed manager with only `close:packet` makes this first call to `POST /mcp`, substituting the packet ID from that book.
+
+```json
+{
+  "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+  "params": {
+    "name": "pantry.close.packet.inspect",
+    "arguments": { "period": "2026-03", "packetId": "<shared packet ID>" }
+  }
+}
+```
+
+Expect four unchanged findings and two document citations. Each entry has a debit and credit of 2500 minor units in its own book currency. A separate aging read and the owner's later `GET /api/pantry/close/2026-03` leave the inspection unchanged. Check the native trial balance for CA$50.00 on each side in CAD and $50.00 in USD. Inspection leaves all tasks open. Recording each fact still leaves the lock to a separately authorized reviewer.
+
+To undo the currency fix, pause schedules, resolve pending decisions, retire affected consents, confirm Stop and denied retries, drain and stop writes and [back up the installation](/docs/backup). Restart the previous build on the same store. Keep documents, decisions, recordings, locks, audit history, revocations and erasure records intact. No migration or reversing entry is needed. The older build can refuse a valid non-USD packet after restart. Keep that work paused for native review.
 
 ### When broader access is intended
 

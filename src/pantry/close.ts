@@ -9,7 +9,8 @@ import { clearingCloseGuards } from './stripe-clearing-close'
 // people and agents' approved work must respect. Reopening is a separate
 // request approved by someone holding the reopen grant.
 import { authority, who, type Actor } from './access'
-import { longDay, monthBounds, monthName, now, optionalText, requireThat, text, uid, moneyText, type Data } from './core'
+import { moneyForCurrency, workspaceCurrency } from '../money'
+import { longDay, monthBounds, monthName, now, optionalText, requireThat, text, uid, type Data } from './core'
 import { all, approval, audit, changed, guard, one, q, run, type Sql } from './db'
 import { ageing, trialBalance } from './reports'
 import { requireEntity } from './settings'
@@ -29,6 +30,11 @@ export async function periodState(db: D1Database, id: string) {
 
 async function evaluateClose(db: D1Database, id: string) {
   const { start, end, status, period: p } = await periodState(db, id)
+  // The frozen digest includes formatted check details. MCP runs before the
+  // native API loads its display default, so bind them to the same book as the citations.
+  const entity = await requireEntity(db)
+  requireThat(workspaceCurrency(entity.book_currency), 'Unsupported book currency', 409)
+  const moneyText = moneyForCurrency(entity.book_currency)
   const checks: { key: string; title: string; ok: boolean; detail: string; items?: Data[] }[] = []
 
   // The count is part of the reviewed evidence, so count only banks checked here.
@@ -103,7 +109,6 @@ async function evaluateClose(db: D1Database, id: string) {
   checks.push({ key: 'questions', title: 'Pantry’s questions answered', ok: waiting.length === 0, items: waiting.map(x => ({ kind: 'question', id: x.id, label: x.title })),
     detail: waiting.length ? openSummary(waiting) : questions.length ? `All ${questions.length} answered or settled` : 'Pantry has asked nothing about this month' })
 
-  const entity = await requireEntity(db)
   const yearEnd = Number(id.slice(5)) === (Number(entity.fiscal_year_start) + 10) % 12 + 1
   const yearChecks = yearEnd ? await yearEndChecks(db, Number(id.slice(0, 4)), entity.fiscal_year_start, entity.book_currency) : null
   const payroll = entity.book_currency === 'USD' && isQuarterEnd(id) ? yearChecks?.payrollQuarters.find(q => q.period === id) ?? await payrollTieOut(db, id) : null

@@ -57,10 +57,13 @@ proposal tokens and sibling credentials keep their separate permissions.
    \`asOf\`. Reconcile open invoices and unapplied amounts to the control.
    Check missing evidence separately. Verification by invoice ID needs
    \`invoices:read\` and its own policy decision.
-7. For [bill aging](/docs/agent-work#age-open-bills), grant only
+7. For [bill aging](/docs/agent-work#age-open-bills), use only
    \`payables-aging:read\` and call \`pantry.payables.aging\` with \`asOf\`.
    Separate overdue bills from unapplied amounts and valuation. Report
-   missing evidence even when the control agrees. Never infer permission to pay.
+   missing evidence. Never infer permission to pay. If the grant is unavailable,
+   leave imports off and ask the owner to check the native report.
+   For both reads, [check coverage](/docs/agent-work#check-aging-against-the-control)
+   even when the visible difference is zero.
 8. For [routine checks](/docs/agent-work#record-a-routine-close-check) alone,
    grant only \`close:packet\`. The reviewer must select sharing at approval
    and supply the packet ID and month. Each holder can use every eligible
@@ -68,6 +71,8 @@ proposal tokens and sibling credentials keep their separate permissions.
    only the call. Inspect the finding and cited evidence
    with \`pantry.close.packet.inspect\`, then record one verified fact with
    \`pantry.close.packet.record\`. Earlier approvals remain excluded.
+   [After restart](/docs/agent-work#inspect-a-shared-packet-after-restart),
+   inspect the same packet in its original book currency.
    The existing \`close:routine\` path requires \`close:read\`, \`close:task\` and
    \`journals:read\`. These independently allow checklist inspection, ordinary edits in
    open months and reads of any known posted journal even before approval.

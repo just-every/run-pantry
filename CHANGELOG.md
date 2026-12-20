@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.18 — 2026-12-20
+
+Signed invoice and bill aging now report agrees as false when postings are missing or the date precedes the books, even when the visible difference is zero. A tie with the control cannot establish complete aging, document support or settlement. Check unaged balances and individual rows.
+
+A signed manager with close:packet can inspect an unchanged shared packet immediately after restart. Pantry checks frozen evidence in the stored book currency. Existing permissions and review requirements still apply. This update adds no authority and does not change which grants an issuer offers.
+
+Back up before updating. No migration is required. To undo, pause jobs, resolve outstanding holds on this version, retire affected grants and consents, confirm Stop and verify denied retries. Drain and stop writes. Back up the database, documents and configuration together. Run v0.3.17 on the retained stores with imports off. Preserve the ledger, audit, decisions, findings, receipts, locks and revocations. Check reports and access before resuming. The older version can misstate agreement and refuse a valid non-USD packet after restart.
+
 ## 0.3.17 — 2026-12-20
 
 The installation owner can grant payables-aging:read to a signed agent for all book dates. Call pantry.payables.aging with asOf to see open bill IDs, dates and balances in book currency minor units. Bills due today are current. Ambiguous opening dates stay unaged.
