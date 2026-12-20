@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.10 — 2026-12-20
+
+A Business can grant its bookkeeper individual tools to record completed transactions, import statements, match deposits, reconcile and correct entries, close a month and trace reports. The signed door lists tools within the current grant. Companies can choose autonomous work, approval or retrospective review. Local agent tokens still prepare proposals for a person to decide. Recording a receipt or refund moves no money.
+
+Back up the installation and keep its settings and grants. No new migrations are required from v0.3.9. Answer both standard and sensitive policy for invoice evidence. Each record type requires its own scope. Grant investigations:read only to allow standard classification of those masked reads. Compare cash and accrual reports and check the locked period. To roll back, redeploy v0.3.9 over the retained store. Preserve journals, files, migration history, signing configuration, revocations and replay records.
+
 ## 0.3.9 — 2026-12-20
 
 Agents can follow invoice payments and refunded credits to a reconciled bank deposit and see fees deducted by an approved match. Refund and fee evidence require separate refunds:read and fees:read grants. Agent responses omit customer names, contact names and bank transaction descriptions. Cash report details now link the refund to its journal and bank line.

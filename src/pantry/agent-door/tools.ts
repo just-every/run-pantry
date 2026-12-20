@@ -19,13 +19,22 @@ export const schema = (properties: Data, required = Object.keys(properties)): Js
   ({ type: 'object', properties, required, additionalProperties: false })
 
 // Never reflect raw statement data, contact details or SQL errors in a refusal.
+const refusals = {
+  native_denied: ['Pantry denied this operation.', 'Check the current role and account permissions.'],
+  record_unavailable: ['The requested record is unavailable.', 'Check the record ID and read grant.'],
+  period_locked: ['The accounting period is locked.', 'Ask the accountant how to record the correction in an open period.'],
+  books_conflict: ['The operation conflicts with the current books.', 'Read the latest balances and reconciliation evidence before proceeding.'],
+  invalid_record: ['Pantry could not validate this record.', 'Check the dates, amounts and source references.'],
+}
+
 async function checked<T>(work: () => Promise<T>) {
   try { return await work() } catch (error) {
     if (!(error instanceof Fault)) throw error
     const code = error.status === 403 ? 'native_denied' : error.status === 404 ? 'record_unavailable'
       : /locked/i.test(error.message) ? 'period_locked'
       : error.status === 409 ? 'books_conflict' : 'invalid_record'
-    throw new ToolRefusal(code)
+    const [message, next] = refusals[code]
+    throw new ToolRefusal(code, message, { next })
   }
 }
 
@@ -71,7 +80,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     const currency = (await requireEntity(db)).book_currency
     const facts: ClassAndFacts[] = [{ class: 'standard', facts: { measure: effect.count } }]
     if (def.financial) {
-      if (!Number.isSafeInteger(effect.value)) throw new ToolRefusal('invalid_amount')
+      if (!Number.isSafeInteger(effect.value)) throw new ToolRefusal('invalid_amount', 'The amount is outside the supported range.', { next: 'Check the amounts and currency.' })
       facts.push({ class: 'commitment', facts: { measure: effect.value!, currency, counterparty: 'internal' } })
     }
     if (def.statement) facts.push({ class: 'sensitive', facts: { measure: effect.count, kind: 'statement' } })
@@ -87,7 +96,17 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
   return defineTool({
     ...base(def), readOnly: false, classes: def.financial ? ['standard', 'commitment'] : def.statement ? ['standard', 'sensitive'] : ['standard'],
     async classify(b, ctx, completed) {
-      if (completed) return [...completed]
+      if (completed) {
+        // A completed write replays its original links. Do not disclose a link
+        // after its grant is withdrawn, or require read access for an unlinked retry.
+        if (def.resource && !ctx.scopes.includes(def.resource.scope)) {
+          const saved = await one(ctx.db, `SELECT json_array_length(outcome, '$.resources') AS links
+            FROM agent_door_calls WHERE agent=? AND key=?`, ctx.agent.id, ctx.idempotencyKey)
+          if (saved?.links !== 0) throw new ToolRefusal('native_denied', 'The saved receipt requires additional read access.',
+            { next: 'Check the original result with an authorized reader. Do not submit another write.' })
+        }
+        return [...completed]
+      }
       const plan = await prepare(b, ctx)
       plans.set(b, plan)
       return plan.facts
@@ -95,7 +114,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     summary(b) { return plans.get(b)!.summary },
     async run(b, ctx) {
       const plan = plans.get(b)
-      if (!plan) throw new ToolRefusal('evidence_unavailable')
+      if (!plan) throw new ToolRefusal('evidence_unavailable', 'The reviewed evidence is unavailable.', { next: 'Inspect the current records before proceeding.' })
       plans.delete(b)
       const { actor, body } = plan
       must(actor, command.need)

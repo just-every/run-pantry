@@ -1,4 +1,5 @@
 import { creditRefunds, depositFees, matchedPostings } from '../deposit-evidence'
+import { answered, type PolicyDocument } from '../../modules/agent-door/policy/document.ts'
 import type { Person, ResourceContext, ResourceDefinition } from '../../modules/agent-door/index.ts'
 import { bankLineRecords } from '../bank-lines'
 import { periodState } from '../close'
@@ -45,11 +46,12 @@ function evidenceResource(
   kind: Kind, name: string, description: string, fields: string[],
   readRecord: (id: string, ctx: ResourceContext) => Promise<Evidence | null>,
 ): ResourceDefinition {
+  const classes: ResourceDefinition['classes'] = kind === 'statement' || kind === 'journal' ? ['standard'] : ['standard', 'sensitive']
   return {
     uriTemplate: prefix(kind) + '{id}', name, description, mimeType: 'application/json', scope: scopes[kind],
     // Old credentials retain the sensitive decision. Only a new, explicit
     // investigation grant opts into routine masked reads on these records.
-    classes: kind === 'statement' || kind === 'journal' ? ['standard'] : ['standard', 'sensitive'],
+    classes,
     classify: ({ json }, ctx) => {
       if (kind !== 'statement' && kind !== 'journal' && !ctx.scopes.includes('investigations:read'))
         return [{ class: 'sensitive', facts: { measure: 1, kind } }]
@@ -59,6 +61,11 @@ function evidenceResource(
     async read(uri, ctx) {
       // The authenticated sponsor must still hold the native owner role.
       if (!isInstallationOwner(ctx.person)) return null
+      // The door also classifies refusals for audit. Do not fetch evidence
+      // for that classification until the Business has answered every class.
+      const policy = await one<{ envelope: string | null }>(ctx.db, 'SELECT envelope FROM agent_door_state WHERE id=1')
+      const document: PolicyDocument | null = policy?.envelope ? JSON.parse(policy.envelope).document : null
+      if (!classes.every(cls => answered(document, cls))) return null
       try {
         const id = decodeURIComponent(uri.slice(prefix(kind).length))
         if (uri !== link(kind, id).uri) return null
