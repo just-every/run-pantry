@@ -6965,7 +6965,7 @@
       "executable": false
     },
     "src/ui/close-workflow.tsx": {
-      "sha256": "12dd8f7c9a2d288f0be466a4a2cc0ea628c4c3634e8266ddc6e66ef1ec1c8776",
+      "sha256": "6326411e27da144fb08daf5c1cbfbb2b06b554977b5e4c4eb1101dcc0e0c1454",
       "executable": false
     },
     "src/ui/close.tsx": {
