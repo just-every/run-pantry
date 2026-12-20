@@ -20,6 +20,14 @@ The checklist counts proposals that need review for this month. Open **Agent wor
 
 After resolving the listed proposals, refresh **Close**. Prepare the packet again if the books changed. Have the owner or accountant approve the packet and complete the required reviews or delegate supported [routine checks](/docs/agent-work). Inspect again before locking. If new work interrupts approval, resolve it and inspect the current evidence before requesting a fresh decision.
 
+## Continuous checks during close
+
+The **Continuous checks** card shows warnings across the books. You can leave a December statement or review queue warning open while closing November if the bank account opened after November and Pantry can verify that all its activity belongs to later dates. The warning and its history stay visible. Reconcile the statement in **Bank** before locking December.
+
+If a routine finding is unavailable, check the cited records, the bank opening, statement dates and matched postings. An earlier or overlapping date, a payment or transfer with other dependencies, or another kind of open warning keeps the review with a person. After correcting a source or changing a rule, choose **Run the checks now** and refresh **Close**. Leave valid warnings open.
+
+An older packet may have counted a later bank as reconciled. If the count has changed, prepare a pending packet again. For an approved packet showing **Recheck changed close evidence**, use **Reopen task** on each marked finding and have the owner or accountant review it. Leave locked months intact.
+
 ## Quarterly payroll tie-out
 
 On **Close**, choose March, June, September or December. An owner or accountant can download the example CSV from **Quarterly payroll tie-out** and enter the selected quarter’s aggregate Form 941 wages and taxes, unemployment wages and taxes for each state, and cash payments by payroll liability account. Use dedicated ledger accounts on the same basis as the reports. Record payroll liability cash payments and refunds in entries separate from accruals and transfers.

@@ -31,10 +31,10 @@ async function evaluateClose(db: D1Database, id: string) {
   const { start, end, status, period: p } = await periodState(db, id)
   const checks: { key: string; title: string; ok: boolean; detail: string; items?: Data[] }[] = []
 
-  const banks = await all(db, 'SELECT * FROM pt_bank_accounts ORDER BY name')
+  // The count is part of the reviewed evidence, so count only banks checked here.
+  const banks = await all(db, 'SELECT * FROM pt_bank_accounts WHERE opening_date < ? ORDER BY name', end)
   const unreconciled = []
   for (const bank of banks) {
-    if (bank.opening_date >= end) continue
     const r = await one(db, 'SELECT MAX(end_date) AS through FROM pt_reconciliations WHERE bank_account_id = ?', bank.id)
     if (!r?.through || r.through < end) unreconciled.push({ id: bank.id, name: bank.name, through: r?.through ?? null })
   }

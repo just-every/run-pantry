@@ -50,6 +50,54 @@ export async function runContinuousChecks(db: D1Database, today: string) {
   for (let i = 0; i < statements.length; i += 80) await run(db, statements.slice(i, i + 80))
 }
 
+// Only these checks can support routine findings while still open. Other
+// rules can depend on balances, vendor history, allocations or provider
+// records outside their citations.
+const bankRules = { unreconciled, 'stale-queue': staleQueue }
+
+export async function flagsBlockRoutine(db: D1Database, end: string) {
+  const flags = await all(db, `SELECT rule, subject, lines, setting, signature, date(last_seen_on, '+0 days') AS observed
+    FROM pt_check_flags WHERE status = 'open'`)
+  if (!flags.length) return false
+  if (flags.some(f => !Object.hasOwn(bankRules, f.rule))) return true
+
+  // Reproduce the saved citations with read-only rules. Use the last run
+  // date only to calculate how old the statements and queue lines were.
+  const { values, lastRunOn } = await checkSettings(db)
+  if (!lastRunOn || flags.some(f => f.observed !== lastRunOn)) return true
+  for (const [rule, evaluate] of Object.entries(bankRules)) {
+    const saved = flags.filter(f => f.rule === rule)
+    if (!saved.length) continue
+    const live = new Map((await evaluate(db, lastRunOn, values)).map(f => [f.subject, f]))
+    for (const row of saved) {
+      const f = live.get(row.subject)
+      if (!f || !f.lines.length || f.lines.some(l => !l.date || l.date <= end)) return true
+      if (row.lines !== JSON.stringify(f.lines) || row.setting !== JSON.stringify(f.setting) ||
+        row.signature !== await signature(f)) return true
+    }
+  }
+
+  // A statement can span months and a match can clear earlier postings.
+  // Check the whole account, including queue lines beyond the display limit.
+  // Payments, corrections and transfers can reach other records.
+  const banks = [...new Set(flags.map(f => f.subject))]
+  const later = await all(db, `SELECT b.id FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
+    WHERE b.id IN (SELECT value FROM json_each(?1)) AND a.active = 1 AND a.subtype = 'bank'
+      AND b.opening_date > ?2 AND date(b.opening_date, '+0 days') = b.opening_date
+      AND NOT EXISTS (SELECT 1 FROM pt_statements s WHERE s.bank_account_id = b.id
+        AND (s.start_date <= ?2 OR s.start_date > s.end_date OR date(s.start_date, '+0 days') IS NOT s.start_date
+          OR date(s.end_date, '+0 days') IS NOT s.end_date))
+      AND NOT EXISTS (SELECT 1 FROM pt_bank_lines l WHERE l.bank_account_id = b.id
+        AND (l.posted_date <= ?2 OR date(l.posted_date, '+0 days') IS NOT l.posted_date))
+      AND NOT EXISTS (SELECT 1 FROM pt_journal_lines l JOIN pt_journal_entries j ON j.id = l.entry_id
+        WHERE l.account_id = b.account_id AND (j.entry_date <= ?2 OR date(j.entry_date, '+0 days') IS NOT j.entry_date
+          OR j.source_kind NOT IN ('manual', 'bank') OR j.source_id IS NOT NULL OR j.reverses_id IS NOT NULL
+          OR EXISTS (SELECT 1 FROM pt_journal_lines other JOIN pt_accounts a2 ON a2.id = other.account_id
+            WHERE other.entry_id = j.id AND a2.subtype = 'bank' AND a2.id <> b.account_id)))`,
+    JSON.stringify(banks), end)
+  return later.length !== banks.length
+}
+
 /** Open and dismissed flags (a cleared flag is history, kept in the audit log), with the rules and settings. */
 export async function continuousChecksView(db: D1Database): Promise<Data> {
   const flags = (await all(db, "SELECT * FROM pt_check_flags WHERE status IN ('open', 'dismissed') ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, rule, first_flagged_on, id"))

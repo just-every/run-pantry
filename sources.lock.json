@@ -89,7 +89,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "22aad844ebd08ef2e851390d864c50c5a5e449bc89d5d152e69fcd4cdc61aab8",
+      "sha256": "47b6c06910b9a8e759b1dc7a1cb5cbf78049ea983fe0019e5f3d68b9cff4eebc",
       "executable": false
     },
     "ADAPTING.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ddd5763114d58382afc5e2d42f104947feffc6a35d98f94e356e1ef97fcff19b",
+      "sha256": "2e3e002d51de10a58d5d8753ca3f9b32b70dd25bed9ca8d27c2b4c092f14b39f",
       "executable": false
     },
     "DEMO.md": {
@@ -149,7 +149,7 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "affc276def4d063d0a44d89bbc45fd1000bc4fb3fd07d03c04ae82cf4852d517",
+      "sha256": "b548b325a0b059f451a6096c2fac38dbe67b920b27f5f0a8008ec5aff6cffc58",
       "executable": false
     },
     "docs/agents.md": {
@@ -169,7 +169,7 @@
       "executable": false
     },
     "docs/close.md": {
-      "sha256": "4a649ddba25f1d9b957bc438d785a72c4f22b08e8b9b27d2cf9183a81d9e883a",
+      "sha256": "a57f8a7fa4870ca15b0679a995c004421d63d26de58ab358c809487a9669e847",
       "executable": false
     },
     "docs/connections.md": {
@@ -4905,7 +4905,7 @@
       "executable": false
     },
     "src/pantry/close-evidence.ts": {
-      "sha256": "a825d95bec3a896ca125787b40559f19b0ddac924295afa46f766696052436b2",
+      "sha256": "1260f8a8c5689fab76d42daa1d998aee82ba85401827f052354997fd50b36344",
       "executable": false
     },
     "src/pantry/close-proposal-records.ts": {
@@ -4921,7 +4921,7 @@
       "executable": false
     },
     "src/pantry/close.ts": {
-      "sha256": "2975ef57f44e6cb435792ccc7a7e2984f3d010a7bd9cf42291b88f5b733a34e6",
+      "sha256": "aff53e3076b3629d525dec5ad00ee5337a65e83d02b2939ce6580fd8347dd1de",
       "executable": false
     },
     "src/pantry/collections/index.ts": {
@@ -4961,7 +4961,7 @@
       "executable": false
     },
     "src/pantry/continuous/run.ts": {
-      "sha256": "1340679ee1c2c9cd5c2b30d1e549f7690d04bda320c74f2b38208e07880b106b",
+      "sha256": "753b8592e9a8bd8d71c0efcca92468914ef17029165a8d8bfbae962042bdf088",
       "executable": false
     },
     "src/pantry/continuous/settings.ts": {
@@ -7541,7 +7541,7 @@
       "executable": false
     },
     "tests/api/close-packet.mjs": {
-      "sha256": "084e893ca9c7ff6b0c5c787392483e5160e8d935a1ac2161d498a9c98da74781",
+      "sha256": "4f174829a9e4fed92671cd7849fddbd2bddbdd91d3aa9bde2a2653f27b21bf49",
       "executable": false
     },
     "tests/api/close-routine.mjs": {

@@ -19,7 +19,7 @@ const ungranted = response => {
 async function setup(t, options) {
   const book = await month(t, options)
   const { h, report: { packet }, company, call } = book
-  const target = { period, packetId: packet.id }
+  const target = { period: options?.period ?? period, packetId: packet.id }
   const grant = await accessToken(company, { act, scope })
   const broad = await accessToken(company, { act, scope: broadScopes, consent: 'separate-broad-consent' })
   const share = () => h.command('proposal.decide', { id: packet.id, revision: packet.revision, delegatePacket: true })
@@ -255,7 +255,144 @@ async function approvedRead(t) {
   assert.equal((await audit()).length, 0)
 }
 
+const november = '2025-11'
+async function decemberBank(h) {
+  const accountId = (await h.view('state')).accounts.find(a => a.code === '1000').id
+  const bank = await h.command('bank-account.save', { name: 'December checking', institution: 'Synthetic bank',
+    accountId, numberLast4: '4321', openingDate: '2025-12-01', openingBalance: '0' })
+  const { statement } = await h.command('statement.import', { bankAccountId: bank.id, fileName: 'December.csv',
+    content: 'Date,Description,Amount\n2025-12-10,Synthetic deposit,25.00\n', opening: '0', closing: '25',
+    start: '2025-12-02', end: '2025-12-31', confirmLast4: '4321' })
+  const { flags } = await h.command('continuous-check.run', {})
+  assert.deepEqual(flags.map(f => [f.rule, f.subject, f.status, f.setting]), [['unreconciled', bank.id, 'open', { unreconciledDays: 45 }]])
+  const [flag] = flags
+  assert.deepEqual(flag.lines.map(l => [l.kind, l.id, l.date, l.amountCents]), [['statement', statement.id, '2025-12-31', 2500]])
+  return { bank, statement, flag }
+}
+
+async function laterFlag(t) {
+  const { h, share, read, write, check, inspect, close, audit, call, grant, prior, current } = await setup(t, { period: november })
+  await share()
+  const [first, ...remaining] = result(await read()).findings
+  result(await write(check(first), 'before-flag'))
+  const before = await inspect()
+  const { bank, flag, statement } = await decemberBank(h)
+  await h.restart()
+  assert.deepEqual(await inspect(), before)
+  const { findings, citations } = result(await read())
+  assert.deepEqual(findings, remaining)
+  assert.deepEqual(citations.map(c => c.id), [prior.id, current.id])
+  denied(await write({ ...check(findings[0]), period: '2025-12' }, 'another-month'))
+  for (const f of findings) assert.equal(result(await write(check(f), f.kind)).status, 'done')
+  assert.equal((await audit()).length, 4)
+  assert.equal((await close()).ready, true)
+  ungranted(await call('period.lock', { period: november, idempotency_key: 'no-lock' }, grant))
+  assert.equal((await h.command('period.lock', { period: november })).status, 'locked')
+  await h.restart()
+  denied(await read())
+  denied(await write(check(first), 'locked'))
+  await h.command('bank-account.correct-opening', { id: bank.id, revision: bank.revision, openingDate: '2025-11-30',
+    openingBalance: '0', reason: 'Would cross the lock' }, undefined, 409)
+  assert.equal((await close()).status, 'locked')
+  const december = await h.command('close.tasks', { period: '2025-12' })
+  assert.deepEqual(december.checks.filter(c => !c.ok).map(c => c.key), ['bank'])
+  assert.equal(december.checks.find(c => c.key === 'bank').items[0].id, bank.id)
+  const refused = await h.command('period.lock', { period: '2025-12' }, undefined, 409)
+  assert.match(refused.error, /Bank accounts reconciled/)
+  assert.deepEqual((await h.view('continuous-checks')).flags, [flag])
+  const events = (await h.view('activity')).audit.filter(e => e.subject_id === flag.id)
+  assert.deepEqual(events.map(e => [e.action, e.actor_email, JSON.parse(e.detail).lines]),
+    [['continuous-check.flag', 'pantry:checks', ['statement:' + statement.id]]])
+}
+
+async function flagSources(t) {
+  const { h, packet, prepare, share, read, write, check, close, audit } = await setup(t, { period: november })
+  const { bank, statement, flag } = await decemberBank(h)
+  // The later bank and its flag must leave even the unapproved evidence intact.
+  assert.equal((await prepare()).packet.id, packet.id)
+  denied(await read())
+  const { settings } = await h.view('continuous-checks')
+  await h.command('continuous-check.settings', { revision: settings.revision, unreconciledDays: 30 })
+  await h.command('proposal.decide', { id: packet.id, revision: packet.revision, delegatePacket: true }, undefined, 409)
+  await h.command('continuous-check.run', {})
+  await share()
+  const [first, second] = result(await read()).findings
+  result(await write(check(first), 'original'))
+  await h.command('statement.correct-balances', { id: statement.id, opening: '1', closing: '26', reason: 'Correct printed balances' })
+  denied(await read())
+  denied(await write(check(second), 'stale'))
+  assert.equal((await close()).tasks.find(t => t.id === first.id).evidenceChanged, true)
+  assert.equal((await audit()).length, 1)
+  const refreshed = await h.command('continuous-check.run', {})
+  assert.equal(refreshed.flags[0].id, flag.id)
+  assert.equal(refreshed.flags[0].lines[0].amountCents, 2600)
+  // Simulate incomplete and unresolvable citations in a retained store.
+  const [line] = refreshed.flags[0].lines
+  for (const lines of [[], [{ ...line, id: 'missing' }], [{ ...line, date: '2025-12-32' }]]) {
+    await h.db.prepare('UPDATE pt_check_flags SET lines = ? WHERE id = ?').bind(JSON.stringify(lines), flag.id).run()
+    denied(await read())
+  }
+  await h.command('continuous-check.run', {})
+  for (const f of result(await read()).findings) result(await write(check(f), f.kind))
+  assert.equal((await close()).ready, true)
+  // Same flag, same December end date, but the opening now reaches November.
+  const earlier = await h.command('bank-account.correct-opening', { id: bank.id, revision: bank.revision, openingDate: '2025-11-30',
+    openingBalance: '1', reason: 'Opening carried from November' })
+  const state = await close()
+  assert.ok(state.tasks.every(t => t.status === 'done' && t.evidenceChanged))
+  assert.deepEqual(state.checks.filter(c => !c.ok).map(c => c.key), ['routine-evidence'])
+  await h.command('period.lock', { period: november }, undefined, 409)
+
+  await h.command('bank-account.correct-opening', { id: bank.id, revision: earlier.revision, openingDate: '2025-12-01',
+    openingBalance: '1', reason: 'Confirmed the December opening' })
+  assert.equal((await close()).ready, true)
+  await h.command('statement.import', { bankAccountId: bank.id, fileName: 'Overlapping.csv', confirmLast4: '4321',
+    start: '2025-11-30', end: '2025-12-01', opening: '0', closing: '1',
+    content: 'Date,Description,Amount\n2025-12-01,Synthetic opening deposit,1.00\n' })
+  const grouped = await h.command('continuous-check.run', {})
+  assert.deepEqual(grouped.flags[0].lines.map(l => l.date), ['2025-12-01', '2025-12-31'])
+  assert.deepEqual((await close()).checks.filter(c => !c.ok).map(c => c.key), ['routine-evidence'])
+  await h.command('period.lock', { period: november }, undefined, 409)
+}
+
+async function flagLinks(t) {
+  const { h, share, read, write, check, close } = await setup(t, { period: november })
+  const { statement, flag } = await decemberBank(h)
+  // Age the synthetic arrival as in the daily check journey.
+  await h.db.prepare("UPDATE pt_bank_lines SET arrived_at = '2026-01-01T12:00:00Z' WHERE statement_id = ?").bind(statement.id).run()
+  const run = () => h.command('continuous-check.run', {})
+  const { flags } = await run()
+  assert.deepEqual(flags.map(f => f.rule), ['stale-queue', 'unreconciled'])
+  await share()
+  const [first, second] = result(await read()).findings
+  result(await write(check(first), 'both-later'))
+
+  // The visible December posting alone cannot date an account balance.
+  const acct = Object.fromEntries((await h.view('state')).accounts.map(a => [a.code, a.id]))
+  const draft = await h.command('journal.save-draft', { date: '2025-12-20', memo: 'Synthetic card overpayment',
+    lines: [{ accountId: acct['2100'], debit: '5' }, { accountId: acct['3000'], credit: '5' }] })
+  await h.command('journal.post', { id: draft.id, revision: draft.revision })
+  const balance = (await run()).flags.find(f => f.rule === 'wrong-side')
+  assert.equal(balance.lines[1].date, '2025-12-20')
+  denied(await read())
+  await h.command('continuous-check.dismiss', { id: balance.id, revision: balance.revision, reason: 'Confirmed card overpayment' })
+  assert.deepEqual(result(await read()).findings[0], second)
+
+  // A December match to an older entry outside both compared months changes
+  // the bank's history without changing the statement citation.
+  await h.command('match.approve', { bankLineIds: [flags[0].lines[0].id],
+    create: [{ type: 'income', date: '2025-09-30', accountId: acct['4000'], amount: '25' }] })
+  const open = (await run()).flags.filter(f => f.status === 'open')
+  assert.deepEqual(open.map(f => [f.id, f.lines]), [[flag.id, flag.lines]])
+  denied(await read())
+  denied(await write(check(second), 'earlier'))
+  assert.deepEqual((await close()).checks.filter(c => !c.ok).map(c => c.key), ['routine-evidence'])
+}
+
 export const packetJourneys = [
+  ['CLOSE-004 later queue and statement flags still respect a balance warning and an earlier matched posting', flagLinks],
+  ['CLOSE-004 a later bank flag preserves November packet evidence and lock while December stays blocked', laterFlag],
+  ['CLOSE-004 later bank flags need live citations and a later opening before and after sharing', flagSources],
   ['AGENT-005 packet manager discovery, ordinary grants and previous approvals stay separate', boundaries],
   ['AGENT-005 packet manager cites only shared findings through holds, later notes, restart, revocation and Stop', review],
   ['AGENT-005 packet manager leaves differences, edited reviews and lock to people', judgment],

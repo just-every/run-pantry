@@ -1,7 +1,8 @@
 // Only facts with a reproducible negative finding are routine. A comparison
 // needs actual postings and retained sources. A waiver is never a source.
 import { addDays, sha256, type Data } from './core'
-import { all, one } from './db'
+import { all } from './db'
+import { flagsBlockRoutine } from './continuous/run'
 import { recurringJournalsView } from './recurring-journals'
 import { reconciliationFingerprint, reconciliationState } from './reconcile'
 import { closeDocuments } from './receipts/attachments'
@@ -31,7 +32,7 @@ async function evidenceSources(db: D1Database, state: Data) {
   const documented = new Set(documents.map(d => d.entry_id))
   const statements = await all(db, `SELECT s.id, s.end_date, r.id AS proof FROM pt_statements s
     LEFT JOIN pt_reconciliations r ON r.statement_id = s.id WHERE s.end_date <= ? ORDER BY s.id`, end)
-  if (statements.some(s => !s.proof) || await one(db, `SELECT 1 FROM pt_check_flags WHERE status = 'open'`)) return null
+  if (statements.some(s => !s.proof) || await flagsBlockRoutine(db, end)) return null
   // A completed statement can support a deposit. Recheck live blockers and
   // matches, including later bank changes. Spending still needs a document.
   const deposits = new Set<string>()
