@@ -1,3 +1,5 @@
+import { incompleteFacts, revokedApproval, changedConsent, replacedPolicy } from './agent-outcomes.mjs'
+import { measured } from './agent-evidence.mjs'
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { approvalPolicy, decide } from './close-routine.mjs'
@@ -53,7 +55,7 @@ export async function agingAuthority(t) {
   await adopt({ ...autonomousPolicy(), rules: [block, { id: 'small', class: 'standard', max: 2, do: 'autonomous' }] })
   const over = await call({ ...args, count: 1, measure: 1 })
   refused(over, 'policy_blocked')
-  assert.deepEqual(decision(over).classes, [{ class: 'standard', rule: 'block', do: 'blocked', facts: { measure: 3 } }])
+  await measured(h, over, 'block', 'blocked', 3, incompleteFacts)
   const within = await call({ asOf: '2026-09-13' })
   assert.equal(within.value.result.structuredContent.overdue, 1500)
   assert.equal(decision(within).classes[0].facts.measure, 2)
@@ -80,21 +82,21 @@ export async function agingAuthority(t) {
   assert.equal(retry.value.result.structuredContent.overdue, 1495)
   refused(await replay(approved, grant, { asOf: '2026-09-29' }), 'invalid_arguments')
   refused(await replay(approved, await accessToken(company, { scope: 'close:packet' })), 'insufficient_scope')
-  refused(await replay(approved, await accessToken(company, { scope, consent: 'unrelated' })), 'approval_evidence_changed')
+  refused(await replay(approved, await accessToken(company, { scope, consent: 'unrelated' })), changedConsent)
   await receipt(args.asOf, '1', second)
   refused(await replay(approved), 'approval_evidence_changed')
   const waiting = await hold()
   const mark = await audit()
   await adopt({ ...autonomousPolicy(), rules: [block] })
   assert.equal((await decide(h, waiting, 'approve')).code, 'approval_evidence_changed')
-  refused(await replay(approved), 'policy_blocked')
+  refused(await replay(approved), replacedPolicy)
   await adopt(autonomousPolicy(), { paused: true })
   refused(await call(args), 'agents_paused')
   await adopt(approvalPolicy())
   const pending = await hold()
   await adopt(autonomousPolicy(), { revoked: { agents: [], consents: [company.consent] } })
   await h.restart()
-  assert.equal((await decide(h, pending, 'approve', 409)).code, 'approval_expired')
+  assert.equal((await decide(h, pending, 'approve', revokedApproval.status)).code, revokedApproval.code)
   assert.equal((await replay(pending)).status, 401)
   assert.equal((await replay(approved)).status, 401)
   assert.equal((await call(args)).status, 401)

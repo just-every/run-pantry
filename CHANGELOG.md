@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.19 — 2026-12-21
+
+Pending and refused calls withhold counts, amounts and receipts. The owner can still inspect the evidence in Agents. An approved read needs the original Business consent and live authority when collected. A separate consent can request its own review. A completed write keeps its original receipt. Pantry checks authority again when committing a signed write.
+
+Keep imports paused. Isolate affected reads, direct calls, queues, retries and events outside the old Worker even under Stop. Pause jobs, reconcile each hold against the books, retire affected links, tokens and consents and verify denial. Drain requests and freeze writers. Back up the database, documents, configuration, keys and erasure journal together. Apply 0133 then 0134 once with all old writers stopped. Install the frozen rer 0.2.262 pair. An unbound hold closes. Treat an unfinished execution as uncertain and never replay it. To undo, repeat isolation and backup, then run signed v0.3.18 with its frozen dependencies on the retained stores for native inspection only. Keep both migrations, authority history, erasures, audit, usage, receipts, decisions and revocations. Keep affected access and writers closed until the fixed pair is verified.
+
 ## 0.3.18 — 2026-12-20
 
 Signed invoice and bill aging now report agrees as false when postings are missing or the date precedes the books, even when the visible difference is zero. A tie with the control cannot establish complete aging, document support or settlement. Check unaged balances and individual rows.

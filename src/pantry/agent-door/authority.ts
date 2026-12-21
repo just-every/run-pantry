@@ -1,7 +1,7 @@
-import type { ToolContext } from '../../modules/agent-door/index.ts'
+import { prepareBearerWrite, type ToolContext } from '../../modules/agent-door/index.ts'
 import type { Actor, Need } from '../access'
 import { requireThat } from '../core'
-import type { AuditActor, Sql } from '../db'
+import { changed, type AuditActor, type Sql } from '../db'
 
 // Only a dispatched Business tool can construct this capability. Neither
 // proposal credentials nor a copy of the actor's fields can spend it.
@@ -13,9 +13,14 @@ export function delegatedCondition(actor: Actor, need: Need) {
   return grant && grant.need === need ? grant.condition : undefined
 }
 
-export function bookkeeper(ctx: ToolContext, need: Need, seq: number, watermark: number): Bookkeeper {
+export function requireDelegation(ctx: ToolContext, need: Need) {
   requireThat(ctx.door === 'mcp' && ctx.consent && ctx.person.active && ctx.person.role === 'owner' && need !== 'owner',
     'Active Business delegation required', 403)
+}
+
+// Only the run context carries the door's live approval capability.
+export function bookkeeper(ctx: ToolContext, need: Need, seq: number, watermark: number): Bookkeeper {
+  requireDelegation(ctx, need)
   const actor: Bookkeeper = {
     kind: 'agent', delegated: true, name: ctx.agent.name, id: ctx.agent.id, email: 'agent:' + ctx.agent.id,
     business: { operation: ctx.operationId, sponsor: ctx.person.id, policySequence: seq, approvers: ctx.approvers.map(p => p.id) },
@@ -23,6 +28,13 @@ export function bookkeeper(ctx: ToolContext, need: Need, seq: number, watermark:
   // Pin the signed policy observed before admission, and the books observed
   // before classification. A change in flight invalidates this batch.
   delegation.set(actor, { need, condition: {
+    async delegatedBatch(guard, dependents) {
+      const effect = prepareBearerWrite(ctx, guard.sql + ' AND', ...guard.params)
+      if (ctx.approvalBatch) return ctx.approvalBatch(effect, dependents)
+      // A retired or expired bearer inserts zero rows. Abort before any
+      // dependent can run, even for an immediate or retrospective call.
+      return ctx.db.batch([effect, ctx.db.prepare(changed().sql), ...dependents])
+    },
     sql: `EXISTS (SELECT 1 FROM agent_door_agents a
       JOIN oa_operators o ON o.id=a.sponsor AND o.role='owner' AND o.status='active'
       JOIN bs_settings b ON b.singleton=1 AND b.stopped=0

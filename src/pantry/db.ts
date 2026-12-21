@@ -5,7 +5,8 @@ import { auditDimensionStatements } from './dimensions/audit'
 import { Fault, longDay, monthName, uid, now, type Data } from './core'
 
 type AuditEvent = { id: string; at: string; actor: AuditActor; action: string; subjectKind: string; subjectId: string; detail: Data }
-export type Sql = { sql: string; params: unknown[]; auditEvent?: AuditEvent; auditBefore?: Sql; auditVersion?: Sql; auditAfter?: Sql[] }
+type DelegatedBatch = (guard: Sql, dependents: D1PreparedStatement[]) => Promise<D1Result[]>
+export type Sql = { sql: string; params: unknown[]; delegatedBatch?: DelegatedBatch; auditEvent?: AuditEvent; auditBefore?: Sql; auditVersion?: Sql; auditAfter?: Sql[] }
 export const q = (sql: string, ...params: unknown[]): Sql => ({ sql, params })
 
 /** json_object over any number of key/value pairs. D1 refuses a SQL function with more than 32 arguments
@@ -56,7 +57,21 @@ export async function batchStatements(db: D1Database, statements: Sql[]): Promis
   return [...before, ...writes, ...history, ...cleanup, q('DELETE FROM pt_guard')]
 }
 export async function run(db: D1Database, statements: Sql[]) {
-  try { return await db.batch((await batchStatements(db,statements)).map(s => db.prepare(s.sql).bind(...s.params))) }
+  try {
+    const prepare = (s: Sql) => db.prepare(s.sql).bind(...s.params)
+    // A Business command spends its one-row delegation guard first.
+    // Audit before-images, every native write, changed() checks and cleanup
+    // stay in that transaction. Never retry a failed batch on the ordinary path.
+    if (statements.some((s, index) => index > 0 && s.delegatedBatch)) {
+      throw new Fault(409, 'The delegation must guard the entire command')
+    }
+    const primary = statements[0]
+    if (primary?.delegatedBatch) {
+      const rest = await batchStatements(db, statements.slice(1))
+      return await primary.delegatedBatch(primary, rest.map(prepare))
+    }
+    return await db.batch((await batchStatements(db, statements)).map(prepare))
+  }
   catch (error) { throw faultFrom(error) ?? error }
 }
 

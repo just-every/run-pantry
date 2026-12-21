@@ -1,3 +1,5 @@
+import { incompleteFacts } from './agent-outcomes.mjs'
+import { measured } from './agent-evidence.mjs'
 import assert from 'node:assert/strict'
 import { accessToken } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { approvalPolicy, decide, result } from './close-routine.mjs'
@@ -13,11 +15,11 @@ function refused(response, code) {
   assert.doesNotMatch(JSON.stringify(response.value), /invoiceId|billId|openTotal|controlBalance|subledger/)
 }
 
-function heldReads({ call, grant }) {
+function heldReads({ h, call, grant }) {
   const hold = async (bearer = grant) => {
     const r = await call({ ...args, count: 1, measure: 1 }, bearer)
     refused(r, 'approval_required')
-    assert.deepEqual(decision(r).classes, [{ class: 'standard', rule: 'all', do: 'approval', facts: { measure: 3 } }])
+    await measured(h, r, 'all', 'approval', 3, incompleteFacts)
     assert.ok(r.value.result.requestState)
     return r
   }

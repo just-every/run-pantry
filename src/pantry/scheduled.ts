@@ -1,3 +1,4 @@
+import { expireBusinessApprovals } from './agent-door/maintenance'
 import { drainDocumentObjects } from './document-objects.mjs'
 import { runHostedBackup } from './hosted-backup.mjs'
 import { upgradeTins } from './contractor-tin'
@@ -15,6 +16,7 @@ export async function runScheduled(controller:{cron:string;scheduledTime:number}
   await drainDocumentObjects(env.DB,env.PANTRY_DOCUMENTS)
   const deliveries=runWebhooks(env,controller.scheduledTime)
   if(controller.cron!=='*/30 * * * *'){await Promise.all([deliveries,runHostedBackup(env,controller.scheduledTime,{resumeOnly:true})]);return}
+  await expireBusinessApprovals(env.DB)
   await runDue(env,10)
   await Promise.all([runHostedBackup(env,controller.scheduledTime),deliveries,runDueWork(env,{scheduled:true,reportAt:new Date(controller.scheduledTime)}),runAgent(env,{scheduled:true})])
 }

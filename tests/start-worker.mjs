@@ -29,11 +29,14 @@ export async function startWorker(optionsFor) {
   try {
     const origin = `http://${host}:${listener.address().port}`
     // Keep the public origin (and the MCP audience) while replacing the runtime.
-    const restart = async () => {
+    const restart = async beforeReady => {
       workerPort = undefined
       await mf?.dispose()
       mf = new Miniflare({ ...optionsFor(origin), host, port: 0 })
-      workerPort = Number((await mf.ready).port)
+      const port = Number((await mf.ready).port)
+      // No requests between retiring the previous writer and migration commit.
+      await beforeReady?.(mf)
+      workerPort = port
       return mf
     }
     return { mf: await restart(), origin, close, restart }

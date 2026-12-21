@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import test from 'node:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -55,11 +56,20 @@ export async function businessAuthorityRestore(t) {
   assert.ok(rows.get('agent_door_state').envelope === null)
   assert.equal(rows.get('agent_door_agents').revoked, 1)
   assert.equal(rows.get('agent_door_approvals').state, 'expired')
+  assert.ok(!Object.hasOwn(JSON.parse(rows.get('agent_door_approvals').saved), 'businessAuthority'))
 
   // v0.3.4 copied Business and agent-door rows verbatim. Exercise the importer
   // independently of the corrected exporter, using an ordinary checksummed file.
-  const previousPolicy = { ...policy, exportRow: (table, row) =>
-    table.startsWith('bs_') || table.startsWith('agent_door_') ? row : policy.exportRow(table, row) }
+  const previousPolicy = { ...policy, exportRow: (table, row) => {
+    if (table === 'agent_door_approvals') {
+      // The original shape predates bearer bindings. Preserve its live state
+      // so the importer still has to close the claim independently.
+      const saved = JSON.parse(row.saved)
+      delete saved.businessAuthority
+      return { ...row, saved: JSON.stringify(saved) }
+    }
+    return table.startsWith('bs_') || table.startsWith('agent_door_') ? row : policy.exportRow(table, row)
+  } }
   await exportArchive(await createPortability({ db, policy: previousPolicy, buckets }), legacy, [])
   const destination = await businessInstallation(t, {
     ownerEmail: 'destination@example.test', ownerId: 'destination-owner', business: 'destination-business', agentId: 'destination-agent',
@@ -89,3 +99,5 @@ export async function businessAuthorityRestore(t) {
   assert.equal(refused.status, 409)
   assert.equal(refused.value.code, 'approval_expired')
 }
+
+if (import.meta.main) test('Authorize Business agents afresh after restore', businessAuthorityRestore)

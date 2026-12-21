@@ -1,3 +1,4 @@
+import { revokedApproval } from './agent-outcomes.mjs'
 import { agingControls } from './mcp-aging-controls.mjs'
 import { payableDecisions, payableScope } from './mcp-payables-authority.mjs'
 import { payableJourney, payableOpening } from './mcp-payables.mjs'
@@ -288,7 +289,7 @@ async function restricted(t) {
   const waiting = error(await post('waiting')).approval
   await adopt(autonomousPolicy(), { revoked: { agents: [], consents: [company.consent] } })
   await h.restart()
-  assert.equal((await decide(h, waiting.id, 409)).code, 'approval_expired')
+  assert.equal((await decide(h, waiting.id, revokedApproval.status)).code, revokedApproval.code)
   for (const key of ['first', 'fresh']) assert.equal((await post(key)).status, 401)
   assert.equal((await mcp('resources/read', { uri })).status, 401)
   const renewed = await accessToken(company, { consent: 'fresh-consent' })

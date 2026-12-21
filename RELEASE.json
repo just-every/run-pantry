@@ -1,8 +1,11 @@
 {
-  "version": "0.3.18",
-  "previousVersion": "0.3.17",
-  "publicReleaseNotes": "Signed invoice and bill aging now report agrees as false when postings are missing or the date precedes the books, even when the visible difference is zero. A tie with the control cannot establish complete aging, document support or settlement. Check unaged balances and individual rows. A signed manager with close:packet can inspect an unchanged shared packet immediately after restart. Pantry checks frozen evidence in the stored book currency. Existing permissions and review requirements still apply. This update adds no authority and does not change which grants an issuer offers.",
-  "migrations": [],
+  "version": "0.3.19",
+  "previousVersion": "0.3.18",
+  "publicReleaseNotes": "Pending and refused calls withhold counts, amounts and receipts. The owner can still inspect the evidence in Agents. An approved read needs the original Business consent and live authority when collected. A separate consent can request its own review. A completed write keeps its original receipt. Pantry checks authority again when committing a signed write.",
+  "migrations": [
+    "migrations/core/0133_agent_review_version.sql",
+    "migrations/core/0134_agent_saved_authority.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up before updating. No migration is required. To undo, pause jobs, resolve outstanding holds on this version, retire affected grants and consents, confirm Stop and verify denied retries. Drain and stop writes. Back up the database, documents and configuration together. Run v0.3.17 on the retained stores with imports off. Preserve the ledger, audit, decisions, findings, receipts, locks and revocations. Check reports and access before resuming. The older version can misstate agreement and refuse a valid non-USD packet after restart."
+  "agentUpdateInstructions": "Keep imports paused. Isolate affected reads, direct calls, queues, retries and events outside the old Worker even under Stop. Pause jobs, reconcile each hold against the books, retire affected links, tokens and consents and verify denial. Drain requests and freeze writers. Back up the database, documents, configuration, keys and erasure journal together. Apply 0133 then 0134 once with all old writers stopped. Install the frozen rer 0.2.262 pair. An unbound hold closes. Treat an unfinished execution as uncertain and never replay it. To undo, repeat isolation and backup, then run signed v0.3.18 with its frozen dependencies on the retained stores for native inspection only. Keep both migrations, authority history, erasures, audit, usage, receipts, decisions and revocations. Keep affected access and writers closed until the fixed pair is verified."
 }

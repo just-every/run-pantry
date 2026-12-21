@@ -14,10 +14,19 @@ export const businessImportSafety = {
   agent_door_approvals: { state: ['expired'] },
 }
 
-export function resetBusinessAuthority(table, row) {
+export function resetBusinessAuthority(table, row, exporting) {
   if (Object.hasOwn(resets, table)) return { ...row, ...resets[table] }
-  if (table === 'agent_door_approvals' && ['pending', 'executing'].includes(row.state)) {
-    return { ...row, state: 'expired' }
+  if (table === 'agent_door_approvals') {
+    // Only the originating installation can honour a saved bearer. Keep
+    // decisions, withdrawals, terminal receipts and tombstones intact.
+    const saved = JSON.parse(row.saved)
+    const state = ['pending', 'executing'].includes(row.state) ? 'expired' : row.state
+    if (!Object.hasOwn(saved, 'businessAuthority')) return { ...row, state }
+    // Import safety permits fixed state resets only. A portable archive
+    // cannot legitimately contain a binding, even for a completed read.
+    if (!exporting) throw new Error('private_agent_authority')
+    delete saved.businessAuthority
+    return { ...row, state, saved: JSON.stringify(saved) }
   }
   return row
 }

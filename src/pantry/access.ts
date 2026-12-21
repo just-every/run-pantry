@@ -69,7 +69,7 @@ export function must(actor: Actor, need: Need) {
 const sessionLive = "EXISTS (SELECT 1 FROM oa_sessions se JOIN oa_operators o ON o.id = se.operator_id WHERE se.id = ? AND o.id = ? AND o.version = se.operator_version AND o.status = 'active' AND se.revoked_at IS NULL AND se.expires_at > unixepoch() * 1000"
 
 /** The capability check as a scalar SQL condition, for guards and the import kit's fences. */
-export function authorityCondition(actor: Actor, need: Need): { sql: string; params: unknown[] } {
+export function authorityCondition(actor: Actor, need: Need): Sql {
   const standing = standingReadCondition(actor, need)
   if (standing) return standing
   if (actor.kind === 'integration') return {
@@ -88,6 +88,7 @@ export function authorityCondition(actor: Actor, need: Need): { sql: string; par
 /** The capability check evaluated inside the write batch. */
 export function authority(actor: Actor, need: Need): Sql {
   const c = authorityCondition(actor, need)
+  if (c.delegatedBatch) return { ...c, sql: `INSERT INTO pt_guard(ok) SELECT 1 WHERE ${c.sql}` }
   return guard(c.sql, ...c.params)
 }
 

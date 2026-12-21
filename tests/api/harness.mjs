@@ -18,7 +18,7 @@ const BOOTSTRAP = 'local-test-bootstrap-token-0123456789'
 export const fixture = (path) => readFile(new URL(`../../fixtures/${path}`, import.meta.url), 'utf8')
 
 /** `bindings` extend the Worker's; `outbound` answers any request not bound for the mail provider; `entry` swaps the Worker entry. */
-export async function harness({ bindings = {}, outbound, mailResponse, log, entry = 'tests/api/worker.ts', beforeMigration, beforeOwnerClaim, clock, sessionClock, r2Buckets = {}, company } = {}) {
+export async function harness({ bindings = {}, outbound, mailResponse, log, entry = 'tests/api/worker.ts', beforeMigration, throughMigration, beforeOwnerClaim, clock, sessionClock, r2Buckets = {}, company } = {}) {
   let mf, origin, closeWorker, restartWorker
   const dir = await mkdtemp(join(tmpdir(), 'pantry-test-'))
   const close = async () => {
@@ -33,7 +33,8 @@ export async function harness({ bindings = {}, outbound, mailResponse, log, entr
       }))
     },
   }] : []
-  const bundle = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', logLevel: 'error', plugins })
+  const compile = entry => build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', logLevel: 'error', plugins })
+  let bundle = await compile(entry)
   const optionsFor = origin => ({ ...convertV4MiniflareOptions({
     host: '127.0.0.1', port:0, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], ...(log ? { log } : {}),
     d1Databases: { DB: 'pantry' }, r2Buckets: { PANTRY_DOCUMENTS: 'pantry-documents', ...r2Buckets }, unsafeTriggerHandlers: true,
@@ -48,13 +49,24 @@ export async function harness({ bindings = {}, outbound, mailResponse, log, entr
   try {
     ({ mf, origin, close: closeWorker, restart: restartWorker } = await startWorker(optionsFor))
     let db = await mf.getD1Database('DB')
-    async function restart() {
-      mf = await restartWorker()
-      db = await mf.getD1Database('DB')
+    const migrations = (await readdir('migrations/core')).filter(f => f.endsWith('.sql')).sort()
+    let applied = 0
+    async function migrate(through) {
+      const end = through === undefined ? migrations.length : migrations.indexOf(through) + 1
+      assert.ok(end && end >= applied, 'Unknown or backwards migration boundary')
+      for (const file of migrations.slice(applied, end)) {
+        await beforeMigration?.(db, file)
+        await db.batch(unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => db.prepare(sql)))
+        applied++
+      }
     }
-    for (const file of (await readdir('migrations/core')).filter(f => f.endsWith('.sql')).sort()) {
-      await beforeMigration?.(db, file)
-      await db.batch(unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => db.prepare(sql)))
+    await migrate(throughMigration)
+    async function restart({ entry: replacement, migrateRemaining = false } = {}) {
+      if (replacement) bundle = await compile(replacement)
+      mf = await restartWorker(async next => {
+        db = await next.getD1Database('DB')
+        if (migrateRemaining) await migrate()
+      })
     }
 
     /** A request through the public door; `raw` sends a body as given (a form post) instead of JSON. */

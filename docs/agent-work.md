@@ -4,6 +4,10 @@ For signed work, start with `pantry.setup.status` and `pantry.books.inspect`. Us
 
 For corrections, undo affected reconciliations newest first before undoing a match. Correct a mistyped balance with a reason. Use a linked reversal for a manual journal or a receipt recorded through MCP. Recheck the figures in `pantry.report.inspect`, prepare the close and cite what you checked on each task. Lock only when every native check passes. A lock grant carries no permission to reopen.
 
+## Check a held report
+
+For two unpaid invoices of CAD 15 and CAD 20, standard policy counts the report plus the open items. A date with one open invoice measures 2. A date with both measures 3. Neither count appears in a pending or refused answer. The owner can inspect those measures in **/agents**. After approval, a successful read of the second date returns `openTotal` of 3500 in CAD cents and the original approval receipt. If a source changes before collection, stop on refusal.
+
 ## Read commitment amounts
 
 On **/agents**, check **Commitments** against the underlying records before deciding or marking work reviewed. For example, a journal with a policy measure of 1234 in USD shows **USD 12.34**. A period lock counts posted debits for the month. A reconciliation counts the larger of gross statement activity and the absolute closing balance. These figures measure the work covered by the decision.
@@ -140,9 +144,7 @@ The September payment reverses in October and a separate bill is voided. The EUR
 
 ### Undo with the store retained
 
-Pause agents in **/agents** and pause schedules. Have the owner reject pending aging requests and withdraw the affected grants and consents. Confirm the old credentials cannot discover, call or retry either read. Stop writes and the app, then [back up the installation](/docs/backup). Restart the previous build on the **same store** with agents still paused. Keep approvals, audit history, revocations, erasure records and accounting data intact. No migration or reversing entry is needed.
-
-Verify both native reports and confirm withdrawn access stays blocked before the owner resumes work. The previous build can claim agreement on incomplete or pre-book figures. Keep aging access withdrawn until the owner can verify coverage.
+Keep imports paused. Isolate affected reads, direct calls, queues, retries and events outside the old Worker even under Stop. Pause jobs, reconcile each hold against the books, retire affected links, tokens and consents and verify denial. Drain requests and freeze writers. [Back up the database](/docs/backup), documents, configuration, keys and erasure journal together. Apply 0133 then 0134 once with all old writers stopped. Install the frozen rer 0.2.262 pair. An unbound hold closes. Treat an unfinished execution as uncertain and never replay it. To undo, repeat isolation and backup, then run signed v0.3.18 with its frozen dependencies on the retained stores for native inspection only. Keep both migrations, authority history, erasures, audit, usage, receipts, decisions and revocations. Keep affected access and writers closed until the fixed pair is verified.
 
 ## Give your agent a proposal token
 
@@ -227,7 +229,7 @@ Finish reconciliation and resolve the missing sources, questions and proposals c
 
 ### Inspect a shared packet after restart
 
-Use the original packet ID and month. Pantry reads the book currency when it rechecks the approved amounts. An unchanged packet needs no owner visit or second sharing decision. Under the same policy revision, the same manager can retrieve an approved inspection with a different active packet consent. When withdrawing access, retire all affected consents. If inspection is refused, stop and check access and sources with the reviewer.
+Use the original packet ID and month. Pantry reads the book currency when it rechecks the approved amounts. An unchanged packet needs no owner visit or second sharing decision. Collect an approved inspection with the original consent while its authority is live. Even the same manager needs an independent decision for another consent under an approval policy. When withdrawing access, retire all affected consents. If inspection is refused, stop and check access and sources with the reviewer.
 
 To reproduce this locally after the frozen install, run the March example against the built Worker.
 
@@ -250,7 +252,7 @@ The lab posts a documented 25.00 expense on February 10 and March 10 in each of 
 
 Expect four unchanged findings and two document citations. Each entry has a debit and credit of 2500 minor units in its own book currency. A separate aging read and the owner's later `GET /api/pantry/close/2026-03` leave the inspection unchanged. Check the native trial balance for CA$50.00 on each side in CAD and $50.00 in USD. Inspection leaves all tasks open. Recording each fact still leaves the lock to a separately authorized reviewer.
 
-To undo the currency fix, pause schedules, resolve pending decisions, retire affected consents, confirm Stop and denied retries, drain and stop writes and [back up the installation](/docs/backup). Restart the previous build on the same store. Keep documents, decisions, recordings, locks, audit history, revocations and erasure records intact. No migration or reversing entry is needed. The older build can refuse a valid non-USD packet after restart. Keep that work paused for native review.
+For a code rollback, [keep the store and isolate agent access](#undo-with-the-store-retained).
 
 ### When broader access is intended
 

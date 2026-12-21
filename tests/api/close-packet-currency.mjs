@@ -85,12 +85,17 @@ async function coldReview(t) {
   refused(await retry(await accessToken(company, { scope: 'close:packet' })), 'invalid_arguments')
   refused(await retry(broad), 'insufficient_scope')
   const other = await accessToken(company, { act, scope: 'close:packet', consent: 'separate-consent' })
-  // Another active grant for the same manager still needs the approved policy revision.
-  assert.deepEqual(result(await retry(other)), expected)
+  // A different grant can request its own review, never collect this one.
+  refused(await retry(other), 'approval_authority_lost')
+  const separate = await read({}, other)
+  refused(separate, 'approval_required')
+  assert.notEqual(error(separate).approval.id, error(pending).approval.id)
+  assert.equal((await decide(h, separate, 'reject')).state, 'rejected')
+  assert.deepEqual(result(await retry(grant)), expected)
   const waiting = await read()
   await adopt(approvalPolicy())
   assert.equal((await decide(h, waiting, 'approve')).code, 'approval_evidence_changed')
-  refused(await retry(other), 'approval_required')
+  for (const bearer of [grant, other]) refused(await retry(bearer), 'approval_authority_lost')
   assert.deepEqual(await audit(), [])
 
   const args = check(expected.findings.find(f => f.kind === 'materiality'))

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { heldPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { checkDoorSchema } from './agent-schema.mjs'
 import { businessInstallation } from './business-installation.mjs'
 
 async function owner(h, path, body) {
@@ -15,7 +16,9 @@ function row(page, kind, id) {
 }
 
 function checkAmount(html, { measure, currency }) {
-  assert.ok(html.includes(`Commitments: ${currency} ${(measure / 100).toFixed(2)}, inside the company`))
+  const units = measure === 1 ? 'unit' : 'units'
+  const amount = `${currency} ${(measure / 100).toFixed(2)} (${measure.toLocaleString('en')} minor ${units})`
+  assert.ok(html.includes(`Commitments: Policy amount ${amount}, inside the company`))
   // Even a current summary shares its tool and currency with 0.3.10's minor-unit summaries.
   assert.ok(html.includes(`Amount: Recorded value ${measure / 100} (${currency}, unit unknown)`))
 }
@@ -41,7 +44,7 @@ export async function checkApprovalDisplay(h, id, facts) {
 async function historicalReviews(h, reviewId) {
   const saved = JSON.parse(await h.db.prepare('SELECT saved FROM agent_door_reviews WHERE id=?').bind(reviewId).first('saved'))
   const cases = [
-    ['legacy', saved.tool, 'commitment', 'CAD', 'Commitments: CAD 12.34'],
+    ['legacy', saved.tool, 'commitment', 'CAD', 'Commitments: Policy amount CAD 12.34 (1,234 minor units)'],
     ['yen', saved.tool, 'commitment', 'JPY'],
     ['dinar', saved.tool, 'commitment', 'KWD'],
     ['missing', saved.tool, 'commitment', undefined],
@@ -95,6 +98,7 @@ async function grossReconciliation(h, acct, call, adopt) {
 
 export async function commitmentDisplay(t, currency) {
   const { h, pair, adopt, mcp } = await businessInstallation(t, { entry: t.entry })
+  await checkDoorSchema(h.db)
   await pair()
   await adopt({ ...heldPolicy(), rules: [{ id: 'review', class: '*', do: 'review' }] })
   await h.command('entity.save', { legalName: 'Synthetic books', entityType: 'other', state: '', currency,

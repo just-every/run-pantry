@@ -8,7 +8,7 @@ import type { Command } from '../context'
 import { Fault, sha256, type Data } from '../core'
 import { one } from '../db'
 import { requireEntity } from '../settings'
-import { bookkeeper } from './authority'
+import { bookkeeper, requireDelegation } from './authority'
 
 export const id = { type: 'string', minLength: 1, maxLength: 200 }
 export const day = { type: 'string', format: 'date' }
@@ -76,7 +76,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
   const prepare = async (b: Data, ctx: ToolContext) => checked(async () => {
     const { db } = ctx
     const watermark = (await one(db, 'SELECT coalesce(max(rowid),0) AS n FROM pt_audit'))!.n
-    const actor = bookkeeper(ctx, command.need, dispatch.seq, watermark)
+    requireDelegation(ctx, command.need)
     const effect = await def.inspect(db, b, ctx)
     const currency = (await requireEntity(db)).book_currency
     const facts: ClassAndFacts[] = [{ class: 'standard', facts: { measure: effect.count } }]
@@ -86,7 +86,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     }
     if (def.statement) facts.push({ class: 'sensitive', facts: { measure: effect.count, kind: 'statement' } })
     const digest = await sha256(JSON.stringify([b, effect.source]))
-    return { actor, facts, body: effect.body ?? b, summary: {
+    return { watermark, facts, body: effect.body ?? b, summary: {
       items: [effect.description, 'Evidence ' + digest],
       // Decision facts use cents. The owner summary formats currency units.
       ...(def.financial ? { amount: { value: effect.value! / 100, currency } } : {}),
@@ -121,7 +121,8 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
       const plan = plans.get(b)
       if (!plan) throw new ToolRefusal('evidence_unavailable', 'The reviewed evidence is unavailable.', { next: 'Inspect the current records before proceeding.' })
       plans.delete(b)
-      const { actor, body } = plan
+      const { body, watermark } = plan
+      const actor = bookkeeper(ctx, command.need, dispatch.seq, watermark)
       must(actor, command.need)
       const row = await checked(() => command.run({ db: ctx.db, actor, env: dispatch.env, request: dispatch.request }, body))
       const result = def.receipt ? def.receipt(row) : { id: row.id }

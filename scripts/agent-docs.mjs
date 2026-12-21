@@ -81,7 +81,11 @@ proposal tokens and sibling credentials keep their separate permissions.
 
 Send a stable \`idempotency_key\` on each write. Retry the same operation
 with the same arguments and key. Stop on a refusal or a missing permission.
-For \`approval_required\` wait for the sponsor to decide in \`/agents\`. A
+For \`approval_required\` wait for the sponsor to decide in \`/agents\`.
+Pending and refused calls withhold measures and receipts. For an approved
+read, repeat the arguments with \`requestState\` alongside them. The original
+authority and consent must still hold. If a write is uncertain, check the
+native record and audit. Never submit it again under a new key. A
 retrospective review means the action already ran. Never approve your own
 work. Respect pauses, revocation, Stop and no-send choices. Leave provider
 sign-ins and approvals, account creation, payments, paid plans and legal

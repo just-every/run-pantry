@@ -1,3 +1,5 @@
+import { withheld } from './agent-wire.mjs'
+import { revokedApproval } from './agent-outcomes.mjs'
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy, heldPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { approvalPolicy, decide, error, month, result } from './close-routine.mjs'
@@ -7,8 +9,7 @@ const scope = 'close:packet'
 const act = { sub: 'packet-manager', name: 'Synthetic close manager', specialist: 'manager' }
 const broadScopes = 'close:read close:task close:routine journals:read'
 const denied = response => {
-  assert.equal(error(response)?.code, 'native_denied')
-  assert.equal(response.value.result?.structuredContent, undefined)
+  withheld(response, 'native_denied')
 }
 const ungranted = response => {
   assert.equal(response.status, 403)
@@ -154,7 +155,7 @@ async function review(t) {
   assert.equal(error(waiting).code, 'approval_required')
   await adopt(autonomousPolicy(), { revoked: { agents: [], consents: [company.consent] } })
   await h.restart()
-  assert.equal((await decide(h, waiting, 'approve', 409)).code, 'approval_expired')
+  assert.equal((await decide(h, waiting, 'approve', revokedApproval.status)).code, revokedApproval.code)
   for (const r of [await read(), await write(args, 'compare'), await write(check(estimates), 'withdraw'),
     await mcp('tools/list', {}, grant)]) assert.equal(r.status, 401)
   const renewed = await accessToken(company, { act, scope, consent: 'new-packet-consent' })

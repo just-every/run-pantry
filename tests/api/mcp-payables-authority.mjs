@@ -1,3 +1,5 @@
+import { incompleteFacts, revokedApproval, changedConsent, replacedPolicy } from './agent-outcomes.mjs'
+import { measured } from './agent-evidence.mjs'
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { approvalPolicy, decide } from './close-routine.mjs'
@@ -62,7 +64,7 @@ export async function payableScope(t) {
   await adopt({ ...autonomousPolicy(), rules: [block, { id: 'small', class: 'standard', max: 2, do: 'autonomous' }] })
   const over = await call({ ...args, count: 1, measure: 1, limit: 1 })
   refused(over, 'policy_blocked')
-  assert.deepEqual(decision(over).classes, [{ class: 'standard', rule: 'block', do: 'blocked', facts: { measure: 3 } }])
+  await measured(h, over, 'block', 'blocked', 3, incompleteFacts)
   const within = await call({ asOf: '2026-09-13' })
   assert.equal(within.value.result.structuredContent.overdue, 1507)
   assert.equal(decision(within).classes[0].facts.measure, 2)
@@ -78,7 +80,7 @@ export async function payableDecisions(t) {
     const r = await call(args)
     refused(r, 'approval_required')
     assert.ok(r.value.result.requestState)
-    assert.equal(decision(r).classes[0].facts.measure, 2)
+    await measured(h, r, 'all', 'approval', 2, incompleteFacts)
     return r
   }
   const replay = (held, bearer = grant, input = args) => call(input, bearer, held.value.result.requestState)
@@ -106,7 +108,7 @@ export async function payableDecisions(t) {
   assert.equal((await replay(approved)).value.result.structuredContent.overdue, 4576)
   refused(await replay(approved, grant, { asOf: '2026-09-29' }), 'invalid_arguments')
   refused(await replay(approved, await accessToken(company, { scope: invoiceScope })), 'insufficient_scope')
-  refused(await replay(approved, await accessToken(company, { scope, consent: 'unrelated' })), 'approval_evidence_changed')
+  refused(await replay(approved, await accessToken(company, { scope, consent: 'unrelated' })), changedConsent)
   const second = await accessToken({ ...company, agentId: 'another-manager' }, { scope })
   refused(await replay(approved, second), 'invalid_arguments')
   refused(await mcp('tools/call', { name: receivables, arguments: args, requestState: approved.value.result.requestState }),
@@ -118,14 +120,14 @@ export async function payableDecisions(t) {
   const before = await activity()
   await adopt({ ...autonomousPolicy(), rules: [{ id: 'block', class: 'standard', do: 'blocked' }] })
   assert.equal((await decide(h, pending, 'approve')).code, 'approval_evidence_changed')
-  refused(await replay(approved), 'policy_blocked')
+  refused(await replay(approved), replacedPolicy)
   await adopt(autonomousPolicy(), { paused: true })
   refused(await call(args), 'agents_paused')
   await adopt(approvalPolicy())
   const waiting = await hold()
   await adopt(autonomousPolicy(), { revoked: { agents: [], consents: [company.consent] } })
   await h.restart()
-  assert.equal((await decide(h, waiting, 'approve', 409)).code, 'approval_expired')
+  assert.equal((await decide(h, waiting, 'approve', revokedApproval.status)).code, revokedApproval.code)
   for (const r of [await replay(waiting), await replay(approved), await call(args), await mcp('tools/list', {}, grant)])
     assert.equal(r.status, 401)
   const renewed = await accessToken(company, { scope, consent: 'renewed' })
