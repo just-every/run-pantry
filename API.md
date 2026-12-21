@@ -82,6 +82,8 @@ For a net deposit, read `pantry://statement/{id}` with statement, bank-line and 
 
 For [aggregate cash flow](docs/agent-work.md#explain-a-change-in-cash), call `pantry.cash_flow.inspect` with `cash-flow:read` and inclusive `from` and `to` dates. Compare with `GET /api/pantry/reports/cash-flow` for the same interval. The grant is independent of `reports:inspect` and provides no drill-down.
 
+For a [projected shortfall](docs/agent-work.md#find-a-projected-cash-shortfall), grant only `cash-projection:read`. Call `pantry.cash_projection.inspect` with `{"asOf":"2027-03-01"}`. The first shortfall date starts the first week with a negative estimated close. Check `status` and `coverage` before reporting a figure. The native `GET /api/pantry/cash-planner` requires a person. Payroll forecasts and what-if items stay there.
+
 For [receivables aging](docs/agent-work.md#age-open-invoices), grant `receivables-aging:read` and call `pantry.receivables.aging` with `{"asOf":"2026-09-30"}`. Compare with `GET /api/pantry/reports/receivables?to=2026-09-30` and `GET /api/pantry/reports/trial-balance?basis=accrual&to=2026-09-30` as an authorized native reader. This grant carries no resource or write access. The existing invoice resource needs `invoices:read` and shows the current balance.
 
 For either aging read, [check posting coverage](docs/agent-work.md#check-aging-against-the-control). A zero visible difference can coexist with `agrees: false` before books start or when a posting is missing. Check unaged items even on a tie.

@@ -52,19 +52,23 @@ proposal tokens and sibling credentials keep their separate permissions.
    [\`pantry.cash_flow.inspect\`](/docs/agent-work#explain-a-change-in-cash)
    with inclusive \`from\` and \`to\` dates. Report ledger agreement separately
    from dashboard freshness. Bank settlement remains unverified.
-6. For [invoice aging](/docs/agent-work#age-open-invoices), grant only
+6. To [find a projected cash shortfall](/docs/agent-work#find-a-projected-cash-shortfall),
+   grant only \`cash-projection:read\` and call \`pantry.cash_projection.inspect\`
+   with \`asOf\`. Check coverage and the first week closing below zero.
+   Treat missing evidence as unknown. Payroll and scenarios stay with people.
+7. For [invoice aging](/docs/agent-work#age-open-invoices), grant only
    \`receivables-aging:read\` and call \`pantry.receivables.aging\` with
    \`asOf\`. Reconcile open invoices and unapplied amounts to the control.
    Check missing evidence separately. Verification by invoice ID needs
    \`invoices:read\` and its own policy decision.
-7. For [bill aging](/docs/agent-work#age-open-bills), use only
+8. For [bill aging](/docs/agent-work#age-open-bills), use only
    \`payables-aging:read\` and call \`pantry.payables.aging\` with \`asOf\`.
    Separate overdue bills from unapplied amounts and valuation. Report
    missing evidence. Never infer permission to pay. If the grant is unavailable,
    leave imports off and ask the owner to check the native report.
    For both reads, [check coverage](/docs/agent-work#check-aging-against-the-control)
    even when the visible difference is zero.
-8. For [routine checks](/docs/agent-work#record-a-routine-close-check) alone,
+9. For [routine checks](/docs/agent-work#record-a-routine-close-check) alone,
    grant only \`close:packet\`. The reviewer must select sharing at approval
    and supply the packet ID and month. Each holder can use every eligible
    shared packet, including later opt-ins. The month and \`packetId\` select

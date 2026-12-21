@@ -30,6 +30,67 @@ Pantry starts with accrual income and applies its indirect adjustments to posted
 
 `currentScope` is `dashboard`. As of `to`, `currentThrough` is the later of the latest locked month end and the earliest latest reconciliation end across active bank and card accounts opened before that day. The latter requires a completed reconciliation for every such account and at least one account. `currentSource` identifies the winning date (`locked` wins ties, otherwise `fully-reconciled`). Both fields are null without a date. A lock may cover just one month. The dashboard account set may differ from the statement’s cash equivalents. Neither marker nor a ledger tie establishes continuous coverage or settlement of individual transactions. This tool always reports `bankSettlement` as `unverified`. Never infer a bank balance from zero activity. Leave classification and unresolved items for the owner.
 
+## Find a projected cash shortfall
+
+For a cash forecast, the installation owner grants the signed manager just `cash-projection:read` in the paired Business. The grant covers **all start dates** for this installation. The date selects a projection. Only delegate to someone who may see aggregate cash estimates across the books. The grant has no record links, bank access or write authority. Posted cash flow (`cash-flow:read`), aging and shared close packets (`close:packet`) keep separate permissions.
+
+Send each line separately to `POST /mcp` with the lab Business’s signed credential, `Content-Type: application/json`, `Accept: application/json, text/event-stream` and `MCP-Protocol-Version: 2025-11-25`.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"resources/templates/list","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pantry.cash_projection.inspect","arguments":{"asOf":"2027-03-01"}}}
+```
+
+Expect one read-only tool and no resource templates. Check the decision and errors before using `result.structuredContent`. Pending and refused calls return no forecast, policy measures or receipt. On `approval_required`, wait for the owner in **/agents**. Collect an approved read by replacing the placeholder below with the returned `result.requestState` and using the same manager, consent and arguments.
+
+```json
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pantry.cash_projection.inspect","arguments":{"asOf":"2027-03-01"},"requestState":"<returned requestState>"}}
+```
+
+The original authority must remain live. Changing a planned date inside a week can require fresh approval even if every close stays the same. Erasing a contact on an included invoice or bill also invalidates the earlier decision. A new decision can authorize the aggregate based on retained financial records.
+
+### Read the estimate
+
+- Amounts are integer hundredths of `currency`. The 13 seven-day weeks run from `asOf` through day 90 inclusive. Each `closing` equals `opening` plus `change`. For `status` of `shortfall`, report `firstShortfallWeek` as the **start of the first week closing below zero** and `firstShortfallClosing` as its estimated balance. A later week can close lower. A `no-negative-close` result can still hide a cash shortage during a week.
+- Check `coverage` first. A date before `booksStart`, a missing opening, missing posting evidence, unaged open items, unsafe amounts, missing or differing open-item controls, allocation exceptions, or a schedule exceeding the 110-occurrence limit gives `unknown`, null figures and no weeks. An entered zero is valid evidence. `oldestBalanceDate` is the earliest starting balance date across eligible active asset bank accounts. The planner advances each last statement or entered opening by recorded movements. Missing movements, incomplete history and unverified settlement can affect the estimate.
+- An advance stays unapplied until the source, instruction and target are effective. An opening item also needs its accepted cutover. A reversal reopens the item on its posting date. Past expectations count in week one. For each customer, the planner rounds the median days to payment up, using the latest 12 fully paid invoices in the prior year. Reversed receipts leave that history. With fewer than three paid invoices or valid autopay the due date applies. Bills use a planned payment date when present, then the due date. Current recurring schedules include forecast drafts. A past start date does not reconstruct past scheduling decisions.
+- The summary always excludes payroll forecasts and what-if items. An authorized person can compare `GET /api/pantry/cash-planner?asOf=2027-03-01` in their own session. Use the default zero threshold and compare local inputs only. Live payroll can change the native outcome. Leave source checks and decisions to people.
+
+Standard policy measures one report, each eligible starting balance, each open document and ungenerated recurring occurrence assessed, and each distinct paid invoice used for timing. This includes expected dates falling after the horizon. Extra arguments cannot change the estimate or the measure.
+
+### Reproduce the shortfall in disposable books
+
+With the pinned toolchain and frozen install, run the focused journeys from the seed root.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-name-pattern='CASH-001 signed' tests/api/bookkeeping-journeys.mjs
+```
+
+The CAD fixture opens at 100.00. Standard policy measures four items for each of these calls (report, bank balance, invoice and bill). A 150.25 bill is overdue and a 30.26 invoice is due March 10. Compare the same signed request above before and after the native owner changes the bill’s planned date to March 17.
+
+| Planned date | Week of March 1 | Week of March 8 | Week of March 15 | First shortfall week |
+| --- | ---: | ---: | ---: | --- |
+| Unscheduled | −5025 | −1999 | −1999 | 2027-03-01 |
+| 2027-03-17 | 10000 | 13026 | −1999 | 2027-03-15 |
+
+To compare the two reads, use the owner's native session for `GET /api/pantry/cash-planner?asOf=2027-03-01`. Between reads, in the disposable fixture only, send this body to `POST /api/pantry/command/bill.schedule` with the saved bill's ID and revision.
+
+```json
+{"id":"<bill.id>","revision":"<bill.revision>","date":"2027-03-17","note":"Private note"}
+```
+
+A separate fixture adds a 50.25 invoice due March 7. The earlier −5025 dip recovers to a zero close. With no later negative close, expect `no-negative-close`.
+
+In the opening-invoice lab, run the same tool with `{"asOf":"2026-07-29"}`. The June 20 invoice settles on the July 1 cutover even though the receipt is dated June 30. The three payment intervals are 5, 11 and 19 days. This puts the July 25 invoice on August 5, the first day of week two. The first two closes are 0 and 1234.
+
+### Withdraw the projection and undo on retained books
+
+Pause signed work, resolve pending requests and withdraw the projection grant and consent. Verify the old credential cannot discover, call or retrieve the projection. To undo just the projection code, drain writers, jobs and retries and [back up the installation](/docs/backup). Stop the Worker. Restart the allocation-dates build on the same store. Keep migrations, audit, receipts, usage, decisions, revocations and erasure records. This read adds no schema or accounting records. A code switch alone leaves authority on file.
+
+For a local rehearsal, build the allocation-dates parent and candidate separately with frozen dependencies. From the candidate, run `node tests/api/mcp-projection-retained.mjs ../pantry-dates/server/index.js` with the saved parent Worker entry. On the parent the native planner still works, projection-only discovery is empty and calls return `tool_not_found`. After switching forward, a still-authorized read returns the original receipt once more without extra usage. A retired credential stays denied across both switches.
+
 ## Check aging against the control
 
 For both signed reads, use `agrees` to decide whether the reported balance ties. The signed `subledger` includes only supported open items, with the native adjustments. When a control exists, `unexplained = controlBalance - subledger` measures the difference **on those visible amounts**. Check each warning even when the difference is zero.

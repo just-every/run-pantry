@@ -4,9 +4,10 @@ import { agingBalances } from './aging-balances'
 // Native aging selects bills still open on the requested date, including
 // later voids. Check the original posting even if today's status is void.
 // Imported bills share the cutover posting and can be staged before sign-off.
-async function postedBills(db: D1Database, asOf: string) {
-  const rows = await all<{ id: string; opening: number }>(db, `
-    SELECT b.id, b.opening FROM pt_bills b
+export async function postedBills(db: D1Database, asOf: string) {
+  const rows = await all<{ id: string; opening: number; journal_id: string | null; erased_at: string | null }>(db, `
+    SELECT b.id, b.opening, b.journal_id, party.erased_at FROM pt_bills b
+    JOIN pt_contacts party ON party.id=b.vendor_id
     WHERE b.bill_date<=?1 AND (
       (b.opening=0 AND EXISTS (
         SELECT 1 FROM pt_journal_entries j WHERE j.id=b.journal_id AND j.status='posted'

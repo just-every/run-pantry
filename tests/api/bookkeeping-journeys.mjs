@@ -1,3 +1,6 @@
+import { projectionBills, projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
+import { projectionScope, projectionDecisions, projectionErasure } from './mcp-projection-authority.mjs'
+import { projectionJourney, projectionReversals, projectionCoverage } from './mcp-cash-projection.mjs'
 import { allocationDates, concurrentApplications, legacyOverlap, mixedApplications, openingDates } from './mcp-allocation-dates.mjs'
 import { revokedApproval } from './agent-outcomes.mjs'
 import { agingControls } from './mcp-aging-controls.mjs'
@@ -325,6 +328,16 @@ async function volume(t) {
 // The API shard exercises the native test entry. Run this file directly
 // after building to exercise the same scenarios against the emitted Worker.
 export const bookkeepingJourneys = [
+  ['CASH-001 signed projection matches native weeks and moves the first shortfall', projectionJourney],
+  ['CASH-001 signed projection separates intraday lows from weekly closes and private scenarios', projectionCloses],
+  ['CASH-001 signed projection applies bill advances from the target through the day before reversal', projectionBills],
+  ['CASH-001 signed projection dates paid history from accepted cutover', projectionCutover],
+  ['CASH-001 signed projection withholds unsupported postings and dates despite balanced controls', projectionUnsupported],
+  ['CASH-001 signed projection reopens reversed receipts and recomputes expected dates', projectionReversals],
+  ['CASH-001 signed projection distinguishes zero and missing cash and excludes live payroll', projectionCoverage],
+  ['CASH-001 signed projection enforces independent grants, summary privacy and usage', projectionScope],
+  ['CASH-001 signed projection keeps private sources out of saved decisions across contact erasure', projectionErasure],
+  ['CASH-001 signed projection binds exact evidence through holds, replay, revocation and Stop', projectionDecisions],
   ...['payables', 'receivables'].flatMap(report => [
     ['PAN-12 signed ' + report + ' enforce dated capacity across concurrent applications', t => concurrentApplications(t, report)],
     ['PAN-12 signed ' + report + ' apply advances on the target date and reject overlaps', t => allocationDates(t, report)],

@@ -184,7 +184,7 @@ export async function ageingEvidence(db: D1Database, kind: 'receivable' | 'payab
     ...(allocationExceptions && { allocationExceptions }),
     ...(valuations.length ? { valuation, valuations } : {}), subledger,
     control: control ? { id: control.id, code: control.code, name: control.name, balance: controlBalance } : null, agrees: !!control && !allocationExceptions && subledger === controlBalance }
-  return { report, adjustments, applied, scoped }
+  return { report, adjustments, applied, scoped, documents: items }
 }
 
 export function prevDay(day: string) {

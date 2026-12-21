@@ -89,7 +89,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "dc408aa4bd935fe02ec1cc3e9f46ee7364f3eda6a17c59aa31fd0ce2687d888f",
+      "sha256": "b54636d1567b3f4d18f3bfd35fe8b00bdf4120224c8b95d92c82aa2c1976a5c0",
       "executable": false
     },
     "ADAPTING.md": {
@@ -97,7 +97,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "e0b8f66cca214e9e846439f8bd10b2749256e1e12152c6d2d9b66f0d2122f2f7",
+      "sha256": "f0600e9d347c68f72cddaaf7b570f30c8d2cd16294bad6163fdd01d8a91a6fc6",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -109,7 +109,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "316fca72ca7645cd0648e2588efe20522033bd4d877278f671a45a41c28ebd63",
+      "sha256": "d2485b2b6a3abfd0e5406cfb41f6fbe6e2e5e1f33905c2a2bde0a20cc3889b66",
       "executable": false
     },
     "base-copies.json": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5b582ca46e77205a0f307cae867de6d7bb683147a792c41b2a70495ea65ac5ca",
+      "sha256": "106119f896eb6c70a6aa4a000701d2036c4032a86e1d939bde4328d1764b4af1",
       "executable": false
     },
     "DEMO.md": {
@@ -149,11 +149,11 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "2f5ed4547c53affe91963b8223cc294b63628ee9fdcd4b92097ef96e9c1c20c4",
+      "sha256": "ecaddb0072823e521d713943b55a1f8ee4dcc6f8281e9126f6b21b6bb12ca748",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "0cc3bdb68497640ebe7b39cf36b76337418efeae9e84b4e818d95428e07b2ac3",
+      "sha256": "efc9a2e8549a54daab0c739a813b654436b4da4a26fcfea653042897c54ef136",
       "executable": false
     },
     "docs/backup.md": {
@@ -1405,7 +1405,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "fe8033f561b0d1a7bda7fc48962aed7e1cc9b381b1787e56a686c7fe7d8aa4d4",
+      "sha256": "d1945b6a9cdb9baa7af1517398d1e25fe2bce290f179e021394130ad5d192b24",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -4764,12 +4764,16 @@
       "sha256": "f585b65e07b44be83542fd16a7b05bab6e323ff78997c9715fbce67187857618",
       "executable": false
     },
+    "src/pantry/agent-door/cash-projection.ts": {
+      "sha256": "259299e487346597f06f6d0a5e341b384d4e354b799990afb7cae2a274b3d2c4",
+      "executable": false
+    },
     "src/pantry/agent-door/closing.ts": {
       "sha256": "bdecc0c676821d929a7d7c77d264ef65efc3a4d8ff9d66d742ebaa20d0342d1c",
       "executable": false
     },
     "src/pantry/agent-door/index.ts": {
-      "sha256": "179926f85277331d0d45828f4ea2a9dd1178a3984595ce978c4b4d136a444a5f",
+      "sha256": "30f44873054d0068cf1bde3412443d536d6e6beb874bc626a0cfeefb634ea31a",
       "executable": false
     },
     "src/pantry/agent-door/investigation.ts": {
@@ -4785,11 +4789,11 @@
       "executable": false
     },
     "src/pantry/agent-door/payables.ts": {
-      "sha256": "881ac11fce361c366474d63c4fadd77c3be16f6169d7c851105917794eb9435d",
+      "sha256": "09376e4ba0fa3df49ecccb9df6686354e945baaef1731e6711d85e4b8d346a04",
       "executable": false
     },
     "src/pantry/agent-door/receivables.ts": {
-      "sha256": "5981346e34e49519a9711ab46fe14fdb8078ed15f961a7f37dc1455cd4b19ce5",
+      "sha256": "679c21fee6b28f4cf6c4038d1ec6879af98800be435d0b084debd45fbaf0473e",
       "executable": false
     },
     "src/pantry/agent-door/recording.ts": {
@@ -4920,8 +4924,16 @@
       "sha256": "2d3a2adc012b263e0c3652c0b192bbc9e88c35a5b993720e2db010de1dd4994f",
       "executable": false
     },
+    "src/pantry/cash-planner/expectations.ts": {
+      "sha256": "6f0ec468c849dd012b3584ae251801756d93a50b475061ff3aa3529f52c2a010",
+      "executable": false
+    },
     "src/pantry/cash-planner/index.ts": {
-      "sha256": "3341bb3632a01dcd56a90115e6629efe8aed71c0648256737e86b6ab2bf2c8dc",
+      "sha256": "0e529d60f8c874eef975ab26d0eef65af6dee3a6c5ea94608dad3238e10467ee",
+      "executable": false
+    },
+    "src/pantry/cash-planner/local.ts": {
+      "sha256": "28fb60233f74cfcdec1d6f82747d8663f0365be264655fae40eb736a962e2f5e",
       "executable": false
     },
     "src/pantry/checks/commands.ts": {
@@ -6209,7 +6221,7 @@
       "executable": false
     },
     "src/pantry/reports.ts": {
-      "sha256": "de3c00d2d4ed31cc266e0997eb58f32b7a6c0e60ea6346a5a40318c21f6a6a3f",
+      "sha256": "aadd7ebafd1df753c626b8a4cc4dba168127d1a463d046e3f2be4637a3116a13",
       "executable": false
     },
     "src/pantry/review.ts": {
@@ -7597,11 +7609,11 @@
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "221ee493ae547e107843ec4904fb1513846d48bf10a28f010d1a052b64c0d243",
+      "sha256": "88c5c3f5946cc1313a5a5eb598670cdff8061bf61e51803f0f8a0582acbeb2c0",
       "executable": false
     },
     "tests/api/business-installation.mjs": {
-      "sha256": "7b30b7a95f0d0c6030c5fa218f399e9088470256181046af776c93b7c873e29a",
+      "sha256": "7e7b478e9a0434f8402c539ec77e46cf7d463099f15f0e8428b86e6fc77539a2",
       "executable": false
     },
     "tests/api/capture-size-journey.mjs": {
@@ -7796,6 +7808,10 @@
       "sha256": "36fdf9e2bf8675d2af6814ee895eaa8cc09620f3bf5f1bd082d4cc4ab889a271",
       "executable": false
     },
+    "tests/api/mcp-cash-projection.mjs": {
+      "sha256": "0b5e6ce7d3969cf91039859c97bd195364cd1bb92af51020e065e7af8a9ac44f",
+      "executable": false
+    },
     "tests/api/mcp-invoice-evidence.mjs": {
       "sha256": "69ec358b25b48f61ae78581eecfbcecdb9fbfe30b3c8d47c4aae24a268d2423d",
       "executable": false
@@ -7806,6 +7822,18 @@
     },
     "tests/api/mcp-payables.mjs": {
       "sha256": "096e8f3e277e693b13280721652756f3bf41ab5f1f9a9d0e20cadf1d0039b6aa",
+      "executable": false
+    },
+    "tests/api/mcp-projection-authority.mjs": {
+      "sha256": "564d7abcd167a32eee98d180e46e5de4bc0c5a7acffcb8d74dab906c094769b1",
+      "executable": false
+    },
+    "tests/api/mcp-projection-dates.mjs": {
+      "sha256": "6c4cc3015f481ed69d36d91c060ad48021126ccea5c61a8dfc28c3abfe8c427c",
+      "executable": false
+    },
+    "tests/api/mcp-projection-retained.mjs": {
+      "sha256": "a384b053dc38c5431ea726c51462eca6d4dfc7ecda0167b48a9cf203711c55d0",
       "executable": false
     },
     "tests/api/mcp-receivables.mjs": {

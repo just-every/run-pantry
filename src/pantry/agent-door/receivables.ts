@@ -3,9 +3,10 @@ import { agingBalances } from './aging-balances'
 
 // Issued opening items exist before sign-off. Only an accepted, posted opening
 // supports them, and only from its book date. Regular invoices post individually.
-async function postedInvoices(db: D1Database, asOf: string) {
-  const rows = await all<{ id: string; opening: number }>(db, `
-    SELECT i.id, i.opening FROM pt_invoices i
+export async function postedInvoices(db: D1Database, asOf: string) {
+  const rows = await all<{ id: string; opening: number; journal_id: string | null; erased_at: string | null }>(db, `
+    SELECT i.id, i.opening, i.journal_id, party.erased_at FROM pt_invoices i
+    JOIN pt_contacts party ON party.id=i.customer_id
     WHERE i.kind='invoice' AND i.status='issued' AND i.issue_date<=?1
       AND (i.void_date IS NULL OR i.void_date>?1) AND (
         (i.opening=0 AND EXISTS (
