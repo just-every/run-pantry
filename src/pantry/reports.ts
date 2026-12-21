@@ -6,7 +6,7 @@ import { inDimension, type DimensionScope } from './dimensions/scope'
 import { daysBetween, longDay, requireThat, type Data } from './core'
 import { all, one, q } from './db'
 import { cashLines, sameOnCash, type Basis } from './basis'
-import { appliedAsOf, billOpenAt, payableValuations, unappliedRows } from './open-items'
+import { ageingDueDate, applicationsAt, billOpenAt, overdrawnSources, payableValuations, unappliedRows } from './open-items'
 
 type PostedBalance = { id: string; code: string; name: string; type: string; subtype: string; debit: number; credit: number }
 type Balance = PostedBalance & { net: number }
@@ -148,27 +148,43 @@ export async function ageing(db: D1Database, kind: 'receivable' | 'payable', asO
  * The native report itself never returns these underlying records. */
 export async function ageingEvidence(db: D1Database, kind: 'receivable' | 'payable', asOf: string, dimension?: DimensionScope) {
   const items = kind === 'receivable'
-    ? await all(db, "SELECT i.id, i.number AS ref, i.issue_date AS doc_date, i.due_date, i.total_cents, c.name AS contact, c.id AS contact_id FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id WHERE i.kind = 'invoice' AND i.status = 'issued' AND (i.void_date IS NULL OR i.void_date > ?) AND i.issue_date <= ? ORDER BY i.due_date, i.number, i.id", asOf, asOf)
-    : await all(db, `SELECT b.id, b.reference AS ref, b.bill_date AS doc_date, b.due_date, b.total_cents, c.name AS contact, c.id AS contact_id FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE ${billOpenAt} AND b.bill_date <= ? ORDER BY b.due_date, b.reference, b.id`, asOf, asOf)
-  const applied = new Map<string, number>()
-  for (const a of await appliedAsOf(db, kind, asOf)) applied.set(a.target_id, (applied.get(a.target_id) ?? 0) + a.amount_cents)
-  const scoped=dimension?await dimensionOpenItems(db,kind,asOf,dimension):undefined
-  const open = items.map(i => ({ ...i, total_cents:scoped?.documents.get(i.id)?.amount??i.total_cents, open: scoped?(scoped.documents.get(i.id)?.amount??0)-(scoped.recognized.get(i.id)??0):i.total_cents - (applied.get(i.id) ?? 0), overdue: daysBetween(i.due_date, asOf) })).filter(i => i.open !== 0)
-  for (const i of open) (i as Data).bucket = BUCKETS[bucket(i.overdue)]
-  // Money received or credited but not yet applied lowers what is owed overall.
-  const adjustments = scoped?.unapplied ?? await unappliedRows(db, kind, asOf)
+    ? await all(db, "SELECT i.id, i.opening, i.number AS ref, i.issue_date AS doc_date, i.due_date, i.total_cents, c.name AS contact, c.id AS contact_id FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id WHERE i.kind = 'invoice' AND i.status = 'issued' AND (i.void_date IS NULL OR i.void_date > ?) AND i.issue_date <= ? ORDER BY i.due_date, i.number, i.id", asOf, asOf)
+    : await all(db, `SELECT b.id, b.opening, b.reference AS ref, b.bill_date AS doc_date, b.due_date, b.total_cents, c.name AS contact, c.id AS contact_id FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE ${billOpenAt} AND b.bill_date <= ? ORDER BY b.due_date, b.reference, b.id`, asOf, asOf)
+  const { applied, unsupported } = await applicationsAt(db, kind, asOf)
+  const amounts = new Map<string, number>()
+  for (const a of applied) amounts.set(a.target_id, (amounts.get(a.target_id) ?? 0) + a.amount_cents)
+  const rows = await unappliedRows(db, kind, asOf, applied)
+  const scoped = dimension ? await dimensionOpenItems(db, kind, asOf, dimension, applied, rows) : undefined
+  const recognized = scoped?.recognized ?? amounts
+  const open: Data[] = []
+  let overappliedItems = 0, unaged = 0
+  for (const { opening, ...item } of items) {
+    const total = scoped ? scoped.documents.get(item.id)?.amount ?? 0 : item.total_cents
+    const balance = total - (recognized.get(item.id) ?? 0)
+    if (balance === 0) continue
+    const due = ageingDueDate(item, opening)
+    const overdue = due && balance > 0 ? daysBetween(due, asOf) : null
+    if (balance < 0) overappliedItems++
+    if (overdue === null) unaged += balance
+    open.push({ ...item, total_cents: total, open: balance, overdue, bucket: overdue === null ? null : BUCKETS[bucket(overdue)] })
+  }
+  const adjustments = scoped?.unapplied ?? rows
+  const overdrawn = overdrawnSources(rows)
+  const allocationExceptions = overappliedItems || overdrawn || unsupported
+    ? { overappliedItems, overdrawnSources: overdrawn, unsupportedApplications: unsupported } : undefined
   const unapplied = adjustments.reduce((n, r) => n + r.amount, 0)
-  const totals = BUCKETS.map(name => open.filter(i => (i as Data).bucket === name).reduce((s, i) => s + i.open, 0))
+  const totals = BUCKETS.map(name => open.filter(i => i.bucket === name).reduce((s, i) => s + i.open, 0))
   const itemsTotal = open.reduce((s, i) => s + i.open, 0)
   const control = (await balances(db, asOf,undefined,'accrual',dimension)).find(b => b.subtype === kind)
   const controlBalance = control ? (kind === 'receivable' ? control.net : -control.net) : 0
   const valuations = kind === 'payable' ? (await payableValuations(db, asOf)).filter(row => inDimension(row, dimension)) : []
   const valuation = valuations.reduce((sum, row) => sum + row.amount, 0)
   const subledger = itemsTotal - unapplied + valuation
-  const report = { ...(dimension?{dimension}:{}), basis: 'accrual' as const, kind, asOf, buckets: BUCKETS, items: open, totals, itemsTotal, unapplied,
+  const report = { ...(dimension?{dimension}:{}), basis: 'accrual' as const, kind, asOf, buckets: BUCKETS, items: open, totals, itemsTotal, unaged, unapplied,
+    ...(allocationExceptions && { allocationExceptions }),
     ...(valuations.length ? { valuation, valuations } : {}), subledger,
-    control: control ? { id: control.id, code: control.code, name: control.name, balance: controlBalance } : null, agrees: !!control && subledger === controlBalance }
-  return { report, adjustments }
+    control: control ? { id: control.id, code: control.code, name: control.name, balance: controlBalance } : null, agrees: !!control && !allocationExceptions && subledger === controlBalance }
+  return { report, adjustments, applied, scoped, documents: items }
 }
 
 export function prevDay(day: string) {

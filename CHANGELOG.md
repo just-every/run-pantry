@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.20 — 2026-12-21
+
+Advances stay unapplied until the document and funds are both effective. Pantry refuses overlapping settlements and flags historical overapplications as unaged even when the totals match. An approved late discount can still leave credit on a paid invoice. With a separate cash-projection:read grant, a manager can estimate the first negative weekly close through day 90. Missing inputs can leave the answer unknown. Weekly closes cannot rule out a dip during the week. The estimate excludes payroll forecasts and private scenarios.
+
+Keep imports paused. Isolate affected calls, decisions, events, queues and retries outside the Worker even under Stop. Pause jobs. Resolve native holds individually and reconcile uncertain outcomes against the books before retiring affected grants, consents and tokens. Withdraw links, verify denial, drain requests and freeze writers. Back up the database, documents, identity, configuration, keys and erasure journal together. Keep rer 0.2.262 and migrations through 0134. No new migration. To undo, repeat isolation and backup. Run signed v0.3.19 on retained stores for private native inspection only. Preserve ledger, holds, evidence, decisions, usage, receipts, revocations and erasures. Never replay work. The older version lacks the projection tool, can omit advances, accept overlapping replacements and show false agreement. Keep affected traffic and writers closed until verified on the corrected build.
+
 ## 0.3.19 — 2026-12-21
 
 Pending and refused calls withhold counts, amounts and receipts. The owner can still inspect the evidence in Agents. An approved read needs the original Business consent and live authority when collected. A separate consent can request its own review. A completed write keeps its original receipt. Pantry checks authority again when committing a signed write.

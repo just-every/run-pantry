@@ -4,12 +4,12 @@
 import { all } from '../db'
 import { cashLines } from '../basis'
 import { afterTaxShares } from '../discounts'
-import { unappliedRows, appliedAsOf, billOpenAt } from '../open-items'
+import { billOpenAt } from '../open-items'
 import type { Data } from '../core'
 import { inDimension, type DimensionScope } from './scope'
 
 type Document = { id:string; kind:string; journalId:string; amount:number; total:number; recognizable:boolean }
-export async function dimensionOpenItems(db:D1Database,kind:'receivable'|'payable',asOf:string,dimension:DimensionScope) {
+export async function dimensionOpenItems(db:D1Database,kind:'receivable'|'payable',asOf:string,dimension:DimensionScope, applied:Data[], adjustments:Data[]) {
  const documents=new Map<string,Document>()
  const posted=await all(db,`SELECT l.*,e.entry_date,e.source_id,e.id AS journal_id FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id=l.entry_id JOIN pt_accounts a ON a.id=l.account_id WHERE e.status='posted' AND e.entry_date<=? AND a.subtype NOT IN ('receivable','payable')`,asOf)
  const corrections=await all(db,`SELECT r.correcting_entry_id,root.entry_id AS journal_id FROM pt_reclassifications r JOIN pt_journal_lines root ON root.id=r.document_line_id WHERE r.document_line_id IS NOT NULL`)
@@ -40,7 +40,7 @@ export async function dimensionOpenItems(db:D1Database,kind:'receivable'|'payabl
  }
  // Imported opening items without source lines carry their entire balance as
  // Unassigned; their actual allocations still reduce that opening balance.
- for(const a of await appliedAsOf(db,kind,asOf)) {
+ for(const a of applied) {
   const doc=documents.get(a.target_id)
   if(doc&&!doc.recognizable&&dimension.value==='') {
    recognized.set(doc.id,(recognized.get(doc.id)??0)+a.amount_cents)
@@ -50,7 +50,7 @@ export async function dimensionOpenItems(db:D1Database,kind:'receivable'|'payabl
  const paymentCoding=new Map((await all(db,`SELECT p.id,l.class_name,l.location_name,l.project_name FROM pt_payments p JOIN pt_journal_lines l ON l.entry_id=p.journal_id JOIN pt_accounts a ON a.id=l.account_id WHERE a.subtype=?`,kind)).map(p=>[p.id,p]))
  const refundLines=await all(db,"SELECT l.* FROM pt_journal_lines l JOIN pt_customer_refunds r ON r.journal_id=l.entry_id JOIN pt_accounts a ON a.id=l.account_id WHERE r.status='succeeded' AND r.refund_date<=? AND a.subtype='receivable'",asOf)
  const byJournal=new Map([...documents.values()].map(d=>[d.journalId,d]))
- const unapplied=(await unappliedRows(db,kind,asOf)).map((u):Data=>{
+ const unapplied=adjustments.map((u):Data=>{
   let amount=0
   if(u.part==='refund')amount=-refundLines.filter(l=>l.entry_id===u.record.id&&inDimension(l,dimension)).reduce((n,l)=>n+l.debit_cents-l.credit_cents,0)
   else if(u.part.startsWith('payment'))amount=inDimension(paymentCoding.get(u.record.id)??{},dimension)?u.amount:0

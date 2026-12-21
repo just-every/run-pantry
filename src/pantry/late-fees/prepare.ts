@@ -1,3 +1,4 @@
+import { appliedAmount } from '../allocation-dates'
 import { authority, must, who } from '../access'
 import { assertDoor } from '../access-policy/doors'
 import type { Command, Context } from '../context'
@@ -23,11 +24,7 @@ async function response(c: Context, row: Data, alreadyPrepared: boolean) {
 // Match the native receivable calculation, then fence both its dated basis and
 // its current balance so a payment landing during preparation stops the batch.
 function balanceFence(id: string, total: number, balance: number, asOf: string) {
-  return guard(`? - (SELECT COALESCE(SUM(a.amount_cents),0) FROM pt_allocations a
-    LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id
-    WHERE a.target_kind='invoice' AND a.target_id=? AND a.allocation_date<=?
-      AND (a.source_kind='credit' OR p.reversal_id IS NULL)
-      AND (a.voided_on IS NULL OR a.voided_on>?)) = ?`, total, id, asOf, asOf, balance)
+  return guard(`? - ${appliedAmount('invoice')} = ?`, total, id, asOf, asOf, asOf, balance)
 }
 
 export const prepareFee: Command = { need: 'record', async run(c, b) {

@@ -6,11 +6,12 @@ import { harness } from './harness.mjs'
 
 export async function businessInstallation(t, {
   ownerEmail = 'owner@example.test', ownerId = 'business-owner', business = 'test-business',
-  agentId = 'bookkeeper-mcp', beforeOwnerClaim, entry, throughMigration,
+  agentId = 'bookkeeper-mcp', beforeOwnerClaim, entry, throughMigration, bindings, outbound,
 } = {}) {
   const { privateKey, publicKey } = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const signer = { privateKey, kid: 'test', issuer: 'https://business.example.test', installationId: randomUUID() }
-  const h = await harness({ beforeOwnerClaim, entry, throughMigration, bindings: {
+  const h = await harness({ beforeOwnerClaim, entry, throughMigration, outbound, bindings: {
+    ...bindings,
     OWNER_EMAIL: ownerEmail,
     RER_OWNER_CLAIM_ISSUER: signer.issuer,
     RER_OWNER_CLAIM_INSTALLATION_ID: signer.installationId,

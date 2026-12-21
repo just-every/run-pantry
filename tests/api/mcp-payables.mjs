@@ -58,7 +58,7 @@ export async function lab(t) {
     direction: 'paid', date, amount, contactId: vendor.id, bankAccountId: bank.id, reference: 'Private payment',
     allocations: target ? [{ targetId: target.id, amount: applied }] : [],
   })
-  return { ...installation, call, grant, read, activity, bill, payment, expense, vendor }
+  return { ...installation, call, grant, read, activity, bill, payment, expense, vendor, bank }
 }
 
 async function revalue(h, bill) {
@@ -174,9 +174,14 @@ export async function payableOpening(t) {
 
   await bill(september, september, '25.00')
   const later = await bill('2026-10-01', '2026-10-15', '10.00')
-  // A native allocation before its bill affects the control before there
-  // is an open item for it. It is neither unapplied money nor a missing date.
-  await payment('2026-09-29', '1.23', later)
+  const early = await payment('2026-09-29', '1.23', later)
+  const advance = await read(september)
+  assert.deepEqual([advance.unappliedPayments, advance.unaged, advance.subledger, advance.controlBalance,
+    advance.unexplained, advance.agrees], [123, 1703, 4080, 4080, 0, true])
+
+  // Keep the distinct gap proof alongside the ambiguous opening. Only the
+  // synthetic payment record is late. Its posted cash movement stays in September.
+  await h.db.prepare('UPDATE pt_payments SET payment_date=? WHERE id=?').bind('2026-10-01', early.id).run()
   const before = await activity()
   const gap = await read(september)
   const report = await h.view('reports/payables?to=' + september)

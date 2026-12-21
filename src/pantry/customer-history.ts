@@ -8,7 +8,7 @@ import { date, requireThat, text, type Data } from './core'
 import { all, one } from './db'
 import { customerContacts, customerRecipients } from './customer-profile'
 import { businessDay, sendingSettings } from './delivery'
-import { ageing } from './reports'
+import { ageingEvidence } from './reports'
 import { statementHistory } from './statements/store'
 
 const scope = `WITH customer_invoices AS (SELECT * FROM pt_invoices WHERE customer_id = ?),
@@ -23,8 +23,8 @@ export async function customerHistory(db: D1Database, rawId: string, rawAsOf?: s
   requireThat(customer, 'Customer not found', 404)
   const asOf = date(rawAsOf ?? businessDay((await sendingSettings(db)).time_zone), 'As of')
   const read = (sql: string) => all(db, scope + sql, id, id)
-  const [receivables, invoices, payments, allocations, deliveries, documents, certificates] = await Promise.all([
-    ageing(db, 'receivable', asOf),
+  const [{ report: receivables, applied: effective }, invoices, payments, allocations, deliveries, documents, certificates] = await Promise.all([
+    ageingEvidence(db, 'receivable', asOf),
     read(`SELECT i.*, e.document_id AS entry_document_id FROM customer_invoices i LEFT JOIN pt_journal_entries e ON e.id = i.journal_id ORDER BY i.issue_date DESC, i.created_at DESC, i.id`),
     read(`SELECT p.*, b.name AS bank_name, e.document_id AS entry_document_id, r.entry_date AS reversal_date, r.document_id AS reversal_document_id FROM customer_payments p
       JOIN pt_bank_accounts b ON b.id = p.bank_account_id JOIN pt_journal_entries e ON e.id = p.journal_id LEFT JOIN pt_journal_entries r ON r.id = p.reversal_id
@@ -57,8 +57,11 @@ export async function customerHistory(db: D1Database, rawId: string, rawAsOf?: s
   const recordHref = (kind: string, recordId: string) => `/app/reports?record=${encodeURIComponent(`${kind}:${recordId}`)}`
   const documentHref = (documentId: string) => `/api/pantry/documents/${encodeURIComponent(documentId)}`
   const sum = (rows: Data[], key: string) => rows.reduce((n, r) => n + Number(r[key]), 0)
+  // Keep every instruction in the history. Only the applications counted
+  // by ageing can consume a payment or credit on this reporting date.
+  const appliedIds = new Set(effective.map(a => a.id))
   for (const a of allocations) {
-    a.included_in_balance = a.allocation_date <= asOf && (a.source_kind === 'credit' || !a.reversal_id || a.reversal_date > asOf) && (!a.voided_on || a.voided_on > asOf)
+    a.included_in_balance = appliedIds.has(a.id)
     a.source_href = recordHref(a.source_kind === 'credit' ? 'invoice' : 'payment', a.source_id)
     a.target_href = recordHref(a.target_kind, a.target_id)
   }

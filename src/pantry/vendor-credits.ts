@@ -31,7 +31,7 @@ export async function prepareVendorCredit(c: Context, b: Data) {
   requireThat(account?.active && ['expense', 'asset'].includes(account.type) && !['bank', 'receivable', 'payable'].includes(account.subtype), 'Choose the original active expense or asset account')
   const tags=dimensionTags(b),refusal=await dimensionRefusal(c.db,[account.id],tags)
   requireThat(!refusal,refusal??'Invalid dimensions',409)
-  const allocated = await allocations(c.db, 'paid', vendor.id, b.allocations, amount)
+  const allocated = await allocations(c.db, 'paid', vendor.id, b.allocations, amount, day)
   const payable = await controlAccount(c.db, 'payable'), id = uid(), journalId = uid()
   const statements = [authority(c.actor, 'record'), periodOpen(day),
     ...entryStatements({ id: journalId, date: day, memo: `Vendor credit ${reference} — ${vendor.name}`, sourceKind: 'credit', sourceId: id, preparedBy: c.actor.email, preparedKind: c.actor.kind === 'integration' ? 'import' : 'person', lines: [
@@ -52,7 +52,7 @@ export async function prepareVendorCreditAllocation(c: Context, b: Data) {
   requireThat(day >= credit.credit_date, 'Apply a credit on or after its date')
   await assertOpen(c.db, day)
   const used = Number((await one(c.db, "SELECT COALESCE(SUM(amount_cents), 0) AS n FROM pt_allocations WHERE source_kind = 'credit' AND source_id = ? AND target_kind = 'bill'", credit.id))?.n ?? 0)
-  const allocated = await allocations(c.db, 'paid', credit.vendor_id, b.allocations, credit.amount_cents - used)
+  const allocated = await allocations(c.db, 'paid', credit.vendor_id, b.allocations, credit.amount_cents - used, day)
   requireThat(allocated.list.length, 'Choose bills to apply the credit to')
   const statements = [authority(c.actor, 'record'), periodOpen(day), ...inserts(credit.id, day, c.actor.email, allocated.list), ...allocated.guards,
     guard("(SELECT COALESCE(SUM(amount_cents), 0) FROM pt_allocations WHERE source_kind = 'credit' AND source_id = ? AND target_kind = 'bill') <= ?", credit.id, credit.amount_cents),

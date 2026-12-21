@@ -71,13 +71,21 @@ function Bridge({ b }: { b: D }) {
 }
 
 function Ageing({ r }: { r: D }) {
+  const exceptions = r.allocationExceptions
+  const agreement = exceptions ? 'require review against' : r.agrees ? 'agree to' : 'do not agree to'
   return <>
     {r.dimension&&<p className="hint">Open document shares use their line coding and settlement rounding. The control account uses its own posting coding; choose All dimensions to check the whole subledger tie.</p>}
-    <p className={r.agrees ? 'tone-good' : 'tone-bad'}>{r.kind === 'receivable' ? 'Receivables' : 'Payables'} <Figure line={JSON.stringify(['subledger'])}>{moneyText(r.subledger)}</Figure> {r.agrees ? 'agree to' : 'do not agree to'} {r.control ? <>{r.control.name} <Figure line={JSON.stringify(['control'])}>{moneyText(r.control.balance)}</Figure></> : 'a control account'}{r.unapplied ? <> (after <Figure line={JSON.stringify(['unapplied'])}>{moneyText(r.unapplied)}</Figure> received or credited but not yet applied)</> : ''}.</p>
+    <p className={r.agrees ? 'tone-good' : 'tone-bad'}>{r.kind === 'receivable' ? 'Receivables' : 'Payables'} <Figure line={JSON.stringify(['subledger'])}>{moneyText(r.subledger)}</Figure> {agreement} {r.control ? <>{r.control.name} <Figure line={JSON.stringify(['control'])}>{moneyText(r.control.balance)}</Figure></> : 'a control account'}{r.unapplied ? <> (after <Figure line={JSON.stringify(['unapplied'])}>{moneyText(r.unapplied)}</Figure> {r.kind === 'receivable' ? 'received' : 'paid'} or credited but not yet applied)</> : ''}.</p>
+    {exceptions && <p className="tone-bad">
+      Review the applications before relying on this balance.
+      {exceptions.overappliedItems > 0 && <> Overapplied items ({exceptions.overappliedItems}) keep their full balances in Unaged.</>}
+      {exceptions.overdrawnSources > 0 && <> Payments or credits applied beyond their amount ({exceptions.overdrawnSources}).</>}
+      {exceptions.unsupportedApplications > 0 && <> Applications with missing or inconsistent links ({exceptions.unsupportedApplications}).</>}
+    </p>}
     {r.valuation !== undefined && <p>Payables include <Figure line={JSON.stringify(['valuation'])}>{moneyText(r.valuation)}</Figure> in month-end exchange revaluations. The open amounts below show the balances available for settlement.</p>}
     <Table heads={['Who', 'Reference', 'Due', 'Days overdue', 'Bucket', 'Open']} figures={[3, 5]} empty="Nothing open.">
-      {[...r.items.map((i: D) => <tr key={i.id} className="quiet-row" tabIndex={0}><td>{i.contact}</td><td>{i.ref}<AskAccountant subjectKind={r.kind === 'receivable' ? 'invoice' : 'bill'} subjectId={i.id} label={`${i.ref} · ${i.contact} · ${moneyText(i.open)} open`} /></td><td>{day(i.due_date)}</td><td className="fig">{Math.max(0, i.overdue)}</td><td>{i.bucket}</td><td className="fig"><Figure line={JSON.stringify(['item', i.id])}>{moneyText(i.open)}</Figure></td></tr>),
-        <tr key="t" className="total"><td>Total</td><td /><td /><td /><td>{r.buckets.map((b: string, k: number) => <span key={b}>{k ? ' · ' : ''}{b} <Figure line={JSON.stringify(['bucket', b])}>{moneyText(r.totals[k])}</Figure></span>)}</td><td className="fig"><Figure line={JSON.stringify(['items'])}>{moneyText(r.itemsTotal)}</Figure></td></tr>]}
+      {[...r.items.map((i: D) => <tr key={i.id} className="quiet-row" tabIndex={0}><td>{i.contact}</td><td>{i.ref}<AskAccountant subjectKind={r.kind === 'receivable' ? 'invoice' : 'bill'} subjectId={i.id} label={`${i.ref} · ${i.contact} · ${moneyText(i.open)} open`} /></td><td>{day(i.due_date)}</td><td className="fig">{i.overdue === null ? '—' : Math.max(0, i.overdue)}</td><td>{i.bucket ?? (i.open < 0 ? 'Overapplied' : 'Unaged')}</td><td className="fig"><Figure line={JSON.stringify(['item', i.id])}>{moneyText(i.open)}</Figure></td></tr>),
+        <tr key="t" className="total"><td>Total</td><td /><td /><td /><td>{r.buckets.map((b: string, k: number) => <span key={b}>{k ? ' · ' : ''}{b} <Figure line={JSON.stringify(['bucket', b])}>{moneyText(r.totals[k])}</Figure></span>)}{r.items.some((i: D) => i.bucket === null) && <> · Unaged <Figure line={JSON.stringify(['unaged'])}>{moneyText(r.unaged)}</Figure></>}</td><td className="fig"><Figure line={JSON.stringify(['items'])}>{moneyText(r.itemsTotal)}</Figure></td></tr>]}
     </Table>
   </>
 }

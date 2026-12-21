@@ -91,6 +91,27 @@ On **Receivables aging** and **Payables aging**, an item's open amount lists its
 
 Every figure on every report opens this way. A report added later carries the same obligation before it ships.
 
+## When an application counts in aging
+
+A payment or credit affects its control account on the posting date. Aging
+keeps it unapplied until the allocation date and the bill or invoice date
+have both arrived. For an imported opening, the accepted cutover date also
+has to arrive. Open the item amount to see the effective application date
+and any earlier instruction date. Unapplied funds stay with their own
+supplier or customer.
+
+A reversal releases the amount on the reversal date. If a July payment
+settled a bill in full and its reversal takes effect on August 1, another
+full application can start August 1. A July replacement would count twice.
+Pantry checks later settlements too when you backdate an application.
+
+An **Overapplied** row retains the original total less every effective
+application. Its signed balance is part of **Unaged**. Review the item
+and its posted transactions before choosing a correction. A payment or
+credit used beyond its amount, an unsupported link or an overapplied
+item prevents agreement even if the totals match. Both signed aging reads
+report these counts in `allocationExceptions` when present.
+
 ## Foreign amount worksheets
 
 The owner retains a named-source, issue-date USD-per-unit rate and an optional override reason. A foreign original is confirmed only when its converted total exactly equals an existing native USD invoice or bill; approval limits and all current books remain USD. Worksheet currencies currently have two decimals: CAD, EUR, GBP, AUD, NZD and CHF. Rates have up to eight decimals; conversion rounds half up to USD cents once per document. Manually attested rates are not a live provider connection.

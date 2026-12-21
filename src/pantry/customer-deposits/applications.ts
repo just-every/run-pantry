@@ -1,3 +1,4 @@
+import { allocationRoom, requireRoom } from '../allocation-dates'
 import { nativeApprovalAuthority } from '../access-policy/approvals'
 import { dimensionTags } from '../dimensions'
 import { bankAuthority } from '../access-policy/banks'
@@ -26,6 +27,8 @@ export async function depositApplicationStatements(db:D1Database,actor:Actor|Aud
   if(previous){requireThat(previous.request_hash===requestHash,'That request was already used for another application',409);return {paymentId:previous.payment_id,statements:[]}}
     requireThat(amount<=(issuing?d.remaining_cents:d.available_cents),'The deposit does not have that much unreserved money left',409)
   requireThat(amount<=(issuing?inv.total_cents:inv.open_cents),'The invoice does not have that much open',409)
+  const room = await allocationRoom(db, 'invoice', inv, day)
+  requireRoom(room.available, amount)
   const paymentId=uid(),journalId=uid(),appId=uid(),receivable=await controlAccount(db,'receivable')
   const early=await takeEarlyDiscounts(db,actor,[{targetId:inv.id,amount}],day,{payments:paymentId,qualifyingDate:d.date,...(issuing?{issuing}: {})})
   const applied=early.allocations[0].amount
@@ -39,8 +42,8 @@ export async function depositApplicationStatements(db:D1Database,actor:Actor|Aud
     q("INSERT INTO pt_allocations(id,source_kind,source_id,target_kind,target_id,amount_cents,allocation_date,created_by,created_at,early_counted)VALUES(?,'payment',?,'invoice',?,?,?,?,?,?)",uid(),paymentId,inv.id,applied,day,actor.email,now(),early.allocations[0].counted?1:0),
     q('INSERT INTO pt_customer_deposit_applications(id,deposit_id,invoice_id,payment_id,amount_cents,date,request_id,request_hash,created_at)VALUES(?,?,?,?,?,?,?,?,?)',appId,id,inv.id,paymentId,applied,day,requestId,requestHash,now()),
     guard(`(SELECT COALESCE(SUM(a.amount_cents),0) FROM pt_customer_deposit_applications a JOIN pt_payments p ON p.id=a.payment_id WHERE a.deposit_id=? AND p.reversal_id IS NULL)+(SELECT COALESCE(SUM(x.amount_cents),0) FROM pt_invoice_deposit_plans x JOIN pt_invoices i ON i.id=x.invoice_id WHERE x.deposit_id=? AND i.status<>'issued')<=(SELECT amount_cents FROM pt_customer_deposits WHERE id=?)`,id,id,id),
-    guard(`EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND status='issued' AND customer_id=?) AND (SELECT total_cents FROM pt_invoices WHERE id=?) >= (SELECT COALESCE(SUM(a.amount_cents),0) FROM pt_allocations a LEFT JOIN pt_payments p ON p.id=a.source_id AND a.source_kind='payment' WHERE a.target_kind='invoice' AND a.target_id=? AND a.voided_by IS NULL AND (a.source_kind='credit' OR p.reversal_id IS NULL))`,inv.id,d.customer_id,inv.id,inv.id),
-    ...early.after,audit(who(actor),'customer-deposit.apply','customer-deposit',d.id,{...dimensionTags(d),invoiceId:inv.id,paymentId,amount:applied,date:day})]
+    guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND status='issued' AND customer_id=?)",inv.id,d.customer_id),
+    ...room.guards, ...early.after,audit(who(actor),'customer-deposit.apply','customer-deposit',d.id,{...dimensionTags(d),invoiceId:inv.id,paymentId,amount:applied,date:day})]
   return {paymentId,statements}
 }
 export async function depositForIssue(db:D1Database,actor:Actor|AuditActor,inv:Data):Promise<Sql[]>{

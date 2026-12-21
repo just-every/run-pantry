@@ -30,6 +30,70 @@ Pantry starts with accrual income and applies its indirect adjustments to posted
 
 `currentScope` is `dashboard`. As of `to`, `currentThrough` is the later of the latest locked month end and the earliest latest reconciliation end across active bank and card accounts opened before that day. The latter requires a completed reconciliation for every such account and at least one account. `currentSource` identifies the winning date (`locked` wins ties, otherwise `fully-reconciled`). Both fields are null without a date. A lock may cover just one month. The dashboard account set may differ from the statement’s cash equivalents. Neither marker nor a ledger tie establishes continuous coverage or settlement of individual transactions. This tool always reports `bankSettlement` as `unverified`. Never infer a bank balance from zero activity. Leave classification and unresolved items for the owner.
 
+## Find a projected cash shortfall
+
+For a cash forecast, the installation owner grants the signed manager just `cash-projection:read` in the paired Business. The grant covers **all start dates** for this installation. The date selects a projection. Only delegate to someone who may see aggregate cash estimates across the books. The grant has no record links, bank access or write authority. Posted cash flow (`cash-flow:read`), aging and shared close packets (`close:packet`) keep separate permissions.
+
+Send each line separately to `POST /mcp` with the lab Business’s signed credential, `Content-Type: application/json`, `Accept: application/json, text/event-stream` and `MCP-Protocol-Version: 2025-11-25`.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"resources/templates/list","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pantry.cash_projection.inspect","arguments":{"asOf":"2027-03-01"}}}
+```
+
+Expect one read-only tool and no resource templates. Check the decision and errors before using `result.structuredContent`. Pending and refused calls return no forecast, policy measures or receipt. On `approval_required`, wait for the owner in **/agents**. Collect an approved read by replacing the placeholder below with the returned `result.requestState` and using the same manager, consent and arguments.
+
+```json
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pantry.cash_projection.inspect","arguments":{"asOf":"2027-03-01"},"requestState":"<returned requestState>"}}
+```
+
+The original authority must remain live. Changing a planned date inside a week can require fresh approval even if every close stays the same. Erasing a contact on an included invoice or bill also invalidates the earlier decision. A new decision can authorize the aggregate based on retained financial records.
+
+### Read the estimate
+
+- Amounts are integer hundredths of `currency`. The 13 seven-day weeks run from `asOf` through day 90 inclusive. Each `closing` equals `opening` plus `change`. For `status` of `shortfall`, report `firstShortfallWeek` as the **start of the first week closing below zero** and `firstShortfallClosing` as its estimated balance. A later week can close lower. A `no-negative-close` result can still hide a cash shortage during a week.
+- Check `coverage` first. A date before `booksStart`, a missing opening, missing posting evidence, unaged open items, unsafe amounts, missing or differing open-item controls, allocation exceptions, or a schedule exceeding the 110-occurrence limit gives `unknown`, null figures and no weeks. An entered zero is valid evidence. `oldestBalanceDate` is the earliest starting balance date across eligible active asset bank accounts. The planner advances each last statement or entered opening by recorded movements. Missing movements, incomplete history and unverified settlement can affect the estimate.
+- An advance stays unapplied until the source, instruction and target are effective. An opening item also needs its accepted cutover. A reversal reopens the item on its posting date. Past expectations count in week one. For each customer, the planner rounds the median days to payment up, using the latest 12 fully paid invoices in the prior year. Reversed receipts leave that history. With fewer than three paid invoices or valid autopay the due date applies. Bills use a planned payment date when present, then the due date. Current recurring schedules include forecast drafts. A past start date does not reconstruct past scheduling decisions.
+- The summary always excludes payroll forecasts and what-if items. An authorized person can compare `GET /api/pantry/cash-planner?asOf=2027-03-01` in their own session. Use the default zero threshold and compare local inputs only. Live payroll can change the native outcome. Leave source checks and decisions to people.
+
+Standard policy measures one report, each eligible starting balance, each open document and ungenerated recurring occurrence assessed, and each distinct paid invoice used for timing. This includes expected dates falling after the horizon. Extra arguments cannot change the estimate or the measure.
+
+### Reproduce the shortfall in disposable books
+
+With the pinned toolchain and frozen install, run the focused journeys from the seed root.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-name-pattern='CASH-001 signed' tests/api/bookkeeping-journeys.mjs
+```
+
+The CAD fixture opens at 100.00. Standard policy measures four items for each of these calls (report, bank balance, invoice and bill). A 150.25 bill is overdue and a 30.26 invoice is due March 10. Compare the same signed request above before and after the native owner changes the bill’s planned date to March 17.
+
+The first negative weekly close moves from the week of March 1 (−5025) to the week of March 15 (−1999). All amounts below are CAD cents.
+
+| Week of | Unscheduled | Planned for March 17 |
+| --- | ---: | ---: |
+| March 1 | **−5025** | 10000 |
+| March 8 | −1999 | 13026 |
+| March 15 | −1999 | **−1999** |
+
+To compare the two reads, use the owner's native session for `GET /api/pantry/cash-planner?asOf=2027-03-01`. Between reads, in the disposable fixture only, send this body to `POST /api/pantry/command/bill.schedule` with the saved bill's ID and revision.
+
+```json
+{"id":"<bill.id>","revision":"<bill.revision>","date":"2027-03-17","note":"Private note"}
+```
+
+A separate fixture adds a 50.25 invoice due March 7. The earlier −5025 dip recovers to a zero close. With no later negative close, expect `no-negative-close`.
+
+In the opening-invoice lab, run the same tool with `{"asOf":"2026-07-29"}`. The June 20 invoice settles on the July 1 cutover even though the receipt is dated June 30. The three payment intervals are 5, 11 and 19 days. This puts the July 25 invoice on August 5, the first day of week two. The first two closes are 0 and 1234.
+
+### Withdraw the projection and undo on retained books
+
+For the v0.3.20 release, follow [Undo with the store retained](#undo-with-the-store-retained). Withdraw the separate projection grant and consent. Verify the old credential cannot discover, call or collect the projection. The signed v0.3.19 release lacks this tool and also predates the allocation fixes. Returning to that code leaves stored authority in place.
+
+The synthetic test in `tests/api/mcp-projection-retained.mjs` isolates the tool change using the intermediate allocation-dates build. It tests discovery, refusal and retained receipts. That intermediate build is not a release or a rollback target.
+
 ## Check aging against the control
 
 For both signed reads, use `agrees` to decide whether the reported balance ties. The signed `subledger` includes only supported open items, with the native adjustments. When a control exists, `unexplained = controlBalance - subledger` measures the difference **on those visible amounts**. Check each warning even when the difference is zero.
@@ -39,14 +103,15 @@ For both signed reads, use `agrees` to decide whether the reported balance ties.
 | `predatesBooks: true` | The date is before `booksStart`. The read keeps the requested date and returns `agrees: false`, even for two zero balances. Ask the owner about earlier coverage. |
 | `missingEvidence.control: true` | No control is available. Both `controlBalance` and `unexplained` are null and `agrees` is false. Ask the owner to check the chart. |
 | `missingEvidence.postingCount > 0` | Posting support is incomplete. Each unsupported item is withheld and `agrees` is false. Report the count and the visible difference if available. Ask an authorized reviewer to check the full difference in the native report. |
+| `allocationExceptions` present | Check the counts of overapplied items, overdrawn payments or credits, and unsupported links. An overapplied item keeps its negative balance in `unaged`. Agreement is withheld even if the visible difference is zero. |
 | In the books, control present, all postings supported, `unexplained` nonzero | Report the signed gap to the owner. A negative value means the control is lower than the subledger. |
 | `agrees: true` | The supported total ties to the control. Check `unaged` and `missingEvidence.dueDateCount` separately. A missing or ambiguous due date keeps the supported balance in the total without assigning an overdue band. |
 
-Check each open row. A negative balance can offset an overdue amount even with no missing dates. An early allocation to a later document can leave a gap until that document enters the report. A tie establishes neither bank settlement nor readiness to close. The aging grants are independent of `close:read`, `close:packet` and `reports:inspect`. Each requires its own authorization. If the posting evidence changes while a read is held or after approval, an unchanged item count can still produce `approval_evidence_changed`. Request a fresh decision. Respect owner rejection, pause, revocation and Stop.
+Check each open row. A negative balance can offset an overdue amount even with no missing dates. [Early funds stay unapplied](/docs/reports#when-an-application-counts-in-aging) until the target enters the books and the application takes effect. A tie establishes neither bank settlement nor readiness to close. The aging grants are independent of `close:read`, `close:packet` and `reports:inspect`. Each requires its own authorization. If the posting evidence changes while a read is held or after approval, an unchanged item count can still produce `approval_evidence_changed`. Request a fresh decision. Respect owner rejection, pause, revocation and Stop.
 
 ### Reproduce the June gap
 
-After the frozen install and `corepack pnpm@10.12.4 run build:app`, run `node --test --test-name-pattern='June gap' tests/api/bookkeeping-journeys.mjs`. Each journey uses separate disposable CAD books. The lab records 61.25 on June 1 and 2.87 on June 2, then applies a June 29 receipt or bill payment of 2.87 to a July 1 document for 10.00. Only the disposable fixture removes the June 2 posting link.
+After the frozen install and `corepack pnpm@10.12.4 run build:app`, run `node --test --test-name-pattern='June gap' tests/api/bookkeeping-journeys.mjs`. Each journey uses separate disposable CAD books. The lab records 61.25 on June 1 and 2.87 on June 2, then applies a June 29 receipt or bill payment of 2.87 to a July 1 document for 10.00. The first June read shows 6412 open, 287 unapplied and 6125 on both sides in CAD cents. Only in the disposable fixture, the lab then delays the payment record to July 1 while leaving the posting in June. It removes the June 2 posting link in a separate step.
 
 Send each line separately to `POST /mcp` with its [invoice](#age-open-invoices) or [bill](#age-open-bills) grant. An authorized owner can compare `GET /api/pantry/reports/receivables?to=2026-06-30` or `GET /api/pantry/reports/payables?to=2026-06-30` with `GET /api/pantry/reports/trial-balance?basis=accrual&to=2026-06-30`. Use the receivable net or the negative of the payable net.
 
@@ -55,7 +120,7 @@ Send each line separately to `POST /mcp` with its [invoice](#age-open-invoices) 
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pantry.payables.aging","arguments":{"asOf":"2026-06-30"}}}
 ```
 
-In CAD minor units, the owner sees control 6125 and subledger 6412, a difference of −287. With both posting links the signed read shows the same gap. With one link missing it shows 6125 on both sides, `unexplained: 0`, `postingCount: 1` and **`agrees: false`**. Policy still counts three items including the report. Repeat with `2026-07-01`. The owner now sees a tie at 7125. The incomplete signed read shows 6838 against 7125, a visible difference of 287. Escalate the missing evidence before drawing a conclusion about the books.
+With the delayed payment record, the owner sees control 6125 and subledger 6412, a difference of −287. With both posting links the signed read shows the same gap. With one link missing it shows 6125 on both sides, `unexplained: 0`, `postingCount: 1` and **`agrees: false`**. Policy still counts three items including the report. Repeat with `2026-07-01`. The owner now sees a tie at 7125. The incomplete signed read shows 6838 against 7125, a visible difference of 287. Escalate the missing evidence before drawing a conclusion about the books.
 
 ## Age open invoices
 
@@ -126,7 +191,7 @@ Use integer hundredths of the indicated book currency. On the inclusive accrual 
 - Add `current + overdue + unaged` for `openTotal`. Calculate `subledger = openTotal - unappliedPayments - unappliedCredits + valuation`. A signed closing valuation changes the liability for that date only. It never increases a bill’s settlement amount or its overdue balance.
 - [Check the control and coverage](#check-aging-against-the-control). Opening bills need an accepted opening entry posted by the report date. `authorizesPayment` is always false.
 
-An authorized native reviewer can compare `GET /api/pantry/reports/payables?to=2026-09-30` and `GET /api/pantry/reports/trial-balance?basis=accrual&to=2026-09-30`. Repeat with `to=2026-10-31`. Use the negative of the payable row’s debit-minus-credit net. Native aging can put a substituted opening date in a band or show a staged item before sign-off. Check those exceptions separately.
+An authorized native reviewer can compare `GET /api/pantry/reports/payables?to=2026-09-30` and `GET /api/pantry/reports/trial-balance?basis=accrual&to=2026-09-30`. Repeat with `to=2026-10-31`. Use the negative of the payable row’s debit-minus-credit net. Native aging keeps ambiguous opening dates unaged. It can show staged items before sign-off. The signed read withholds them until the accepted opening posts.
 
 After a frozen install, reproduce the signed reads and native comparisons in disposable CAD books with Node 22.20.0.
 
@@ -140,11 +205,19 @@ node --test --test-name-pattern='PAN-12 signed payables' tests/api/bookkeeping-j
 | 2026-09-30 | 11000 | 9838 | 20838 | 311 | 403 | 200 | 20324 | 0 |
 | 2026-10-31 | 0 | 22036 | 22036 | 0 | 403 | 0 | 21633 | 0 |
 
-The September payment reverses in October and a separate bill is voided. The EUR bill keeps its 11000 carrying amount when the 200 valuation reverses. In the opening case, 1703 stays unaged with a matching control. A payment allocated before its bill separately produces a −123 difference until the bill date.
+The September payment reverses in October and a separate bill is voided. The EUR bill keeps its 11000 carrying amount when the 200 valuation reverses. In the opening case, 1703 stays unaged with a matching control. The 123 advance stays unapplied in September with zero difference. Only the separate fixture with a delayed payment record produces a −123 difference.
 
 ### Undo with the store retained
 
-Keep imports paused. Isolate affected reads, direct calls, queues, retries and events outside the old Worker even under Stop. Pause jobs, reconcile each hold against the books, retire affected links, tokens and consents and verify denial. Drain requests and freeze writers. [Back up the database](/docs/backup), documents, configuration, keys and erasure journal together. Apply 0133 then 0134 once with all old writers stopped. Install the frozen rer 0.2.262 pair. An unbound hold closes. Treat an unfinished execution as uncertain and never replay it. To undo, repeat isolation and backup, then run signed v0.3.18 with its frozen dependencies on the retained stores for native inspection only. Keep both migrations, authority history, erasures, audit, usage, receipts, decisions and revocations. Keep affected access and writers closed until the fixed pair is verified.
+Keep imports paused. Before either switch, isolate affected calls, discovery, decisions, events, queues and retries outside the Worker even under Stop. Pause jobs. Resolve each native hold separately. Check uncertain outcomes against the ledger, audit and receipts before retiring affected grants, tokens and consents. Withdraw links and verify denial. Drain requests, freeze writers and [back up the installation](/docs/backup), including the database, documents, configuration, identity, keys and latest erasure journal together.
+
+Stop the Worker. Keep rer 0.2.262 and all migrations through 0134 on the retained stores. Preserve postings, evidence, holds, decisions, usage, receipts, audit, revocations and erasures. No new migration, backfill or reversal is needed. Never replay a request or restore retired authority.
+
+Use the previous 0.3.19 build only for isolated native inspection. It can omit an advance from unapplied funds, accept an overlapping replacement and show agreement on a negative open item. Keep affected writers and decisions closed. Recheck the accrual controls, original application dates and reversal dates on the corrected build. A changed report needs a fresh decision. Never edit a posting to reproduce an earlier report.
+
+To rehearse the switch in disposable CAD books, build each version separately with its frozen dependencies. From the corrected checkout, run `node tests/api/mcp-allocation-retained.mjs ../previous/dist/server/index.js` with the path to the previous Worker. In each book, the earlier build creates a 287-cent June advance and a July overlap. The corrected build keeps the advance unapplied in June and shows −2763 unaged in July. The July close flags the overlap even with zero difference. Switching back for native inspection loses that warning. Switching forward restores it and returns the original approved receipt while its authority remains valid.
+
+The separate rollback across the paired authority upgrade has additional limits. Keep imports paused. Isolate affected reads, direct calls, queues, retries and events outside the old Worker even under Stop. Pause jobs, reconcile each hold against the books, retire affected links, tokens and consents and verify denial. Drain requests and freeze writers. [Back up the database](/docs/backup), documents, configuration, keys and erasure journal together. Apply 0133 then 0134 once with all old writers stopped. Install the frozen rer 0.2.262 pair. An unbound hold closes. Treat an unfinished execution as uncertain and never replay it. To undo, repeat isolation and backup, then run signed v0.3.18 with its frozen dependencies on the retained stores for native inspection only. Keep both migrations, authority history, erasures, audit, usage, receipts, decisions and revocations. Keep affected access and writers closed until the fixed pair is verified.
 
 ## Give your agent a proposal token
 
