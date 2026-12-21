@@ -1,3 +1,4 @@
+import { allocationDates, concurrentApplications, legacyOverlap, mixedApplications, openingDates } from './mcp-allocation-dates.mjs'
 import { revokedApproval } from './agent-outcomes.mjs'
 import { agingControls } from './mcp-aging-controls.mjs'
 import { payableDecisions, payableScope } from './mcp-payables-authority.mjs'
@@ -324,6 +325,13 @@ async function volume(t) {
 // The API shard exercises the native test entry. Run this file directly
 // after building to exercise the same scenarios against the emitted Worker.
 export const bookkeepingJourneys = [
+  ...['payables', 'receivables'].flatMap(report => [
+    ['PAN-12 signed ' + report + ' enforce dated capacity across concurrent applications', t => concurrentApplications(t, report)],
+    ['PAN-12 signed ' + report + ' apply advances on the target date and reject overlaps', t => allocationDates(t, report)],
+    ['PAN-12 signed ' + report + ' keep advances separate until accepted cutover', t => openingDates(t, report)],
+    ['PAN-12 signed ' + report + ' preserve credits and partial payments across a temporary overlap', t => mixedApplications(t, report)],
+    ['PAN-12 signed ' + report + ' expose legacy overlaps without changing the books', t => legacyOverlap(t, report)],
+  ]),
   ['PAN-12 signed receivables withhold an unsupported invoice without clearing a June gap', t => agingControls(t, 'receivables')],
   ['PAN-12 signed payables withhold an unsupported bill without clearing a June gap', t => agingControls(t, 'payables')],
   ['PAN-12 signed payables age bills and separate valuations, reversals, voids and credits across month ends', payableJourney],

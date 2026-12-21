@@ -20,16 +20,18 @@ export async function openItems(db: D1Database, kind: string, from: string, to: 
       totals: [{ label: 'Control account balance', amount: report.control?.balance ?? 0 }] }
   }
   const total = items.reduce((n, i) => n + i.open, 0)
-  const note = `Documents dated within the inclusive range, still open as of ${to}. Unapplied money is shown separately on customer/vendor balances; full subledger ${report.subledger / 100} ${homeCurrency()}, control ${(report.control?.balance ?? 0) / 100} ${homeCurrency()}.`
+  const note = `Documents dated within the inclusive range, still open as of ${to}. Unapplied money is shown separately on customer/vendor balances; full subledger ${report.subledger / 100} ${homeCurrency()}, control ${(report.control?.balance ?? 0) / 100} ${homeCurrency()}.` + (report.allocationExceptions ? ' Review allocation exceptions on the full aging report.' : '')
   if (kind.endsWith('-summary')) {
+    const buckets = items.some(i => i.bucket === null) ? [...report.buckets, 'Unaged'] : report.buckets
     const grouped = new Map<string, Data>()
     for (const i of items) {
-      const r = grouped.get(i.contact_id) ?? { id: i.contact_id, name: i.contact, buckets: report.buckets.map(() => 0), total: 0 }
-      r.buckets[report.buckets.indexOf(i.bucket)] += i.open; r.total += i.open; grouped.set(i.contact_id, r)
+      const r = grouped.get(i.contact_id) ?? { id: i.contact_id, name: i.contact, buckets: buckets.map(() => 0), total: 0 }
+      r.buckets[buckets.indexOf(i.bucket ?? 'Unaged')] += i.open; r.total += i.open; grouped.set(i.contact_id, r)
     }
-    return { note, columns: [receivable ? 'Customer' : 'Vendor', ...report.buckets, 'Open'], moneyColumns: [1, 2, 3, 4, 5, 6],
+    return { note, columns: [receivable ? 'Customer' : 'Vendor', ...buckets, 'Open'],
+      moneyColumns: Array.from({ length: buckets.length + 1 }, (_, i) => i + 1),
       rows: [...grouped.values()].map(r => ({ id: r.id, cells: [r.name, ...r.buckets, r.total] })), totals: [{ label: 'Open documents', amount: total }] }
   }
   return { note, columns: ['Date', 'Reference', receivable ? 'Customer' : 'Vendor', 'Due', 'Bucket', 'Original', 'Open'], moneyColumns: [5, 6],
-    rows: items.map(i => ({ id: i.id, cells: [i.doc_date, i.ref, i.contact, i.due_date, i.bucket, i.total_cents, i.open], record: `${receivable ? 'invoice' : 'bill'}:${i.id}` })), totals: [{ label: 'Open documents', amount: total }] }
+    rows: items.map(i => ({ id: i.id, cells: [i.doc_date, i.ref, i.contact, i.due_date, i.bucket ?? (i.open < 0 ? 'Overapplied' : 'Unaged'), i.total_cents, i.open], record: `${receivable ? 'invoice' : 'bill'}:${i.id}` })), totals: [{ label: 'Open documents', amount: total }] }
 }

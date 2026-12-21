@@ -1,13 +1,8 @@
+import { ageingDueDate, bookDay } from '../open-items'
 import { requireThat, type Data } from '../core'
 import { one } from '../db'
 import { ageingEvidence } from '../reports'
 import { requireEntity } from '../settings'
-
-function bookDay(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const time = Date.parse(value + 'T00:00:00Z')
-  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value
-}
 
 // Native adjustment rows are signed. Applications and successful refunds
 // reduce the remainder of their own source, never another item's balance.
@@ -51,10 +46,7 @@ export async function agingBalances(db: D1Database, kind: 'receivable' | 'payabl
       return []
     }
     const docDate = bookDay(item.doc_date) ? item.doc_date : null
-    // Imports can substitute the document date for an omitted due date.
-    // Same-day terms on a native bill or invoice are unambiguous.
-    const dueDate = docDate && bookDay(item.due_date) && item.due_date >= docDate
-      && !(source.opening && item.due_date === docDate) ? item.due_date : null
+    const dueDate = ageingDueDate(item, source.opening)
     if (!dueDate) missingEvidence.dueDateCount++
     const group = dueDate && item.open > 0 ? buckets.find(b => b.bucket === item.bucket) : null
     if (group) {
@@ -87,6 +79,7 @@ export async function agingBalances(db: D1Database, kind: 'receivable' | 'payabl
       booksStart: entity.books_start, predatesBooks },
     items, valuation: report.valuation ?? 0,
     totals: { buckets, current, overdue, unaged, openTotal, unappliedPayments, unappliedCredits,
-      subledger, controlBalance, unexplained, agrees, missingEvidence },
+      subledger, controlBalance, unexplained, agrees, missingEvidence,
+      ...(report.allocationExceptions && { allocationExceptions: report.allocationExceptions }) },
   }
 }

@@ -35,23 +35,27 @@ function agingTool(kind: 'receivables' | 'payables', title: string, description:
   }))
   const aging = readTool({
     name: kind + '.aging', scope, clause: 'PAN-12', title, input: schema({ asOf: day }),
-    description: description + ' Check agrees even when unexplained is zero. Missing postings or a date before booksStart prevent agreement. Missing due dates affect aging only.',
+    description: description + ' Check agrees even when unexplained is zero. Missing postings, allocationExceptions or a date before booksStart prevent agreement. Overapplied items retain their signed amounts unaged. Missing due dates affect aging only.',
   }, (args, ctx) => snapshot.take(args, ctx))
 
+  const fields = {
+    asOf: day, basis: { const: 'accrual' }, currency: { type: 'string', pattern: '^[A-Z]{3}$' }, unit: { const: 'minor' },
+    booksStart: day, predatesBooks: flag,
+    ...(kind === 'payables'
+      ? { bills: { type: 'array', items: bill }, valuation: amount, authorizesPayment: { const: false } }
+      : { invoices: { type: 'array', items: invoice } }),
+    buckets: { type: 'array', items: schema({ bucket: { enum: BUCKETS }, count, open: amount }) },
+    current: amount, overdue: amount, unaged: amount, openTotal: amount,
+    unappliedPayments: amount, unappliedCredits: amount, subledger: amount,
+    controlBalance: optionalAmount, unexplained: optionalAmount, agrees: flag,
+    missingEvidence: schema({ control: flag, postingCount: count, dueDateCount: count }),
+  }
   return defineTool({
     ...aging,
     outputSchema: schema({
-      asOf: day, basis: { const: 'accrual' }, currency: { type: 'string', pattern: '^[A-Z]{3}$' }, unit: { const: 'minor' },
-      booksStart: day, predatesBooks: flag,
-      ...(kind === 'payables'
-        ? { bills: { type: 'array', items: bill }, valuation: amount, authorizesPayment: { const: false } }
-        : { invoices: { type: 'array', items: invoice } }),
-      buckets: { type: 'array', items: schema({ bucket: { enum: BUCKETS }, count, open: amount }) },
-      current: amount, overdue: amount, unaged: amount, openTotal: amount,
-      unappliedPayments: amount, unappliedCredits: amount, subledger: amount,
-      controlBalance: optionalAmount, unexplained: optionalAmount, agrees: flag,
-      missingEvidence: schema({ control: flag, postingCount: count, dueDateCount: count }),
-    }),
+      ...fields,
+      allocationExceptions: schema({ overappliedItems: count, overdrawnSources: count, unsupportedApplications: count }),
+    }, Object.keys(fields)),
     async target(args, ctx) {
       const { result } = await snapshot.prepare(args, ctx)
       return { kind: targetKind, id: await evidence(ctx, result) }

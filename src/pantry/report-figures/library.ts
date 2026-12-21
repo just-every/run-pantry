@@ -52,8 +52,8 @@ export async function libraryFigure(db: D1Database, kind: string, line: string, 
   }
   const items = (s.report.items as Data[]).filter(i => i.doc_date >= from)
   if (kind.endsWith('-summary')) {
-    const bucket = total || index === 6 ? null : s.report.buckets[index - 1]
-    return figureResult({ ...base, rows: items.filter(i => (total || i.contact_id === rowId) && (!bucket || i.bucket === bucket)).map(s.itemRow) })
+    const bucket = total || report.columns[index] === 'Open' ? null : report.columns[index]
+    return figureResult({ ...base, rows: items.filter(i => (total || i.contact_id === rowId) && (!bucket || (i.bucket ?? 'Unaged') === bucket)).map(s.itemRow) })
   }
   if (total) return figureResult({ ...base, rows: items.map(s.itemRow) })
   const item = items.find(i => i.id === rowId)!

@@ -13,7 +13,8 @@ async function postedInvoices(db: D1Database, asOf: string) {
             AND j.source_kind='invoice' AND j.source_id=i.id AND j.entry_date=i.issue_date))
         OR (i.opening=1 AND EXISTS (
           SELECT 1 FROM pt_cutovers c JOIN pt_journal_entries j ON j.id=c.opening_entry_id
-          WHERE c.status='accepted' AND j.status='posted' AND j.entry_date<=?1
+          WHERE c.status='accepted' AND j.status='posted' AND j.entry_date=c.cutover_date
+            AND i.issue_date<=c.cutover_date AND c.cutover_date<=?1
             AND j.source_kind='opening' AND j.source_id=c.id)))`, asOf)
   return new Map(rows.map(row => [row.id, row]))
 }
