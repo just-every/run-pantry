@@ -17,7 +17,7 @@ import { issuedWriteOff, writeOffLimit } from '../write-offs'
 import { choose, taxCode, type Books } from './books'
 import { customerFor } from './customers'
 import { claimed, linkOf, recovered, type Link } from './links'
-import { bookedRefund, payoutReceipt } from './paid-out'
+import { bookedRefund, enteredReceipt, payoutReceipt } from './paid-out'
 import { Refusal, type Applied, type Entry, type Of } from './shape'
 
 export type Job = { c: Context & { actor: Integration }; source: string; books: Books; accounts: Data; day: string; lateNote: string }
@@ -92,13 +92,35 @@ async function payment(job: Job, e: Of<'payment'>): Promise<Prepared> {
   if (same) return { record: { kind: 'payment', id: same.id }, day: sameMonth(e.date, same.payment_date), statements: await applyRest(job, same.id, same.payment_date, targets, e.applied), adopted: true }
   const paidOut = await payoutReceipt(job.c.db, contactId, e, targets.length === 1 ? targets[0].targetId : null)
   if (paidOut) return { record: { kind: 'payment', id: paidOut.id }, day: sameMonth(e.date, paidOut.day), statements: await applyRest(job, paidOut.id, paidOut.day, targets, e.applied), adopted: true }
+  const { same: entered, perhaps } = await enteredReceipt(job.c.db, contactId, e)
+  if (entered) return { record: { kind: 'payment', id: entered.id }, day: sameMonth(e.date, entered.day), statements: await applyRest(job, entered.id, entered.day, targets, e.applied), adopted: true }
+  if (perhaps) throw new Refusal('maybe_recorded', `The books already hold a receipt of ${text(e.amount)} from this customer on ${perhaps.day}, entered in Pantry and not yet matched to a bank line. It may be this money.`,
+    `Nothing was booked twice. Match receipt ${perhaps.id} to its own bank line with pantry.match.record, then send this entry again: Pantry then knows whether it is the same money. If the receipt was entered by mistake, reverse it with pantry.receipt.reverse instead.`)
   const p = await paymentStatements(job.c.db, who(job.c.actor), { direction: 'received', contactId, date: job.day, amount: text(e.amount), bankAccountId: choose(job.books, 'bank', job.accounts.bank),
     reference: e.reference, memo: job.lateNote, allocations: targets })
   return { record: { kind: 'payment', id: p.id }, day: job.day, statements: [fence, ...p.statements] }
 }
 
+/** What the receipt covers of these invoices beyond the parts this tool's entries already stand for counts first. */
+async function notYetApplied(job: Job, paymentId: string, applied: Applied[]): Promise<Applied[]> {
+  const db = job.c.db, told = (await all(db, "SELECT json_extract(detail,'$.facts') AS facts FROM pt_audit WHERE action='sales-ledger.record' AND json_extract(detail,'$.recordId')=? AND json_extract(detail,'$.recordKind') IN ('payment','application')", paymentId))
+    .flatMap(r => JSON.parse(r.facts).at(-1) as [string, number][])
+  const out: Applied[] = []
+  for (const a of applied) {
+    const target = (await needs(job, a.invoice, ['invoice', 'recovery'])).record.id
+    const has = Number((await one(db, "SELECT COALESCE(SUM(amount_cents),0) AS n FROM pt_allocations WHERE source_kind='payment' AND source_id=? AND target_id=? AND voided_by IS NULL", paymentId, target))!.n)
+    const amount = a.amount - Math.min(a.amount, Math.max(0, has - told.filter(([id]) => id === a.invoice).reduce((n, [, part]) => n + part, 0)))
+    if (amount) out.push({ invoice: a.invoice, amount })
+  }
+  return out
+}
+
 async function application(job: Job, e: Of<'application'>): Promise<Prepared> {
-  const from = await needs(job, e.of, ['payment', 'credit']), day = later(job.day, from.date), list = await allocations(job, e.applied)
+  const from = await needs(job, e.of, ['payment', 'credit']), day = later(job.day, from.date)
+  // A receipt entered here first may already stand against the invoice. Only what is missing is applied.
+  const rest = from.record.kind === 'payment' ? await notYetApplied(job, from.record.id, e.applied) : e.applied
+  if (!rest.length) return { record: { kind: 'application', id: from.record.id }, day, statements: [] }
+  const list = await allocations(job, rest)
   const plan = from.record.kind === 'payment' ? await paymentAllocationPlan(job.c, { paymentId: from.record.id, date: day, allocations: list })
     : await creditAllocationPlan(job.c, { creditId: from.record.id, date: day, allocations: list })
   return { record: { kind: 'application', id: from.record.id }, day, statements: plan.statements }

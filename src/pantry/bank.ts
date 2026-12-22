@@ -103,6 +103,7 @@ const importStatement: Command = { need: 'record', async run(c, b) {
   }
   const added = fresh.filter(l => !l.feedLineId), fromFeed = fresh.length - added.length
   const id = uid(), doc = await documentInsert(c, { name, mediaType: format === 'ofx' ? 'application/x-ofx' : 'text/csv', bytes: new TextEncoder().encode(content), linkedKind: 'statement', linkedId: id })
+  if (c.actor.kind === 'agent') requireThat(!await one(c.db, "SELECT 1 FROM pt_periods WHERE status='locked' AND start_date<=? AND end_date>=?", end, start), 'The statement reaches into a locked month', 409)
   const statements: Sql[] = [authority(c.actor, 'record'),
     // A native late download keeps unmatched evidence for review. A signed
     // import must stay entirely within open periods.

@@ -245,7 +245,11 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    already paid outside Pantry. Enter decimal amounts in the book currency. Use
    \`pantry.statement.import\` for evidence only. Read the statement with
    \`statements:read\` and add \`bank-lines:read\` and \`journals:read\` to see
-   the line and posting IDs. Match those IDs and add only missing items.
+   the line and posting IDs. Call \`pantry.match.record\` with only
+   \`statementId\` first: it matches each line that names a payment or payout
+   already in the books and lists the rest once. Match other lines by their
+   IDs and add only missing items. When Nectar bills the customers, [give it
+   the bank file first](/docs/sales-ledger#bank-transfers-and-cards-once-each).
    [Record supplier bills](/docs/agent-work#keep-supplier-bills-and-close-the-month)
    and their completed payments with the document each came from.
    Customers, invoices, credits and receipts from another billing tool enter

@@ -4,6 +4,11 @@ import { all } from './db'
 import { checkPaymentCandidates } from './checks/matching'
 
 const plain = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]+/g, '')
+/** Whether a bank line's words carry this reference. A billing tool can send the bank's words with a column Pantry does not keep. */
+export function namesMoney(reference: string, words: string) {
+  const a = plain(reference), b = plain(words)
+  return a.length >= 3 && b.includes(a) || b.length >= 5 && a.includes(b)
+}
 
 export async function recordedPaymentCandidates(db: D1Database, lines: Data[]) {
   const offers: Record<string, Data[]> = await checkPaymentCandidates(db, lines)
@@ -27,9 +32,9 @@ export async function recordedPaymentCandidates(db: D1Database, lines: Data[]) {
         AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines mb WHERE mb.bank_line_id = x.id AND mb.active = 1)
       ORDER BY p.payment_date, p.id`, ...chunk.map(l => l.id))
     for (const p of candidates) {
-      const line = byId.get(p.lineId)!, words = plain(`${line.description} ${line.reference ?? ''}`)
-      const named = [p.vendor, p.bank_reference, p.reference].some(t => plain(t ?? '').length >= 3 && words.includes(plain(t)))
-      ;(offers[line.id] ??= []).push({ ...p, named })
+      const line = byId.get(p.lineId)!, said = `${line.description} ${line.reference ?? ''}`, words = plain(said), byReference = namesMoney(p.reference, said)
+      const named = byReference || [p.vendor, p.bank_reference].some(t => plain(t ?? '').length >= 3 && words.includes(plain(t)))
+      ;(offers[line.id] ??= []).push({ ...p, named, byReference })
     }
   }
   for (const list of Object.values(offers)) list.sort((a, b) => Number(b.named) - Number(a.named))

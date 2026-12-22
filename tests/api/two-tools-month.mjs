@@ -4,6 +4,8 @@
 // and in whichever order it came. The expected figures are worked out by hand
 // here, never read from Pantry.
 import assert from 'node:assert/strict'
+import { autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { approvalPolicy, decide } from './close-routine.mjs'
 import { balances, close } from './payout-months.mjs'
 import { studio } from './vat-quarter.mjs'
 
@@ -17,6 +19,69 @@ const sale = (id, number, date, gross, tax) => ({ id, number, date, currency: 'G
 const transaction = (id, type, date, amount, [fee, tax], source, description = null) => ({ id: 'txn_' + id, object: 'balance_transaction', type, reporting_category: { charge: 'charge', refund: 'refund', adjustment: 'dispute' }[type], created: at(date), currency: 'gbp', amount, fee, net: amount - fee, description, source,
   fee_details: fee ? [{ type: 'stripe_fee', amount: fee - tax, currency: 'gbp' }, ...(tax ? [{ type: 'tax', amount: tax, currency: 'gbp' }] : [])] : [] })
 const charge = (id, date, amount, fee, intent, description) => transaction(id, 'charge', date, amount, fee, { id: 'ch_' + id, object: 'charge', currency: 'gbp', payment_intent: intent, metadata: {} }, description)
+
+/** The month's bank file has been read by the billing tool, which sent the payments. The same file then meets them here:
+ *  each transfer once, by what its line says, also beside a receipt somebody typed in first. Figures worked out by hand. */
+export async function bankFileTwice(t) {
+  const school = await studio(t, { legalName: 'Tarn Classes Ltd', currency: 'GBP', taxMethod: 'accrual', timeZone: 'Europe/London' })
+  const { h, ask, write, refused, adopt, acct, bank } = school
+  await write('tax.code.record', { name: 'VAT 20%', country: 'GB', taxName: 'VAT', treatment: 'standard', rate: '20' })
+  const credential = await h.command('integration.create', { name: 'Billing', scopes: ['contacts:write', 'invoices:write', 'payments:write', 'post'] })
+  const ledger = async (path, body) => (await h.send('/api/pantry/integration/v1/sales-ledger' + path, { shape: 'sales-ledger/1', source: 'nectar', ...body }, { headers: { authorization: `Bearer ${credential.token}` } })).value
+  const send = async (...entries) => (await ledger('', { startedBy: 'agent', accounts: { income: acct['4000'] }, entries })).results
+  const heron = { customer: { id: 'c2', name: 'Heron House' } }, paid = (id, date, amount, reference, invoice, more) => entry(id, 'payment', date, { amount, reference, applied: [{ invoice, amount }], ...more })
+  const bills = [bill('n1', 'N-1', '2026-07-02', 10000, 2000), bill('n2', 'N-2', '2026-07-02', 5000, 1000), { ...bill('n3', 'N-3', '2026-07-02', 5000, 1000), ...heron }, bill('n4', 'N-4', '2026-07-10', 10000, 2000)]
+  const byHand = paid('p1', '2026-07-03', 12000, 'MARLOW SCHOOL N-1', 'n1'), others = [paid('p2', '2026-07-06', 6000, 'MARLOW SCHOOL N-2', 'n2'), paid('p3', '2026-07-07', 6000, 'N-3', 'n3', heron)]
+  await send(...bills)
+  const invoiceId = await h.db.prepare("SELECT id FROM pt_invoices WHERE number = 'N-1'").first('id')
+  await write('receipt.record', { invoiceId, bankAccountId: bank.id, date: '2026-07-03', amount: '120', reference: 'transfer' })
+  // Nobody can tell yet whether the typed receipt is this payment, so it is asked about and not booked beside it.
+  const [unsure, ...sent] = await send(byHand, ...others)
+  assert.deepEqual([unsure.code, ...sent.map(r => r.status)], ['maybe_recorded', 'recorded', 'recorded'])
+
+  const rows = ['03/07/2026,MARLOW SCHOOL N-1,,120.00,120.00', '06/07/2026,MARLOW SCHOOL N-2,,60.00,180.00', '07/07/2026,FP 88213 R KEMP,,60.00,240.00', '14/07/2026,BANK CHARGES,5.00,,235.00']
+  const file = (...lines) => ['Date,Description,Paid out,Paid in,Balance', ...lines].join('\r\n')
+  const july = { bankAccountId: bank.id, fileName: 'july.csv', confirmLast4: '1234', start: from, end: to, opening: '0', closing: '235.00', content: file(...rows) }
+  const { id: statementId } = await write('statement.import', july)
+  const matched = () => h.db.prepare('SELECT count(*) n FROM pt_match_bank_lines WHERE active = 1').first('n')
+  await adopt(autonomousPolicy(), { paused: true })
+  assert.equal((await refused('match.record', { statementId })).code, 'agents_paused')
+  await adopt(approvalPolicy())
+  const whole = { statementId, idempotency_key: 'whole-statement' }, held = await ask('match.record', whole)
+  assert.equal(await matched(), 0)
+  assert.equal((await decide(h, held, 'approve')).state, 'executed')
+  await adopt(autonomousPolicy())
+  const once = (await ask('match.record', whole)).value.result.structuredContent
+  assert.deepEqual([once.matched.map(m => [m.date, m.amount]), once.more], [[['2026-07-03', 12000], ['2026-07-06', 6000]], 0])
+  // The same amount is recorded for Heron House, but the line names somebody else. It waits with that payment beside it.
+  assert.deepEqual(once.waiting.map(w => [w.date, w.amount, w.candidates?.length ?? 0]), [['2026-07-07', 6000, 1], ['2026-07-14', -500, 0]])
+  assert.equal((await send(byHand))[0].status, 'already', 'the typed receipt is on the line this payment names')
+
+  // The owner says who R Kemp is, and what the charge was.
+  const [kemp, charge] = once.waiting
+  await write('match.record', { bankLineIds: [kemp.bankLineId], journalLineIds: [kemp.candidates[0].journalLineId] })
+  await write('match.record', { bankLineIds: [charge.bankLineId], journalLineIds: [], create: [{ type: 'fee', accountId: acct['6400'], amount: '5' }] })
+  assert.deepEqual([(await write('match.record', { statementId })).waitingCount, (await write('statement.import', july)).duplicate], [0, true])
+  // Billed 360.00 with 60.00 of VAT, 240.00 received, 5.00 charged.
+  const books = { 1000: 23500, 1200: 12000, 4000: -30000, 2200: -6000, 6400: 500 }
+  assert.deepEqual(await balances(h, to), books)
+  const check = await ledger('/check', { from, to, figures: { customersOwe: 12000, customersOweBefore: 0 }, entries: [...bills, byHand, ...others] })
+  assert.deepEqual([check.agrees, check.differences], [true, []], JSON.stringify(check))
+  await close(school, statementId)
+
+  // The next file starts in the locked July. The refusal says to give the open days alone. Then two files overlap in August.
+  assert.equal((await send(paid('p4', '2026-08-03', 12000, 'MARLOW SCHOOL N-4', 'n4')))[0].status, 'recorded')
+  const n4 = '03/08/2026,MARLOW SCHOOL N-4,,120.00,355.00', next = { ...july, start: '2026-08-01', opening: '235.00' }
+  const closed = await refused('statement.import', { ...next, start: '2026-07-07', end: '2026-08-14', opening: '180.00', closing: '355.00', content: file(...rows.slice(2), n4) })
+  assert.deepEqual([closed.code, /only the open days/.test(closed.next)], ['period_locked', true])
+  assert.equal((await write('statement.import', { ...next, end: '2026-08-14', closing: '355.00', content: file(n4) })).added, 1)
+  const second = await write('statement.import', { ...next, end: '2026-08-31', closing: '350.00', content: file(n4, '20/08/2026,BANK CHARGES,5.00,,350.00') })
+  assert.equal(second.added, 1)
+  const august = await write('match.record', { statementId: second.id })
+  assert.deepEqual([august.matched.map(m => m.date), august.waitingCount], [['2026-08-03'], 1])
+  assert.deepEqual(await balances(h, to), books)
+  assert.deepEqual(await balances(h, '2026-08-31'), { 1000: 35500, 4000: -30000, 2200: -6000, 6400: 500 })
+}
 
 export async function twoToolsMonth(t) {
   const pottery = await studio(t, { legalName: 'Tarn Pottery Ltd', currency: 'GBP', taxMethod: 'accrual', timeZone: 'Europe/London' })

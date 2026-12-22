@@ -31,7 +31,7 @@ All paths follow `/api/pantry/integration/v1/`. The credential's own idempotency
 
 - `source` names the sending tool: lower-case letters, digits and hyphens. Never change it.
 - `startedBy` is `agent` or `person`. Work an agent started is refused while Pantry is paused or stopped.
-- `accounts` takes IDs from `GET sales-ledger`. Leave one out when the books have only one of that kind; otherwise the entry is refused with `choose_account`. The clearing account of a card processor, such as **Stripe payouts**, is listed under `bankAccounts` but does not count as a second bank. `salesTax` is used only for a US sales tax.
+- `accounts` takes IDs from `GET sales-ledger`. Leave one out when the books have only one of that kind; otherwise the entry is refused with `choose_account`. The clearing account of a card processor, such as **Stripe payouts**, is listed under `bankAccounts` with `"clearing": true` and does not count as a second bank. `salesTax` is used only for a US sales tax.
 - `recordLateOn` is a date in an open month. Entries dated in a closed month are recorded on it instead, with their own date in the memo. Without it they are refused with `month_closed`. The closed month itself never changes. An entry the books already hold is answered `already`, also in a closed month.
 
 The answer is `{ "results": [] }` with one result for each entry, in order, each with `id` and `status`:
@@ -93,6 +93,8 @@ Every amount is a whole number in the currency's smallest unit, such as `12000` 
 
 For a card payment, put the processor's own payment ID in `reference`, such as `pi_…`. [`pantry.payout.record`](/docs/agent-work#explain-card-payouts) then finds the payment inside its payout and books it once, whichever arrives first. Without that ID Pantry recognizes only the same amount for the same invoice, dated within five days, and part of an invoice paid later than that can be booked twice. Never send processor fees or payouts here.
 
+For a bank transfer, put the bank's own words for it in `reference`, up to 80 characters, and the day the bank shows in `date`. Pantry then finds the payment on its bank line, never by the amount alone, and a receipt somebody already entered for that bank line stands for the entry instead of being booked beside it.
+
 Send one line for each different tax and combine the rest. Each line is a sale:
 
 ```json
@@ -105,6 +107,18 @@ Send one line for each different tax and combine the rest. Each line is a sale:
 - `"tax": null` means the company charges no tax on this sale at all, for example because it is not registered. It is recorded as exempt with no code.
 - US sales tax uses country `US`, name `sales tax` and the `salesTax` account choice, which holds a Pantry tax code ID.
 
+## Bank transfers and cards, once each
+
+A bank file and a card payout both show money the billing tool knows already. Use one order each month:
+
+1. Give the bank's file to the billing tool, such as Nectar with `nectar.statement.record`. It marks the bills paid and asks about transfers it cannot place.
+2. Send everything to Pantry with `nectar.books.send`, and compare with `nectar.books.check`.
+3. Give Pantry each card payout with [`pantry.payout.record`](/docs/agent-work#explain-card-payouts). It takes the card payments and refunds the tool sent and books only the fees.
+4. Import the same bank file with `pantry.statement.import`, then call `pantry.match.record` with only its `statementId`. The transfers and payouts match by what the line says.
+5. `waiting` lists what is left once, with the reason: costs, transfers between accounts and questions for the owner. Settle those, then complete the reconciliation and the close.
+
+Never type a customer's payment into Pantry when the billing tool sends it. If that has happened, the tool's entry is refused with `maybe_recorded` until the typed receipt is matched to its bank line or reversed. A repeated file, an overlapping statement and a repeated send add nothing.
+
 ## Refusals
 
 | `code` | What to do |
@@ -115,6 +129,7 @@ Send one line for each different tax and combine the rest. Each line is a sale:
 | `tax_code_missing`, `tax_differs` | Add the rate to Pantry, or correct the bill in the tool. |
 | `choose_account` | Send the account the owner chose. |
 | `waits_for` | The entry it names is not in the books yet. Clear that one first. |
+| `maybe_recorded` | Somebody entered a receipt of this amount for this customer here. Match it to its bank line, or reverse it when it was a mistake, then send again. |
 | `number_taken` | Pantry holds a different record with this number. Compare the two. |
 | `changed` | The tool changed an entry after it was recorded. Correct it with a credit or a new entry. |
 | `not_supported`, `invalid_entry`, `not_open` | Read `message`. Nothing was recorded. |
