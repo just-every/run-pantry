@@ -306,6 +306,20 @@
       "clauses": ["PAN-08"]
     },
     {
+      "name": "pantry.costs.inspect",
+      "scope": "costs:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-08"]
+    },
+    {
+      "name": "pantry.costs.record",
+      "scope": "costs:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-08"]
+    },
+    {
       "name": "pantry.reconciliation.complete",
       "scope": "reconciliations:complete",
       "readOnly": false,
@@ -1090,6 +1104,32 @@
       "id": "match-undo",
       "tool": "pantry.match.undo",
       "args": {"id": {"$from": "match-record", "pointer": "/id"}, "reason": "Correct coding"},
+      "expect": [
+        {"class": "standard"},
+        {
+          "class": "commitment",
+          "facts": {"measure": 200, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "costs-inspect",
+      "tool": "pantry.costs.inspect",
+      "args": {"from": "2026-09-01", "to": "2026-09-30"},
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "costs-record",
+      "tool": "pantry.costs.record",
+      "args": {
+        "costs": [
+          {
+            "bankLineId": {"$from": "statement-inspect", "pointer": "/lines/0/id"},
+            "accountId": {"$fixture": "books", "pointer": "/fee"},
+            "memo": "Account fee"
+          }
+        ]
+      },
       "expect": [
         {"class": "standard"},
         {

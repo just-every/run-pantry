@@ -60,6 +60,8 @@ company may block sensitive and still allow masked investigation.
 | `pantry.statement.correct` | `statements:correct` | Write | standard + commitment | PAN-07 |
 | `pantry.statement.inspect` | `statements:read` | Read only | standard | PAN-09 |
 | `pantry.match.record` | `matches:record` | Write | standard + commitment | PAN-08 |
+| `pantry.costs.inspect` | `costs:read` | Read only | standard | PAN-08 |
+| `pantry.costs.record` | `costs:record` | Write | standard + commitment | PAN-08 |
 | `pantry.reconciliation.complete` | `reconciliations:complete` | Write | standard + commitment | PAN-09 |
 | `pantry.reconciliation.undo` | `reconciliations:undo` | Write | standard + commitment | BANK-007 |
 | `pantry.match.undo` | `matches:undo` | Write | standard + commitment | PAN-08 |
@@ -294,6 +296,9 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    `pantry.statement.import` for evidence only. Read the statement with
    `statements:read` and add `bank-lines:read` and `journals:read` to see
    the line and posting IDs. Match those IDs and add only missing items.
+   [Book the costs a statement shows](/docs/agent-work#book-the-costs-a-statement-shows)
+   with `pantry.costs.inspect` and `pantry.costs.record` in one call. When a
+   read shows `notCovered`, say with the profit what it leaves out.
    [Record supplier bills](/docs/agent-work#keep-supplier-bills-and-close-the-month)
    and their completed payments with the document each came from.
    Customers, invoices, credits and receipts from another billing tool enter

@@ -6,6 +6,8 @@ export const name = 'pantry.receivables.aging'
 export const scope = 'receivables-aging:read'
 export const error = r => r.value.error?.data ?? r.value.result?._meta?.['com.runeditrun/error']
 export const decision = r => r.value.result._meta['com.runeditrun/decision']
+/** The report without the two names each open invoice carries. */
+export const unnamed = report => report.invoices ? { ...report, invoices: report.invoices.map(({ number, customer, ...row }) => row) } : report
 const september = '2026-09-30', october = '2026-10-31'
 const labels = ['Current', '1–30 days', '31–60 days', '61–90 days', 'Over 90 days']
 
@@ -20,8 +22,12 @@ export async function lab(t) {
     const r = await call({ asOf })
     assert.equal(r.status, 200)
     assert.equal(error(r)?.code, undefined)
-    const { structuredContent: result, content } = r.value.result
-    assert.deepEqual(content, [{ type: 'text', text: JSON.stringify(result) }])
+    const { structuredContent: answer, content } = r.value.result
+    assert.deepEqual(content, [{ type: 'text', text: JSON.stringify(answer) }])
+    // Each open invoice carries its own number and its customer's name. Everything else stays masked.
+    const result = unnamed(answer)
+    for (const { invoiceId, number, customer } of answer.invoices)
+      assert.deepEqual({ number, name: customer }, { ...await h.db.prepare('SELECT i.number, c.name FROM pt_invoices i JOIN pt_contacts c ON c.id=i.customer_id WHERE i.id=?').bind(invoiceId).first() })
     assert.doesNotMatch(JSON.stringify(result), /private|@|INV-|customer|contact|journal|memo|reference|pantry:\/\//i)
     assert.deepEqual(decision(r).classes.map(c => [c.class, c.facts]), [
       ['standard', { measure: 1 + result.invoices.length + result.missingEvidence.postingCount }],

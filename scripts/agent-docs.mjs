@@ -243,6 +243,9 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    \`pantry.statement.import\` for evidence only. Read the statement with
    \`statements:read\` and add \`bank-lines:read\` and \`journals:read\` to see
    the line and posting IDs. Match those IDs and add only missing items.
+   [Book the costs a statement shows](/docs/agent-work#book-the-costs-a-statement-shows)
+   with \`pantry.costs.inspect\` and \`pantry.costs.record\` in one call. When a
+   read shows \`notCovered\`, say with the profit what it leaves out.
    [Record supplier bills](/docs/agent-work#keep-supplier-bills-and-close-the-month)
    and their completed payments with the document each came from.
    Customers, invoices, credits and receipts from another billing tool enter

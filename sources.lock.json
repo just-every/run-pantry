@@ -89,7 +89,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c44899e661c82ba3c8b92f281ee27c76e2acc6153d62552ad1d282fb87e38f3b",
+      "sha256": "d14fa871d83b4af01f4973527c1be4942bd9c2b372d1f68018e2f57bc345734b",
       "executable": false
     },
     "ADAPTING.md": {
@@ -97,7 +97,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "e9157618f300b223bcfec4ab8aed2e88c217541034a29f597c1229891e42de93",
+      "sha256": "19abfa5ec9adbda9b19d7a0a2e1831858a0bf08e145e12ae322b9928f96fcbba",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "8b7f2012c46091a58841a74f42eeda3c2fb0c04cb40a3529d73d3f889a9b2fdd",
+      "sha256": "a884e391e291a0d13ee198ef80de9e6320eb91129d9d457c6ff0bd5fa42a1faf",
       "executable": false
     },
     "DEMO.md": {
@@ -149,11 +149,11 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "233a232418069ee991a5c5001da53f2ccf771426a7586c666db76b91a375716c",
+      "sha256": "09cf0d7f7a050e14b736f9f8bee093eeb293decf7051ca0836167b144056972c",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "d52677d26c313a43bcfd6b3772b122176eb3bd2b0dfae4d211135468772e0777",
+      "sha256": "b2beebbebb6eafb7238a938d62ac5b8233f0c2307db248d161bed47b5ae1b7b4",
       "executable": false
     },
     "docs/backup.md": {
@@ -1413,7 +1413,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "4aa69273834e93a1e6670d84e6f48d4f01a9496fe77e1a40322cb03248c0abf8",
+      "sha256": "ce459348023d3b0e4ca1a49265406c2fa344b8f9c107214c5d86978d1a2f5441",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -4801,7 +4801,7 @@
       "executable": false
     },
     "src/pantry/agent-door/aging.ts": {
-      "sha256": "7525ec2f4b9bae6bc09891d5a50915c26c2e5fe004bd85d43731ef9ce59660db",
+      "sha256": "4a981a973f827544e239e5a268c296e358c7a8820164f30aa2f458c6d141a1b8",
       "executable": false
     },
     "src/pantry/agent-door/authority.ts": {
@@ -4809,7 +4809,7 @@
       "executable": false
     },
     "src/pantry/agent-door/banking.ts": {
-      "sha256": "7b4fabd5f5907aeee68e6722907a0aba4d2ad79bef5bc7a965973d0c68c6856c",
+      "sha256": "9a66ad63274cf53fac32ad6b96e2cdcbb867acd89b08fc96558247f850e3cb30",
       "executable": false
     },
     "src/pantry/agent-door/bills.ts": {
@@ -4829,11 +4829,15 @@
       "executable": false
     },
     "src/pantry/agent-door/closing.ts": {
-      "sha256": "f80a29fe3b5e35decff9335d0ba882d6b636f39e7e83588e2868381c9a68a883",
+      "sha256": "eb4ee0f22d35cebb0c2fc6e3d4e76b27e331775e8a6a7a8465d85cd82932425d",
       "executable": false
     },
     "src/pantry/agent-door/corrections.ts": {
       "sha256": "705637b684b868491e7ed3deb18dfed6a99802bd22bf2032c31e54b01cc74ac4",
+      "executable": false
+    },
+    "src/pantry/agent-door/costs.ts": {
+      "sha256": "844be49ad650c147488e9bbd47da4a277bcdbb15b53579b24507779ff996eed5",
       "executable": false
     },
     "src/pantry/agent-door/credits.ts": {
@@ -4841,11 +4845,11 @@
       "executable": false
     },
     "src/pantry/agent-door/index.ts": {
-      "sha256": "3639a3eaafceb609dc565cb54da79a738930cb0703cc02598458a0f7c3941dcc",
+      "sha256": "e590ea3b4383685a4a68e8c2a147f5bbb7818d148fdb8473e9bf8d38abf4fffb",
       "executable": false
     },
     "src/pantry/agent-door/investigation.ts": {
-      "sha256": "2a3735bcf0bfec308805f1fbfb5c52eb6f548d447512e9a3f103a66fba991783",
+      "sha256": "b9caa7af50f50de6a79dd06e346dfd1581bc05e3f87f81320f87caea40051f78",
       "executable": false
     },
     "src/pantry/agent-door/invoice-evidence.ts": {
@@ -5876,6 +5880,10 @@
       "sha256": "b3c54fb734aa01d2a85f40a7ff3f9da77fd922620c5c224c86cc3f5c48101bac",
       "executable": false
     },
+    "src/pantry/missing-costs.ts": {
+      "sha256": "ce8cb66269bfebc73e7297daeb36461d73f8577b18bb4375db7810ebaff2acf8",
+      "executable": false
+    },
     "src/pantry/month-close-actions.ts": {
       "sha256": "6dacf1ddfb90cbdbca1582ab8c188f38bd21380f6b48add2ba9aeea77f8039ac",
       "executable": false
@@ -6685,7 +6693,7 @@
       "executable": false
     },
     "src/pantry/transfers.ts": {
-      "sha256": "a2695a34dc79df44135bb20b490847fcc4c3254bbb1c967d7456c059fb10152d",
+      "sha256": "9e2e5735bf64acd3a1c5ce1ad4c8131fa4b5a7ab2264613971048e7e58a91964",
       "executable": false
     },
     "src/pantry/vat.ts": {
@@ -7885,7 +7893,7 @@
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "a091a95a516f7098dfa266a8df2a67cd8725a5e5d776bc2779ac8f63ebf2c537",
+      "sha256": "e8602963da74a6eab37c63efc96d3605b2b215813ce3518ad15eb0dbff216356",
       "executable": false
     },
     "tests/api/business-installation.mjs": {
@@ -7989,7 +7997,7 @@
       "executable": false
     },
     "tests/api/d1-limit-worker.ts": {
-      "sha256": "c9f2acb9299275263a1ba32d8031801a46817eb5310f8c7d83cc8f7723db1a30",
+      "sha256": "82e0094f990e13e3cfa678c64b7b24feaf23774744cb53f953fafb918e921ece",
       "executable": false
     },
     "tests/api/data001-journey.mjs": {
@@ -8121,7 +8129,7 @@
       "executable": false
     },
     "tests/api/mcp-aging-controls.mjs": {
-      "sha256": "e932d8fceb0bd4e1d92c17e069b597cd7c0e0c1d94c1896ad4d0cd452981388c",
+      "sha256": "c2b0b319ec54e24ed555c0fb006a2aabe082c7d26bb32162990f0f392a066414",
       "executable": false
     },
     "tests/api/mcp-allocation-dates.mjs": {
@@ -8169,11 +8177,15 @@
       "executable": false
     },
     "tests/api/mcp-receivables.mjs": {
-      "sha256": "aaf87cd6d55ce49d2e0b55040475cf7a85071873583392c9e6612d7872529bed",
+      "sha256": "8d5556a62552cf1da3587ea5036a99389caf0ddf04f565881abd23a09b8e8ae0",
       "executable": false
     },
     "tests/api/member-at.mjs": {
       "sha256": "414eb0d11bca9e52f2741a35d673b7cfbd0358bb176c1c354c2c685769be9fa8",
+      "executable": false
+    },
+    "tests/api/missing-costs-month.mjs": {
+      "sha256": "b1ec32b9aa7eb9b36644a7d8fe2834dd20b1a3cecf50d2ad3ad6231c44da3499",
       "executable": false
     },
     "tests/api/month-close-journey.mjs": {

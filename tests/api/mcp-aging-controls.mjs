@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { accessToken } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { approvalPolicy, decide, result } from './close-routine.mjs'
 import { lab as billLab, scope as billScope } from './mcp-payables.mjs'
-import { decision, error, lab as invoiceLab, scope as invoiceScope } from './mcp-receivables.mjs'
+import { decision, error, lab as invoiceLab, scope as invoiceScope, unnamed } from './mcp-receivables.mjs'
 
 const june = '2026-06-30'
 const args = { asOf: june }
@@ -89,7 +89,7 @@ export async function agingControls(t, report) {
   const { hold, retry } = heldReads(lab)
   const approved = await hold()
   assert.equal((await decide(h, approved, 'approve')).state, 'executed')
-  assert.deepEqual(result(await retry(approved)), gap)
+  assert.deepEqual(unnamed(result(await retry(approved))), gap)
   const pending = await hold()
 
   // Simulate a lost document link only in this disposable store. All ledger
@@ -108,7 +108,7 @@ export async function agingControls(t, report) {
   const fresh = await hold()
   assert.equal((await decide(h, fresh, 'approve')).state, 'executed')
   await h.restart()
-  const masked = result(await retry(fresh))
+  const masked = unnamed(result(await retry(fresh)))
   assert.deepEqual(masked, { ...tie, agrees: false, missingEvidence: { control: false, postingCount: 1, dueDateCount: 0 } })
 
   const session = { cookie: h.owner }
@@ -131,7 +131,7 @@ export async function agingControls(t, report) {
   const renewed = await accessToken(company, { scope: receivable ? invoiceScope : billScope, consent: 'renewed' })
   const last = await hold(renewed)
   assert.equal((await decide(h, last, 'approve')).state, 'executed')
-  assert.deepEqual(result(await retry(last, renewed)), masked)
+  assert.deepEqual(unnamed(result(await retry(last, renewed))), masked)
   await lab.pair(true)
   await h.restart()
   assert.equal((await retry(last, renewed)).status, 401)
