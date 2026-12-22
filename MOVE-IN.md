@@ -15,16 +15,18 @@ Run each report in QBO for the cutover date and upload its CSV or Excel (.xlsx) 
 | File | QBO report | Columns Pantry reads |
 | --- | --- | --- |
 | Account List | Reports → Account List | `Account #` (optional), `Full name` (or `Account`), `Type`, `Detail type`, `Description` |
-| Customer Contact List | Reports → Customer Contact List | `Customer`, `Email` |
-| Vendor Contact List | Reports → Vendor Contact List | `Vendor`, `Email` |
+| Customer Contact List | Reports → Customer Contact List | `Customer full name` (or `Customer`), `Email`, and when shown `Phone numbers`, `Billing address`, `Terms` |
+| Vendor Contact List | Reports → Vendor Contact List | `Vendor`, `Email`, and when shown `Phone numbers`, `Address`, `Terms` |
 | Trial Balance | Reports → Trial Balance, "As of" the cutover date | account name (first column), `Debit`, `Credit` |
 | Open Invoices | Reports → Open Invoices, as of the cutover date, grouped by customer | `Date`, `Num`, `Due date`, `Amount`, `Open balance` |
 | Unpaid Bills | Reports → Unpaid Bills, as of the cutover date, grouped by vendor | `Date`, `Num`, `Due date`, `Amount`, `Open balance` |
-| General Ledger | Reports → General Ledger for the history you want kept, grouped by account | `Date`, `Transaction Type`, `Num`, `Name`, `Memo/Description`, `Split`, `Amount` |
+| General Ledger (optional) | Reports → General Ledger for the history you want kept, grouped by account | `Date`, `Transaction Type`, `Num`, `Name`, `Memo/Description`, `Split`, `Amount` |
 
 Account types map as: Bank → asset (bank); Accounts receivable (A/R) → asset (receivable control); Other Current Assets, Fixed Assets, Other Assets → asset; Accounts payable (A/P) → liability (payable control); Credit Card, Other Current Liabilities, Long Term Liabilities → liability; Equity → equity (detail type Retained Earnings → retained earnings); Other Current Liabilities with detail type Sales Tax Payable → sales tax liability; Income, Other Income → income; Cost of Goods Sold, Expenses, Other Expense → expense. Any other type is refused with its row. Accounts without a number get one in their type's range.
 
-For each Bank account on the trial balance, enter its bank, last four digits and **reconciled statement balance at cutover**; it must equal the trial balance. If it does not (outstanding cheques or deposits at cutover), clear or choose a cutover date where book and statement agree; outstanding items at cutover are not imported in this release.
+A negative open balance is a credit: a credit memo or unapplied payment becomes a customer credit, a vendor credit becomes one on the bill side. Blank and repeated numbers are made distinct, and the preview lists each change. No report says who asked for no reminders, so `stop` takes those customers by name.
+
+For each Bank account on the trial balance, enter its bank, last four digits, and the date (`statementDate`) and balance of its **last reconciled statement**. `outstanding` takes what the books hold up to the cutover date that no reconciled statement shows: a list of `{date, amount, type?, number?, name?}`, or the rows pasted as CSV. Statement plus outstanding must equal the trial balance. The bank's part of the opening entry has one line for the statement and one for each item, so each matches its own bank line. Reconciliation counts from the statement date and keeps an unmatched item outstanding.
 
 The synthetic files in [`fixtures/quickbooks-online`](fixtures/quickbooks-online) are written in this layout.
 
@@ -61,10 +63,12 @@ The synthetic files in [`fixtures/xero`](fixtures/xero) are written in these lay
 
 ## What happens (both kits)
 
+A signed agent runs steps 1 to 3 through `pantry.move_in.preview`, `stage`, `continue`, `undo` and `inspect`, on the same code. Step 4 stays with a person who did not run the import. An import takes about a hundred records a call. An unfinished one is continued with `move-in.continue` or taken back with `move-in.undo`.
+
 1. **Preview (dry run).** Counts per dataset, every refused row with its file, row and reason, the tie-outs, and the missing-documents note. Nothing is written. The preview has a fingerprint covering the files, the bank details and the mapping.
 2. **Import as staged records** (bookkeeper or above). Allowed only when every tie-out matches, no row is refused, the books are empty and the fingerprint is the one previewed. Writes accounts, customers and vendors, bank accounts, opening invoices and bills (their open balance, original amount in the memo), the opening entry as a **draft**, and the history archive. Opening items post nothing: they are the detail behind the trial balance's control balances, so nothing is counted twice.
 3. **Undo** (post grant). Removes everything the import wrote, while nothing has been posted or edited. Records entered afterwards that use imported accounts or contacts block undo.
-4. **Accountant sign-off** (post grant). Re-checks that open invoices still equal opening receivables, unpaid bills equal payables and each bank's opening statement balance equals its opening book balance, records the approval of that exact cutover version, and posts the opening entry. From then on, corrections are reversing or adjusting entries; undo is refused.
+4. **Accountant sign-off** (post grant). Re-checks that open invoices still equal opening receivables, unpaid bills equal payables and each bank's opening statement balance plus the items not on it equals its opening book balance, records the approval of that exact cutover version, and posts the opening entry. From then on, corrections are reversing or adjusting entries; undo is refused.
 
 Keep the old system and its full archive available until a real close in Pantry is accepted by the accountant. The owner can review a separate attachment ZIP in Document archive originals. Exact source identities link originals; unmatched files wait for placement.
 

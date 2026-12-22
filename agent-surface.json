@@ -61,6 +61,41 @@
       "clauses": ["PAN-03"]
     },
     {
+      "name": "pantry.move_in.preview",
+      "scope": "move-in:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-16"]
+    },
+    {
+      "name": "pantry.move_in.stage",
+      "scope": "move-in:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-16"]
+    },
+    {
+      "name": "pantry.move_in.continue",
+      "scope": "move-in:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-16"]
+    },
+    {
+      "name": "pantry.move_in.undo",
+      "scope": "move-in:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-16"]
+    },
+    {
+      "name": "pantry.move_in.inspect",
+      "scope": "move-in:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-16"]
+    },
+    {
       "name": "pantry.invoice.issue",
       "scope": "invoices:issue",
       "readOnly": false,
@@ -370,6 +405,50 @@
       "id": "contact-record",
       "tool": "pantry.contact.record",
       "args": {"kind": "vendor", "name": "Fixture vendor"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "move-in-preview",
+      "tool": "pantry.move_in.preview",
+      "args": {
+        "source": "quickbooks-online",
+        "files": {"$fixture": "books", "pointer": "/move/files"},
+        "banks": {"$fixture": "books", "pointer": "/move/banks"},
+        "stop": []
+      },
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "move-in-stage",
+      "tool": "pantry.move_in.stage",
+      "args": {
+        "source": "quickbooks-online",
+        "files": {"$fixture": "books", "pointer": "/move/files"},
+        "banks": {"$fixture": "books", "pointer": "/move/banks"},
+        "stop": [],
+        "fingerprint": {"$fixture": "books", "pointer": "/move/fingerprint"}
+      },
+      "expect": [
+        {"class": "standard"},
+        {"class": "commitment", "facts": {"measure": 0, "currency": "USD", "counterparty": "internal"}}
+      ]
+    },
+    {
+      "id": "move-in-continue",
+      "tool": "pantry.move_in.continue",
+      "args": {"id": {"$from": "move-in-stage", "pointer": "/id"}},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "move-in-undo",
+      "tool": "pantry.move_in.undo",
+      "args": {"id": {"$fixture": "books", "pointer": "/move/undone"}},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "move-in-inspect",
+      "tool": "pantry.move_in.inspect",
+      "args": {},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {

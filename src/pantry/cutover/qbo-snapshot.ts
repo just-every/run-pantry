@@ -72,7 +72,7 @@ export function parseQboSnapshot(p: Package): Parsed {
       return { party, num: text(item.DocNumber || `Intuit ${item.Id}`, 'Transaction number', 80), date: day, due: date(item.DueDate ?? day, 'Due date'), open, original: amount(String(item.TotalAmt), 'Original total') }
     })
   }
-  bankRecords(c, p.banks, accountNames, 'QuickBooks Online')
+  bankRecords(c, p.banks, accountNames, 'QuickBooks Online', cutoverDate)
   const gl = s.GeneralLedger
   requireThat(gl?.Header?.StartPeriod === from && gl.Header.EndPeriod === cutoverDate && gl.Header.ReportBasis === 'Accrual', 'General ledger dates or basis differ from the reviewed history')
   const headers = gl.Columns?.Column ?? [], index = (name: string) => headers.findIndex((v: Data) => v.MetaData?.some((m: Data) => m.Name === 'ColKey' && m.Value === name))

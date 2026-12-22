@@ -1,3 +1,17 @@
+// The chart comes in the way a company's does, by moving in. One import is
+// undone and the next is left staged, so both can be read and called again.
+const csv = (title, header, rows = []) => 'Fixture LLC\n' + title + '\n"As of December 31, 2023"\n' + [header, ...rows].map(r => r.join(',')).join('\n') + '\n'
+const chart = [['1000', 'Checking', 'Bank', 'Checking'], ['1200', 'Accounts receivable', 'Accounts receivable (A/R)', 'Accounts Receivable (A/R)'], ['1500', 'Equipment', 'Fixed Assets', 'Machinery & Equipment'],
+  ['2000', 'Accounts payable', 'Accounts payable (A/P)', 'Accounts Payable (A/P)'], ['2200', 'Sales tax payable', 'Other Current Liabilities', 'Sales Tax Payable'], ['3000', "Owner's equity", 'Equity', "Owner's Equity"], ['3900', 'Retained earnings', 'Equity', 'Retained Earnings'],
+  ['4000', 'Service revenue', 'Income', 'Service/Fee Income'], ['6100', 'Rent', 'Expenses', 'Rent or Lease of Buildings'], ['6200', 'Software and subscriptions', 'Expenses', 'Office/General Administrative Expenses'], ['6400', 'Bank fees', 'Expenses', 'Bank Charges']]
+const files = {
+  accounts: csv('Account List', ['Account #', 'Full name', 'Type', 'Detail type'], chart),
+  customers: csv('Customer Contact List', ['Customer full name', 'Email']), vendors: csv('Vendor Contact List', ['Vendor', 'Email']),
+  trialBalance: csv('Trial Balance', ['', 'Debit', 'Credit'], [['1500 Equipment', '100.00', ''], ["3000 Owner's equity", '', '100.00']]),
+  openInvoices: csv('Open Invoices', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance']), unpaidBills: csv('Unpaid Bills', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance']),
+}
+const banks = []
+
 // Each conformance phase has a fresh bank, statements and an independent
 // close month. Set up only through the disposable owner's native doors.
 export default async function prepare({ request, cookie, origin }) {
@@ -14,9 +28,16 @@ export default async function prepare({ request, cookie, origin }) {
   if (!(await api('state')).accounts.length) {
     await command('entity.save', { legalName: 'Fixture LLC', entityType: 'single-member-llc', state: 'NY',
       fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2024-01-01' })
-    await command('chart.start', {})
+    const stage = async source => {
+      const move = { files: Object.fromEntries(Object.entries({ ...files, ...source }).map(([key, content]) => [key, { name: key + '.csv', content }])), banks }
+      const { fingerprint } = await command('move-in.preview', move)
+      return (await command('move-in.commit', { ...move, fingerprint })).job
+    }
+    const wrong = await stage({ vendors: files.vendors + 'Wrong vendor,\n' })
+    await command('move-in.undo', { jobId: wrong.id })
+    await stage()
   }
-  const { accounts } = await api('state')
+  const { accounts } = await api('state'), { jobs } = await api('move-in')
   const acct = Object.fromEntries(accounts.map(a => [a.code, a.id]))
   const index = accounts.filter(a => a.subtype === 'bank').length
   const account = await command('account.save', { code: String(1100 + index), name: 'Checking ' + index, type: 'asset', subtype: 'bank' })
@@ -52,7 +73,7 @@ export default async function prepare({ request, cookie, origin }) {
     bankAccountId: bank.id, allocations: [{ targetId: paid.id, amount: '10' }] })
   const credit = await issue(paid.id), sale = await issue()
   const period = new Date(Date.UTC(2024, index, 1)).toISOString().slice(0, 7)
-  return { values: { books: { bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], customer: customer.id,
+  return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], customer: customer.id,
     newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
     billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, period, routinePeriod, packetId: packet.id } } }
 }

@@ -1,16 +1,17 @@
 // The report and spreadsheet move-in sources on Base's import kit: dry-run
 // preview, reviewed commit into staged native records, accountant sign-off that
 // posts the opening balances, and undo while nothing has been posted.
-import { applyD1ImportBatches, createD1ImportJob, planD1Import, undoD1Import, type D1ImportContext } from '../../modules/import-kit/src/d1/index'
+import { applyD1ImportBatches, createD1ImportJob, planD1Import, rollbackD1Import, undoD1Import, type D1ImportContext } from '../../modules/import-kit/src/d1/index'
 import { authority, authorityCondition, who, type Actor, type Need } from '../access'
 import { now, requireThat, text, uid, Fault, moneyText, type Data } from '../core'
 import { all, approval, audit, changed, guard, one, q, run } from '../db'
 import { ageing } from '../reports'
 import { requireEntity } from '../settings'
-import { bundle, checks, mapping, mappingVersion, readPackage } from './plan'
+import { bundle, checks, keepStops, mapping, mappingVersion, readPackage } from './plan'
 import { quickbooks } from './qbo'
 import { qboRuleCommands } from './qbo-rules'
 import { qboCommands, qboView } from './qbo-api'
+import { waitsForStatement } from './opening-bank'
 import { archiveOrphanStatements } from './archive-sources'
 import { targetsFor } from './target'
 import { xero } from './xero'
@@ -34,9 +35,13 @@ function sourceOf(b: Data) {
   return s
 }
 
-function context(c: Context, source: Source, version: string, need: Need): D1ImportContext {
+/** States of an import that still holds, or can still hold, records. */
+export const live = ['queued', 'applying', 'failed', 'completed', 'undoing', 'rolling_back']
+
+/** `admitted`: the agent door has already decided this read; planning only reads. */
+function context(c: Context, source: Source, version: string, need: Need, admitted = false): D1ImportContext {
   return { destination: 'books', namespace: source.namespace, mappingVersion: version, storage: { database: c.db, targets: targetsFor(source.prefix) }, ...(source === spreadsheets ? { batchSize: 10, maxBatches: 1, maxBatchBytes: 8 * 1024 * 1024 } : { batchSize: 50, maxBatches: 40 }),
-    authorization: { principalId: PRINCIPAL, predicate: action => { const allowed = authorityCondition(c.actor as Actor, need); return source === spreadsheets && action !== 'plan' && action !== 'read' ? { sql: `(${allowed.sql}) AND NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'posted') AND NOT EXISTS (SELECT 1 FROM pt_cutovers WHERE status = 'accepted')`, params: allowed.params } : allowed as any } } }
+    authorization: { principalId: PRINCIPAL, predicate: action => { if (admitted && (action === 'plan' || action === 'read')) return { sql: '1=1', params: [] }; const { sql, params } = authorityCondition(c.actor as Actor, need), allowed = { sql, params }; return source === spreadsheets && action !== 'plan' && action !== 'read' ? { sql: `(${allowed.sql}) AND NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'posted') AND NOT EXISTS (SELECT 1 FROM pt_cutovers WHERE status = 'accepted')`, params: allowed.params } : allowed as any } } }
 }
 
 async function emptyBooks(db: D1Database) {
@@ -44,11 +49,15 @@ async function emptyBooks(db: D1Database) {
   return Number(used?.n) === 0
 }
 
-async function prepare(c: Context, b: Data) {
+export async function prepare(c: Context, b: Data, admitted = false) {
   await requireEntity(c.db)
-  const source = sourceOf(b), p = source === spreadsheets ? await readSpreadsheets(c, b) : readPackage(source, b), r = source.parse(p), list = r.listOnly ? [] : checks(r)
-  const plan = await planD1Import(bundle(source, p, r.list), (source === spreadsheets ? spreadsheetMapping(r, c.actor.email) : mapping(source, r, c.actor.email)), context(c, source, mappingVersion(source, r.cutoverDate), 'record'))
-  const by = (kind: string) => ({ accepted: plan.entries.filter(e => e.source.kind === kind && !e.rejection).length, refused: plan.entries.filter(e => e.source.kind === kind && e.rejection).length })
+  const source = sourceOf(b), p = source === spreadsheets ? await readSpreadsheets(c, b) : readPackage(source, b), r = source.parse(p)
+  keepStops(r, p.stop)
+  const list = r.listOnly ? [] : checks(r)
+  const plan = await planD1Import(bundle(source, p, r.list), (source === spreadsheets ? spreadsheetMapping(r, c.actor.email) : mapping(source, r, c.actor.email)), context(c, source, mappingVersion(source, r.cutoverDate), 'record', admitted))
+  const by = (kind: string, credit = false) => { const rows = plan.entries.filter(e => e.source.kind === kind && !(e.source.payload as any).credit === !credit); return { accepted: rows.filter(e => !e.rejection).length, refused: rows.filter(e => e.rejection).length } }
+  const uncleared = r.list.filter(x => x.kind === 'bank').reduce((n, x) => n + (x.payload.outstanding?.length ?? 0), 0), stops = r.list.filter(x => x.payload.stop).length
+  const some = (key: string, n: { accepted: number; refused: number }) => n.accepted || n.refused ? { [key]: n } : {}
   const refused = plan.entries.filter(e => e.rejection).map(e => ({ kind: e.source.kind, file: (e.source.location as any).artifact, row: (e.source.location as any).row, reason: e.rejection, sourceId: e.source.sourceId }))
   const openItems = r.list.filter(x => (x.kind === 'invoice' || x.kind === 'bill') && !x.payload.refused).length
   const empty = await emptyBooks(c.db)
@@ -56,7 +65,7 @@ async function prepare(c: Context, b: Data) {
   const attachments = source === xero ? xeroAvailability(c.env) : null
   return { plan, source, preview: {
     source: source.key, cutoverDate: r.cutoverDate, fingerprint: plan.fingerprint,
-    counts: { accounts: by('account'), customers: by('customer'), vendors: by('vendor'), ...(source === spreadsheets ? { items: by('item') } : {}), bankAccounts: by('bank'), trialBalance: { accepted: r.tbRows.length, refused: by('trial-balance').refused }, openInvoices: by('invoice'), unpaidBills: by('bill'), historyLines: by('history') },
+    counts: { accounts: by('account'), customers: by('customer'), vendors: by('vendor'), ...(source === spreadsheets ? { items: by('item') } : {}), bankAccounts: by('bank'), trialBalance: { accepted: r.tbRows.length, refused: by('trial-balance').refused }, openInvoices: by('invoice'), unpaidBills: by('bill'), ...some('customerCredits', by('invoice', true)), ...some('vendorCredits', by('bill', true)), ...some('bankItemsToClear', { accepted: uncleared, refused: 0 }), ...some('remindersOff', { accepted: stops, refused: 0 }), historyLines: by('history') },
     checks: [...list, source === spreadsheets ? { key: 'staged', title: 'Opening balances can still be staged', ok: spreadsheetReady, detail: spreadsheetReady ? 'New lists or updates to staged spreadsheet records; no posted entries' : 'Opening balances are already posted, another source owns the cutover, or its date differs' } : { key: 'empty', title: 'Books are empty before move-in', ok: empty, detail: empty ? 'No accounts, contacts or entries yet' : 'Move-in starts from empty books; this installation already has records' }],
     ...(source === spreadsheets ? { mappings: (p as SpreadsheetPackage).spreadsheet.mappings, rows: plan.entries.filter(e => e.source.kind !== 'cutover' && e.source.kind !== 'opening').map(e => ({ kind: e.source.kind, file: (e.source.location as any).artifact, row: (e.source.location as any).row, status: e.rejection ? 'refused' : e.effects.some(f => f.expectedRevision) ? 'update' : !e.effects.length && e.source.kind !== 'trial-balance' ? 'unchanged' : 'ready', reason: e.rejection ?? '', values: e.source.payload })) } : {}),
     trialBalance: r.tbRows.map(t => ({ account: t.account, debit: t.debit, credit: t.credit })),
@@ -78,24 +87,27 @@ const commit: Command = { need: 'record', async run(c, b) {
   requireThat(b.fingerprint === plan.fingerprint, 'The files or bank details changed since your preview; review the preview again', 409)
   const prior = await one(c.db, "SELECT COUNT(*) AS n FROM ik_jobs WHERE destination = 'books' AND namespace = ? AND fingerprint = ? AND state IN ('undone', 'rolled_back')", source.namespace, plan.fingerprint)
   const ctx = { ...context(c, source, plan.mappingVersion, 'record'), reviewedFingerprint: plan.fingerprint, operationKey: `${plan.fingerprint}:${Number(prior?.n ?? 0)}` }
-  // Creating the reviewed job and applying its first records use separate
-  // requests for spreadsheets, each with a fresh measured D1 budget.
+  // One request has room for about a hundred records, so a whole company takes
+  // several: this one creates the reviewed job and move-in.continue fills it.
+  // An agent's approval covers the creation. A person's first records follow at once.
   const created = await createD1ImportJob(plan, ctx)
-  const job = source === spreadsheets ? created : await applyD1ImportBatches(created, ctx)
-  requireThat(job.state === 'completed' || (source === spreadsheets && ['queued', 'applying'].includes(job.state)), `Import stopped in state ${job.state}: ${job.error ?? ''}`, 409)
   const cameIn = Object.fromEntries(Object.entries(preview.counts).map(([k, v]) => [k, v.accepted]))
   await run(c.db, [authority(c.actor, 'record'),
-    q('INSERT INTO pt_move_in_reports (job_id, source, cutover_date, came_in, left_out, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', job.id, source.key, preview.cutoverDate, JSON.stringify(cameIn), JSON.stringify(preview.notImported), c.actor.email, now()),
-    audit(who(c.actor), 'move-in.import', 'import', job.id, { source: source.key, fingerprint: plan.fingerprint, records: job.total, cutoverDate: preview.cutoverDate })])
+    q('INSERT INTO pt_move_in_reports (job_id, source, cutover_date, came_in, left_out, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(job_id) DO NOTHING', created.id, source.key, preview.cutoverDate, JSON.stringify(cameIn), JSON.stringify(preview.notImported), c.actor.email, now()),
+    audit(who(c.actor), 'move-in.import', 'import', created.id, { source: source.key, fingerprint: plan.fingerprint, records: created.total, cutoverDate: preview.cutoverDate })])
+  const job = source === spreadsheets || c.actor.kind !== 'person' ? created : await applyD1ImportBatches(created, ctx)
+  requireThat(['queued', 'applying', 'completed'].includes(job.state), `Import stopped in state ${job.state}: ${job.error ?? ''}`, 409)
   return { job, preview }
 } }
 
-/** Large spreadsheets advance through separate bounded HTTP requests. */
+/** Every import advances through separate bounded HTTP requests until it is complete. */
 const continueImport: Command = { need: 'record', async run(c, b) {
-  const prior = await one(c.db, "SELECT * FROM ik_jobs WHERE id = ? AND namespace = ? AND destination = 'books'", text(b.jobId, 'Import'), spreadsheets.namespace)
-  requireThat(prior && ['queued', 'applying', 'completed', 'failed'].includes(prior.state), 'This spreadsheet import cannot continue', 409)
+  const prior = await one(c.db, "SELECT * FROM ik_jobs WHERE id = ? AND destination = 'books'", text(b.jobId, 'Import'))
+  requireThat(prior && NAMESPACES.includes(prior.namespace) && ['queued', 'applying', 'completed', 'failed'].includes(prior.state), 'This import cannot continue', 409)
   requireThat(!await one(c.db, "SELECT 1 FROM pt_cutovers WHERE status = 'accepted'"), 'The opening balances are posted; this import can no longer continue', 409)
-  const job = await applyD1ImportBatches(prior.id, context(c, spreadsheets, prior.mapping_version, 'record'))
+  const job = await applyD1ImportBatches(prior.id, context(c, byNamespace(prior.namespace), prior.mapping_version, 'record'))
+  // The records are guarded by the live authority; the audit row spends an agent's one use of it.
+  if (job.state === 'completed' || c.actor.kind !== 'person') await run(c.db, [authority(c.actor, 'record'), audit(who(c.actor), 'move-in.continue', 'import', job.id, { state: job.state, records: job.checkpoint })])
   return { job }
 } }
 
@@ -111,13 +123,16 @@ const accept: Command = { need: 'post', async run(c, b) {
   const lines = await all(c.db, 'SELECT l.*, a.subtype FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id WHERE l.entry_id = ?', entry.id)
   const net = (subtype: string) => lines.filter(l => l.subtype === subtype).reduce((s, l) => s + l.debit_cents - l.credit_cents, 0)
   const ar = await ageing(c.db, 'receivable', cut.cutover_date), ap = await ageing(c.db, 'payable', cut.cutover_date)
-  requireThat(ar.itemsTotal === net('receivable'), `Open invoices ${moneyText(ar.itemsTotal)} no longer equal opening receivables ${moneyText(net('receivable'))}`, 409)
-  requireThat(ap.itemsTotal === -net('payable'), `Unpaid bills ${moneyText(ap.itemsTotal)} no longer equal opening payables ${moneyText(-net('payable'))}`, 409)
-  for (const bank of await all(c.db, 'SELECT * FROM pt_bank_accounts')) requireThat(lines.filter(l => l.account_id === bank.account_id).reduce((s, l) => s + l.debit_cents - l.credit_cents, 0) === bank.opening_cents, `${bank.name}'s opening balance no longer equals its statement balance`, 409)
+  requireThat(ar.subledger === net('receivable'), `Open invoices ${moneyText(ar.subledger)} no longer equal opening receivables ${moneyText(net('receivable'))}`, 409)
+  requireThat(ap.subledger === -net('payable'), `Unpaid bills ${moneyText(ap.subledger)} no longer equal opening payables ${moneyText(-net('payable'))}`, 409)
+  for (const bank of await all(c.db, 'SELECT * FROM pt_bank_accounts')) requireThat(lines.filter(l => l.account_id === bank.account_id && !waitsForStatement(l.memo)).reduce((s, l) => s + l.debit_cents - l.credit_cents, 0) === bank.opening_cents, `${bank.name}'s opening balance no longer equals its statement balance`, 409)
+  // Vendor credits arrive with draft entries of their own; they open together with the rest.
+  const credits = await all(c.db, "SELECT e.id, e.revision FROM pt_vendor_credits v JOIN pt_journal_entries e ON e.id = v.journal_id WHERE e.status = 'draft' AND e.prepared_kind = 'import' AND e.source_kind = 'opening' ORDER BY v.credit_date, v.id")
   await run(c.db, [authority(c.actor, 'post'),
     guard("NOT EXISTS (SELECT 1 FROM ik_jobs WHERE destination = 'books' AND state IN ('queued', 'applying', 'failed', 'undoing'))"),
     approval(who(c.actor), 'cutover', cut.id, cut.revision, 'accept', 'approved', 'Accountant sign-off of trial balance, open items and bank balances'),
     q("UPDATE pt_journal_entries SET status = 'posted', number = (SELECT COALESCE(MAX(number), 0) + 1 FROM pt_journal_entries), posted_by = ?, posted_at = ?, revision = ? WHERE id = ? AND status = 'draft' AND revision = ?", c.actor.email, now(), uid(), entry.id, entry.revision), changed(),
+    ...credits.flatMap(e => [q("UPDATE pt_journal_entries SET status = 'posted', number = (SELECT COALESCE(MAX(number), 0) + 1 FROM pt_journal_entries), posted_by = ?, posted_at = ?, revision = ? WHERE id = ? AND status = 'draft' AND revision = ?", c.actor.email, now(), uid(), e.id, e.revision), changed()]),
     q("UPDATE pt_cutovers SET status = 'accepted', accepted_by = ?, accepted_at = ?, revision = ? WHERE id = ? AND revision = ? AND status = 'staged'", c.actor.email, now(), uid(), cut.id, cut.revision), changed(),
     audit(who(c.actor), 'move-in.accept', 'cutover', cut.id, { openingEntry: entry.id })])
   return moveInView(c)
@@ -126,12 +141,15 @@ const accept: Command = { need: 'post', async run(c, b) {
 /** Undo removes everything the import created (and any attachments carried onto it), only while nothing it staged has changed. */
 const undo: Command = { need: 'post', async run(c, b) {
   const job = await one(c.db, `SELECT * FROM ik_jobs WHERE id = ? AND destination = 'books' AND namespace IN (${NAMESPACES.map(() => '?').join(', ')})`, text(b.jobId, 'Import'), ...NAMESPACES)
-  requireThat(job && (job.state === 'completed' || (job.namespace === spreadsheets.namespace && ['applying', 'failed', 'undoing'].includes(job.state))), 'Only a staged import is undone', 409)
+  requireThat(job && live.includes(job.state), 'Only a staged import is undone', 409)
   const accepted = await one(c.db, "SELECT 1 FROM pt_cutovers WHERE status = 'accepted'")
   requireThat(!accepted, 'The opening balances are posted; correct them with a reversal or adjusting entry instead of undoing the import', 409)
   try {
-    const result = await undoD1Import(job.id, context(c, byNamespace(job.namespace), job.mapping_version, 'post'))
-    if (result.state === 'undone') await run(c.db, [authority(c.actor, 'post'), ...forgetCarried(), ...archiveOrphanStatements(), q('DELETE FROM pt_move_in_reports WHERE job_id = ?', job.id), audit(who(c.actor), 'move-in.undo', 'import', job.id, { state: result.state })])
+    // A half-finished import is rolled back; a finished one is undone. Both remove exactly what it created.
+    const reverse = ['completed', 'undoing'].includes(job.state) ? undoD1Import : rollbackD1Import
+    const result = await reverse(job.id, context(c, byNamespace(job.namespace), job.mapping_version, 'post'))
+    if (['undone', 'rolled_back'].includes(result.state)) await run(c.db, [authority(c.actor, 'post'), ...forgetCarried(), ...archiveOrphanStatements(), q('DELETE FROM pt_move_in_reports WHERE job_id = ?', job.id), audit(who(c.actor), 'move-in.undo', 'import', job.id, { state: result.state })])
+    else if (c.actor.kind !== 'person') await run(c.db, [authority(c.actor, 'post'), audit(who(c.actor), 'move-in.undo', 'import', job.id, { state: result.state })])
     return { job: result }
   } catch (e) {
     const message = String((e as Error).message)

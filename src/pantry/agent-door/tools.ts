@@ -34,6 +34,9 @@ const refusals = {
 const nextSteps: [RegExp, string][] = [
   [/^Set up the business/, 'The company has no business details yet. Record them with pantry.company.record, or ask the owner to enter them.'],
   [/^The business is already set up/, 'The company is set up. Ask the owner to change business details in Settings.'],
+  [/^Resolve before importing|rows were refused|changed since your preview/, 'Run pantry.move_in.preview again with exactly the arguments you will stage, clear every check and refused row, and use the fingerprint it returns. Move-in needs empty books: read pantry.move_in.inspect for an import already started.'],
+  [/^The opening balances are posted/, 'A person has signed off the opening balances, so the move is final. Correct it with an ordinary entry.'],
+  [/^Records entered after the import|^An imported record has changed/, 'Someone has worked on the imported records. Ask the owner before removing anything.'],
   [/^Entry does not balance/, 'Total debits must equal total credits. Correct the line amounts.'],
   [/needs either a debit or a credit$/, 'Give each line either a debit or a credit.'],
   [/is a control account/, 'Receivables and payables change only through invoices, bills and their payments. Bring open items from earlier books through move-in.'],

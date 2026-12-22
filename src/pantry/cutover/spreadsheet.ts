@@ -123,7 +123,7 @@ function parse(p: SpreadsheetPackage): Parsed {
     const tax = taxDecision(x), name = kind === 'invoice' ? num : `${party}|${num}`
     return { party, num, date: day, due, open, original, account: account.name, taxDecision: tax, ...identify(key, kind, x, name, kind === 'invoice' ? ids.invoice(num) : ids.bill(party, num)) }
   })
-  bankRecords(c, p.banks, accountNames, 'spreadsheet')
+  bankRecords(c, p.banks, accountNames, 'spreadsheet', cutoverDate)
   const opening = !!sheets.trialBalance
   if (opening) {
     const debit = tbRows.reduce((s, r) => s + r.debit, 0), credit = tbRows.reduce((s, r) => s + r.credit, 0)

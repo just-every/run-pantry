@@ -11,7 +11,7 @@ export type Report = { title: string[]; header: string[]; rows: Row[] }
 /** Header cells compared without case or the asterisk Xero puts on required columns. */
 const lower = (s: string) => s.trim().toLowerCase().replace(/^\*/, '')
 
-export function report(source: string, required: string[], label: string, hint: string): Report {
+export function report(source: string, required: string[], label: string, hint: string, flat = false): Report {
   const all = csvRows(source)
   const at = all.findIndex(r => required.every(h => r.some(c => lower(c) === h)))
   if (at < 0) throw new Fault(400, `${label}: no header row with ${required.join(', ')}. ${hint}`)
@@ -20,8 +20,11 @@ export function report(source: string, required: string[], label: string, hint: 
   let group = ''
   for (let i = at + 1; i < all.length; i++) {
     const r = all[i], first = (r[0] ?? '').trim(), rest = r.slice(1).every(c => c.trim() === '')
-    if (/^total\b/i.test(first)) continue
-    if (rest && first) {
+    // "Total for Oak Street" closes a group; "Total Tents" can be a customer.
+    if (/^total( for .*)?$/i.test(first) || (/^total\b/i.test(first) && group && !rest)) continue
+    // A plain list has no groups: a row with only a name is a record. Its footer is the time of the export.
+    if (rest && first && flat) { if (/\b\w+day, \w+ \d{1,2}, \d{4}\b/i.test(first)) continue }
+    else if (rest && first) {
       if (/basis/i.test(first) && /\d{4}/.test(first)) continue // QuickBooks' footer: "Accrual Basis Wednesday, October 1, 2026 09:12 AM"
       group = first; continue
     }

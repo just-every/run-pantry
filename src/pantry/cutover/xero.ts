@@ -135,7 +135,7 @@ function parse(p: Package): Parsed {
   }
   leave('Contacts on no invoice or bill', unused, 'Xero makes a contact a customer or supplier only once an invoice or bill names them; add them in Pantry when you first need them.')
 
-  bankRecords(c, p.banks, accountNames, 'Xero')
+  bankRecords(c, p.banks, accountNames, 'Xero', cutoverDate)
 
   // Account Transactions: per account, an opening balance, its lines, and a closing balance that must meet the trial balance.
   const at = report(p.files.bankTransactions.content, ['date', 'debit', 'credit'], 'Account Transactions')

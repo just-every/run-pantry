@@ -42,8 +42,9 @@ decides each call. Setup sends nothing and connects to no bank or provider.
 2. Add each bank or card with \`pantry.bank_account.record\`. Its opening date
    is the day before the first statement starts. Post one balanced
    \`pantry.journal.record\` entry on that date with the same bank balance.
-   Unpaid invoices and bills from earlier books come in through
-   [move-in](/docs/move-in), which stays with the owner.
+   Books already kept in QuickBooks Online or Xero come in through
+   [a move](#move-a-company-in) instead of steps 1 to 4: record the company,
+   then stop.
 3. Find or add customers and vendors with \`pantry.contact.record\`. Issue
    agreed sales with \`pantry.invoice.issue\` and credits with
    \`pantry.credit.issue\`. Each line needs a tax code ID or \`exempt\`. Ask the
@@ -56,6 +57,34 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    rules reserve that bill for the owner. Correct a signed mistake with
    \`pantry.payable.reverse\`, then record the right bill with a suffix such
    as \`-2\` on its reference.
+
+## Move a company in
+
+The owner or accountant exports the old books and signs off the opening
+balances. The agent does the rest. Pantry must hold no accounts or entries yet.
+
+1. Agree one last day for the old books. Nothing dated after it is entered
+   there, and nothing dated on or before it is entered in Pantry. Turn off the
+   old product's recurring invoices, reminders and automatic payments, and list
+   them with their next dates.
+2. Ask for every export run as of that day, the last bank reconciliation
+   report, and the customers who asked not to be reminded. No export names
+   those customers.
+3. Call \`pantry.move_in.preview\` with the unedited CSV text. For each bank
+   account give the last reconciled statement's date and balance, and list in
+   \`outstanding\` whatever the books hold that no reconciled statement shows.
+   Fix each failed check or refused row in the old product, export again and
+   preview again. Read \`notImported\` to the owner.
+4. Send the same arguments and the fingerprint to \`pantry.move_in.stage\`.
+   Call \`pantry.move_in.continue\` with a new key each time until the state is
+   \`completed\`. \`pantry.move_in.undo\` removes it all before sign-off.
+5. Read \`pantry.move_in.inspect\` and compare the trial balance, open items,
+   banks and reminders with the old reports. Then ask the owner, or an
+   accountant who did not run the import, to sign off at \`/app/move-in\`.
+   The books hold no balances until they do.
+6. Import the first bank statement from \`firstStatementStarts\`. Match its
+   lines to the opening items first. Post only what the old books never had,
+   on its bank date, then reconcile.
 
 ## Work through the books
 

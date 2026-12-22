@@ -13,7 +13,7 @@ export const SOURCES: SourceUi[] = [
       ['trialBalance', 'Trial Balance', 'As of the cutover date, accountant-approved'],
       ['openInvoices', 'Open Invoices', 'As of the cutover date'],
       ['unpaidBills', 'Unpaid Bills', 'As of the cutover date'],
-      ['generalLedger', 'General Ledger', 'The history you want kept read-only'],
+      ['generalLedger', 'General Ledger', 'Optional: the history you want kept read-only'],
     ] },
   { key: 'xero', name: 'Xero', bankName: 'Xero account name',
     intro: 'Export each list from Xero as CSV and each report as CSV or Excel (.xlsx). Pantry reads values from the first worksheet. Export on the cutover date, before recording anything later. Xero’s exports carry no files; after importing, connect Xero to carry attachments over.',
@@ -28,7 +28,7 @@ export const SOURCES: SourceUi[] = [
 ]
 export const sourceName = (key: string) => SOURCES.find(s => s.key === key)?.name ?? key
 
-export const COUNT_LABEL: Record<string, string> = { accounts: 'Accounts', customers: 'Customers', vendors: 'Vendors', bankAccounts: 'Bank accounts', trialBalance: 'Trial balance rows', openInvoices: 'Open invoices', unpaidBills: 'Unpaid bills', historyLines: 'History lines' }
+export const COUNT_LABEL: Record<string, string> = { accounts: 'Accounts', customers: 'Customers', vendors: 'Vendors', bankAccounts: 'Bank accounts', trialBalance: 'Trial balance rows', openInvoices: 'Open invoices', unpaidBills: 'Unpaid bills', customerCredits: 'Customer credits', vendorCredits: 'Vendor credits', bankItemsToClear: 'Bank items still to clear', remindersOff: 'Customers with reminders off', historyLines: 'History lines' }
 
 export async function uploadSpreadsheet(file: File) {
   if (!/\.xlsx?$/i.test(file.name)) return { name: file.name, content: await file.text() }

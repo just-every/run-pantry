@@ -2,7 +2,8 @@
 // its files, and those files parsed into one record per row in the same shapes,
 // so the tie-outs, the import plan and the sign-off are the same for both.
 import { sha256 } from '../../modules/import-kit/src/d1/index'
-import { cents, requireThat, text, type Data } from '../core'
+import { addDays, cents, date, moneyText, optionalText, requireThat, text, type Data } from '../core'
+import { csvRows, usDate } from '../statement-files'
 import type { Checks } from './plan'
 
 export type Rec = { kind: string; sourceId: string; payload: Data; artifact: string; row: number }
@@ -24,7 +25,7 @@ export type Parsed = {
   notImported: Left[]
 }
 
-export type Package = { files: Record<string, { name: string; content: string; base64?: string }>; banks: Data[]; cutoverDate?: string }
+export type Package = { files: Record<string, { name: string; content: string; base64?: string }>; banks: Data[]; cutoverDate?: string; stop?: string[] }
 
 export type Source = {
   key: 'quickbooks-online' | 'xero' | 'spreadsheet'
@@ -34,6 +35,8 @@ export type Source = {
   namespace: string
   files: readonly string[]
   labels: Record<string, string>
+  /** Exports a move can go without. What stays behind is listed. */
+  optional?: readonly string[]
   parse(p: Package): Parsed
   /** The sentence about source documents the export does not carry. */
   missingDocuments(openItems: number): string
@@ -46,6 +49,7 @@ export const idsFor = (prefix: string) => ({
   bank: (name: string) => `${prefix}-bank-${key(name)}`,
   invoice: (num: string) => `${prefix}-invoice-${key(num)}`,
   bill: (vendor: string, num: string) => `${prefix}-bill-${key(vendor + '|' + num)}`,
+  credit: (party: string, num: string) => `${prefix}-credit-${key(party + '|' + num)}`,
   cutover: (day: string) => `${prefix}-cutover-${day}`,
   history: (row: number) => `${prefix}-history-${row}`,
 })
@@ -60,14 +64,47 @@ export function collector() {
   return { out, refuse, attempt }
 }
 
+/** Numbers a system lets people leave blank or use twice, made distinct without hiding what was printed. */
+export function numbering() {
+  const used = new Set<string>(), changed: string[] = []
+  return { changed, take(party: string, num: string, day: string, total: number, scope = '') {
+    const plain = num.trim().slice(0, 80) || `${day} ${moneyText(total)}`
+    let given = plain
+    for (let n = 1; used.has(`${scope}|${given}`.toLowerCase()); n++) given = `${plain.slice(0, 30)} · ${party.slice(0, 40)}${n > 1 ? ` ${n}` : ''}`
+    used.add(`${scope}|${given}`.toLowerCase())
+    if (given !== num.trim()) changed.push(`${party}: ${num.trim() || 'no number'} is now ${given}`)
+    return given
+  } }
+}
+
+/** Items the books hold that no reconciled statement shows yet, from the reconciliation report:
+ * records, or lines of date, description, amount with money out negative. */
+function uncleared(value: unknown, from: string, to: string) {
+  const list: Data[] = Array.isArray(value) ? value : typeof value === 'string' ? csvRows(value).filter(r => r.some(c => c.trim()) && !/^date$/i.test((r[0] ?? '').trim()))
+    .map(r => ({ date: r[0], name: r.slice(1, -1).map(c => c.trim()).filter(Boolean).join(' '), amount: r.at(-1) })) : []
+  requireThat(list.length <= 1000, 'List at most 1,000 items that are not on a statement yet')
+  return list.map((x, i) => {
+    const label = `Item ${i + 1} not on a statement`, day = /^\d{4}-/.test(String(x.date)) ? date(x.date, label) : usDate(String(x.date ?? ''), label)
+    requireThat(day <= to, `${label} is dated after the cutover date ${to}`)
+    const amount = cents(String(x.amount ?? '').replace(/[$,]/g, '').replace(/^\((.*)\)$/, '-$1'), label, { signed: true })
+    // The first statement brought to Pantry starts after the reconciled one, so an older item counts from that day.
+    return { date: day, from: day > from ? day : addDays(from, 1), amount, what: optionalText([x.type, x.number, x.name].filter(Boolean).join(' '), label, 160) }
+  })
+}
+
 /** The bank details a person types at review: one per Bank account on the trial balance. */
-export function bankRecords(c: ReturnType<typeof collector>, banks: Data[], accountNames: Map<string, Account>, sourceName: string) {
+export function bankRecords(c: ReturnType<typeof collector>, banks: Data[], accountNames: Map<string, Account>, sourceName: string, cutoverDate: string) {
   for (const [i, b] of banks.entries()) c.attempt('bank', 'banks', i + 1, () => {
     const name = text(b.account, `Bank account (${sourceName} name)`, 200)
     const account = accountNames.get(name.toLowerCase())
     requireThat(account && account.subtype === 'bank', `"${name}" is not a Bank account in the ${sourceName} chart of accounts`)
     const last4 = text(b.last4, 'Last four digits', 4)
     requireThat(/^\d{4}$/.test(last4), 'Enter the last four digits of the account number')
-    return { account: account.name, institution: text(b.institution, 'Bank', 120), last4, statementBalance: cents(b.statementBalance, 'Reconciled statement balance at cutover', { signed: true, zero: true }) }
+    const statementDate = b.statementDate ? date(b.statementDate, 'Last reconciled statement date') : cutoverDate
+    requireThat(statementDate <= cutoverDate, `${account.name}: the last reconciled statement ends on or before the cutover date ${cutoverDate}`)
+    const outstanding = uncleared(b.outstanding, statementDate, cutoverDate)
+    requireThat(!outstanding.length || statementDate < cutoverDate, `${account.name}: give the date of the last reconciled statement, before the cutover date, with the items it does not show`)
+    return { account: account.name, institution: text(b.institution, 'Bank', 120), last4, statementBalance: cents(b.statementBalance, 'Reconciled statement balance', { signed: true, zero: true }),
+      ...(statementDate < cutoverDate ? { statementDate } : {}), ...(outstanding.length ? { outstanding } : {}) }
   }, () => b.account)
 }
