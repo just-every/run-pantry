@@ -1,5 +1,5 @@
 import { withheld } from './agent-wire.mjs'
-import { revokedApproval } from './agent-outcomes.mjs'
+import { noticed, revokedApproval } from './agent-outcomes.mjs'
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy, heldPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { approvalPolicy, decide, error, month, result } from './close-routine.mjs'
@@ -109,7 +109,7 @@ async function review(t) {
     })),
   })
   assert.equal(response.value.result._meta['com.runeditrun/decision'].classes[0].facts.measure, 10)
-  assert.deepEqual(result(await call('close.packet.inspect', { ...target, entryId: unrelated.id, includeNotes: true })), visible)
+  assert.deepEqual(result(noticed(await call('close.packet.inspect', { ...target, entryId: unrelated.id, includeNotes: true }), 'entryId', 'includeNotes')), visible)
   const [estimates, comparison, coding] = visible.findings
   const args = check(comparison)
   ungranted(await write(args, 'old-consent', broad))

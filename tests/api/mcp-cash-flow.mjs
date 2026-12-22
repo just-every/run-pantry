@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { noticed } from './agent-outcomes.mjs'
 import { businessInstallation } from './business-installation.mjs'
 import { books } from './harness.mjs'
 
@@ -133,7 +134,7 @@ export async function cashFlowAuthority(t) {
   assert.equal(allowed.value.result.structuredContent.currency, 'USD')
   assert.deepEqual((await mcp('tools/call', { name, arguments: interval })).value.result.structuredContent,
     allowed.value.result.structuredContent, 'even a full grant cannot expand the projection')
-  assert.deepEqual((await call({ ...interval, includeRows: true, basis: 'cash' })).value.result.structuredContent,
+  assert.deepEqual(noticed(await call({ ...interval, includeRows: true, basis: 'cash' }), 'includeRows', 'basis').value.result.structuredContent,
     allowed.value.result.structuredContent)
   const foreign = await connect(t)
   const { acct } = await books(foreign.h)

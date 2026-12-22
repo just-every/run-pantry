@@ -130,6 +130,15 @@ async function autonomous(t) {
   }
   const invoice = await issue('1000')
   const receipt = { invoiceId: invoice.id, date: '2026-11-02', amount: '400', bankAccountId: bank.id, reference: 'Private receipt', idempotency_key: 'receipt' }
+  // Money is recorded only from a call the agent got right. Each refusal names
+  // the argument, writes nothing and leaves the key for the corrected call.
+  const untouched = await audit()
+  const invented = error(await call('pantry.receipt.record', { ...receipt, emailCustomer: true }))
+  assert.deepEqual([invented.code, invented.arguments], ['undeclared_arguments', ['emailCustomer']])
+  const nested = error(await call('pantry.journal.record', { date: '2026-11-02', memo: 'Synthetic fee', idempotency_key: 'nested',
+    lines: [{ accountId: acct['6400'], debit: 12 }, { accountId: acct['1000'], credit: '12.00' }] }))
+  assert.deepEqual([nested.code, nested.field, nested.problems.length], ['invalid_arguments', 'lines[0].debit', 1])
+  assert.equal(await audit(), untouched)
   const paid = await run('receipt.record', receipt)
   const balance = await run('receipt.record', { ...receipt, date: '2026-11-04', amount: '600', idempotency_key: 'remainder' })
   const credit = await issue('100', invoice.id)

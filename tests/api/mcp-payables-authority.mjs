@@ -1,4 +1,4 @@
-import { incompleteFacts, revokedApproval, changedConsent, replacedPolicy } from './agent-outcomes.mjs'
+import { incompleteFacts, noticed, revokedApproval, changedConsent, replacedPolicy } from './agent-outcomes.mjs'
 import { measured } from './agent-evidence.mjs'
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
@@ -52,8 +52,8 @@ export async function payableScope(t) {
   assert.equal((await call(args, foreign.grant)).status, 401)
   const granted = await call(args)
   assert.equal(granted.value.result.structuredContent.openTotal, 3517)
-  const full = await mcp('tools/call', { name, arguments: { ...args, basis: 'cash', includeVendors: true,
-    includeBank: true, includeJournals: true, pay: true } })
+  const full = noticed(await mcp('tools/call', { name, arguments: { ...args, basis: 'cash', includeVendors: true,
+    includeBank: true, includeJournals: true, pay: true } }), 'basis', 'includeVendors', 'includeBank', 'includeJournals', 'pay')
   assert.deepEqual(full.value.result.structuredContent, granted.value.result.structuredContent)
   for (const uri of ['pantry://journal/' + first.journal_id, 'pantry://invoice/' + first.id])
     assert.equal((await mcp('resources/read', { uri }, grant)).status, 403)
@@ -62,7 +62,7 @@ export async function payableScope(t) {
   assert.equal(ar.value.result.structuredContent.openTotal, 0)
   const block = { id: 'block', class: 'standard', do: 'blocked' }
   await adopt({ ...autonomousPolicy(), rules: [block, { id: 'small', class: 'standard', max: 2, do: 'autonomous' }] })
-  const over = await call({ ...args, count: 1, measure: 1, limit: 1 })
+  const over = noticed(await call({ ...args, count: 1, measure: 1, limit: 1 }), 'count', 'measure', 'limit')
   refused(over, 'policy_blocked')
   await measured(h, over, 'block', 'blocked', 3, incompleteFacts)
   const within = await call({ asOf: '2026-09-13' })

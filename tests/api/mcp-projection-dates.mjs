@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { accessToken } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { noticed } from './agent-outcomes.mjs'
 import { result } from './close-routine.mjs'
 import { decision, lab as invoiceLab } from './mcp-receivables.mjs'
 import { act, activity, args, lab, name, parity, scope, seed } from './mcp-cash-projection.mjs'
@@ -19,7 +20,7 @@ export async function projectionCloses(t) {
   const whatIf = [{ date: args.asOf, label: 'Private purchase', amount: '-15000.00' }]
   const scenario = await h.view('cash-planner?' + new URLSearchParams({ ...args, whatIf: JSON.stringify(whatIf) }))
   assert.deepEqual([scenario.lowWeeks[0], scenario.weeks[0].closing], [args.asOf, -1500000])
-  assert.deepEqual(result(await call({ ...args, whatIf, threshold: '99999' })), even)
+  assert.deepEqual(result(noticed(await call({ ...args, whatIf, threshold: '99999' }), 'whatIf', 'threshold')), even)
   assert.deepEqual((await native()).weeks[0], first)
   for (const [startDate, amount] of [['2027-03-18', '31.26'], ['2027-03-28', '1.00']])
     await h.command('recurring-bill.save', { startDate, endDate: startDate, vendorId: vendor.id, name: 'Private ' + startDate,
