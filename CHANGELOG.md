@@ -14,6 +14,8 @@ WHAT A SELLING TOOL LISTS BUT NEVER SENDS: from Nectar goodwill, usage credits, 
 
 REMINDERS: Pantry never reminds a customer about an invoice that was not sent, and until now it did not say so. The answer to issuing an invoice, the reading of it and the list of open invoices now tell the agent. If the customer got the invoice another way, record the day on the invoice page or with pantry.invoice.delivered. Reminders then follow your schedule, and an overdue invoice can get its latest one the same day. This update starts no reminders for older invoices.
 
+INSTALL: the spreadsheet package Pantry reads old Excel files with now comes inside the repository, so an install no longer fetches it from cdn.sheetjs.com and works behind a strict network.
+
 Left out of the 0.3.23 notes: its tests used stand-ins for Stripe and for the mail provider, and going back to 0.3.21 was tried once on one local store, not on a hosted one.
 
 ### Known money faults

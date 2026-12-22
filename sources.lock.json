@@ -117,7 +117,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "2b2b73c36e9933deca253df5ee71d2f9a67b5fd18e90946818dec3ec472680a8",
+      "sha256": "376830135b55f98c452fbc57d07dd35a06810377307743972727fbb5effa13a6",
       "executable": false
     },
     "composition.lock.json": {
@@ -1101,7 +1101,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "201636bc79a111c31e4e78562624bdcfd08f37e74e3962dbc5525088e1ef0559",
+      "sha256": "f686f50245ac504cbe8723c5ec88d4a07f459ebdc1b9e170148aa96f3a0e61d7",
       "executable": false
     },
     "packaging.json": {
@@ -1113,7 +1113,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "ab5df667fb533ff5fce285b90cba80dd9fef666dedfb1318eb053faf7e0b1bb9",
+      "sha256": "480a4cf1eaada284a373445ba982cd2eb8e74dd2a7d572da317eb393c60ba6a6",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1397,7 +1397,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "b007eb787ef5de8c3ad60b9c2b9ba17bf86d14249883aa090c9d37aa490d8b52",
+      "sha256": "95f23954051f5af8eea78b579b96022679d44a7629a3e5fd75269677ecd8c985",
       "executable": false
     },
     "rer-project.json": {
@@ -8750,6 +8750,10 @@
     },
     "tsconfig.json": {
       "sha256": "aee5b12a5aa60529fcbc6290e3b71e5ead0c1cdbd6249d434eba6010ee1e08ee",
+      "executable": false
+    },
+    "vendor/xlsx-0.20.3.tgz": {
+      "sha256": "d219afeb0277640d39f41e6867e4e70cab3407c4d6267422ed747deb6d2d3c43",
       "executable": false
     },
     "vite.config.ts": {
