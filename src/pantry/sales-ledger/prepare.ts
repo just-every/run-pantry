@@ -95,18 +95,25 @@ async function document(job: Job, e: Of<'invoice'> | Of<'credit'>): Promise<Prep
     ...(terms?.applied ? [settlementEvent(by, { target: target!.id, sourceKind: 'credit', source: p.id, day, currency: e.currency, foreign: terms.applied, home: terms.appliedHome, rate: terms.rate })] : [])] }
 }
 
+const maybeRecorded = (amount: string, found: Data, matched?: boolean) => new Refusal('maybe_recorded', `The books already hold a receipt of ${amount} from this customer on ${found.day}, entered in Pantry and ${matched ? 'matched to a bank line that does not name this payment' : 'not yet matched to a bank line'}. It may be this money.`,
+  matched ? `Nothing was booked twice. Import the statement that shows this money with pantry.statement.import. When the bank shows a second payment, send this entry again. When it is the same money, undo that match with pantry.match.undo, reverse receipt ${found.id} with pantry.receipt.reverse, send this entry again and then match the line.`
+    : `Nothing was booked twice. Match receipt ${found.id} to its own bank line with pantry.match.record, then send this entry again: Pantry then knows whether it is the same money. If the receipt was entered by mistake, reverse it with pantry.receipt.reverse instead.`)
+
 /** Money for invoices in another currency. The books take what the bank moved; the difference is an exchange gain or loss. */
 async function foreignPayment(job: Job, e: Of<'payment'>): Promise<Prepared> {
   if (e.applied.reduce((n, a) => n + a.amount, 0) !== e.amount) throw notYet('money left on account')
   const db = job.c.db, by = who(job.c.actor), docs: { doc: Data; native: Data; foreign: number }[] = []
   for (const a of e.applied) docs.push({ ...await foreignDocument(job, (await needs(job, a.invoice, ['invoice'], e.currency)).record.id), foreign: a.amount })
   const contactId: string = docs[0].native.customer_id
-  // Recorded in Pantry already: the same day, reference and invoices, for the same foreign amounts.
-  for (const p of await all(db, "SELECT id FROM pt_payments WHERE direction='received' AND contact_id=? AND payment_date=? AND reference=? AND reversal_id IS NULL ORDER BY id LIMIT 10", contactId, e.date, e.reference)) {
-    const own = (await Promise.all(docs.map(d => settlements(db, d.native.id)))).map(events => events.filter(x => x.source_id === p.id).reduce((n, x) => n + x.foreign_cents, 0))
-    if (docs.every((d, i) => own[i] === d.foreign) && !await claimed(db, p.id)) return { record: { kind: 'payment', id: p.id }, day: e.date, statements: [], adopted: true }
-  }
   const fence = await moneyFence(db, [contactId])
+  const events = await Promise.all(docs.map(d => settlements(db, d.native.id)))
+  const covers = (id: string) => docs.every((d, i) => events[i].filter(x => x.source_id === id).reduce((n, x) => n + x.foreign_cents, 0) === d.foreign)
+  // Recorded in Pantry already: the same day, reference and invoices, for the same foreign amounts.
+  for (const p of await all(db, "SELECT id FROM pt_payments WHERE direction='received' AND contact_id=? AND payment_date=? AND reference=? AND reversal_id IS NULL ORDER BY id LIMIT 10", contactId, e.date, e.reference))
+    if (covers(p.id) && !await claimed(db, p.id)) return { record: { kind: 'payment', id: p.id }, day: e.date, statements: [], adopted: true }
+  const { same, perhaps, matched } = await enteredReceipt(db, contactId, e, e.books!.amount, [...new Set(events.flat().map(x => x.source_id as string))].filter(covers))
+  if (same) return { record: { kind: 'payment', id: same.id }, day: sameMonth(e.date, same.day), statements: [], adopted: true }
+  if (perhaps) throw maybeRecorded(`${e.currency} ${text(e.amount)}`, perhaps, matched)
   const s = await settle(db, 'in', e.date, docs, moneyOf(job, e.books!))
   const p =await paymentStatements(db, by, { direction: 'received', contactId, date: job.day, amount: text(s.home), bankAccountId: choose(job.books, 'bank', job.accounts.bank), reference: e.reference,
     memo: [job.lateNote, settledNote(s)].filter(Boolean).join(' '), allocations: s.parts.map(x => ({ targetId: x.native.id, amount: text(x.home) })) }, { exchange: { bank: s.bank, lines: s.lines } })
@@ -137,10 +144,9 @@ async function payment(job: Job, e: Of<'payment'>): Promise<Prepared> {
   if (same) return { record: { kind: 'payment', id: same.id }, day: sameMonth(e.date, same.payment_date), statements: await applyRest(job, same.id, same.payment_date, targets, e.applied), adopted: true }
   const paidOut = await payoutReceipt(job.c.db, contactId, e, targets.length === 1 ? targets[0].targetId : null)
   if (paidOut) return { record: { kind: 'payment', id: paidOut.id }, day: sameMonth(e.date, paidOut.day), statements: await applyRest(job, paidOut.id, paidOut.day, targets, e.applied), adopted: true }
-  const { same: entered, perhaps } = await enteredReceipt(job.c.db, contactId, e)
+  const { same: entered, perhaps, matched } = await enteredReceipt(job.c.db, contactId, e, e.amount)
   if (entered) return { record: { kind: 'payment', id: entered.id }, day: sameMonth(e.date, entered.day), statements: await applyRest(job, entered.id, entered.day, targets, e.applied), adopted: true }
-  if (perhaps) throw new Refusal('maybe_recorded', `The books already hold a receipt of ${text(e.amount)} from this customer on ${perhaps.day}, entered in Pantry and not yet matched to a bank line. It may be this money.`,
-    `Nothing was booked twice. Match receipt ${perhaps.id} to its own bank line with pantry.match.record, then send this entry again: Pantry then knows whether it is the same money. If the receipt was entered by mistake, reverse it with pantry.receipt.reverse instead.`)
+  if (perhaps) throw maybeRecorded(text(e.amount), perhaps, matched)
   const p = await paymentStatements(job.c.db, who(job.c.actor), { direction: 'received', contactId, date: job.day, amount: text(e.amount), bankAccountId: choose(job.books, 'bank', job.accounts.bank),
     reference: e.reference, memo: job.lateNote, allocations: targets })
   return { record: { kind: 'payment', id: p.id }, day: job.day, statements: [fence, ...p.statements] }

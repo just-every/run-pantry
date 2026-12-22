@@ -245,7 +245,7 @@
       "executable": false
     },
     "docs/sales-ledger.md": {
-      "sha256": "617604d051d7c11c96e742f8d6a97274c7cc4129bb215d5846ab9e9eb2d54d2f",
+      "sha256": "fc7ff32bdbc3789b89d1e13ae8115548efe6f2338d75801c9ba45c967fbcec61",
       "executable": false
     },
     "docs/site.json": {
@@ -6469,11 +6469,11 @@
       "executable": false
     },
     "src/pantry/sales-ledger/paid-out.ts": {
-      "sha256": "b6658ea339ffef2f02d63dc4dcab39f09c6febfcea1aa558dd2c85b4e4084e1f",
+      "sha256": "f4354e6d4f485df6ad6f4f35dd8d9ab004df4f24a14704a6a6908c261ee8e86e",
       "executable": false
     },
     "src/pantry/sales-ledger/prepare.ts": {
-      "sha256": "e7ec6be234eec0c75bb06402a030bc3bf495b1f9931b7fca4affe51b9c542da8",
+      "sha256": "5194ec37d86c3ca582aaafadc8f5d521e47ffce52614ee2de59a71d20a08acb0",
       "executable": false
     },
     "src/pantry/sales-ledger/record.ts": {
@@ -7921,7 +7921,7 @@
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "1561a9c019f54e0aeb51ea113492a5814f449334f3b2683e3f98f6fa5294ecf4",
+      "sha256": "8059853cda3a767c129fe2416cd3088bc33f8bdb4969c87722b32fb9bf8c596b",
       "executable": false
     },
     "tests/api/business-installation.mjs": {
@@ -8145,7 +8145,7 @@
       "executable": false
     },
     "tests/api/joined-month.mjs": {
-      "sha256": "0aa625150ffaa7bb2f630056b656444750bd7c8e9057925e09738db73d126c9d",
+      "sha256": "dd08ed905888ba2e6ee86f57e4bf0ffa8a10e08035f5dda03eb71536c0b26387",
       "executable": false
     },
     "tests/api/late-discount-journey.mjs": {

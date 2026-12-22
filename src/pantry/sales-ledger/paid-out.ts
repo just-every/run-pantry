@@ -20,19 +20,29 @@ export const payoutReceipt = (db: D1Database, contactId: string, e: Of<'payment'
       AND (p.memo LIKE '% for ' || v.number OR EXISTS (SELECT 1 FROM pt_allocations a WHERE a.source_kind = 'payment' AND a.source_id = p.id AND a.target_id = v.id AND a.voided_by IS NULL)))))
   ORDER BY i.payment_intent = ?3 DESC, abs(julianday(i.event_date) - julianday(?4)), p.id LIMIT 1`, contactId, e.amount, e.reference, e.date, invoiceId)
 
-/** A receipt of this customer and amount that somebody entered here while the tool did not send it: the one on the bank line this
- *  entry names is the same money. One that no bank line has confirmed may be, so it is asked about and never booked beside it. */
-export async function enteredReceipt(db: D1Database, contactId: string, e: Of<'payment'>): Promise<{ same?: Data; perhaps?: Data }> {
+/** A receipt of this customer that somebody entered here while the tool did not send it: the one on the bank line this entry
+ *  names is the same money. Any other may be, so it is asked about and never booked beside it. A receipt a bank line has
+ *  confirmed stands beside this one only when the bank shows a second line for it. `bank` is what the bank took, when the
+ *  entry says so. `held` are the receipts for the same amounts of another currency, which are compared in that currency. */
+export async function enteredReceipt(db: D1Database, contactId: string, e: Of<'payment'>, bank: number | null, held: string[] | null = null): Promise<{ same?: Data; perhaps?: Data; matched?: boolean }> {
   const rows = await all(db, `SELECT p.id, p.payment_date AS day, l.id AS line, l.posted_date, l.description || ' ' || l.reference AS words FROM pt_payments p
     LEFT JOIN pt_journal_lines j ON j.entry_id = p.journal_id LEFT JOIN pt_match_postings m ON m.journal_line_id = j.id AND m.active = 1
     LEFT JOIN pt_match_bank_lines b ON b.match_id = m.match_id AND b.active = 1 LEFT JOIN pt_bank_lines l ON l.id = b.bank_line_id
-    WHERE p.direction = 'received' AND p.reversal_id IS NULL AND p.customer_deposit_id IS NULL AND p.contact_id = ?1 AND p.amount_cents = ?2 AND ${free('p')}
+    WHERE p.direction = 'received' AND p.reversal_id IS NULL AND p.customer_deposit_id IS NULL AND p.contact_id = ?1
+      AND (?4 IS NULL AND p.amount_cents = ?2 OR p.id IN (SELECT value FROM json_each(?4))) AND ${free('p')}
       AND p.reference NOT GLOB 'pi_*' AND NOT EXISTS (SELECT 1 FROM pt_stripe_payments s WHERE s.payment_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM pt_stripe_clearing_items i WHERE i.entry_id = p.journal_id) AND julianday(p.payment_date) BETWEEN julianday(?3) - 5 AND julianday(?3) + 5
-    ORDER BY abs(julianday(p.payment_date) - julianday(?3)), p.id`, contactId, e.amount, e.date)
+    ORDER BY abs(julianday(p.payment_date) - julianday(?3)), p.id`, contactId, e.amount, e.date, held && JSON.stringify(held))
   const same = rows.find(r => r.line && r.posted_date === e.date && namesMoney(e.reference, r.words)), confirmed = new Set(rows.filter(r => r.line).map(r => r.id))
+  if (same) return { same }
   // A card payment's ID is on no typed receipt, and its payout finds it.
-  return same ? { same } : { perhaps: /^pi_\w+$/.test(e.reference) ? undefined : rows.find(r => !confirmed.has(r.id)) }
+  if (/^pi_\w+$/.test(e.reference)) return {}
+  const unconfirmed = rows.find(r => !confirmed.has(r.id))
+  if (unconfirmed || !rows.length) return { perhaps: unconfirmed }
+  const second = bank !== null && await one(db, `SELECT l.id FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id JOIN pt_accounts a ON a.id = b.account_id
+    WHERE a.type = 'asset' AND l.amount_cents = ?1 AND julianday(l.posted_date) BETWEEN julianday(?2) - 5 AND julianday(?2) + 5
+      AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = l.id AND m.active = 1) LIMIT 1`, bank, e.date)
+  return second ? {} : { perhaps: rows[0], matched: true }
 }
 
 /** The refund a payout or Pantry's own Stripe connection booked from the same credit or payment. One sale's refund can

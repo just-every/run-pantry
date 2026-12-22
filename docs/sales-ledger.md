@@ -174,7 +174,7 @@ Never type a customer's payment into Pantry when the billing tool sends it. If t
 | `tax_code_missing`, `tax_differs` | Add the rate to Pantry, or correct the bill in the tool. |
 | `choose_account` | Send the account the owner chose. |
 | `waits_for` | The entry it names is not in the books yet. Clear that one first. |
-| `maybe_recorded` | Somebody entered a receipt of this amount for this customer here. Match it to its bank line, or reverse it when it was a mistake, then send again. |
+| `maybe_recorded` | Somebody entered a receipt of this amount for this customer here, and nothing shows that it is other money. Not matched yet: match it to its bank line, or reverse it when it was a mistake, then send again. Matched to a line that does not name this payment: import the statement showing the second payment and send again, or, when it is the same money, undo the match, reverse the receipt, send again and match the line. |
 | `number_taken` | Pantry holds a different record with this number. Compare the two. |
 | `changed` | The tool changed an entry after it was recorded. Correct it with a credit or a new entry. |
 | `not_supported`, `invalid_entry`, `not_open` | Read `message`. Nothing was recorded. |

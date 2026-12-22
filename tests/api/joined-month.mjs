@@ -17,6 +17,53 @@ const moved = (id, type, date, amount, fee, intent) => ({ id: 'txn_' + id, objec
   fee_details: fee ? [{ type: 'stripe_fee', amount: fee, currency: 'gbp' }] : [],
   source: type === 'charge' ? { id: 'ch_' + id, object: 'charge', currency: 'gbp', payment_intent: intent, metadata: {} } : { id: 're_' + id, object: 'refund', charge: 'ch_' + id, payment_intent: intent } })
 
+/** Somebody typed the receipt in and matched it to a line that does not name it, and the billing tool sends the same
+ *  money afterwards. Pantry asks and books nothing, in pounds and in dollars. A second payment the bank shows is booked. */
+export async function typedThenSent(t) {
+  const s = await studio(t, { legalName: 'Curlew Design Ltd', currency: 'GBP', taxMethod: 'accrual', timeZone: 'Europe/London', booksStart: '2026-10-31' })
+  const { h, read, write, acct, bank } = s
+  await write('tax.code.record', { name: 'VAT 20%', country: 'GB', taxName: 'VAT', treatment: 'standard', rate: '20' })
+  const exchange = (await write('account.record', { code: '4950', name: 'Exchange differences', type: 'income' })).id
+  const credential = await h.command('integration.create', { name: 'Billing', scopes: ['contacts:write', 'invoices:write', 'payments:write', 'post'] })
+  const send = async (...entries) => (await h.send('/api/pantry/integration/v1/sales-ledger', { shape: 'sales-ledger/1', source: 'nectar', startedBy: 'agent', accounts: { income: acct['4000'], exchange }, entries }, { headers: { authorization: `Bearer ${credential.token}` } })).value.results
+  const codes = async (...entries) => (await send(...entries)).map(r => r.code ?? r.status)
+  const dollars = { currency: 'USD', customer: { id: 'c9', name: 'Harbor Books' } }
+  const abroad = { ...entry('u1', 'invoice', '2026-11-02', { ...dollars, number: 'U-1', due: '2026-11-30', total: 100000, lines: [{ description: 'Design', net: 100000, tax: null }] }), books: { rate: '0.79', source: 'Synthetic published table' } }
+  assert.deepEqual(await codes(bill('n1', 'N-1', '2026-11-02', 20000), abroad), ['recorded', 'recorded'])
+  const native = async number => (await h.db.prepare('SELECT id FROM pt_invoices WHERE number = ?').bind(number).first('id'))
+  const typed = await write('receipt.record', { invoiceId: await native('N-1'), bankAccountId: bank.id, date: '2026-11-05', amount: '120', reference: 'transfer' })
+  const part = await write('receipt.record', { invoiceId: await native('U-1'), bankAccountId: bank.id, date: '2026-11-06', amount: '395', foreignAmount: '500', reference: 'wire' })
+  const rows = [['2026-11-05', 'FP 88213 R KEMP', '120.00'], ['2026-11-06', 'INCOMING WIRE 5512', '395.00']]
+  const { id: statementId } = await write('statement.import', { bankAccountId: bank.id, fileName: 'early.csv', confirmLast4: '1234', start: month.from, end: '2026-11-07', opening: '0', closing: '515.00', content: csv(rows) })
+  const byHand = async amount => {
+    const seen = await read('statement.inspect', { id: statementId })
+    const line = seen.lines.find(l => !l.match_id && l.amount_cents === amount)
+    return write('match.record', { bankLineIds: [line.id], journalLineIds: [seen.postings.find(p => p.amount === amount && !p.match_id).id] })
+  }
+  const matches = [await byHand(12000), await byHand(39500)]
+
+  const received = async () => h.db.prepare("SELECT count(*) n, sum(amount_cents) total FROM pt_payments WHERE direction='received' AND reversal_id IS NULL").first()
+  const held = await received()
+  const sent = paid('p1', '2026-11-05', 12000, 'HERON HOUSE N-1', 'n1')
+  const wired = { ...entry('p2', 'payment', '2026-11-06', { ...dollars, amount: 50000, reference: 'HARBOR U-1', applied: [{ invoice: 'u1', amount: 50000 }] }), books: { amount: 39500 } }
+  const [pounds, usd] = await send(sent, wired)
+  assert.deepEqual([pounds.code, usd.code, await received()], ['maybe_recorded', 'maybe_recorded', held])
+  assert.ok(pounds.next.includes(typed.id) && usd.next.includes(part.id), pounds.next + ' ' + usd.next)
+
+  // The way out when it is the same money: take the typed receipt back and send again.
+  await write('match.undo', { id: matches[0].id, reason: 'The billing tool holds this payment' })
+  await write('receipt.reverse', { paymentId: typed.id, date: '2026-11-05', reason: 'The billing tool holds this payment' })
+  assert.deepEqual(await codes(sent), ['recorded'])
+  await byHand(12000)
+
+  // The way out when it is a second payment: the bank shows it, and it is booked beside the typed one.
+  await write('statement.import', { bankAccountId: bank.id, fileName: 'late.csv', confirmLast4: '1234', start: '2026-11-08', end: month.to, opening: '515.00', closing: '910.00', content: csv([['2026-11-08', 'INCOMING WIRE 5590', '395.00']]) })
+  assert.deepEqual(await codes(wired), ['recorded'])
+  const books = await balances(h, month.to)
+  // 1,200.00 and 240.00 of pounds billed and 790.00 of dollars. One pound invoice and both halves of the dollar one are paid.
+  assert.deepEqual([books['1000'], books['1200']], [91000, 12000])
+}
+
 export async function joinedMonth(t) {
   const s = await studio(t, { legalName: 'Curlew Design Ltd', currency: 'GBP', taxMethod: 'accrual', timeZone: 'Europe/London', booksStart: '2026-10-31' })
   const { h, read, write, refused, acct, bank, contact } = s

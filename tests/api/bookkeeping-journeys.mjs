@@ -17,7 +17,7 @@ import { givenByHand } from './given-by-hand.mjs'
 import { coursePayoutMonth, shopPayoutMonth } from './payout-months.mjs'
 import { bankFileTwice, twoToolsMonth } from './two-tools-month.mjs'
 import { missingCostsMonth, missingCostsOnce } from './missing-costs-month.mjs'
-import { joinedMonth } from './joined-month.mjs'
+import { joinedMonth, typedThenSent } from './joined-month.mjs'
 import { bookedOnce, ownConnectionOnce } from './booked-once.mjs'
 import { projectionBills,projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
 import { projectionScope, projectionDecisions, projectionErasure } from './mcp-projection-authority.mjs'
@@ -492,6 +492,7 @@ export const bookkeepingJourneys = [
   ['PAN-08 / API-001 the bank file a billing tool has read meets the payments it sent once each, by what the line says', bankFileTwice],
   ['PAN-08 / API-001 money that a billing tool, a payout and a person can each bring is booked once', bookedOnce],
   ['PAN-08 / CURRENCY-001 a pound company’s month of transfers, a card payout, a dollar card bill and costs is booked once and stays so after revaluation and lock', joinedMonth],
+  ['PAN-08 / CURRENCY-001 a receipt typed in and matched to a line that does not name it is asked about when the billing tool sends the money, and a second payment the bank shows is booked', typedThenSent],
   ['PAN-08 / API-001 Pantry’s own Stripe connection, a billing tool and a payout book a payment, its fee and its refund once', ownConnectionOnce],
   ['INVOICE-004 / PAN-04 an unsent invoice says it gets no reminders, and a recorded hand-over starts them', givenByHand],
   ['PAN-18 / PAN-10 weekly equal payments raise no question, a possible double payment does, and two equal purchases both record once', everydayRepeats],
