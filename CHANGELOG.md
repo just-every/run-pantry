@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.27 — 2026-12-22
+
+An agent can now keep bills, invoices, credits, payments and refunds in another currency, and is told when costs are missing from a profit. The five new tools are pantry.currency.inspect, pantry.currency.rate.record, pantry.currency.revalue, pantry.costs.inspect and pantry.costs.record. They need five new grants: currency:read, currency-rates:record, currency:revalue, costs:read and costs:record. No existing grant gains any of these tools. Two things do change for existing grants: the bill, invoice, credit, payment, receipt and refund tools an agent may already use now accept another currency, and an agent with receivables-aging:read now sees customer names and invoice numbers. A billing tool can send another currency when its entry adds the `books` field. Ask each client to list tools again.
+
+ANOTHER CURRENCY: the books stay in one currency. A bill or sale in another is recorded with its rate and that rate's source, or for a paid bill with what the bank took. A payment gives what the bank moved and what it settled; Pantry posts the exchange gain or loss and keeps a fee apart. PANTRY FETCHES NO RATES. The company supplies them: a rate and source on each record, or its own rate list, which an agent can add to only where company policy allows. Where a rate looks upside down beside the last one known for that currency, Pantry refuses it.
+
+MONTH END: pantry.currency.revalue posts the difference on what is still open and reverses it on the 1st. The owner decides, in company policy, whether it waits for approval. It cannot be taken back. Run it after the month's statements are loaded and their payments recorded. If a later statement shows a payment of a revalued item, record the payment dated the next month; the agent guide says how to reconcile the earlier statement.
+
+MISSING COSTS: a profit and loss, close or investigation answer now carries notCovered when Pantry knows something is missing: statement payments not in the books, days without a statement, sales with no bank account, months with sales and no cost, or a monthly cost that stopped. pantry.costs.inspect tells each unbooked payment apart and proposes an account with its reason, and pantry.costs.record books up to 25 at once, in the book currency at what the bank took. Transfers, card settlements, paid bills and the owner's money are not offered as costs. Anything unclear needs the owner's answer, which Pantry records but cannot check. A proposal rests on the bank's wording, so check it. Amounts include VAT or GST; where it is reclaimed, record the supplier's bill instead.
+
+NOT COVERED: bank accounts in another currency. Invoices printed or emailed in another currency: Pantry refuses to email one or take a card payment for it, and sends no reminders. QuickBooks and Xero exports of a payment with an exchange difference or a fee, which are blocked by name. The payment screen and the integration API take book money only. A card payout line for an invoice in another currency waits. There is no agent tool for supplier credits. From billing tools, money on account, applications and recoveries in another currency are refused by name.
+
+All of this was tested with invented data.
+
+### Known money faults
+
+- **A payment in book money against something in another currency**, from the payment screen or the integration API. No exchange difference is posted and the statement line does not meet it. Reverse it and record it again with `amount` and `foreignAmount`.
+- **An upside-down rate on the first record of a currency**, with no rate list, is accepted: there is nothing to compare it with. Check the book amount of that first record. Reverse the bill, or credit the sale in full, and record it again.
+- **A wrong closing rate in a revaluation** cannot be taken back. It reverses on the 1st, so only the month-end figures are wrong. Before you lock, correct them with a journal dated the last day and its opposite dated the 1st.
+- **A sale recorded by hand without its Stripe payment ID, where Pantry cannot see the likeness.** One journal for several sales, a part of a sale, or an entry dated more than five days from the Stripe date is booked beside Pantry's own. Record the receipt with the `pi_…` ID, or reverse the typed entry, and compare the income account with Stripe each month.
+- **A bank debit Stripe returns after its payout was booked.** When Pantry's own Stripe connection took the payment, the invoice opens again but the return waits as a line in a later payout. Settle that line to any income, expense or other account with pantry.payout.resolve, then move the amount from that account to **Stripe balance** with a journal.
+- **A card page left open.** After an invoice is settled another way, its page can take a payment until Stripe confirms the page has ended. The money stays unapplied. Refund it.
+- **A part payment a billing tool sends without its Stripe payment ID.** When its date is more than five days from the payout line, it can be booked twice. Have the tool send the ID, and compare part-paid invoices with the tool each month.
+- **A journal sent through the integration API** that repeats a Stripe sale is listed as booked twice, not refused. Answer it under **Settings → Online payments (Stripe)**.
+- **A failed read of Stripe** is shown on the payments page but does not by itself hold a month open. Check that the last read succeeded before you lock.
+
+### Before you update or undo
+
+Update from signed v0.3.26. Back up the database, documents, identity, configuration, keys and erasure journal together. Keep rer 0.2.262 and migrations through 0136. No new migration. The owner grants currency:read, currency-rates:record, currency:revalue, costs:read and costs:record in the Business when wanted. Ask each client to list tools again. Keep imports of real books paused.
+
+To undo, first stop reminders for every invoice in another currency that is recorded as given to the customer, because 0.3.26 would remind in book money. Lock the months that are ready. Withdraw the new grants or press Stop, pause jobs, decide every held call on this version, drain requests, freeze writers and back up again. Then run the signed previous release, v0.3.26, on the same stores. While it runs, do not send, or record a payment or receipt against, anything in another currency: it shows such items in book money only and accepts book money for them with no exchange difference.
+
+This was tried there and back once on one local store with the v0.3.26 source, not on a hosted one or the signed package, with a settled dollar bill, a revaluation and a cost booked from a statement. All balances were the same. 0.3.26 lacks the five tools. It shows the revaluation as ordinary journals and refused to reverse it again. It undid the booked cost's match, and this version then listed that line as unbooked again. It refused to reverse the settled dollar payment while it was matched; after the match was undone it reversed all of it, and the bill was open in dollars again here. It accepted a payment and a receipt in pounds for open dollar items. Back on this version, both were reversed and recorded again in dollars. So after an undo, list what was paid or received on 0.3.26 and do the same. A held approval for a new tool was not tried there. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
+
 ## 0.3.26 — 2026-12-22
 
 Card sales made without a Pantry invoice, such as payment links, now reach the books once. Pantry names them until the owner switches booking on and then books each with its fee. This ends the first known money fault in the 0.3.25 notes. The three new tools are pantry.card_sales.inspect, pantry.card_sales.propose and pantry.card_sales.decide. They need three new grants: card-sales:read, card-sales:propose and card-sales:decide. No existing grant gains any of them. Ask each client to list tools again.
