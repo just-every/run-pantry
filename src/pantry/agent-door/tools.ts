@@ -14,6 +14,7 @@ export const id = { type: 'string', minLength: 1, maxLength: 200 }
 export const day = { type: 'string', format: 'date' }
 export const month = { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
 export const amount = { type: 'string', pattern: '^[0-9]+(\\.[0-9]{1,2})?$' }
+export const balance = { type: 'string', pattern: '^-?[0-9]+(\\.[0-9]{1,2})?$' }
 export const reason = { type: 'string', minLength: 1, maxLength: 300 }
 export const schema = (properties: Data, required = Object.keys(properties)): JsonSchemaObject =>
   ({ type: 'object', properties, required, additionalProperties: false })
@@ -27,6 +28,29 @@ const refusals = {
   invalid_record: ['Pantry could not validate this record.', 'Check the dates, amounts and source references.'],
 }
 
+// Say what to do about a native refusal without repeating its amounts or names.
+const nextSteps: [RegExp, string][] = [
+  [/^Set up the business/, 'The company has no business details yet. Record them with pantry.company.record, or ask the owner to enter them.'],
+  [/^The business is already set up/, 'The company is set up. Ask the owner to change business details in Settings.'],
+  [/^Entry does not balance/, 'Total debits must equal total credits. Correct the line amounts.'],
+  [/needs either a debit or a credit$/, 'Give each line either a debit or a credit.'],
+  [/is a control account/, 'Receivables and payables change only through invoices, bills and their payments. Bring open items from earlier books through move-in.'],
+  [/account not found or inactive|choose an active (income|expense)|^Choose an active bank account|^Wrong account type/, 'Use an active account ID of the right type from pantry.books.inspect: income for sales and bank income, expense for fees, expense or asset for bills, subtype bank for a bank account.'],
+  [/unknown or retired sales tax code|^Every invoice line needs a tax code/, 'Use a tax code ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. Ask the owner to add a missing rate.'],
+  [/^Match does not balance/, 'The postings and new items must total the bank lines. Compare them with pantry.statement.inspect, then add the missing fee or income or choose other postings.'],
+  [/is already matched/, 'A chosen line or posting is already matched. Read its match with pantry.statement.inspect.'],
+  [/matched to a bank statement line/, 'Undo the bank match with pantry.match.undo first.'],
+  [/^(Reconcile the statement|Statement (opening|lines total)|The books show|Cleared books|Correct the opening|Bank balance)|statement lines? not matched|removed by the bank/, 'Read the blockers and the difference with pantry.statement.inspect and settle each one.'],
+  [/^(Resolve before locking|Complete every review task)/, 'Read the month with pantry.close.inspect. Settle each check that is not ok and complete each open task.'],
+  [/for owner approval before posting/, 'The company’s bill rules reserve this bill for the owner. Ask the owner to record and approve it in Sales & bills.'],
+  [/^The payment is more than|has [\d.]+ open$/, 'The amount is more than the item has open. Check what is already applied to it.'],
+  [/^The credit is more than/, 'A credit cannot be more than its invoice.'],
+  [/payments or vendor credits allocated/, 'Reverse the bill’s payments first, then the bill on or after those dates.'],
+  [/^That record already exists: pt_bills/, 'This vendor already has a bill with this reference. Use that bill. If it was reversed, record the corrected bill with a suffix on the reference, such as -2.'],
+  [/^That record already exists/, 'A record with this name, code or reference already exists. Use that record. Do not add another.'],
+  [/^This contact is inactive|(Customer|Vendor) is inactive/, 'Ask the owner to reactivate this contact.'],
+]
+
 export async function checked<T>(work: () => Promise<T>) {
   try { return await work() } catch (error) {
     if (!(error instanceof Fault)) throw error
@@ -34,7 +58,8 @@ export async function checked<T>(work: () => Promise<T>) {
       : /locked/i.test(error.message) ? 'period_locked'
       : error.status === 409 ? 'books_conflict' : 'invalid_record'
     const [message, next] = refusals[code]
-    throw new ToolRefusal(code, message, { next })
+    const step = nextSteps.find(([pattern]) => pattern.test(error.message))?.[1]
+    throw new ToolRefusal(code, message, { next: step ?? next })
   }
 }
 
@@ -60,7 +85,7 @@ export function readTool(def: Definition, read: (b: Data, ctx: ToolContext) => P
 
 export type Dispatch = { env: Bindings; request: Request; seq: number }
 type Effect = {
-  count: number; value?: number; source?: unknown; description: string
+  count: number; value?: number; currency?: string; source?: unknown; description: string
   body?: Data
 }
 type Write = Definition & {
@@ -78,7 +103,8 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     const watermark = (await one(db, 'SELECT coalesce(max(rowid),0) AS n FROM pt_audit'))!.n
     requireDelegation(ctx, command.need)
     const effect = await def.inspect(db, b, ctx)
-    const currency = (await requireEntity(db)).book_currency
+    // Only recording the company itself precedes its book currency.
+    const currency = effect.currency ?? (await requireEntity(db)).book_currency
     const facts: ClassAndFacts[] = [{ class: 'standard', facts: { measure: effect.count } }]
     if (def.financial) {
       if (!Number.isSafeInteger(effect.value)) throw new ToolRefusal('invalid_amount', 'The amount is outside the supported range.', { next: 'Check the amounts and currency.' })

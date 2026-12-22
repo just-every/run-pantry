@@ -1,0 +1,82 @@
+// First-time bookkeeping setup. The owner grants each scope, supplies the
+// company's details and can hold any call for approval. Later changes to the
+// business details stay on the owner's own screen.
+import { accountCommands, SUBTYPES, TYPES } from '../accounts'
+import { bankCommands } from '../bank'
+import { contactCommands } from '../contacts'
+import { cents, date, requireThat, text } from '../core'
+import { one } from '../db'
+import { WORKSPACE_CURRENCIES } from '../../money'
+import { createEntity, entity, ENTITY_TYPES, sameEntity, STATES } from '../settings'
+import { balance, day, id, schema, writeTool, type Dispatch } from './tools'
+
+const name = { type: 'string', minLength: 1, maxLength: 200 }
+const code = { type: 'string', pattern: '^[A-Za-z0-9.-]{1,20}$' }
+
+export function setupTools(dispatch: Dispatch) {
+  return [
+    writeTool(dispatch, {
+      name: 'company.record', scope: 'company:record', clause: 'PAN-01', title: 'Record the company once',
+      description: 'Record the business details the owner approved, once. The same details again return the saved record. A change is refused and stays with the owner. taxMethod is undeclared until the owner and accountant decide. Leave state out for a business outside the US and use entityType other. booksStart is the first day the books cover, on or before the opening balance date.',
+      input: schema({ legalName: name, entityType: { enum: ENTITY_TYPES }, state: { enum: STATES }, currency: { enum: [...WORKSPACE_CURRENCIES] },
+        fiscalYearStart: { type: 'integer', minimum: 1, maximum: 12 }, taxMethod: { enum: ['cash', 'accrual', 'undeclared'] }, booksStart: day,
+        policies: { type: 'string', maxLength: 5000 } }, ['legalName', 'entityType', 'currency', 'fiscalYearStart', 'taxMethod', 'booksStart']),
+      financial: true, command: createEntity, receipt: row => ({ id: 'company', currency: row.book_currency, booksStart: row.books_start }),
+      async inspect(db, b) {
+        const current = await entity(db)
+        requireThat(!current || sameEntity(current, b), 'The business is already set up', 409)
+        return { count: 1, value: 0, currency: b.currency, source: current?.revision, description: 'Set up ' + text(b.legalName, 'Legal name') + ' · ' + b.entityType + ' ' + (b.state ?? '')
+          + ' · books in ' + b.currency + ' from ' + date(b.booksStart) + ' · fiscal year from month ' + b.fiscalYearStart + ' · tax method ' + b.taxMethod }
+      },
+    }),
+    writeTool(dispatch, {
+      name: 'chart.start', scope: 'chart:record', clause: 'PAN-02', title: 'Start the service-business chart',
+      description: 'Add the standard service-business accounts, including checking, receivables, payables and retained earnings, to an empty chart. An existing chart is returned unchanged with existing true. Then read their IDs with pantry.books.inspect.',
+      input: schema({}), receipt: row => ({ id: 'chart', existing: row.existing }),
+      command: { need: 'record', async run(c, b) {
+        const existing = await one(c.db, 'SELECT 1 FROM pt_accounts LIMIT 1')
+        if (!existing) await accountCommands['chart.start'].run(c, b)
+        return { existing: Boolean(existing) }
+      } },
+      async inspect() { return { count: 1, description: 'Start the service-business chart of accounts' } },
+    }),
+    writeTool(dispatch, {
+      name: 'account.record', scope: 'chart:record', clause: 'PAN-02', title: 'Add a ledger account',
+      description: 'Add one account to the chart. Use subtype bank for each checking, savings or card account and other for ordinary accounts. The chart holds one receivable, one payable and one retained account.',
+      input: schema({ code, name, type: { enum: [...TYPES] }, subtype: { enum: [...SUBTYPES] } }, ['code', 'name', 'type']),
+      command: accountCommands['account.save'],
+      async inspect(_, b) { return { count: 1, description: 'Add account ' + b.code + ' ' + b.name + ' · ' + b.type + ' ' + (b.subtype ?? 'other') } },
+    }),
+    writeTool(dispatch, {
+      name: 'bank_account.record', scope: 'bank-accounts:record', clause: 'PAN-07', title: 'Add a bank or card account',
+      description: 'Link a bank subtype ledger account to its last four digits and the balance its statement shows on openingDate, the day before the first statement you will import starts. A card you owe on has a negative balance. Posts nothing: post the matching opening balance with pantry.journal.record. Connects to no bank.',
+      input: schema({ name: { ...name, maxLength: 120 }, institution: { ...name, maxLength: 120 }, accountId: id,
+        numberLast4: { type: 'string', pattern: '^[0-9]{4}$' }, openingDate: day, openingBalance: balance }),
+      financial: true, command: bankCommands['bank-account.save'],
+      async inspect(db, b) {
+        const ledger = await one(db, 'SELECT code,subtype,active,revision FROM pt_accounts WHERE id=?', b.accountId)
+        requireThat(ledger, 'Account not found', 404)
+        requireThat(ledger.subtype === 'bank' && ledger.active, 'Choose an active bank account from the chart')
+        return { count: 1, value: Math.abs(cents(b.openingBalance, 'Opening balance', { signed: true, zero: true })), source: ledger.revision,
+          description: 'Add ' + b.name + ' at ' + b.institution + ' …' + b.numberLast4 + ' on account ' + ledger.code + ' · ' + b.openingBalance + ' on ' + b.openingDate }
+      },
+    }),
+    writeTool(dispatch, {
+      name: 'contact.record', scope: 'contacts:record', clause: 'PAN-03', title: 'Add or find a customer or vendor',
+      description: 'Return the ID of the active customer or vendor with exactly this name, or add one. An existing record is returned unchanged with existing true. Sends nothing.',
+      input: schema({ kind: { enum: ['customer', 'vendor'] }, name, email: { type: 'string', format: 'email', maxLength: 254 },
+        termsDays: { type: 'integer', minimum: 0, maximum: 365 } }, ['kind', 'name']),
+      command: { need: 'record', async run(c, b) {
+        const found = await one(c.db, 'SELECT id,active FROM pt_contacts WHERE kind=? AND name=?', b.kind, b.name)
+        if (!found) return { ...await contactCommands['contact.save'].run(c, b), existing: false }
+        requireThat(found.active, 'This contact is inactive', 409)
+        return { ...found, existing: true }
+      } },
+      receipt: row => ({ id: row.id, existing: row.existing }),
+      async inspect(_, b) {
+        const contact = { ...b, name: text(b.name, 'Name', 200) }
+        return { count: 1, body: contact, description: 'Add or find ' + b.kind + ' ' + contact.name + (b.email ? ' · ' + b.email : '') + (b.termsDays === undefined ? '' : ' · ' + b.termsDays + ' day terms') }
+      },
+    }),
+  ]
+}

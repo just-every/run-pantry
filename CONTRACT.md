@@ -1801,19 +1801,19 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | --- | --- | --- | --- | --- |
 
-| `pantry.pan.set_up_the_business_01` | Set up the business | PAN-01 | standard or commitment or access or sensitive | `pantry.setup.status` |
+| `pantry.pan.set_up_the_business_01` | Set up the business | PAN-01 | standard or commitment or access or sensitive | `pantry.setup.status`, `pantry.company.record` |
 
-| `pantry.pan.chart_of_accounts_and_02` | Chart of accounts and opening balances | PAN-02 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.chart_of_accounts_and_02` | Chart of accounts and opening balances | PAN-02 | standard or commitment or sensitive | `pantry.chart.start`, `pantry.account.record` |
 
-| `pantry.pan.customers_vendors_and_documents_03` | Customers, vendors and documents | PAN-03 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.customers_vendors_and_documents_03` | Customers, vendors and documents | PAN-03 | standard or commitment or sensitive | `pantry.contact.record` |
 
-| `pantry.pan.invoices_and_credits_04` | Invoices and credits | PAN-04 | standard or external or money or commitment or destructive or sensitive | No MCP tool |
+| `pantry.pan.invoices_and_credits_04` | Invoices and credits | PAN-04 | standard or external or money or commitment or destructive or sensitive | `pantry.invoice.issue`, `pantry.credit.issue` |
 
-| `pantry.pan.bills_and_evidence_05` | Bills and evidence | PAN-05 | standard or commitment or sensitive | No MCP tool |
+| `pantry.pan.bills_and_evidence_05` | Bills and evidence | PAN-05 | standard or commitment or sensitive | `pantry.bill.record`, `pantry.bill.document`, `pantry.bill.no_document` |
 
-| `pantry.pan.payments_recorded_from_outside_06` | Payments recorded from outside Pantry | PAN-06 | standard or commitment or sensitive | `pantry.receipt.record`, `pantry.receipt.reverse`, `pantry.refund.record` |
+| `pantry.pan.payments_recorded_from_outside_06` | Payments recorded from outside Pantry | PAN-06 | standard or commitment or sensitive | `pantry.receipt.record`, `pantry.receipt.reverse`, `pantry.refund.record`, `pantry.bill.payment` |
 
-| `pantry.pan.statement_import_07` | Statement import | PAN-07 | standard or commitment or sensitive | `pantry.statement.import`, `pantry.statement.correct` |
+| `pantry.pan.statement_import_07` | Statement import | PAN-07 | standard or commitment or sensitive | `pantry.statement.import`, `pantry.statement.correct`, `pantry.bank_account.record` |
 
 | `pantry.pan.matching_08` | Matching | PAN-08 | standard or commitment or sensitive | `pantry.match.record`, `pantry.match.undo` |
 
@@ -1821,7 +1821,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.pan.journals_10` | Journals | PAN-10 | standard or commitment or sensitive | `pantry.journal.record` |
 
-| `pantry.pan.reversal_11` | Reversal | PAN-11 | standard or commitment or sensitive | `pantry.journal.reverse` |
+| `pantry.pan.reversal_11` | Reversal | PAN-11 | standard or commitment or sensitive | `pantry.journal.reverse`, `pantry.payable.reverse` |
 
 | `pantry.pan.reports_12` | Reports | PAN-12 | standard or commitment or sensitive | `pantry.report.inspect`, `pantry.receivables.aging`, `pantry.payables.aging` |
 

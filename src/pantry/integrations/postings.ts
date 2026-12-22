@@ -57,14 +57,16 @@ export async function prepareInvoice(c: Context, b: Data): Promise<Prepared> {
     requireThat(target.kind === 'invoice' && target.status === 'issued' && target.customer_id === p.customer.id, 'A credit applies to an issued invoice of the same customer')
     creditFor = target.id
   }
-  const post = b.post === true
+  // The company's policy decides a signed Business call. Its audit names any
+  // approver, so no native approval is written for one.
+  const post = b.post === true, signed = c.actor.kind === 'agent'
   if (post) requireThat(p.lines.every(l => l.taxCode), 'Every invoice line needs a tax code or an explicit exemption', 409)
   if (post) requireThat(!p.discounts.length || p.discountAccountId, 'No discounts account is chosen: ask your accountant to choose one in Settings', 409)
   const refusal = post ? await offerRefusal(c.db, p.offer) : null
   requireThat(!refusal, refusal!, 409)
   const exemptionEvidence = p.exemption ? JSON.stringify(p.exemption) : null
   const statements = [periodOpen(p.issueDate), ...exemptionFence(p.exemption, p.customer.id, p.destination, p.issueDate, await exemptionDay(c.db)),
-    q("INSERT INTO pt_invoices (id,kind,number,customer_id,destination_state,tax_address,exemption_evidence,issue_date,due_date,status,memo,credit_for,subtotal_cents,tax_cents,total_cents,discounts,discount_cents,after_tax_discount_cents,discount_account_id,deposit,early_terms,early_offer,opening,prepared_by,revision,created_at,approved_by,approved_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)", id, kind, number, p.customer.id, p.destination, p.taxAddress ? JSON.stringify(p.taxAddress) : null, exemptionEvidence, p.issueDate, p.dueDate, post ? 'approved' : 'draft', p.memo, creditFor, p.subtotal, p.tax, p.total, ...discountColumns(p), c.actor.email, revision, now(), post ? c.actor.email : null, post ? revision : null),
+    q("INSERT INTO pt_invoices (id,kind,number,customer_id,destination_state,tax_address,exemption_evidence,issue_date,due_date,status,memo,credit_for,subtotal_cents,tax_cents,total_cents,discounts,discount_cents,after_tax_discount_cents,discount_account_id,deposit,early_terms,early_offer,opening,prepared_by,revision,created_at,approved_by,approved_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)", id, kind, number, p.customer.id, p.destination, p.taxAddress ? JSON.stringify(p.taxAddress) : null, exemptionEvidence, p.issueDate, p.dueDate, post ? 'approved' : 'draft', p.memo, creditFor, p.subtotal, p.tax, p.total, ...discountColumns(p), c.actor.email, revision, now(), post && !signed ? c.actor.email : null, post ? revision : null),
     ...documentSelectionStatements(id, p), ...lineStatements(id, p.lines), ...time.claims(id)]
   if (post) {
     const current = { id, kind, number, customer_id: p.customer.id, customer_name: p.customer.name, issue_date: p.issueDate, total_cents: p.total, credit_for: creditFor, revision,
@@ -75,7 +77,7 @@ export async function prepareInvoice(c: Context, b: Data): Promise<Prepared> {
     const manualRates = kind === 'invoice'
       ? [...new Set<string>(p.lines.flatMap(l => l.jurisdictions && l.taxCode && l.chosenTaxCode !== ADDRESS_TAX ? [l.taxCode] : []))] : []
     statements.push(...addressTaxFence(p.taxAddress, addressLine?.taxCode), ...activeAddressRatesFence(manualRates),
-      approval(who(c.actor), kind, id, revision, 'integration.post', 'approved', 'Owner delegated posting to this scoped credential'),
+      ...(signed ? [] : [approval(who(c.actor), kind, id, revision, 'integration.post', 'approved', 'Owner delegated posting to this scoped credential')]),
       ...treatmentFence(p.offer), ...(await issueStatements(c.db, current, who(c.actor), c.actor.email, p)).statements)
   } else statements.push(audit(who(c.actor), `${kind}.draft`, kind, id, { number, total: p.total }))
   return { id, kind: 'invoice', statements }

@@ -8,6 +8,12 @@
 4. **Bank statements.** In **Bank**, add each bank account with its opening statement balance as of the day before that statement starts, then import a statement and reconcile it. See [Reconcile a bank statement](/docs/reconcile).
 5. **First close.** In **Close**, pass the checklist, finish the review tasks and lock the month. See [Close the month](/docs/close).
 
+## Let your agent do it
+
+A paired Business agent can take a new installation through these steps with the [setup and bookkeeping tools](/docs/agents#set-up-a-new-installation). Give it the business details, the opening balances, the bank statement and your bills, and tell it which sales tax applies. You grant each kind of work, and your company policy decides what it may do alone, what you review and what waits for you in **/agents**.
+
+These stay with you: changing the business details later, setting sales tax rates, approving bills your own rules reserve, reopening a locked month, and sending or paying anything.
+
 ## Who does what
 
 Most businesses have three people in Pantry: the owner, a bookkeeper who records the month, and an outside accountant who reviews and posts. Invite them from **Settings → People and permissions** before you start step 2, so the second person who approves each entry is already there. [People and roles](/docs/people) lists what each role may do.

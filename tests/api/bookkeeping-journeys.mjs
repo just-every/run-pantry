@@ -20,6 +20,7 @@ import { businessInstallation } from './business-installation.mjs'
 import prepare from './bookkeeping-fixtures.mjs'
 import { standingScenario } from './standing-journey.mjs'
 import { books } from './harness.mjs'
+import { firstMonth } from './first-month.mjs'
 import { routineJourneys } from './close-routine.mjs'
 import { packetJourneys } from './close-packet.mjs'
 import { currencyJourneys } from './close-packet-currency.mjs'
@@ -363,6 +364,7 @@ export const bookkeepingJourneys = [
   ['PAN-15 owner reads CAD commitments and unverifiable history before deciding', t => commitmentDisplay(t, 'CAD')],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
+  ['PAN-01 a signed agent takes a new installation to its first locked month', firstMonth],
   ['PAN-15 missing permission, narrowed grants, changed policy, revocation and Stop refuse signed work', restricted],
   ['PAN-15 pinned permission and signed matches keep all eligible lines and splits', volume],
 ]

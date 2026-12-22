@@ -52,5 +52,7 @@ export default async function prepare({ request, cookie, origin }) {
     bankAccountId: bank.id, allocations: [{ targetId: paid.id, amount: '10' }] })
   const credit = await issue(paid.id), sale = await issue()
   const period = new Date(Date.UTC(2024, index, 1)).toISOString().slice(0, 7)
-  return { values: { books: { bank: bank.id, fee: acct['6400'], expense: acct['6200'], sale: sale.id, credit: credit.id, period, routinePeriod, packetId: packet.id } } }
+  return { values: { books: { bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], customer: customer.id,
+    newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
+    billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, period, routinePeriod, packetId: packet.id } } }
 }
