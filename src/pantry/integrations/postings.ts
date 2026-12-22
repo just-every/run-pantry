@@ -11,7 +11,8 @@ import { activeAddressRatesFence, addressTaxFence, discountColumns, invoice, iss
 import { ADDRESS_TAX } from '../address-tax'
 import { offerRefusal, treatmentFence } from '../early-payment'
 import { entryStatements, parseLines } from '../journal'
-import { bill, billStatements, paymentStatements } from '../payables'
+import { bill, billStatements, paymentAllocationPlan, paymentStatements } from '../payables'
+import { newJournal, newPayment } from '../repeats'
 import type { Prepared } from './idempotency'
 
 export async function prepareContact(c: Context, b: Data): Promise<Prepared> {
@@ -42,8 +43,14 @@ export async function prepareBill(c: Context, b: Data): Promise<Prepared> {
 }
 
 export async function preparePayment(c: Context, b: Data): Promise<Prepared> {
+  const once = await newPayment(c.db, b)
   const p = await paymentStatements(c.db, who(c.actor), b)
-  return { id: p.id, kind: 'payment', statements: [periodOpen(date(b.date)), ...p.statements] }
+  return { id: p.id, kind: 'payment', statements: [periodOpen(date(b.date)), ...once, ...p.statements] }
+}
+
+export async function preparePaymentAllocation(c: Context, b: Data): Promise<Prepared> {
+  const { id, statements } = await paymentAllocationPlan(c, b)
+  return { id, kind: 'payment', statements }
 }
 
 export async function prepareInvoice(c: Context, b: Data): Promise<Prepared> {
@@ -51,6 +58,8 @@ export async function prepareInvoice(c: Context, b: Data): Promise<Prepared> {
   const p = await parseInvoice(c.db, time.body), kind = b.kind === 'credit' ? 'credit' : 'invoice'
   await assertOpen(c.db, p.issueDate)
   const id = uid(), revision = uid(), number = b.number ? text(b.number, 'Number', 40) : await nextNumber(c.db, kind)
+  const held = await one(c.db, 'SELECT id,kind,status FROM pt_invoices WHERE number = ?', number)
+  requireThat(!held, `${number} already exists as ${held?.status} ${held?.kind} ${held?.id}. Read it and compare before deciding.`, 409)
   let creditFor = null
   if (kind === 'credit') {
     const target = await invoice(c.db, text(b.creditFor, 'Invoice being credited'))
@@ -85,7 +94,7 @@ export async function prepareJournal(c: Context, b: Data): Promise<Prepared> {
   const day = date(b.date), memo = text(b.memo, 'Description', 500)
   await assertOpen(c.db, day)
   const lines = await parseLines(c.db, b.lines), id = uid(), revision = uid(), post = b.post === true
-  const statements = [periodOpen(day), ...entryStatements({ id, date: day, memo, sourceKind: 'manual', preparedBy: c.actor.email, preparedKind: 'import', revision, lines }, post ? c.actor.email : undefined),
+  const statements = [periodOpen(day), ...await newJournal(c.db, day, memo, lines), ...entryStatements({ id, date: day, memo, sourceKind: 'manual', preparedBy: c.actor.email, preparedKind: 'import', revision, lines }, post ? c.actor.email : undefined),
     audit(who(c.actor), post ? 'journal.post' : 'journal.draft', 'journal', id, { memo })]
   if (post) statements.push(approval(who(c.actor), 'journal', id, revision, 'integration.post', 'approved', 'Owner delegated posting to this scoped credential'))
   return { id, kind: 'journal', statements }

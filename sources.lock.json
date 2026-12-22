@@ -109,7 +109,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "d2485b2b6a3abfd0e5406cfb41f6fbe6e2e5e1f33905c2a2bde0a20cc3889b66",
+      "sha256": "6e34d708f728443a9087262f5689ceea13ccc0160aa9796c9094cf94649fa330",
       "executable": false
     },
     "base-copies.json": {
@@ -153,7 +153,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "efc9a2e8549a54daab0c739a813b654436b4da4a26fcfea653042897c54ef136",
+      "sha256": "2df960029c035edc34dc0e097a23d25eeb188281fe4d178fae0bc747bf7bfa66",
       "executable": false
     },
     "docs/backup.md": {
@@ -209,7 +209,7 @@
       "executable": false
     },
     "docs/integrations.md": {
-      "sha256": "4ba53b510fefe943a90f963aa9e6024564fb8b3ab6e0fafb7cdaa8e65c7bab2a",
+      "sha256": "a32649165e6166c7b8e79bda229dce72a8c892153bcbe580000ce176abb0e89d",
       "executable": false
     },
     "docs/journals.md": {
@@ -1405,7 +1405,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "d1945b6a9cdb9baa7af1517398d1e25fe2bce290f179e021394130ad5d192b24",
+      "sha256": "b3a655c37821ea3a97547e442b6a89b331ff3b84cd1c49800f36b096a8a3decb",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -4773,7 +4773,7 @@
       "executable": false
     },
     "src/pantry/agent-door/index.ts": {
-      "sha256": "30f44873054d0068cf1bde3412443d536d6e6beb874bc626a0cfeefb634ea31a",
+      "sha256": "1d4fda241c262cf287f239400ba4056f7d1849749956b618edcff341a52f0f88",
       "executable": false
     },
     "src/pantry/agent-door/investigation.ts": {
@@ -4797,7 +4797,7 @@
       "executable": false
     },
     "src/pantry/agent-door/recording.ts": {
-      "sha256": "7bbb2b923bc2f4e9c15a0d1748d289dadf99efd2477ea91e83b0bd6dc812950f",
+      "sha256": "4a63f486ef8ef9544d42aac3207e621de8d5c838a5610afb7da6f1597f6c6cab",
       "executable": false
     },
     "src/pantry/agent-door/setup-status.ts": {
@@ -4805,7 +4805,7 @@
       "executable": false
     },
     "src/pantry/agent-door/tools.ts": {
-      "sha256": "1c8f7cec9b53947d90cc61b0fac432414ffc192ff003494fdb110ccbe6a1599f",
+      "sha256": "782e946d7a3125ef10b2ccb7404a22539e0bc8ac8102423d015bd836f811cbbb",
       "executable": false
     },
     "src/pantry/allocation-dates.ts": {
@@ -5609,7 +5609,7 @@
       "executable": false
     },
     "src/pantry/integrations/openapi.ts": {
-      "sha256": "b9462e05ea866910f40a0f39a18e05dcd775d65329b209d10402286ba463575d",
+      "sha256": "8b749706345f1440178a3576e395d3bbcd91ec53eda9445b02eac20d1a0e5ad9",
       "executable": false
     },
     "src/pantry/integrations/payments.ts": {
@@ -5617,7 +5617,7 @@
       "executable": false
     },
     "src/pantry/integrations/postings.ts": {
-      "sha256": "fe9251f14e5e95f8b8e13aec83624ae7c6844f91c24e8cf4d1d1ca43e75a44b9",
+      "sha256": "f1f103fd76a043270e8e82016b8a8f73b885e3390eda1122b84d71eb61948235",
       "executable": false
     },
     "src/pantry/integrations/rate-limit.ts": {
@@ -5673,7 +5673,7 @@
       "executable": false
     },
     "src/pantry/integrations/routes.ts": {
-      "sha256": "a9eae828f912bd0fbb10f8d65125168647df870086bf2cfe83ba9060a1fbab9c",
+      "sha256": "1fde8e23c8e1ccd525987e1c2b9c103cd59d674884e84b21797e10dcc86d00e1",
       "executable": false
     },
     "src/pantry/invoice-documents.ts": {
@@ -6114,6 +6114,10 @@
     },
     "src/pantry/reminder-content.ts": {
       "sha256": "16f6a4b3389b860b40cf0baaa825d67b1aae142984995733fc1af12911b69e40",
+      "executable": false
+    },
+    "src/pantry/repeats.ts": {
+      "sha256": "7422ca1a778a8ef5830e6fb23dad7b8fa01f2fe300e52287ece965d24ab8d551",
       "executable": false
     },
     "src/pantry/report-delivery/authority.ts": {
@@ -7609,7 +7613,7 @@
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "88c5c3f5946cc1313a5a5eb598670cdff8061bf61e51803f0f8a0582acbeb2c0",
+      "sha256": "7c534fa02fea1b3e866c3529ed5d21f7318f9a278821908852bb3fa8d5c26ed5",
       "executable": false
     },
     "tests/api/business-installation.mjs": {

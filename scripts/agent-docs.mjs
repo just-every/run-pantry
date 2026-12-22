@@ -40,6 +40,12 @@ proposal tokens and sibling credentials keep their separate permissions.
    \`pantry.statement.import\` for evidence only. Read the statement with
    \`statements:read\` and add \`bank-lines:read\` and \`journals:read\` to see
    the line and posting IDs. Match those IDs and add only missing items.
+   Customers, invoices, credits and receipts from another billing tool enter
+   through a scoped [integration credential](/docs/integrations#bring-in-a-month-of-sales),
+   which the owner creates. That guide gives the order for a whole month.
+   \`pantry.receipt.reverse\` also corrects receipts recorded that way.
+   \`already_recorded\` means the books hold the same receipt or journal.
+   Read the existing record before deciding.
 3. Check differences before completing reconciliation. To correct the
    books, read the newest-first chain with \`reconciliations:read\`, undo the
    affected proofs and then undo the match. A linked reversal retains the

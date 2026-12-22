@@ -46,6 +46,14 @@ Sending the same key, operation and JSON body again returns the same record with
 
 Parallel copies of the same request create only one record. Failed writes do not claim the key. Successful keys are retained, so keep using the original key when checking whether an uncertain request succeeded. After a failure, read the error and current record before deciding what to send. Pantry does not schedule retries.
 
+A replacement credential starts with no keys. If you send earlier work again under a new key, Pantry checks the books and returns `409` naming the existing record in these cases:
+
+- An invoice or credit has the same `number`.
+- An unreversed payment has the same direction, contact, bank account, date, amount and `reference`. Equal parts of one transfer can still be recorded against different invoices or bills.
+- An unreversed manual journal has the same date, `memo` and lines.
+
+Read the named record, compare it and keep its ID. Pantry cannot recognize a payment without a reference or an invoice or credit without a number, so always send them. Give a genuinely separate payment its own reference and a separate journal its own memo.
+
 ## Read the books
 
 All paths below follow `/api/pantry/integration/v1/`. List responses contain the named array and `nextCursor`. Use `limit` up to `100`; when `nextCursor` is present, send it as `cursor` with the same filter to get the next page. Filters are exact matches, not searches. URL-encode their values.
@@ -100,6 +108,7 @@ Every POST below needs its own `Idempotency-Key`.
 | `documents` | `name`, `mediaType`, `base64`, `linkedKind` (for example `bill`), `linkedId`, `note` |
 | `bills/:id/readiness` | `received` and `readyToPay` booleans |
 | `payments` | `direction` (`received` or `paid`), `contactId`, `date`, `amount`, `bankAccountId`, `reference`, `allocations[{targetId, amount}]`; optional `method`, `memo`, `post: true` |
+| `payments/:id/allocations` | Nonempty `allocations[{targetId, amount}]`; optional `date` (default payment date), `post: true`. Applies money already recorded, such as an advance, under `payments:write` and `post`. |
 | `vendor-credits` | `vendorId`, `date`, `amount`, `reference`, `accountId`; optional `allocations[{targetId, amount}]`, `post: true` |
 | `vendor-credits/:id/allocations` | Nonempty `allocations[{targetId, amount}]`; optional `date` (default credit date), `post: true` |
 
@@ -111,7 +120,7 @@ Invoice creation also accepts the native INVOICE-010 and INVOICE-012 to INVOICE-
 
 `payments` always needs `payments:write` and `post`, even when the body omits `post`. `post: false` is refused because payments cannot be drafts. Use decimal strings for the payment and allocation amounts. A received payment allocates to issued invoices belonging to the customer; a paid payment allocates to posted bills belonging to the vendor. Allocations cannot exceed the payment or each item's open balance. Payment writes use Pantry's native balanced posting and locked-period checks. Successful writes and replays return the payment itself, including its allocations.
 
-Keep a stable reference such as the Stripe payment intent ID and keep the original idempotency key. If a response is lost, retry with that key and unchanged body, or find the payment through the exact `reference` filter and check its allocations. References are not unique; a reference lookup does not replace the idempotency key. Inspect all pages and verify the contact, amount and allocated invoice before adopting a recovered record.
+Keep a stable reference such as the Stripe payment intent ID and keep the original idempotency key. If a response is lost, retry with that key and unchanged body, or find the payment through the exact `reference` filter and check its allocations. Different payments may share a reference; a reference lookup does not replace the idempotency key. Inspect all pages and verify the contact, amount and allocated invoice before adopting a recovered record.
 
 Contact upserts remember the sibling's `externalId`. On the first upsert from a connection or replacement credential, Pantry links an existing contact with the same kind and exact name. Omitted email and payment terms stay as they are; an inactive contact waits for the owner to reactivate it.
 
@@ -214,6 +223,25 @@ Give the connection `payments:write` and `post`, along with the contact and invo
 ```
 
 The response includes the allocation. Read the invoice again to confirm its `open_cents` is zero. Stripe fees and payout reconciliation are separate accounting records; this receipt records the gross invoice payment.
+
+## Bring in a month of sales
+
+Use this order to carry invoices, receipts, card fees, refunds and credits from any billing tool. Carry the records yourself; the two tools do not need a connection. Build each idempotency key from the source record's own ID, such as `sales:payment:<id>`, so a later session sends the same key.
+
+The connection needs `contacts:write`, `invoices:write`, `payments:write`, `journals:write` and `post`. Refunds, returned payments, statements, matching and reconciliation use the [MCP agent door](/docs/agents) with its own grants. The owner sets up the accounts, including a bank account for card processor clearing, and any opening balances.
+
+1. Read `state` for account, tax-code and bank-account IDs. Send each customer with the source ID as `externalId`.
+2. Send each invoice with its original `number`, dates and tax. Compare `total_cents` with the source before continuing.
+3. Send each credit with `kind: "credit"`, its own `number` and `creditFor` set to the Pantry invoice ID.
+4. Send each receipt at its gross amount with the source payment ID as `reference`. Card receipts go to the clearing account and direct transfers to checking. Send an advance with no allocations and apply it later through `payments/:id/allocations`.
+5. For a card refund, first send a credit for the returned sale and its tax. Then record the refund against that credit with `pantry.refund.record`, from the clearing account.
+6. Send a journal for each processor fee, from clearing to fees, with the processor transaction ID in the `memo`. Send another for each payout, from clearing to checking, with the payout ID.
+7. Import the bank statement and the processor's balance activity with `pantry.statement.import`. Match their lines to the postings already sent, without creating a second fee or receipt, then complete each reconciliation.
+8. Compare open invoices with `pantry.receivables.aging`, cash with each statement, and revenue with the accrual profit and loss. The clearing balance should equal money the processor has not paid out. Explain each remaining difference by record.
+
+For a payment that later fails or is returned, use `pantry.receipt.reverse` with the return date. The invoice reopens. If the receipt is already matched, undo its reconciliation and match first.
+
+An item dated in a locked month returns `409`. Keep the lock. With the owner's agreement, date it on the first open day and put the original date in `memo`, or ask the owner to reopen the month. A new date is a new request, so give it a new key.
 
 ## Errors and connectivity
 

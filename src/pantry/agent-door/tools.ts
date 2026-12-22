@@ -23,6 +23,7 @@ const refusals = {
   native_denied: ['Pantry denied this operation.', 'Check the current role and account permissions.'],
   record_unavailable: ['The requested record is unavailable.', 'Check the record ID and read grant.'],
   period_locked: ['The accounting period is locked.', 'Ask the accountant how to record the correction in an open period.'],
+  already_recorded: ['The books already hold this record.', 'Read the existing record before deciding. Record separate money or work under its own reference or memo.'],
   books_conflict: ['The operation conflicts with the current books.', 'Read the latest balances and reconciliation evidence before proceeding.'],
   invalid_record: ['Pantry could not validate this record.', 'Check the dates, amounts and source references.'],
 }
@@ -32,8 +33,11 @@ export async function checked<T>(work: () => Promise<T>) {
     if (!(error instanceof Fault)) throw error
     const code = error.status === 403 ? 'native_denied' : error.status === 404 ? 'record_unavailable'
       : /locked/i.test(error.message) ? 'period_locked'
+      : /already records/.test(error.message) ? 'already_recorded'
       : error.status === 409 ? 'books_conflict' : 'invalid_record'
-    const [message, next] = refusals[code]
+    const [message, step] = refusals[code]
+    const held = code === 'already_recorded' && /^(Payment|Journal) ([\w-]+)/.exec(error.message)
+    const next = held ? `${step} It is pantry://${held[1].toLowerCase()}/${held[2]}.` : step
     throw new ToolRefusal(code, message, { next })
   }
 }
