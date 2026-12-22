@@ -390,6 +390,13 @@
       "clauses": ["PAN-12"]
     },
     {
+      "name": "pantry.balances.inspect",
+      "scope": "reports:inspect",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-12"]
+    },
+    {
       "name": "pantry.report.inspect",
       "scope": "reports:inspect",
       "readOnly": true,
@@ -458,6 +465,17 @@
     "pantry://statement/{id}",
     "pantry://journal/{id}"
   ],
+  "resourceGrants": {
+    "pantry://invoice/{id}": {"scope": "invoices:read", "for": "issued invoices and credits, and what each still has open"},
+    "pantry://payment/{id}": {"scope": "payments:read", "for": "receipts and payments, and the invoice each one paid"},
+    "pantry://refund/{id}": {"scope": "refunds:read", "for": "customer refunds and whether the money moved"},
+    "pantry://fee/{id}": {"scope": "fees:read", "for": "fees taken from a matched deposit"},
+    "pantry://bank-line/{id}": {"scope": "bank-lines:read", "for": "statement lines and the line IDs a bank match needs"},
+    "pantry://reconciliation/{id}": {"scope": "reconciliations:read", "for": "completed reconciliations and the IDs an undo needs"},
+    "pantry://period/{id}": {"scope": "periods:read", "for": "whether a month is open or locked"},
+    "pantry://statement/{id}": {"scope": "statements:read", "for": "imported statements, their balances and what still blocks reconciliation"},
+    "pantry://journal/{id}": {"scope": "journals:read", "for": "journal entries, and the posting IDs a bank match needs"}
+  },
   "witness": {"tool": "pantry.setup.status", "args": {}},
   "journey": [
     {
@@ -1208,6 +1226,12 @@
       "tool": "pantry.payables.aging",
       "args": {"asOf": "2026-10-31"},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "balances-inspect",
+      "tool": "pantry.balances.inspect",
+      "args": {"asOf": "2026-10-31"},
+      "expect": [{"class": "standard"}]
     },
     {
       "id": "report-inspect",

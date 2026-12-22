@@ -5,10 +5,20 @@ import { all, one } from '../db'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { closeStops, stopCount } from './close-stops'
 import { notCoveredNotice } from './costs'
+import { missingGrants, reads, type Grant } from './read-grants'
 import { id, month, readTool, reason, schema, writeTool, type Dispatch } from './tools'
 
+const routineNeeds: Grant[] = [{ scope: 'close:read', for: 'the month’s checks and tasks' }, { scope: 'close:task', for: 'recording a checklist task' }, reads.journal]
 const routineScopes = (granted: readonly string[]) =>
-  ['close:read', 'close:task', 'close:routine', 'journals:read'].every(scope => granted.includes(scope))
+  ['close:routine', ...routineNeeds.map(need => need.scope)].every(scope => granted.includes(scope))
+
+/** What the listed stops need read. Only checks the answer already shows decide this. */
+function stopReads(stops: Data[], checks: Data[]) {
+  const kinds = new Set(stops.flatMap(stop => stop.items.map((item: Data) => item.kind)))
+  return [...(kinds.has('bank-account') ? ['statement', 'bank-line'] as const : []),
+    ...(kinds.has('bank-account') || kinds.has('journal') || checks.some(check => check.waiting) ? ['journal'] as const : []),
+    ...(kinds.has('card-sale') ? [{ scope: 'card-sales:read', for: 'the date, amount and reason of each card sale' }] : [])]
+}
 
 export function closingTools(dispatch: Dispatch) {
   return [
@@ -29,8 +39,8 @@ export function closingTools(dispatch: Dispatch) {
       }))
       const citations = tasks.reduce((n: number, t: Data) => n + (t.routine ? t.routine.entries.length + t.routine.priorEntries.length : 0), 0)
       const stops = await closeStops(db, s, scopes), abroad = await notRevalued(db, b.period)
-      const otherCurrencies = abroad.open ? { otherCurrencies: { ...abroad, ...(abroad.notRevalued && s.status !== 'locked' ? { next: 'Bills or sales in another currency are open at month end at their old rates. Revalue each currency with pantry.currency.revalue before the lock.' } : {}) } } : {}
-      return { result: { status: s.status, ready: s.ready, stops, checks, tasks, ...otherCurrencies, ...await notCoveredNotice(db, s.start, s.end) }, count: checks.length + tasks.length + citations + stopCount(stops) }
+      const otherCurrencies = abroad.open ? { otherCurrencies: { ...abroad, ...(abroad.notRevalued && s.status !== 'locked' ? { next: 'Bills or sales in another currency are open at month end at their old rates. Once the month’s statements are matched and their payments recorded, revalue each currency with pantry.currency.revalue, before the lock.' } : {}) } } : {}
+      return { result: { status: s.status, ready: s.ready, stops, checks, tasks, ...otherCurrencies, ...await notCoveredNotice(db, s.start, s.end), ...missingGrants(scopes, stopReads(stops, checks)) }, count: checks.length + tasks.length + citations + stopCount(stops) }
     }),
     writeTool(dispatch, {
       name: 'close.prepare', scope: 'close:prepare', clause: 'PAN-13', title: 'Prepare a month checklist',
@@ -56,7 +66,7 @@ export function closingTools(dispatch: Dispatch) {
       description: 'Inspect with close:read, close:task and journals:read. Verify the routine finding, cite a current entry and include the exact evidence and revision. No judgment, approval or lock.',
       // One closed object: the finding is recorded exactly as cited.
       input: schema({ check: schema({ period: month, id, revision: id, evidence: id, entryId: id, note: reason }) }),
-      command: recordRoutine, authorized: routineScopes, receipt: row => row,
+      command: recordRoutine, alsoNeeds: routineNeeds, receipt: row => row,
       async inspect(db, b) {
         const body = await routinePlan(db, b.check, 'close:routine')
         const { task, entryId, note } = body

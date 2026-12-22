@@ -11,8 +11,10 @@ import { agentSettings } from '../questions/store'
 import { creditRefunds, depositFees } from '../deposit-evidence'
 import { link, scopes, statementEvidence } from './invoice-evidence'
 import { payablesAging, receivablesAging } from './aging'
+import { balances } from './balances'
 import { cardSalesNotice } from './card-sales'
 import { notCoveredNotice } from './costs'
+import { missingGrants } from './read-grants'
 import { day, id, month, readTool, schema } from './tools'
 
 export const investigationTools = [
@@ -40,7 +42,8 @@ export const investigationTools = [
       row.open_cents = await openBalance(db, 'bill', row.id, row.total_cents, b.asOf)
     }
     return { result: { issues, sales, ...(granted.includes('bills:record') ? { bills } : {}),
-      ...(b.asOf >= start ? await notCoveredNotice(db, start, end < b.asOf ? end : b.asOf) : {}) }, count: issues.length + sales.length + bills.length }
+      ...(b.asOf >= start ? await notCoveredNotice(db, start, end < b.asOf ? end : b.asOf) : {}),
+      ...missingGrants(granted, ['invoice', 'bank-line', 'journal', 'payment', 'statement', { scope: 'bills:record', for: 'the month’s posted bills. It also records bills' }]) }, count: issues.length + sales.length + bills.length }
   }),
   readTool({
     name: 'statement.inspect', scope: 'statements:read', clause: 'PAN-09', title: 'Inspect reconciliation evidence',
@@ -48,11 +51,11 @@ export const investigationTools = [
     input: schema({ id }),
   }, async (b, { db, scopes }) => {
     const result = await statementEvidence(db, b.id, scopes)
-    return { result, count: 1 + result.lines.length + result.postings.length }
+    return { result: { ...result, ...missingGrants(scopes, ['bank-line', 'journal', 'reconciliation']) }, count: 1 + result.lines.length + result.postings.length }
   }),
   readTool({
     name: 'books.inspect', scope: 'books:inspect', clause: 'PAN-15', title: 'Find accounting records',
-    description: 'List the chart, sales tax, VAT and GST codes, masked bank accounts and statement IDs for investigation. today is the date in the company’s own timeZone, which due and overdue follow. cardSalesNotInBooks appears only when Stripe sales, refunds or disputes wait to be booked: amounts are minor units, and next says what to do. cardSalesBookedTwice appears only when a recorded entry repeats one Pantry booked from Stripe. No routing numbers or customer data.',
+    description: 'List the chart, sales tax, VAT and GST codes, masked bank accounts and statement IDs for investigation. pantry.balances.inspect gives every account’s balance in one call. today is the date in the company’s own timeZone, which due and overdue follow. cardSalesNotInBooks appears only when Stripe sales, refunds or disputes wait to be booked: amounts are minor units, and next says what to do. cardSalesBookedTwice appears only when a recorded entry repeats one Pantry booked from Stripe. No routing numbers or customer data.',
     input: schema({}),
   }, async (_, { db }) => {
     const accounts = await all(db, 'SELECT id,code,name,type,subtype FROM pt_accounts WHERE active=1 ORDER BY code')
@@ -84,9 +87,10 @@ export const investigationTools = [
   }),
   receivablesAging,
   payablesAging,
+  balances,
   readTool({
     name: 'report.inspect', scope: 'reports:inspect', clause: 'PAN-12', title: 'Trace a posted figure',
-    description: 'Read a cash or accrual profit-and-loss or balance-sheet figure and its posted sources. Use net-income, assets or a ledger account ID. notCovered appears beside a profit-and-loss figure only when something is known to be missing from it: statement lines not in the books, accounts without a statement, a month of sales without costs, or a monthly cost that stopped. Say so wherever you give the profit, and follow its next. Links require the corresponding record grant.',
+    description: 'Read a cash or accrual profit-and-loss or balance-sheet figure and its posted sources. Use net-income, assets or a ledger account ID. notCovered appears beside a profit-and-loss figure only when something is known to be missing from it: statement lines not in the books, accounts without a statement, a month of sales without costs, or a monthly cost that stopped. Say so wherever you give the profit, and follow its next. Links require the corresponding record grant. For the balance of every account use pantry.balances.inspect, one call for the whole chart.',
     input: schema({ report: { enum: ['profit-and-loss', 'balance-sheet'] }, line: id, from: day, to: day, basis: { enum: ['cash', 'accrual'] } }),
   }, async (b, { db, scopes: granted }) => {
     const entity = await requireEntity(db)
@@ -110,6 +114,7 @@ export const investigationTools = [
       return { date: r.date, amount: r.amount, account: r.account.code, links }
     })
     return { result: { figure: detail.figure, total: detail.total, ties: detail.ties, currency: entity.book_currency,
-      ...(b.report === 'profit-and-loss' ? await notCoveredNotice(db, b.from, b.to) : {}), rows }, count: rows.length }
+      ...(b.report === 'profit-and-loss' ? await notCoveredNotice(db, b.from, b.to) : {}), rows,
+      ...missingGrants(granted, ['journal', 'bank-line', 'invoice', 'payment', 'refund', 'fee']) }, count: rows.length }
   }),
 ]

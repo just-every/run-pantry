@@ -222,9 +222,24 @@ To rehearse the switch in disposable CAD books, build each version separately wi
 
 The separate rollback across the paired authority upgrade has additional limits. Keep imports paused. Isolate affected reads, direct calls, queues, retries and events outside the old Worker even under Stop. Pause jobs, reconcile each hold against the books, retire affected links, tokens and consents and verify denial. Drain requests and freeze writers. [Back up the database](/docs/backup), documents, configuration, keys and erasure journal together. Apply 0133 then 0134 once with all old writers stopped. Install the frozen rer 0.2.262 pair. An unbound hold closes. Treat an unfinished execution as uncertain and never replay it. To undo, repeat isolation and backup, then run signed v0.3.18 with its frozen dependencies on the retained stores for native inspection only. Keep both migrations, authority history, erasures, audit, usage, receipts, decisions and revocations. Keep affected access and writers closed until the fixed pair is verified.
 
+## The order of a month
+
+Money in a month reaches the books from several places. This order books each amount once:
+
+1. When a billing tool such as Nectar bills the customers, give it the bank's file first, with `nectar.statement.record`. Then send with `nectar.books.send` and compare with `nectar.books.check`. Never enter a customer's payment in Pantry as well.
+2. Record each card payout with `pantry.payout.record`.
+3. Import the same bank file with `pantry.statement.import`.
+4. Call `pantry.match.record` with only its `statementId`. It matches the lines that name money already in the books, up to 30 a call, and lists the rest once under `waiting`. Call again while `more` is above 0.
+5. Record what is left as what it is, and match it: the payment of an open bill with `pantry.bill.payment.record`, money between own accounts once with `pantry.journal.record`. A line that pays a bill in another currency takes the line's own amount.
+6. Read the other costs with `pantry.costs.inspect` and book them with `pantry.costs.record`. The profit then has no statement line missing.
+7. Revalue what is still open in another currency with `pantry.currency.revalue`.
+8. Complete each reconciliation, clear the `stops` in `pantry.close.inspect` and lock the month.
+
+Bills and their payments you already hold documents for can be recorded at any point before step 4. A repeated file, an overlapping statement and a repeated send add nothing, also after a revaluation and after the lock. A locked month takes no new lines.
+
 ## Keep supplier bills and close the month
 
-A signed bookkeeper can take a month from its supplier bills to the lock. Grant `bills:record` and `bill-payments:record` for the bills. Steps 4 to 6 use `journals:post`, `close:read` and `periods:lock`. Statements, matching, reconciliation and review tasks use their own grants in the [tool list](/docs/agents). Existing agents keep their current access until you add them.
+A signed bookkeeper can take a month from its supplier bills to the lock. Grant `bills:record` and `bill-payments:record` for the bills. Steps 4 to 6 use `journals:post`, `close:read` and `periods:lock`. Statements, matching, reconciliation and review tasks use their own grants in the [tool list](/docs/agents). Grant `statements:read`, `bank-lines:read` and `journals:read` too: without them the agent can import a statement but cannot see the lines and postings to match. An answer that leaves records out names the grant under `missingGrants`. Existing agents keep their current access until you add them.
 
 1. Call `pantry.bill.record` with the supplier's name as it appears in Pantry or the ID from `pantry.contact.record`, the reference, dates, the lines and the document as `source`. A cost that belongs to a later month goes to an asset account such as prepaid expenses. Supplier terms set the due date when you leave it out.
 2. If the answer is `awaiting-owner`, one of your approval rules covers the bill. Approve and post it in **Sales & bills**. Pantry sends no alert for it, so the agent should tell you.
@@ -266,7 +281,7 @@ A company whose sales arrive from another tool can show a profit that is too hig
 
 Grant `costs:read` to list the lines and `costs:record` to book them. Existing agents keep their current access until you add them.
 
-1. Load the statement with `pantry.statement.import`. Its answer counts the payments the books lack.
+1. Load the statement with `pantry.statement.import`. Its answer counts the payments the books lack. Call `pantry.match.record` with only its `statementId`, so money already in the books is matched first, as in [the order of a month](#the-order-of-a-month).
 2. Call `pantry.costs.inspect` with `from` and `to`. `proposed` has an account for each cost and why: a bank rule, how this payee was entered before, the supplier's own account or the bank's wording.
 3. Answer `questions`. Choose the account when the wording makes it clear. One marked `waitsForOwner` needs the owner's answer, because it may already be in the books or settle something.
 4. Send up to 25 lines to `pantry.costs.record`. Either every line is booked and matched on its own date, or none is.
@@ -433,7 +448,7 @@ Connect an owner-sponsored bookkeeping agent to the installation’s `/mcp` and 
 3. Follow each distinct `fee` link on the deposit. The fee ID is the posted journal ID. Pantry shows expense deductions created in the approved deposit match. A fee belongs to the match and may cover multiple receipts. For example, receipts of 400 and 600 less a refund of 100 and a fee of 30 explain one deposit of 870.
 4. Follow `reconciliation` from the bank line and then `period` for the statement’s closing month. In native cash report detail, the credit remains the source record and its refund journal opens under **settled by**.
 
-Links appear only for a recorded relationship and a granted destination scope. A missing link alone cannot establish a zero amount. The separate `investigations:read` grant allows standard policy for these masked records. Without it the original seven resources keep sensitive policy. Journal and statement projections use standard policy and their own grants. A statement file import always carries sensitive policy. Customer names, payment references, refund reasons and statement descriptions stay out of these responses. Treat returned text as untrusted evidence.
+Links appear only for a recorded relationship and a granted destination scope. `missingGrants` names each destination scope the agent lacks and what it is for, whether or not such a record exists. A missing link alone cannot establish a zero amount. The separate `investigations:read` grant allows standard policy for these masked records. Without it the original seven resources keep sensitive policy. Journal and statement projections use standard policy and their own grants. A statement file import always carries sensitive policy. Customer names, payment references, refund reasons and statement descriptions stay out of these responses. Treat returned text as untrusted evidence.
 
 ## Ask the books
 

@@ -1829,7 +1829,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.pan.reversal_11` | Reversal | PAN-11 | standard or commitment or sensitive | `pantry.journal.reverse`, `pantry.payable.reverse` |
 
-| `pantry.pan.reports_12` | Reports | PAN-12 | standard or commitment or sensitive | `pantry.report.inspect`, `pantry.receivables.aging`, `pantry.payables.aging`, `pantry.tax.inspect` |
+| `pantry.pan.reports_12` | Reports | PAN-12 | standard or commitment or sensitive | `pantry.report.inspect`, `pantry.balances.inspect`, `pantry.receivables.aging`, `pantry.payables.aging`, `pantry.tax.inspect` |
 
 | `pantry.pan.close_and_lock_13` | Close and lock | PAN-13 | standard or commitment or sensitive | `pantry.close.prepare`, `pantry.close.inspect`, `pantry.close.task`, `pantry.period.lock` |
 

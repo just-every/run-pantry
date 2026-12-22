@@ -118,7 +118,7 @@ export async function cashFlowAuthority(t) {
   const reports = await accessToken(company, { scope: 'reports:inspect' })
   const discover = async bearer => (await mcp('tools/list', {}, bearer)).value.result.tools.map(tool => tool.name)
   assert.deepEqual(await discover(grant), [name])
-  assert.deepEqual(await discover(reports), ['pantry.report.inspect'])
+  assert.deepEqual(await discover(reports), ['pantry.balances.inspect', 'pantry.report.inspect'])
   assert.deepEqual((await mcp('resources/templates/list', {}, grant)).value.result.resourceTemplates, [])
   const denied = await call(interval, reports)
   assert.equal(denied.status, 403)

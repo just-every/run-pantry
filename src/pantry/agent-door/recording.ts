@@ -63,7 +63,7 @@ export function recordingTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       name: 'receipt.reverse', scope: 'receipts:reverse', clause: 'PAN-06', title: 'Correct an outside receipt',
       description: 'Reverse an unmatched receipt recorded through this door or an integration credential by payment ID, such as a returned payment. Reopens the invoice and retains both entries. No funds move.',
-      input: schema({ paymentId: id, date: day, reason }), financial: true, command: journalCommands['journal.reverse'],
+      input: schema({ paymentId: id, date: day, reason }), evidence: ['invoice', 'payment'], financial: true, command: journalCommands['journal.reverse'],
       resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
         const payment = await one(db, `SELECT p.journal_id,p.payment_date,p.amount_cents,p.reversal_id FROM pt_payments p
@@ -139,7 +139,7 @@ export function recordingTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       name: 'journal.reverse', scope: 'journals:reverse', clause: 'PAN-11', title: 'Reverse a manual posting',
       description: 'Correct a posted manual journal, or the entry pantry.payout.record made for a payout, an open dispute or a line settled to an account, by linking a dated reversal. Never edits the original. A payout line then waits again.',
-      input: schema({ id, date: day, memo: reason }), financial: true, command: journalCommands['journal.reverse'],
+      input: schema({ id, date: day, memo: reason }), evidence: ['journal'], financial: true, command: journalCommands['journal.reverse'],
       resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
         const original = await entry(db, b.id)

@@ -66,7 +66,7 @@ export type Plan = Awaited<ReturnType<typeof planPayout>>
 /** A sale somebody may already have typed, named beside the line that waits for its sale. */
 async function typedAlready(db: D1Database, l: PayoutLine) {
   const typed = await lookalikes(db, { payout_bank_account_id: null }, { id: l.id, type: 'charge', event_date: l.date, amount_cents: l.gross, net_cents: net(l) })
-  return typed.length ? ` Already in the books for the same amount: ${named(typed)}. If that is this sale, reverse it before this line is settled.` : ''
+  return typed.length ? ` Already in the books for the same amount: ${named(typed)}. If that is this sale, give its receiptId to pantry.payout.resolve and book nothing new. An entry that is no receipt is reversed first.` : ''
 }
 
 /** What this call settles or newly names. `post` returns what each match became, so later lines see it. */

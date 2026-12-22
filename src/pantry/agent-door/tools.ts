@@ -10,6 +10,7 @@ import { one } from '../db'
 import { CurrencyRefusal } from '../currency/foreign'
 import { requireEntity } from '../settings'
 import { bookkeeper, rehearse, requireDelegation } from './authority'
+import { askFor, missingGrants, namingGrants, reads, type Grant, type Kind } from './read-grants'
 
 export const id = { type: 'string', minLength: 1, maxLength: 200 }
 export const day = { type: 'string', format: 'date' }
@@ -144,16 +145,22 @@ type Write = Definition & {
   money?: boolean
   steps?: NextStep[]
   inspect(db: D1Database, args: Data, ctx: ToolContext): Promise<Effect>
-  authorized?(scopes: readonly string[]): boolean
+  /** Grants this call needs beside its own scope. */
+  alsoNeeds?: Grant[]
   /** Refuses a copy of work the books already hold, once policy allows the write. */
   repeats?(db: D1Database, body: Data): Promise<unknown>
   receipt?(row: Data): Data
-  resource?: { scope: string; kind: string }
+  resource?: { scope: string; kind: Kind }
+  /** The reads that give the IDs this call takes and what a refusal turns on. A refusal names the ones the grant lacks. */
+  evidence?: Kind[]
+  /** The reads the step after this one needs. The answer names the ones the grant lacks. */
+  nextReads?: Kind[]
 }
 
 export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
   const { command } = def, valued = def.money ? 'money' : def.financial ? 'commitment' : null
-  const prepare = async (b: Data, ctx: ToolContext) => checked(async () => {
+  const grants = (kinds: Kind[]) => kinds.map(kind => reads[kind].scope).join(', ')
+  const prepare = async (b: Data, ctx: ToolContext) => namingGrants(ctx.scopes, def.evidence ?? [], () => checked(async () => {
     const { db } = ctx
     const watermark = (await one(db, 'SELECT coalesce(max(rowid),0) AS n FROM pt_audit'))!.n
     requireDelegation(ctx, command.need)
@@ -176,15 +183,17 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
       // Decision facts use cents. The owner summary formats currency units.
       ...(valued ? { amount: { value: effect.value! / 100, currency } } : {}),
     } }
-  }, def.steps)
+  }, def.steps))
   // Each request constructs its own registry. The shared door reclassifies
   // held work and compares the full summary before calling run.
   const plans = new WeakMap<Data, Awaited<ReturnType<typeof prepare>>>()
   return defineTool({
-    ...base(def), readOnly: false, classes: valued ? ['standard', valued] : def.statement ? ['standard', 'sensitive'] : def.external ? ['standard', 'external'] : ['standard'],
+    ...base(def), description: def.description + (def.evidence ? ` Read its evidence with ${grants(def.evidence)}.` : '') + (def.nextReads ? ` The next step needs ${grants(def.nextReads)}.` : ''),
+    readOnly: false, classes: valued ? ['standard', valued] : def.statement ? ['standard', 'sensitive'] : def.external ? ['standard', 'external'] : ['standard'],
     async classify(b, ctx, completed) {
-      if (def.authorized && !def.authorized(ctx.scopes)) {
-        throw new ToolRefusal('native_denied', refusals.native_denied[0], { next: refusals.native_denied[1] })
+      const lacking = missingGrants(ctx.scopes, def.alsoNeeds ?? [])
+      if (lacking.missingGrants) {
+        throw new ToolRefusal('native_denied', refusals.native_denied[0], { next: askFor(lacking.missingGrants), ...lacking })
       }
       if (completed) {
         // A completed write replays its original links. Do not disclose a link
@@ -209,12 +218,13 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
       const { body, watermark } = plan
       const actor = bookkeeper(ctx, command.need, dispatch.seq, watermark)
       must(actor, command.need)
-      const row = await checked(async () => {
+      const row = await namingGrants(ctx.scopes, def.evidence ?? [], () => checked(async () => {
         await def.repeats?.(ctx.db, body)
         return command.run({ db: ctx.db, actor, env: dispatch.env, request: dispatch.request }, body)
-      }, def.steps)
-      const result = def.receipt ? def.receipt(row) : { id: row.id }
+      }, def.steps))
       const resource = def.resource
+      const result: Data = { ...(def.receipt ? def.receipt(row) : { id: row.id }),
+        ...missingGrants(ctx.scopes, [...(resource ? [resource.kind] : []), ...(def.nextReads ?? [])]) }
       const resources = resource && ctx.scopes.includes(resource.scope)
         ? [{ uri: 'pantry://' + resource.kind + '/' + encodeURIComponent(result.id), name: resource.kind }] : []
       return { result, resources }

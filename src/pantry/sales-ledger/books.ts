@@ -18,7 +18,7 @@ export async function books(db: D1Database) {
 export type Books = Awaited<ReturnType<typeof books>>
 
 export const publicBooks = (b: Books) => ({ shape: 'sales-ledger/1', currency: b.currency, booksStart: b.booksStart, closedMonths: b.closed.map(p => p.id),
-  incomeAccounts: b.choices.income, bankAccounts: b.choices.bank.map(({ clearing: _, ...account }) => account), badDebtAccounts: b.choices.badDebts, exchangeAccounts: b.choices.exchange, feeAccounts: b.choices.fees,
+  incomeAccounts: b.choices.income, bankAccounts: b.choices.bank.map(({ clearing, ...account }) => clearing ? { ...account, clearing: true } : account), badDebtAccounts: b.choices.badDebts, exchangeAccounts: b.choices.exchange, feeAccounts: b.choices.fees,
   taxCodes: b.codes.map(c => ({ id: c.id, name: c.name, country: c.country ?? 'US', tax: c.tax_name ?? 'sales tax', treatment: c.treatment ?? 'standard', rate: String((c.treatment === 'reverse-charge' ? 0 : c.rate_milli_percent) / 1000), ...(c.state ? { state: c.state } : {}) })) })
 
 const LABEL = { income: 'income account', bank: 'bank account', badDebts: 'bad debts account', exchange: 'account for exchange gains and losses', fees: 'account for bank fees' }

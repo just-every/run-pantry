@@ -19,7 +19,8 @@ export async function notCoveredNotice(db: D1Database, from: string, to: string)
   if (!n) return {}
   const next = []
   if (n.out.count) next.push(`${many(n.out.count, 'payment')} on the statements ${n.out.count === 1 ? 'is' : 'are'} not in the books. Not every one has to be a cost: pantry.costs.inspect for these dates tells costs from transfers, card settlements and paid bills and proposes accounts, and pantry.costs.record books them in one call.`)
-  if (n.into.count) next.push('Record or match the money received with pantry.receipt.record and pantry.match.record. A transfer from an own account is no income.')
+  if (n.into.count) next.push('Match the money received before recording any of it. Money a billing tool such as Nectar billed is recorded there and sent here; anything else that stays unmatched with pantry.receipt.record and pantry.match.record. A transfer from an own account is no income.')
+  if (n.out.count || n.into.count) next.unshift('First call pantry.match.record with only the statementId of each loaded statement: it takes the money the books already hold.')
   if (n.gaps.length) next.push('Ask the owner for the missing statements and load them with pantry.statement.import. Costs paid from those accounts can be missing until then.')
   if (n.noAccount) next.push('No bank or card account is set up, so no statement can show what is missing. Add one with pantry.bank_account.record and load its statement.')
   if (n.gone.length || n.withoutCosts.length && !n.out.count && !n.gaps.length && !n.noAccount) next.push('Ask the owner whether the cost was paid another way, is still unpaid or has ended.')
@@ -37,7 +38,7 @@ export async function notCoveredNotice(db: D1Database, from: string, to: string)
 /** What an import leaves to do, for the tool that loaded it. */
 export async function importedCosts(db: D1Database, from: string, to: string): Promise<Data> {
   const n = await notCovered(db, { from, to })
-  return n?.out.count ? { moneyOutNotInBooks: { ...n.out, next: 'Read these lines with pantry.costs.inspect for the statement’s dates, then book the costs in one call with pantry.costs.record.' } } : {}
+  return n?.out.count ? { moneyOutNotInBooks: { ...n.out, next: 'First call pantry.match.record with only this statementId. Then read what is left with pantry.costs.inspect for the statement’s dates and book the costs in one call with pantry.costs.record.' } } : {}
 }
 
 const instead: Record<string, string> = {
@@ -92,7 +93,7 @@ export const costsInspect = readTool({
     ...(questions.length ? { accounts: accounts.map(a => ({ accountId: a.id, account: a.code + ' ' + a.name })) } : {}),
     ...(vat.length && proposed.length + questions.length ? { tax: 'These amounts include any VAT or GST. Where the company reclaims it, enter the supplier’s bill with pantry.bill.record and its tax code, record its payment and match that instead.' } : {}),
     ...await notCoveredNotice(db, span.from, span.to),
-    next: items.length ? (items.length > LIST ? 'This is the earliest part. Read shorter dates for the rest. ' : '') + `Book proposed, and the questions you can answer, with pantry.costs.record, up to ${BATCH} lines a call. Follow next on each of notCosts. pantry.statement.inspect gives the journal line IDs a match needs.`
+    next: items.length ? (items.length > LIST ? 'This is the earliest part. Read shorter dates for the rest. ' : '') + (items.some(i => i.kind === 'recorded') ? 'First call pantry.match.record with only the statementId: some of these lines are already in the books. ' : '') + `Book proposed, and the questions you can answer, with pantry.costs.record, up to ${BATCH} lines a call. Follow next on each of notCosts. pantry.statement.inspect gives the journal line IDs a match needs.`
       : 'No statement line in these dates is missing a cost. notCovered, when present, names dates without a statement.' } }
 })
 

@@ -1,5 +1,6 @@
 // Bank statement files: CSV exports with a header row, and OFX 1.x (SGML) or 2.x
 // (XML) downloads. Parsing is exact; anything unrecognised is refused, never guessed.
+import { homeCurrency } from '../money'
 import { cents, requireThat, Fault } from './core'
 
 export type ParsedLine = { date: string; amount: number; description: string; reference: string; fitid?: string }
@@ -36,34 +37,54 @@ export function usDate(value: string, label: string) {
   const v = value.trim()
   let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v)
   const iso = m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
-  requireThat(iso && new Date(iso + 'T00:00:00Z').toISOString().slice(0, 10) === iso, `${label}: "${v}" is not a date (MM/DD/YYYY or YYYY-MM-DD)`)
+  requireThat(realDay(iso), `${label}: "${v}" is not a date (MM/DD/YYYY or YYYY-MM-DD)`)
   return iso
+}
+const realDay = (iso: string) => { const day = new Date(iso + 'T00:00:00Z'); return !!iso && !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === iso }
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+/** Every date in one file is written the same way round. A day above 12 shows which; otherwise the books' country does. */
+function bankDates(values: string[], usual: 'DMY' | 'MDY') {
+  const parts = values.map(v => /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/.exec(v.trim())), over = (n: 1 | 2) => parts.some(p => p && Number(p[n]) > 12)
+  requireThat(!over(1) || !over(2), 'Some dates in this file only read day first and others only month first. Write them YYYY-MM-DD')
+  const dayFirst = over(1) || !over(2) && usual === 'DMY', year = (y: string) => y.length === 2 ? '20' + y : y
+  return values.map((value, i) => {
+    const v = value.trim(), p = parts[i], named = /^(\d{1,2})[ -]([a-z]{3})[a-z]*[ -](\d{4}|\d{2})$/i.exec(v)
+    const [y, m, d] = p ? [year(p[3]), dayFirst ? p[2] : p[1], dayFirst ? p[1] : p[2]] : named ? [year(named[3]), String(MONTHS.indexOf(named[2].toLowerCase()) + 1), named[1]] : ['', '', '']
+    const iso = y ? `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''
+    requireThat(realDay(iso), `Row ${i + 2}: "${v}" is not a date (${dayFirst ? 'DD/MM/YYYY' : 'MM/DD/YYYY'}, 31 Aug 2026 or YYYY-MM-DD)`)
+    return iso
+  })
 }
 
 const HEADERS = {
   date: ['date', 'posting date', 'posted date', 'transaction date'],
-  description: ['description', 'payee', 'name', 'memo'],
-  amount: ['amount'],
-  debit: ['debit', 'withdrawal', 'withdrawals'],
-  credit: ['credit', 'deposit', 'deposits'],
+  description: ['description', 'transaction description', 'payee', 'name', 'counter party', 'memo'],
+  amount: ['amount', 'value'],
+  debit: ['debit', 'debit amount', 'withdrawal', 'withdrawals', 'paid out', 'money out'],
+  credit: ['credit', 'credit amount', 'deposit', 'deposits', 'paid in', 'money in'],
   reference: ['check or slip #', 'check number', 'reference', 'ref', 'check #'],
 }
 
 export function parseCsvStatement(source: string): ParsedStatement {
+  // The order of the company's own banks, used only when no date in the file settles it.
+  const usual = ['USD', 'CAD'].includes(homeCurrency()) ? 'MDY' : 'DMY'
   const rows = csvRows(source)
   requireThat(rows.length >= 2, 'The CSV file has no transactions')
-  const head = rows[0].map(h => h.trim().toLowerCase())
+  // "Amount (GBP)" and "Paid in £" are the same columns as without their currency.
+  const head = rows[0].map(h => h.trim().toLowerCase().replace(/\s*(\([a-z£$€]+\)|[£$€])$/, ''))
   const find = (names: string[]) => head.findIndex(h => names.includes(h))
   const col = { date: find(HEADERS.date), description: find(HEADERS.description), amount: find(HEADERS.amount), debit: find(HEADERS.debit), credit: find(HEADERS.credit), reference: find(HEADERS.reference) }
   if (col.date < 0 || col.description < 0 || (col.amount < 0 && (col.debit < 0 || col.credit < 0)))
-    throw new Fault(400, `Unrecognized statement columns (${rows[0].join(', ')}). Pantry reads a header with a date (Date, Posting Date), a description (Description, Payee) and either Amount or Debit and Credit columns.`)
+    throw new Fault(400, `Unrecognized statement columns (${rows[0].join(', ')}). Pantry reads a header with a date (Date, Posting Date), a description (Description, Payee) and either Amount or Debit and Credit columns, also as Paid out and Paid in.`)
+  const dates = bankDates(rows.slice(1).map(r => r[col.date] ?? ''), usual), plain = (value: string) => value?.trim().replace(/^(-?)£/, '$1')
   const lines = rows.slice(1).map((r, i) => {
     const label = `Row ${i + 2}`
     const amount = col.amount >= 0
-      ? cents(r[col.amount], `${label} amount`, { signed: true })
-      : (r[col.credit]?.trim() ? cents(r[col.credit], `${label} credit`) : 0) - (r[col.debit]?.trim() ? cents(r[col.debit], `${label} debit`) : 0)
+      ? cents(plain(r[col.amount]), `${label} amount`, { signed: true })
+      : (r[col.credit]?.trim() ? cents(plain(r[col.credit]), `${label} credit`) : 0) - (r[col.debit]?.trim() ? cents(plain(r[col.debit]), `${label} debit`) : 0)
     requireThat(amount !== 0, `${label}: amount is zero`)
-    return { date: usDate(r[col.date] ?? '', label), amount, description: (r[col.description] ?? '').trim() || '(no description)', reference: col.reference >= 0 ? (r[col.reference] ?? '').trim() : '' }
+    return { date: dates[i], amount, description: (r[col.description] ?? '').trim() || '(no description)', reference: col.reference >= 0 ? (r[col.reference] ?? '').trim() : '' }
   })
   return { format: 'csv', lines }
 }

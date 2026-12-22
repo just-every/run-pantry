@@ -15,8 +15,9 @@ import { everydayRepeats } from './everyday-repeats.mjs'
 import { australianQuarter, invoiceSending, irishQuarter, newZealandQuarter } from './vat-quarter.mjs'
 import { givenByHand } from './given-by-hand.mjs'
 import { coursePayoutMonth, shopPayoutMonth } from './payout-months.mjs'
-import { twoToolsMonth } from './two-tools-month.mjs'
+import { bankFileTwice, twoToolsMonth } from './two-tools-month.mjs'
 import { missingCostsMonth, missingCostsOnce } from './missing-costs-month.mjs'
+import { joinedMonth } from './joined-month.mjs'
 import { bookedOnce, ownConnectionOnce } from './booked-once.mjs'
 import { projectionBills,projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
 import { projectionScope, projectionDecisions, projectionErasure } from './mcp-projection-authority.mjs'
@@ -41,6 +42,7 @@ import prepare from './bookkeeping-fixtures.mjs'
 import { standingScenario } from './standing-journey.mjs'
 import { books } from './harness.mjs'
 import { firstMonth } from './first-month.mjs'
+import { publishedGrants } from './published-grants.mjs'
 import { routineJourneys } from './close-routine.mjs'
 import { packetJourneys } from './close-packet.mjs'
 import { currencyJourneys } from './close-packet-currency.mjs'
@@ -265,7 +267,9 @@ async function autonomous(t) {
   const old = await accessToken(company, { scope: 'invoices:read' })
   assert.equal(error(await mcp('resources/read', { uri }, old)).code, 'policy_blocked')
   const routine = await accessToken(company, { scope: 'invoices:read investigations:read' })
-  assert.deepEqual(await read(uri, routine), { record: source.record, links: [] })
+  const { missingGrants, ...unlinked } = await read(uri, routine)
+  assert.deepEqual(unlinked, { record: source.record, links: [] })
+  assert.deepEqual(missingGrants.map(grant => grant.scope), ['payments:read', 'refunds:read'])
   assert.deepEqual(await journal(), before)
   assert.equal(await audit(), mark)
   assert.deepEqual(h.mail, [])
@@ -485,7 +489,9 @@ export const bookkeepingJourneys = [
   ['PAN-08 / PAN-12 a profit says which costs it leaves out, and a signed bookkeeper books them from the statement to the cent', missingCostsMonth],
   ['PAN-08 a cost on the statement is booked once, and money that may already be in the books waits for the owner', t => missingCostsOnce({ after: t.after, entry: 'tests/api/d1-limit-worker.ts' })],
   ['PAN-08 / API-001 one payout over a billing tool, a shop and a sale by hand books each once, in any order and across a lock', twoToolsMonth],
+  ['PAN-08 / API-001 the bank file a billing tool has read meets the payments it sent once each, by what the line says', bankFileTwice],
   ['PAN-08 / API-001 money that a billing tool, a payout and a person can each bring is booked once', bookedOnce],
+  ['PAN-08 / CURRENCY-001 a pound company’s month of transfers, a card payout, a dollar card bill and costs is booked once and stays so after revaluation and lock', joinedMonth],
   ['PAN-08 / API-001 Pantry’s own Stripe connection, a billing tool and a payout book a payment, its fee and its refund once', ownConnectionOnce],
   ['INVOICE-004 / PAN-04 an unsent invoice says it gets no reminders, and a recorded hand-over starts them', givenByHand],
   ['PAN-18 / PAN-10 weekly equal payments raise no question, a possible double payment does, and two equal purchases both record once', everydayRepeats],
@@ -494,6 +500,7 @@ export const bookkeepingJourneys = [
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
   ['PAN-01 a signed agent takes a new installation to its first locked month', firstMonth],
+  ['PAN-12 / PAN-15 a grant built from the published surface locks a month, names what a narrower one lacks and reads every balance at once', publishedGrants],
   ['PAN-15 missing permission, narrowed grants, changed policy, revocation and Stop refuse signed work', restricted],
   ['PAN-15 pinned permission and signed matches keep all eligible lines and splits', volume],
 ]
