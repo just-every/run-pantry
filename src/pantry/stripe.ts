@@ -20,6 +20,7 @@ import { accountInsert } from './accounts'
 import { entryStatements } from './journal'
 import { paymentStatements } from './payables'
 import { invoice } from './invoices'
+import { currencyDocument } from './currency/foreign'
 import { customerPaymentMethods } from './customer-profile'
 import { businessDay, customerLink, sendingSettings } from './delivery'
 import { managedInstall, seal, STRIPE_VERSION, stripeCall, unseal } from './stripe-api'
@@ -165,6 +166,8 @@ export async function startCheckout(env: Bindings, db: D1Database, token: string
   const inv = await invoiceByLink(db, token)
   requireThat(inv, 'Invoice not found', 404)
   requireThat(inv.open_cents > 0, 'This invoice is already paid', 409)
+  // A card page collects the book amount, which would settle an invoice made in another currency by the wrong money.
+  requireThat(!await currencyDocument(db, 'invoice', inv.id), 'This invoice is in another currency and cannot be paid here. Pay the business directly', 409)
   const offered = await offeredMethods(env, db, inv.customer_id)
   requireThat((method === 'card' || method === 'us_bank_account') && (offered as string[]).includes(method), 'That payment method is not offered for this invoice', 409)
   const s = (await stripeSettings(db))!, link = customerLink(env, token)

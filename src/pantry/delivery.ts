@@ -17,6 +17,7 @@ export { ensureLink } from './invoice-links'
 import { buildInvoiceDocument, issuedDocument } from './invoice-documents'
 import { customerReminderDays, reminderDays, reminderWording, renderReminder } from './reminder-content'
 import { claimReminderBatch, reminderBatchClaim, reminderEligible, type ReminderBatch } from './reminder-claims'
+import { currencyDocument } from './currency/foreign'
 import type { Command } from './context'
 import { companyTimeZone } from './first-run'
 import { businessDay, companyZone, timeZones } from './time-zone'
@@ -166,6 +167,7 @@ function recipients(raw: unknown, defaults: string[]) {
 const sendInvoice: Command = { need: 'record', async run(c, b) {
   const inv = await invoice(c.db, text(b.id, 'Invoice'))
   sendable(inv)
+  requireThat(!await currencyDocument(c.db, 'invoice', inv.id), 'Pantry’s invoice shows the book currency only, so it does not email an invoice made in another currency. Send the customer your own document', 409)
   const customer = (await one(c.db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
   const to = recipients(b.to, customerRecipients(customer))
   await run(c.db, [authority(c.actor, 'record')])

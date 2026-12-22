@@ -142,6 +142,13 @@ it: a central bank or tax office table for that date, or the bank statement.
 5. Read what is open, each rate and its source, and the gains and losses of a
    period with \`pantry.currency.inspect\`.
 
+If a statement that arrives after a revaluation shows a payment of a revalued
+item, record the payment dated the next month. So that the earlier statement can
+still be reconciled, record with \`pantry.journal.record\`, on the line's own
+date, the money leaving that bank or card account against a waiting asset
+account, and match the line to it. Then record the opposite entry on the
+payment's date. The waiting account ends at zero.
+
 Wrong rate on a bill: reverse its payment, then the bill, with
 \`pantry.payable.reverse\`, and record the bill again with a suffix. Wrong rate
 on a sale: credit all of it, then issue it again. In a locked month nothing
