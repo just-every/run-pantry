@@ -6,7 +6,7 @@ import { inDimension, type DimensionScope } from './dimensions/scope'
 import { daysBetween, longDay, requireThat, type Data } from './core'
 import { all, one, q } from './db'
 import { cashLines, sameOnCash, type Basis } from './basis'
-import { ageingDueDate, applicationsAt, billOpenAt, overdrawnSources, payableValuations, unappliedRows } from './open-items'
+import { ageingDueDate, applicationsAt, billOpenAt, overdrawnSources, unappliedRows, valuationsAt } from './open-items'
 
 type PostedBalance = { id: string; code: string; name: string; type: string; subtype: string; debit: number; credit: number }
 type Balance = PostedBalance & { net: number }
@@ -177,7 +177,7 @@ export async function ageingEvidence(db: D1Database, kind: 'receivable' | 'payab
   const itemsTotal = open.reduce((s, i) => s + i.open, 0)
   const control = (await balances(db, asOf,undefined,'accrual',dimension)).find(b => b.subtype === kind)
   const controlBalance = control ? (kind === 'receivable' ? control.net : -control.net) : 0
-  const valuations = kind === 'payable' ? (await payableValuations(db, asOf)).filter(row => inDimension(row, dimension)) : []
+  const valuations = (await valuationsAt(db, kind, asOf)).filter(row => inDimension(row, dimension))
   const valuation = valuations.reduce((sum, row) => sum + row.amount, 0)
   const subledger = itemsTotal - unapplied + valuation
   const report = { ...(dimension?{dimension}:{}), basis: 'accrual' as const, kind, asOf, buckets: BUCKETS, items: open, totals, itemsTotal, unaged, unapplied,

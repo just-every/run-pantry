@@ -49,14 +49,14 @@ export const appliedAsOf = async (db: D1Database, kind: Kind, asOf: string) =>
     amount_cents: a.amount_cents, allocation_date: a.allocation_date,
   }))
 
-/** Revaluations adjust the control balance for the closing date; bills keep their settlement balances. */
-export const payableValuations = (db: D1Database, asOf: string) => all<{
-  id: string; journal_id: string; amount: number; reference: string; class_name: string; location_name: string; project_name: string
-}>(db, `SELECT x.id, x.journal_id, l.credit_cents - l.debit_cents AS amount, b.reference, l.class_name, l.location_name, l.project_name
+/** Revaluations adjust the control balance for the closing date; open items keep their settlement balances. */
+export const valuationsAt = (db: D1Database, kind: Kind, asOf: string) => all<{
+  id: string; journal_id: string; amount: number; kind: 'invoice' | 'bill'; reference: string; class_name: string; location_name: string; project_name: string
+}>(db, `SELECT x.id, x.journal_id, ${kind === 'payable' ? 'l.credit_cents - l.debit_cents' : 'l.debit_cents - l.credit_cents'} AS amount, d.kind, COALESCE(b.reference, i.number) AS reference, l.class_name, l.location_name, l.project_name
   FROM pt_currency_bill_revaluations x JOIN pt_currency_documents d ON d.id = x.document_id
-  JOIN pt_bills b ON b.id = d.target_id
+  LEFT JOIN pt_bills b ON d.kind = 'bill' AND b.id = d.target_id LEFT JOIN pt_invoices i ON d.kind = 'invoice' AND i.id = d.target_id
   JOIN pt_journal_lines l ON l.entry_id = x.journal_id AND l.line_no = 1
-  WHERE x.as_of = ? ORDER BY b.reference, x.id`, asOf)
+  WHERE x.as_of = ? AND d.kind = ? ORDER BY reference, x.id`, asOf, kind === 'payable' ? 'bill' : 'invoice')
 
 /** Signed rows whose sum is the unapplied money: payments and credits in, their applications out. */
 export async function unappliedRows(db: D1Database, kind: Kind, asOf: string, applications: Data[]): Promise<Data[]> {

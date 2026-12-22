@@ -1,4 +1,5 @@
 import { closeCommands, closeState, packetFindings, recordRoutine, routinePlan } from '../close'
+import { notRevalued } from '../currency/month-end'
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
@@ -24,8 +25,9 @@ export function closingTools(dispatch: Dispatch) {
           entries: routine.entries, priorEntries: routine.priorEntries } } : {}),
       }))
       const citations = tasks.reduce((n: number, t: Data) => n + (t.routine ? t.routine.entries.length + t.routine.priorEntries.length : 0), 0)
-      const stops = await closeStops(db, s, scopes)
-      return { result: { status: s.status, ready: s.ready, stops, checks, tasks }, count: checks.length + tasks.length + citations + stopCount(stops) }
+      const stops = await closeStops(db, s, scopes), abroad = await notRevalued(db, b.period)
+      const otherCurrencies = abroad.open ? { otherCurrencies: { ...abroad, ...(abroad.notRevalued && s.status !== 'locked' ? { next: 'Bills or sales in another currency are open at month end at their old rates. Revalue each currency with pantry.currency.revalue before the lock.' } : {}) } } : {}
+      return { result: { status: s.status, ready: s.ready, stops, checks, tasks, ...otherCurrencies }, count: checks.length + tasks.length + citations + stopCount(stops) }
     }),
     writeTool(dispatch, {
       name: 'close.prepare', scope: 'close:prepare', clause: 'PAN-13', title: 'Prepare a month checklist',

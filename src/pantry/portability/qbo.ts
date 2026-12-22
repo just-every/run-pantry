@@ -1,5 +1,5 @@
 import type { Data } from '../core'
-import { completeCoverage, dimensionBlock, documentSupported, journalIds, ownLines, sourceMappings } from './common'
+import { completeCoverage, dimensionBlock, documentSupported, EXCHANGED, exchanged, journalIds, ownLines, sourceMappings } from './common'
 import { amount } from './format'
 import { block, emptyPlan, mapping, operation, ref, type Snapshot } from './types'
 
@@ -50,6 +50,7 @@ export function qboPlan(s: Snapshot) {
     const source = `Payment:${p.id}`, allocations = s.allocations.filter(a => a.source_kind === 'payment' && a.source_id === p.id)
     if (p.reversal_id && s.entries.some(e => e.id === p.reversal_id)) { block(plan, source, 'Payment reversal needs native destination payment deletion or reversal lifecycle replay.'); continue }
     const bank = s.banks.find(b => b.id === p.bank_account_id)!
+    if (exchanged(s, p, bank.account_id)) { block(plan, source, EXCHANGED); continue }
     if (p.direction === 'received') operation(plan, 'Payment', p.id, path('payment'), {
       TxnDate: p.payment_date, TotalAmt: amount(p.amount_cents), CustomerRef: { value: ref(`Customer:${p.contact_id}`) }, DepositToAccountRef: { value: ref(`Account:${bank.account_id}`) }, PaymentRefNum: p.reference, PrivateNote: p.memo,
       Line: allocations.map(a => ({ Amount: amount(a.amount_cents), LinkedTxn: [{ TxnId: ref(`Invoice:${a.target_id}`), TxnType: 'Invoice' }] })),

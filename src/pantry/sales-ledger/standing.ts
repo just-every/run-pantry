@@ -1,5 +1,7 @@
 // What the books hold today for one tool's entries. Reads only.
 import type { Data } from '../core'
+import { settlements } from '../currency/foreign'
+import { openForeign } from '../currency/month-end'
 import { all } from '../db'
 import { salesTaxContributions } from '../sales-tax'
 import type { Link } from './links'
@@ -16,6 +18,7 @@ export async function records(db: D1Database, source: string) {
     all(db, `SELECT id,journal_id,CASE WHEN status='succeeded' THEN 'standing' ELSE 'reversed' END AS state FROM pt_customer_refunds WHERE id IN ${OF_SOURCE('refund')}`, ...range)])
   const states = new Map<string, Data>([...invoices, ...payments, ...refunds].map(r => [r.id, r]))
   return { invoices: new Set<string>(invoices.map(r => r.id)), journals: new Set<string>([...states.values()].flatMap(r => r.journal_id ? [r.journal_id] : [])),
+    journal: (link: Link) => states.get(link.record.id)?.journal_id as string | undefined,
     state: (link: Link): 'standing' | 'waiting' | 'reversed' => link.record.kind === 'application' ? 'standing' : states.get(link.record.id)?.state ?? 'reversed' }
 }
 
@@ -23,10 +26,35 @@ type Figure = 'customersOwe' | 'taxOnSales' | 'sales' | 'money'
 export type Movement = { date: string; record: string } & Record<Figure, number>
 const none = () => ({ customersOwe: 0, taxOnSales: 0, sales: 0, money: 0 })
 
+/** This tool's records in another currency, with the month-end entries on them. They are compared in their own currency. */
+export async function abroad(db: D1Database, links: Link[], held: Awaited<ReturnType<typeof records>>) {
+  const ids = new Set(links.map(l => l.record.id)), journals = new Set(links.flatMap(l => held.journal(l) ?? []))
+  if (ids.size) for (const x of await all(db, "SELECT x.journal_id,d.target_id FROM pt_currency_bill_revaluations x JOIN pt_currency_documents d ON d.id=x.document_id WHERE d.kind='invoice'")) if (ids.has(x.target_id)) journals.add(x.journal_id)
+  return { ids, journals }
+}
+
+/** What the books hold for this tool's records in one currency: both open balances, and the money of the period. */
+export async function currencyFigures(db: D1Database, currency: string, from: string, to: string, links: Link[], held: Awaited<ReturnType<typeof records>>) {
+  const ids = new Set(links.filter(l => held.state(l) === 'standing').map(l => l.record.id)), sum = { owed: 0 as number | null, bookOwed: 0, billed: 0, money: 0, fees: 0, gain: 0 }
+  for (const o of await openForeign(db, to, currency)) if (ids.has(o.target_id)) {
+    const sign = o.item === 'credit' ? -1 : 1
+    sum.owed = sum.owed === null || o.open.foreign === null ? null : sum.owed + sign * o.open.foreign
+    sum.bookOwed += sign * o.open.home
+  }
+  for (const d of await all(db, "SELECT i.id,d.home_cents FROM pt_currency_documents d JOIN pt_invoices i ON d.kind='invoice' AND i.id=d.target_id WHERE d.currency=? AND i.kind='invoice' AND i.issue_date BETWEEN ? AND ?", currency, from, to)) if (ids.has(d.id)) sum.billed += d.home_cents
+  for (const e of await settlements(db)) if (e.currency === currency && e.day >= from && e.day <= to && e.source_kind !== 'credit' && ids.has(e.refund_id ?? e.source_id)) {
+    // A returned payment is already below zero. A paid credit is money out.
+    sum.money += e.source_kind === 'customer-refund' ? -e.bank_cents : e.bank_cents
+    sum.fees += e.fee_cents; sum.gain += e.gain_cents
+  }
+  return sum
+}
+
 /** Pantry's own four figures, split between this tool's records and everything else. */
-export async function pantryFigures(db: D1Database, from: string, to: string, linked: { invoices: Set<string>; journals: Set<string> }) {
+export async function pantryFigures(db: D1Database, from: string, to: string, linked: { invoices: Set<string>; journals: Set<string> }, apart: { ids: Set<string>; journals: Set<string> }) {
   const mine = none(), others = new Map<string, Movement>()
   const add = (own: boolean, key: string, row: { date: string; record: string }, figure: Figure, amount: number) => {
+    if (apart.journals.has(key)) return
     if (own) { mine[figure] += amount; return }
     const m = others.get(key) ?? { date: row.date, record: row.record, ...none() }
     m[figure] += amount
@@ -38,7 +66,8 @@ export async function pantryFigures(db: D1Database, from: string, to: string, li
   for (const e of receivable) add(linked.journals.has(e.original), e.original, { date: e.entry_date, record: e.memo }, 'customersOwe', e.amount)
   for (const c of await salesTaxContributions(db, from, to)) {
     if (c.set !== 'accrual' || (c.metric !== 'charged' && c.metric !== 'taxable')) continue
-    const s = c.source, own = ['invoice', 'credit', 'reversal'].includes(s.kind) && linked.invoices.has(s.id)
+    if (apart.ids.has(c.source.id)) continue
+    const s = c.source, own =['invoice', 'credit', 'reversal'].includes(s.kind) && linked.invoices.has(s.id)
     add(own, s.journal_id ?? s.line_id, { date: c.day, record: String(s.number) }, c.metric === 'charged' ? 'taxOnSales' : 'sales', c.amount)
   }
   // Money received from customers, less what went back or was reversed, each on its own date.

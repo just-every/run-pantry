@@ -209,6 +209,12 @@ const reverse: Command = { need: 'post', async run(c, b) {
     extra.push(guard(resolved, original.source_id, day, day))
     extra.push(q("UPDATE pt_bills SET status = 'void', revision = ? WHERE id = ? AND status = 'posted'", uid(), original.source_id), changed())
   }
+  if (original.source_kind === 'payment') {
+    const uncounted = `NOT EXISTS (SELECT 1 FROM pt_allocations a JOIN pt_currency_documents d ON d.kind=a.target_kind AND d.target_id=a.target_id
+      JOIN pt_currency_bill_revaluations x ON x.document_id=d.id WHERE a.source_kind='payment' AND a.source_id=? AND a.allocation_date<=x.as_of AND x.as_of>=?)`
+    requireThat(await one(c.db, `SELECT 1 WHERE ${uncounted}`, original.source_id, day), 'A posted exchange revaluation depends on what was open on that date. Use a later date', 409)
+    extra.push(guard(uncounted, original.source_id, day))
+  }
   if (original.source_kind === 'payment') extra.push(q('UPDATE pt_payments SET reversal_id = ? WHERE journal_id = ? AND reversal_id IS NULL', r.id, original.id), changed(),
     ...await reverseEarlyDiscounts(c.db, who(c.actor), original.source_id, day, memo))
   await run(c.db, [authority(c.actor, 'post'),

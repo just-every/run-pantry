@@ -124,6 +124,27 @@
       "clauses": ["PAN-12"]
     },
     {
+      "name": "pantry.currency.inspect",
+      "scope": "currency:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["CURRENCY-001"]
+    },
+    {
+      "name": "pantry.currency.rate.record",
+      "scope": "currency-rates:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["CURRENCY-001"]
+    },
+    {
+      "name": "pantry.currency.revalue",
+      "scope": "currency:revalue",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["CURRENCY-001"]
+    },
+    {
       "name": "pantry.credit.issue",
       "scope": "credits:issue",
       "readOnly": false,
@@ -531,6 +552,32 @@
       "tool": "pantry.tax.inspect",
       "args": {"from": "2026-10-01", "to": "2026-12-31"},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "currency-rate-record",
+      "tool": "pantry.currency.rate.record",
+      "args": {
+        "currency": "EUR",
+        "date": "2026-10-31",
+        "value": "1.08",
+        "source": "Synthetic closing rate table, 31 October 2026"
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "currency-inspect",
+      "tool": "pantry.currency.inspect",
+      "args": {"asOf": "2026-10-30", "from": "2026-10-01"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "currency-revalue",
+      "tool": "pantry.currency.revalue",
+      "args": {"month": "2026-10", "currency": "EUR"},
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {"class": "commitment", "facts": {"measure": 0, "currency": "USD", "counterparty": "internal"}}
+      ]
     },
     {
       "id": "credit-issue",

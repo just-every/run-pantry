@@ -128,4 +128,6 @@ The owner retains a named-source, issue-date USD-per-unit rate and an optional o
 
 The owner or unrestricted accountant compares an entirely open original at another date's same-currency rate. Positive gain means a receivable increased in USD or a payable decreased. The retained comparison shows carrying USD, new USD, source, override, gain/loss and a next-day reversal date. It explicitly posts nothing and creates no accounting approval or journal. Partial native USD payments cannot establish foreign units remaining, so comparisons stop rather than infer them. Native document edits invalidate comparisons.
 
-Foreign customer billing/PDFs, foreign bank accounts, realized settlement entries and accountant-approved reversing revaluation remain unimplemented under CURRENCY-001.
+A bookkeeping agent can also [record bills and sales in another currency](/docs/agent-work#keep-bills-and-sales-in-another-currency), settle them in parts with their exchange gain or loss, and revalue what is open at month end. Those documents appear here with their rate and source. Receivables and payables aging show a month-end revaluation on its own row until it reverses.
+
+Foreign customer invoices as PDFs or email, foreign bank accounts, and settling a foreign amount from Pantry's own payment screen remain unimplemented under CURRENCY-001.

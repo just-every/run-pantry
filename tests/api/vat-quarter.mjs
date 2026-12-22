@@ -10,7 +10,7 @@ import { approvalPolicy, decide, error } from './close-routine.mjs'
 
 const relayUrl = 'https://relay.example.test/send'
 
-async function studio(t, { legalName, currency, taxMethod, timeZone, ...options }) {
+export async function studio(t, { legalName, currency, taxMethod, timeZone, booksStart = '2026-06-01', ...options }) {
   const installation = await businessInstallation(t, { entry: t.entry, ...options })
   const { h, pair, adopt, mcp } = installation, answers = []
   await pair()
@@ -24,12 +24,12 @@ async function studio(t, { legalName, currency, taxMethod, timeZone, ...options 
   }
   const write = (name, args) => read(name, { ...args, idempotency_key: 'quarter-' + ++writes })
   const refused = async (name, args) => { const refusal = error(await ask(name, { idempotency_key: 'refused-' + ++writes, ...args })); assert.ok(refusal, name); return refusal }
-  const company = { legalName, entityType: 'other', currency, fiscalYearStart: 1, taxMethod, booksStart: '2026-06-01', ...(timeZone ? { timeZone } : {}) }
+  const company = { legalName, entityType: 'other', currency, fiscalYearStart: 1, taxMethod, booksStart, ...(timeZone ? { timeZone } : {}) }
   assert.equal((await write('company.record', company)).timeZone, timeZone ?? 'America/New_York')
   assert.equal((await refused('company.record', { ...company, timeZone: 'Asia/Tokyo' })).code, 'books_conflict')
   await write('chart.start')
   const acct = Object.fromEntries((await read('books.inspect')).accounts.map(a => [a.code, a.id]))
-  const bank = await write('bank_account.record', { name: 'Current account', institution: 'Synthetic Bank', accountId: acct['1000'], numberLast4: '1234', openingDate: '2026-06-01', openingBalance: '0' })
+  const bank = await write('bank_account.record', { name: 'Current account', institution: 'Synthetic Bank', accountId: acct['1000'], numberLast4: '1234', openingDate: booksStart, openingBalance: '0' })
   const contact = async (kind, name) => (await write('contact.record', { kind, name, ...(kind === 'customer' ? { email: name.toLowerCase().replaceAll(' ', '.') + '@customer.example' } : {}) })).id
   const sell = (customerId, issueDate, ...lines) => write('invoice.issue', { customerId, issueDate, lines: lines.map(([description, rate, taxCode]) => ({ description, rate, taxCode, accountId: acct['4000'] })) })
   const buy = (supplier, reference, billDate, ...lines) => write('bill.record', { supplier, reference, billDate, lines: lines.map(([description, amount, taxCode, tax]) => ({ description, amount, accountId: acct['6300'], ...(taxCode ? { taxCode } : {}), ...(tax ? { tax } : {}) })) })

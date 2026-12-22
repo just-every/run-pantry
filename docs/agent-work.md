@@ -266,6 +266,20 @@ For a company outside the US, grant `tax-codes:record` to add its rates and `tax
 
 Any other refusal shows the mail service's own code. To withdraw this work, revoke the grants in the Business. Codes, invoices and bills stay in the books.
 
+## Keep bills and sales in another currency
+
+A supplier may bill you in US dollars while your books are in pounds. Your agent records the bill, the sale and the payments as they were written, and the books hold the exact amount in your own currency.
+
+- **Rates.** Every rate names its source. The agent gives it with the record, reads it from your own list, or lets Pantry work it out from what the bank really took. Without one, Pantry refuses and says what it needs.
+- **Payments.** The bank's own amount goes into the books. The difference from the recorded amount is an exchange gain or loss, and a bank fee stays apart. Part payments settle their share.
+- **Month end.** Grant `currency:revalue` so the agent can bring open amounts to the closing rate. Each entry reverses on the first day of the next month. The company's policy decides whether you approve it first.
+- **Your list of rates.** Grant `currency-rates:record` only if the agent may add rates to the list you attest. Leave it out to keep that list yourself under **Foreign amount worksheets**.
+- **Reading.** `currency:read` shows what is open in both currencies, with every rate, source, gain and loss.
+
+Bills, sales, receipts, refunds and payments keep their own grants. You send the customer an invoice in another currency yourself, because Pantry's invoice shows your book currency. Bank accounts are kept in the book currency only. When a bill or sale was put into the books in your own currency alone, confirm its foreign amount under **Foreign amount worksheets** first.
+
+To undo a payment or a bill, the agent reverses it. A sale is credited in full at its own rate. A month-end entry is not repeated: post a correction by hand if its rate was wrong.
+
 ## Give your agent a proposal token
 
 The owner opens **Settings → Agent access**, enters a name and chooses **Create agent token**. The token is shown once: copy it into your agent's settings straight away. Pantry keeps only its hash, and you can deactivate the agent at any time.

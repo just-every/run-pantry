@@ -23,7 +23,7 @@ export async function openItemSources(db: D1Database, kind: Kind, asOf: string, 
       a.source_kind === 'payment' ? { kind: 'payment', id: a.source_id } : kind === 'receivable' ? { kind: 'invoice', id: a.source_id } : { kind: 'entry', id: labels.vendorCreditEntries.get(a.source_id) }))]
   const unapplied = () => adjustments.map(u => row(`${u.part}:${u.id}`, u.date, u.amount, u.part === 'payment' ? `Payment${u.note ? ` ${u.note}` : ''}` : u.part === 'credit' ? 'Credit' : 'Applied to an open item', u.record))
   const valuations = (report.valuations ?? []).map(v => row(`valuation:${v.id}`, asOf, v.amount,
-    `Month-end exchange revaluation · Bill ${v.reference}`, { kind: 'entry', id: v.journal_id }))
+    `Month-end exchange revaluation · ${v.kind === 'bill' ? 'Bill' : 'Invoice'} ${v.reference}`, { kind: 'entry', id: v.journal_id }))
   const control = async () => report.control ? (await reportSourceRows(db, { accountId: report.control.id, types: [], from: FIRST_DAY, to: asOf, sign: kind === 'receivable' ? 1 : -1 }, 'accrual')).filter(r=>inDimension(r,dimension)) : []
   return { report, itemRow, itemDetail, unapplied, valuations, control }
 }

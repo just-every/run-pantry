@@ -10,16 +10,29 @@ import { bill, billStatements, parseBill, payableCommands } from '../payables'
 import { requiresOwner } from '../receipts/draft-approval'
 import { heldBill, newPayment, newReversal } from '../repeats'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { bookCurrency, convertDocument, decimal, documentCurrency, foreignCurrency, foreignResult, noteFor, withNote } from '../currency/foreign'
+import { currencyCode, foreignMoney, foreignWords, rateInput } from './currency'
+import { foreignPayment, recordSettlement, settledReceipt } from './settlement'
 import { evidence, file, source, sourced, sourceStatements } from './source-document'
 import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
-const recordBill: Command = { need: 'record', async run(c, { source: sent, ownerRequired, supplierName, total, ...b }) {
+const recordBill: Command = { need: 'record', async run(c, { source: sent, ownerRequired, supplierName, total, foreign, ...b }) {
   const { id: billId, statements } = await billStatements(c, { ...b, post: !ownerRequired })
-  await run(c.db, [...statements,
+  await run(c.db, [...statements, ...(foreign ? documentCurrency(who(c.actor), 'bill', billId, b.vendorId, total, foreign) : []),
     ...(ownerRequired ? [q("UPDATE pt_bills SET submitted_revision=revision WHERE id=? AND status='draft'", billId), changed(), audit(who(c.actor), 'bill.submit', 'bill', billId)] : []),
     ...await sourceStatements(c, sent, 'bill', billId, { vendor: supplierName, invoiceNumber: b.reference, date: b.billDate, total })])
-  return { id: billId, status: ownerRequired ? 'awaiting-owner' : 'posted', total, evidence: await evidence(c.db, 'bill', billId, !!sent) }
+  return { id: billId, status: ownerRequired ? 'awaiting-owner' : 'posted', total, ...(foreign ? foreignResult(foreign) : {}), evidence: await evidence(c.db, 'bill', billId, !!sent) }
 } }
+/** A bill in another currency becomes the same bill in book currency, line by line. */
+async function inBooks(db: D1Database, { currency, rate, bankAmount, ...b }: Data) {
+  const other = foreignCurrency(currency, await bookCurrency(db))
+  requireThat(other || (!rate && !bankAmount), 'Give the three-letter code of the other currency with its rate, a two-decimal currency')
+  if (!other) return { body: b }
+  const written = await parseBill(db, b), costs = written.lines.filter(l => l.taxRole !== 'tax')
+  const c = await convertDocument(db, { currency: other, day: written.billDate, rate, bankCents: bankAmount ? cents(bankAmount, 'Bank amount') : null }, costs.map(l => ({ net: l.amount, tax: l.taxRole === 'net' ? l.tax : 0 })))
+  const lines = b.lines.map((l: Data, i: number) => ({ ...l, amount: decimal(c.nets[i]), ...(costs[i].taxRole === 'net' ? { tax: decimal(c.taxes[i]) } : { tax: undefined }) }))
+  return { body: { ...b, lines, memo: withNote(b.memo, noteFor(c.of)) }, foreign: c.of }
+}
 const attachDocument: Command = { need: 'record', async run(c, b) {
   const prepared = await documentStatements(c, b)
   await run(c.db, [...prepared.statements, periodOpen(b.day)])
@@ -47,28 +60,30 @@ export function billTools(dispatch: Dispatch) {
   return [
     writeTool(dispatch, {
       name: 'bill.record', scope: 'bills:record', clause: 'PAN-05', title: 'Record a supplier bill',
-      description: 'Enter a bill received from a supplier, with its reference, dates and expense or asset lines. Use an asset account such as prepaid expenses for a cost that belongs to a later month. For VAT or GST the company reclaims, give each line its taxCode and the amount before tax: Pantry adds the tax to the bill, or accounts for both sides of a reverse charge. Leave taxCode out and enter the full amount when the tax cannot be reclaimed. Include the document as source, or add it later with pantry.bill.document, or the close will ask for it. Returns posted, or awaiting-owner when the company requires owner approval. Never pays.',
+      description: 'Enter a bill received from a supplier, with its reference, dates and expense or asset lines. Use an asset account such as prepaid expenses for a cost that belongs to a later month. For VAT or GST the company reclaims, give each line its taxCode and the amount before tax: Pantry adds the tax to the bill, or accounts for both sides of a reverse charge. Leave taxCode out and enter the full amount when the tax cannot be reclaimed. Include the document as source, or add it later with pantry.bill.document, or the close will ask for it. Enter a bill in another currency as written, with currency and the rate of its bill date: total is then the book amount. Returns posted, or awaiting-owner when the company requires owner approval. Never pays.',
       input: schema({ supplier: { ...id, description: 'Supplier name in Pantry, or the ID from pantry.contact.record' },
         reference: { ...reason, maxLength: 80, description: 'The supplier’s own invoice number' }, billDate: day, dueDate: { ...day, description: 'Supplier terms apply when left out' },
         memo: { type: 'string', maxLength: 1000 },
         lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ accountId: id, amount, description,
           taxCode: { ...id, description: 'VAT or GST code ID from pantry.books.inspect. The amount is then before tax' },
-          tax: { ...amount, description: 'The tax the supplier printed for this line, when it differs by a cent or two from the rate' } }, ['accountId', 'amount', 'description']) }, source },
+          tax: { ...amount, description: 'The tax the supplier printed for this line, when it differs by a cent or two from the rate' } }, ['accountId', 'amount', 'description']) }, source,
+        currency: { ...currencyCode, description: 'The currency the bill is written in, when it is not the book currency. Line amounts and tax are then in it' },
+        rate: rateInput, bankAmount: { ...amount, description: 'Instead of rate, for a bill paid at once: the book currency the bank or card took for the whole bill, without its own fee' } },
       ['supplier', 'reference', 'billDate', 'lines']),
       financial: true, command: recordBill, receipt: row => row,
-      async inspect(db, { supplier, ...b }) {
-        const body = { ...b, vendorId: await supplierId(db, supplier) }
+      async inspect(db, { supplier, ...sent }) {
+        const vendorId = await supplierId(db, supplier), held = await heldBill(db, vendorId, String(sent.reference).trim())
+        if (held) throw new ToolRefusal('bill_exists', 'This supplier reference is already in the books.', { next: held })
+        const { body: b, foreign } = await inBooks(db, { ...sent, vendorId }), body: Data = { ...b, foreign }
         const p = await parseBill(db, body)
         await assertOpen(db, p.billDate)
-        const held = await heldBill(db, p.vendor.id, p.reference)
-        if (held) throw new ToolRefusal('bill_exists', 'This supplier reference is already in the books.', { next: held })
         const ownerRequired = await requiresOwner(db, { ...p, vendorId: p.vendor.id })
         const costs = p.lines.filter(l => l.taxRole !== 'tax'), tax = (role: string) => costs.filter(l => l.taxRole === role).reduce((n, l) => n + l.tax, 0)
         const taxed = [['tax', tax('net')], ['reverse-charge tax', tax('reverse')]].filter(([, n]) => n).map(([label, n]) => ' · ' + label + ' ' + (Number(n) / 100).toFixed(2)).join('')
         return { count: costs.length, value: p.total, source: [p.vendor.revision, ownerRequired],
           body: { ...body, reference: p.reference, ownerRequired, supplierName: p.vendor.name, total: p.total },
           description: 'Bill ' + p.reference + ' from ' + p.vendor.name + ' dated ' + p.billDate + ' due ' + p.dueDate + ' · '
-            + JSON.stringify(b.lines) + taxed + sourced(b) + (ownerRequired ? ' · waits for owner approval in Sales & bills' : '') }
+            + JSON.stringify(b.lines) + taxed + (foreign ? ' · ' + noteFor(foreign) : '') + sourced(sent) + (ownerRequired ? ' · waits for owner approval in Sales & bills' : '') }
       },
     }),
     writeTool(dispatch, {
@@ -94,13 +109,18 @@ export function billTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'bill.payment.record', scope: 'bill-payments:record', clause: 'PAN-06', title: 'Record an outside bill payment',
-      description: 'Apply money already paid to one posted bill. Take the billId from pantry.bill.record or pantry.payables.aging. Supply the bank or card account, date, decimal amount and evidence reference. Never sends money.',
-      input: schema({ billId: id, bankAccountId: id, date: day, amount, reference: { ...reason, maxLength: 80 } }),
-      financial: true, command: payableCommands['payment.record'], resource: { kind: 'payment', scope: 'payments:read' },
+      description: 'Apply money already paid to one posted bill. Take the billId from pantry.bill.record or pantry.payables.aging. Supply the bank or card account, date, decimal amount and evidence reference. Never sends money.' + foreignWords,
+      input: schema({ billId: id, bankAccountId: id, date: day, reference: { ...reason, maxLength: 80 },
+        ...foreignMoney('What left the bank or card for this bill', 'The part of amount the bank kept as its own fee, and the expense account for it. A fee on its own statement line is not part of amount: add it when you match that line') },
+      ['billId', 'bankAccountId', 'date', 'reference']),
+      financial: true, command: recordSettlement, receipt: settledReceipt, resource: { kind: 'payment', scope: 'payments:read' },
       async inspect(db, b) {
-        const due = await bill(db, b.billId), value = cents(b.amount, 'Payment')
-        const body = { ...b, direction: 'paid', contactId: due.vendor_id, allocations: [{ targetId: due.id, amount: b.amount }] }
+        const due = await bill(db, b.billId)
         requireThat(due.status === 'posted' || due.opening, 'Posted bill required', 409)
+        const exchanged = await foreignPayment(db, 'bill', due, b)
+        if (exchanged) return exchanged
+        const value = cents(b.amount, 'Payment')
+        const body = { ...b, direction: 'paid', contactId: due.vendor_id, allocations: [{ targetId: due.id, amount: b.amount }] }
         await newPayment(db, body)
         requireThat(due.open_cents >= value, 'The payment is more than the bill has open', 409)
         return { count: 1, value, source: [due.revision, due.open_cents], body,

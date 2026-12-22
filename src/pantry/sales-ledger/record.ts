@@ -1,11 +1,13 @@
 import { authority, who, type Integration } from '../access'
 import type { Context } from '../context'
+import { WORKSPACE_CURRENCIES } from '../../money'
+import { CurrencyRefusal } from '../currency/foreign'
 import { date, Fault, requireThat, type Data } from '../core'
 import { assertOpen, guard, one, periodOpen, run, type Sql } from '../db'
 import { books, type Books } from './books'
 import { claim, linkOf, type Link } from './links'
 import { prepare } from './prepare'
-import { facts, MAX_RECORD, parseEntry, Refusal, source as sourceOf, type Entry } from './shape'
+import { facts, follows, MAX_RECORD, parseEntry, Refusal, source as sourceOf, type Entry } from './shape'
 
 type C = Context & { actor: Integration }
 type Result = { id: string | null; status: 'recorded' | 'already' | 'waiting' | 'refused'; recordedOn?: string; code?: string; message?: string; next?: string }
@@ -37,6 +39,11 @@ export async function recordEntries(c: C, b: Data) {
 }
 
 function fromFault(e: Fault) {
+  if (e instanceof CurrencyRefusal) {
+    if (e.code === 'exchange_account_needed') return { code: 'choose_account', message: e.message, next: 'Ask the owner which account takes exchange gains and losses, and send its ID from exchangeAccounts as accounts.exchange.' }
+    if (e.code === 'more_than_open') return { code: 'not_open', message: e.message, next: 'Compare this record in both tools before sending again.' }
+    return { code: e.code, message: e.message, next: e.next }
+  }
   if (/access changed while you worked|That record already exists/.test(e.message)) return { code: 'books_changed', message: e.message, next: 'Send this entry again.' }
   if (/locked/.test(e.message)) return { code: 'month_closed', message: e.message, next: 'Ask the accountant for an open date and send recordLateOn, or ask for the month to be reopened.' }
   return e.status === 409 ? { code: 'not_open', message: e.message, next: 'Compare this record in both tools before sending again.' }
@@ -49,7 +56,12 @@ async function recordOne(c: C, call: Call, raw: Data): Promise<Result> {
   const e = parseEntry(raw)
   const before = await linkOf(c.db, call.source, e.id)
   if (before) return standing(c, e, before)
-  if (e.currency !== call.books.currency) throw new Refusal('other_currency', `This entry is in ${e.currency}. These books keep ${call.books.currency} only.`, 'Keep it in the billing tool and tell the owner. Nothing is converted.')
+  if (e.currency === call.books.currency) requireThat(!e.books, `books belongs only on an entry in another currency than ${call.books.currency}`)
+  else {
+    const first = follows(e), known = e.books || (first && await linkOf(c.db, call.source, first))
+    if (!known) throw new Refusal('other_currency', `This entry is in ${e.currency}. These books keep ${call.books.currency}, and it brings no rate.`, 'Send it with books, which names the rate and its source or the amount the bank moved, or keep it in the billing tool and tell the owner. Nothing is converted without one.')
+    requireThat(WORKSPACE_CURRENCIES.includes(e.currency), 'Pantry holds other currencies with two decimals only')
+  }
   if (e.date < call.books.booksStart) throw new Refusal('before_books', `These books start on ${call.books.booksStart}.`, 'It belongs in the opening balances.')
   const closed = call.books.closed.find(p => e.date >= p.start_date && e.date <= p.end_date)
   if (closed && !call.lateOn) throw new Refusal('month_closed', `${closed.id} is closed, and this entry is dated ${e.date}.`, 'Ask the accountant for an open date and send recordLateOn, or ask for the month to be reopened.')
