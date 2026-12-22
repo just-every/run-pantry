@@ -5,6 +5,7 @@ import { all, audit, changed, one, q, run, type Sql } from './db'
 import type { Command, Context } from './context'
 import { STATES } from './states'
 import { addressKey, JURISDICTIONS, postalKey, type Jurisdiction } from './address-tax'
+import { rateMilli, saveVatCode } from './vat'
 
 export const TYPES = ['asset', 'liability', 'equity', 'income', 'expense'] as const
 export const SUBTYPES = ['bank', 'receivable', 'payable', 'tax', 'retained', 'other'] as const
@@ -83,13 +84,6 @@ const startChart: Command = { need: 'record', async run(c) {
   return { accounts: await all(c.db, 'SELECT * FROM pt_accounts ORDER BY code') }
 } }
 
-function rateMilli(value: unknown) {
-  const rate = text(String(value ?? ''), 'Rate')
-  requireThat(/^\d{1,2}(\.\d{1,3})?$/.test(rate), 'Rate is a percentage with up to three decimals, like 8.875')
-  const [whole, fraction = ''] = rate.split('.')
-  return Number(whole) * 1000 + Number(fraction.padEnd(3, '0'))
-}
-
 /** Address rule edits replace the rate code, preserving its original posting and reporting identity. */
 async function saveAddressCode(c: Context, b: Data, current: Data | null, name: string, state: string) {
   requireThat(!current || current.jurisdictions && current.active, 'Choose a current address tax code', 409)
@@ -129,10 +123,13 @@ const saveTaxCode: Command = { need: 'post', async run(c, b) {
   const current = b.id ? await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', text(b.id, 'Tax code')) : null
   requireThat(!b.id || current, 'Tax code not found', 404)
   requireThat(!current || current.revision === b.revision, 'Tax code changed; reload', 409)
+  // VAT and GST belong to a country and never to a US state.
+  if (current ? current.country : b.country) return saveVatCode(c, b, current)
+  requireThat(!b.country, 'A state sales tax code stays with its state; add a new code for VAT or GST')
   const name = text(b.name ?? (b.retire === true ? current?.name : undefined), 'Tax code name', 100)
   // A code is in the business's own state unless another state is chosen.
   const state = (optionalText(b.state, 'State', 2) || (b.retire === true ? current?.state : null) || (await one(c.db, 'SELECT state FROM pt_entity WHERE id = 1'))?.state || '').toUpperCase()
-  requireThat(STATES.includes(state), 'Choose the state this tax is collected for (two-letter code)')
+  requireThat(STATES.includes(state), 'Choose the state this tax is collected for (two-letter code), or a country for VAT or GST')
   if (current?.jurisdictions || b.addressRule !== undefined || b.jurisdictions !== undefined || b.retire === true) return saveAddressCode(c, b, current, name, state)
   if (current) {
     // A new state resets the early-payment treatment to undecided (INVOICE-012); issued offers keep their snapshots.

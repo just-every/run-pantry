@@ -122,11 +122,13 @@ import { customerHistory } from './customer-history'
 import { billApprovalCommands } from './bill-approval'
 import { exemptionCommands, exemptionView } from './exemptions'
 import { nexusCommands, nexusWatch } from './nexus'
+import { taxOwed } from './tax-owed'
 import { salesTaxCalendar, salesTaxFilingCommands, salesTaxRemittances } from './sales-tax-filings'
 import { reviewCommands, reviewView } from './review'
 import { smallBalances, writeOffCommands } from './write-offs'
 import { budgetCommands, budget, budgetsView } from './budgets/commands'
 import { budgetReport, budgetCsv } from './budgets/report'
+import { endSettledCheckouts } from './checkout-pages'
 import { checkCommands, checksView } from './checks/commands'
 import { checksRoutes } from './checks/routes'
 import { itemCommands } from './items/commands'
@@ -172,6 +174,7 @@ api.use('*', async (c, next) => {
   await loadHomeCurrency(c.env.DB)
   await next()
   if (c.req.method !== 'GET' && c.res.status < 400) await drainDocumentObjects(c.env.DB, c.env.PANTRY_DOCUMENTS)
+  if (c.req.method !== 'GET' && c.res.status < 400) c.executionCtx.waitUntil(endSettledCheckouts(c.env, c.env.DB))
   if(c.req.method!=='GET')c.executionCtx.waitUntil(runWebhooks(c.env).catch(()=>console.error('Webhook dispatch failed')))
   c.executionCtx.waitUntil(runDueWork(c.env).catch(error => console.error('Pantry due work failed:', error)))
 })
@@ -310,6 +313,7 @@ view('self-approved', async (ctx, c) => { must(ctx.actor, 'owner'); return { doc
 view('activity', async (ctx, c) => activity(ctx.db, c.req.query()))
 view('exemptions', async ctx => exemptionView(ctx.db))
 view('sales-tax/nexus', async ctx => nexusWatch(ctx.db))
+view('tax-owed', async (ctx, c) => taxOwed(ctx.db, c.req.query()))
 view('sales-tax/calendar', async ctx => salesTaxCalendar(ctx))
 view('sales-tax/calendar/:id/remittances', async (ctx, c) => salesTaxRemittances(ctx, c.req.param('id')!))
 view('documents', async ctx => ({ documents: await documents(ctx.db) }))

@@ -135,10 +135,12 @@ export const invoiceEvidenceResources = [
       if (!record) return null
       return { record, links: await bankLinks(ctx, record) }
     }),
-  evidenceResource('refund', 'Credit refund', 'Read a successful credit refund and follow its own matched bank lines.',
-    ['id', 'refund_date', 'amount_cents', 'status', 'journal_id'],
+  evidenceResource('refund', 'Customer refund', 'Read a refund. Status pending means Stripe has not confirmed it, and failed that no money moved. method says whether Stripe returned it or a person did. A successful one links its matched bank lines.',
+    ['id', 'refund_date', 'amount_cents', 'status', 'method', 'journal_id'],
     async (id, ctx) => {
-      const [record] = await creditRefunds(ctx.db, 'id', id)
+      const [credit] = await creditRefunds(ctx.db, 'id', id)
+      const record = credit ?? await one(ctx.db, `SELECT r.* FROM pt_customer_refunds r LEFT JOIN pt_journal_entries e ON e.id=r.journal_id
+        WHERE r.id=? AND (r.status IN ('pending','failed','canceled') OR r.source_kind='payment' AND r.status='succeeded' AND e.reversed_by_id IS NULL)`, id)
       if (!record) return null
       return { record, links: await bankLinks(ctx, record) }
     }),

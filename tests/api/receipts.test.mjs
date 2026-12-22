@@ -1,6 +1,7 @@
 import { runJourneys } from '../related-journeys.mjs'
 import { captureSplitJourney } from './capture-split-journey.mjs'
 import { captureSizeJourney } from './capture-size-journey.mjs'
+import { doorFiles } from './door-files.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
@@ -681,5 +682,6 @@ test('CAPTURE-004 delayed receipt matching, vendor/card identity, tip and FX bou
 
 test("CAPTURE-001 / ERASURE-001 preserves original bytes and enforces split-copy custody", t => runJourneys(t, [
   ['CAPTURE-001 native multipart keeps a 25 MB original and its 4 MB reading copy byte for byte', captureSizeJourney],
+  ['CAPTURE-001 a signed agent hands over files of several megabytes, held or not, and is told the limit', doorFiles],
   ['CAPTURE-001 / ERASURE-001 split captures preserve provenance, scoped custody and shared-source retention', captureSplitJourney],
 ]))

@@ -1,6 +1,11 @@
+import { courseMonth } from './course-month.mjs'
+import stripe from './conformance-stripe.mjs'
 import { monthEndWeek } from './month-end-week.mjs'
 import { moveInExports, moveInHolds } from './move-in-guards.mjs'
 import { moveInWeek } from './move-in-week.mjs'
+import { taxCorrections } from './tax-corrections.mjs'
+import { everydayRepeats } from './everyday-repeats.mjs'
+import { australianQuarter, invoiceSending, irishQuarter, newZealandQuarter } from './vat-quarter.mjs'
 import { projectionBills, projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
 import { projectionScope, projectionDecisions, projectionErasure } from './mcp-projection-authority.mjs'
 import { projectionJourney, projectionReversals, projectionCoverage } from './mcp-cash-projection.mjs'
@@ -37,7 +42,7 @@ const check = (r, name) => {
 }
 
 async function connect(t, policy) {
-  const installation = await businessInstallation(t, { entry: t.entry })
+  const installation = await businessInstallation(t, { entry: t.entry, outbound: stripe.fetch })
   const { h, pair, adopt, mcp } = installation
   await pair()
   await adopt(policy)
@@ -68,7 +73,7 @@ async function reviewed(t) {
     if (!def.readOnly) args.idempotency_key = step.id
     const before = await audit()
     let response = await call(step.tool, args)
-    if (def.classes.includes('commitment') || def.classes.includes('sensitive')) {
+    if (['commitment', 'sensitive', 'external', 'money'].some(cls => def.classes.includes(cls))) {
       assert.equal(error(response)?.code, 'approval_required', step.tool + ' ' + error(response)?.code)
       assert.equal(await audit(), before)
       const { id } = error(response).approval
@@ -104,7 +109,9 @@ async function reviewed(t) {
   const resource = await mcp('resources/read', { uri: 'pantry://journal/' + reversal.id })
   assert.equal(JSON.parse(resource.value.result.contents[0].text).record.reverses_id, outputs.get('journal-record').id)
   assert.equal(await h.db.prepare('SELECT count(*) FROM pt_notifications').first('count(*)'), 0)
-  assert.deepEqual(h.mail, [])
+  // The approved send is the only email, to the one contact on file, however often it was asked for.
+  assert.deepEqual(h.mail.map(m => m.to), [['customer-1@example.test']])
+  assert.ok(h.mail[0].subject.includes(outputs.get('invoice-send').number))
 }
 
 async function autonomous(t) {
@@ -442,9 +449,16 @@ export const bookkeepingJourneys = [
   ['PAN-15 owner reads signed USD commitments across review, restart and period lock', t => commitmentDisplay(t, 'USD')],
   ['PAN-15 owner reads CAD commitments and unverifiable history before deciding', t => commitmentDisplay(t, 'CAD')],
   ['PAN-13 signed bookkeeper keeps the last week of a month, names what stops the close and locks it once answered', monthEndWeek],
+  ['PAN-04 / PAN-06 a signed bookkeeper refunds, voids and quiets a course business’s invoices, and the books match a hand-kept ledger', courseMonth],
   ['PAN-16 signed bookkeeper moves a company out of QuickBooks Online and keeps its first week, each item once', moveInWeek],
   ['PAN-16 a move refuses exports of another day, a second import and a bank balance that would be dropped', moveInExports],
   ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],
+  ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
+  ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
+  ['PAN-12 a New Zealand 15% GST code needs no state and reaches a bill, an invoice and the return figures', newZealandQuarter],
+  ['PAN-18 / PAN-10 weekly equal payments raise no question, a possible double payment does, and two equal purchases both record once', everydayRepeats],
+  ['PAN-04 / PAN-12 a card refund, a void and credits after the period lower the tax once on both bases, and no void, paid or stopped invoice is emailed', taxCorrections],
+  ['PAN-04 a signed bookkeeper emails each invoice at most once and learns why one was refused', invoiceSending],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
   ['PAN-01 a signed agent takes a new installation to its first locked month', firstMonth],

@@ -7,8 +7,9 @@ import { invoiceFieldValue } from '../pantry/invoice-fields'
 import { InvoiceDocumentPreview } from './invoice-templates'
 import { accountOptions, Card, command, contactOptions, Field, Table, today, moneyText, useShared, useView, type D } from './kit'
 import { addressMatches, ADDRESS_TAX, taxAmount, type JurisdictionTax, type TaxAddress } from '../pantry/address-tax'
+import { taxName } from './vat'
 
-export type Line = { description: string; quantity: string; rate: string; accountId: string; taxCode: string; itemId?: string; billableExpenseId?: string; expenseRevision?: string; className?:string;locationName?:string;projectName?:string }
+export type Line ={ description: string; quantity: string; rate: string; accountId: string; taxCode: string; itemId?: string; billableExpenseId?: string; expenseRevision?: string; className?:string;locationName?:string;projectName?:string }
 export const blank = (accountId = ''): Line => ({ description: '', quantity: '1', rate: '', accountId, taxCode: '' })
 export const cents = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.replace(/,/g, '').trim()) ? Math.round(Number(v.replace(/,/g, '')) * 100) : 0
 export const qty = (v: string) => /^\d+(\.\d{1,3})?$/.test(v.trim()) ? Number(v) : 0
@@ -145,7 +146,7 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
         <Card title="Memo"><Field label="Memo on the invoice" name="memo" type="textarea" defaultValue={invoice?.memo} wide /></Card>
       </div>
       <Card title={kind === 'credit' ? 'Credit summary' : 'Invoice summary'}>
-        <dl className="summary"><div><dt>Subtotal</dt><dd>{moneyText(subtotal)}</dd></div><div><dt>Sales tax</dt><dd>{moneyText(tax)}</dd></div><div className="total"><dt>Total</dt><dd>{moneyText(subtotal + tax)}</dd></div></dl>
+        <dl className="summary"><div><dt>Subtotal</dt><dd>{moneyText(subtotal)}</dd></div><div><dt>{taxName(lines.map(l => codes.find(t => t.id === l.taxCode)))}</dt><dd>{moneyText(tax)}</dd></div><div className="total"><dt>Total</dt><dd>{moneyText(subtotal + tax)}</dd></div></dl>
         {missing > 0 && (invoice || lines.some(l => l.description.trim() || l.rate.trim() || l.itemId)) && <div className="callout callout-warn" role="status"><strong>Tax treatment needed before approval</strong><span>{missing} line{missing === 1 ? ' is' : 's are'} missing a sales tax code. Choose a code or mark the line exempt.</span></div>}
         <div className="form-end column"><button className="btn btn-primary btn-block" disabled={busy || !documents}>{busy ? 'Saving…' : 'Save draft'}</button><button type="button" className="btn btn-secondary btn-block" disabled={busy} onClick={onCancel}>Cancel</button>{error && <p role="alert" className="error">{error}</p>}</div>
       </Card>

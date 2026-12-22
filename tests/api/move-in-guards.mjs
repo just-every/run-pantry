@@ -129,7 +129,8 @@ export async function moveInHolds(t) {
   const supplier = credits.find(x => x.kind === 'supplier'), customer = credits.find(x => x.kind === 'customer')
   const customerId = (await write('contact.record', { kind: 'customer', name: customer.party })).id
   const bill = await write('bill.record', { supplier: supplier.party, reference: 'NEW-1', billDate: '2026-12-01', lines: [{ accountId: account('6100'), amount: '90', description: 'Linen' }] })
-  const sale = await write('invoice.issue', { customerId, issueDate: '2026-12-01', lines: [{ description: 'Chairs', rate: '50', accountId: account('4000'), taxCode: 'exempt' }] })
+  const vat = await write('tax.code.record', { name: 'VAT 20%', country: 'GB', taxName: 'VAT', treatment: 'standard', rate: '20' })
+  const sale = await write('invoice.issue', { customerId, issueDate: '2026-12-01', lines: [{ description: 'Chairs', rate: '50', accountId: account('4000'), taxCode: vat.id }] })
   const give = { kind: 'supplier', creditId: supplier.creditId, targetId: bill.id, date: '2026-12-01', amount: '20' }
   const take = { kind: 'customer', creditId: customer.creditId, targetId: sale.id, date: '2026-12-01', amount: '50' }
   for (const args of [give, take]) assert.match((await refused('credit.apply', args)).next, /signs off the opening balances first/)
@@ -148,6 +149,11 @@ export async function moveInHolds(t) {
   assert.equal((await refused('credit.apply', { ...give, targetId: sale.id, amount: '1' })).code, 'record_unavailable')
   assert.equal((await refused('credit.apply', { ...take, creditId: supplier.creditId, amount: '1' })).code, 'record_unavailable')
   assert.deepEqual(await owed(), balances)
+  // The credit carries no tax here, so the new sale keeps all of its own: 10.00 billed, and 50.00 of 60.00 settled is 8.33.
+  for (const [basis, tax] of [['accrual', 1000], ['cash', 833]]) {
+    const { taxOnSales, ledger } = await read('tax.inspect', { from: '2026-12-01', to: '2026-12-31', basis })
+    assert.deepEqual([taxOnSales, ledger.ties], [tax, true], basis)
+  }
   const left = (await read('move_in.inspect')).credits
   assert.equal(left.find(x => x.creditId === supplier.creditId).remaining, supplier.remaining - 2000)
   assert.equal(cutover, staged.cutover_date)

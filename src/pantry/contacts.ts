@@ -52,7 +52,7 @@ const saveContact: Command = { need: 'record', async run(c, b) {
     statements.push(q('UPDATE pt_contacts SET vendor_tax_box=?, provider_payment_method=?, payment_provider=?, contacts_json=? WHERE id=?', box, method, provider, contacts, id), changed())
   }
   if (customer) statements.push(q('UPDATE pt_contacts SET contacts_json = ?, billing_address = ?, service_address = ?, phone = ?, internal_notes = ?, pay_methods = ?, invoice_template_id = ?, invoice_terms_override = ?, reminder_days = ? WHERE id = ?', customer.contacts, customer.billingAddress, customer.serviceAddress, customer.phone, customer.internalNotes, customer.payMethods, customer.invoiceTemplateId, b.termsDays === undefined ? current?.invoice_terms_override ?? 0 : b.termsDays === '' ? 0 : 1, customer.reminderDays, id), changed())
-  statements.push(audit(who(c.actor), b.id ? 'contact.update' : 'contact.create', kind, id, { name }))
+  statements.push(audit(who(c.actor), b.id ? 'contact.update' : 'contact.create', kind, id, { name, ...(b.changeReason ? { reason: text(b.changeReason, 'Reason', 300) } : {}) }))
   await run(c.db, statements)
   return contact(c.db, id)
 } }
@@ -60,8 +60,8 @@ const saveContact: Command = { need: 'record', async run(c, b) {
 const LINKABLE = ['bill', 'invoice', 'journal', 'payment', 'statement', 'none']
 const MEDIA = /^(application\/pdf|image\/(png|jpeg|webp)|text\/(plain|csv)|application\/(x-ofx|ofx|vnd\.intu\.qbo))$/
 
-export async function documentInsert(c: { actor: any }, input: NewDocument) {
-  requireThat(input.bytes.length > 0 && input.bytes.length <= 1_500_000, 'Documents are 1 byte to 1.5 MB')
+export async function documentInsert(c: { actor: any }, input: NewDocument, max = 1_500_000) {
+  requireThat(input.bytes.length > 0 && input.bytes.length <= max, `Documents are 1 byte to ${max / 1_000_000} MB`)
   return stageDocument(c.actor.email, input)
 }
 
@@ -69,19 +69,25 @@ function documentBytes(b: Record<string, any>) {
   const name = text(b.name, 'File name', 200), mediaType = text(b.mediaType, 'File type', 100)
   requireThat(MEDIA.test(mediaType), 'Upload a PDF, image, text, CSV or OFX file')
   requireThat(typeof b.base64 === 'string' && /^[A-Za-z0-9+/]+=*$/.test(b.base64), 'File content is missing')
-  return { name, mediaType, bytes: Uint8Array.from(atob(b.base64), ch => ch.charCodeAt(0)) }
+  // A list of characters would take many times the file's size.
+  const raw = atob(b.base64), bytes = new Uint8Array(raw.length)
+  for (let at = 0; at < raw.length; at++) bytes[at] = raw.charCodeAt(at)
+  return { name, mediaType, bytes }
 }
+
+/** The largest file in a signed call. D1 takes its bytes as a list of numbers, many times the file's size in Worker memory. */
+export const AGENT_DOCUMENT_BYTES = 3_000_000
 
 /** The source document of a bill or entry written earlier in the same batch.
  * A file Pantry already keeps for another record stays unlinked, as in every other upload. */
 export async function sourceDocument(c: Context, b: Record<string, any>, linkedKind: 'bill' | 'journal', linkedId: string, facts: Fingerprint) {
   const input = { ...documentBytes(b), linkedKind, linkedId }
-  const doc = await documentInsert(c, input)
+  const doc = await documentInsert(c, input, AGENT_DOCUMENT_BYTES)
   return [...doc.statements, ...await documentCaptureStatements(c, doc.id, input, facts),
     audit(who(c.actor), 'document.upload', 'document', doc.id, { name: input.name, sha256: doc.sha256, linkedKind, linkedId })]
 }
 
-export async function documentStatements(c: Context, b: Record<string, any>) {
+export async function documentStatements(c: Context, b: Record<string, any>, max?: number) {
   const { name, mediaType, bytes } = documentBytes(b)
   const linkedKind = optionalText(b.linkedKind, 'Linked record') || 'none'
   requireThat(LINKABLE.includes(linkedKind), 'Documents attach to a bill, invoice, journal, payment or statement')
@@ -90,7 +96,7 @@ export async function documentStatements(c: Context, b: Record<string, any>) {
     const table = { bill: 'pt_bills', invoice: 'pt_invoices', journal: 'pt_journal_entries', payment: 'pt_payments', statement: 'pt_statements' }[linkedKind]!
     requireThat(await one(c.db, `SELECT 1 FROM ${table} WHERE id = ?`, linkedId), 'Linked record not found', 404)
   }
-  const doc = await documentInsert(c, { name, mediaType, bytes, linkedKind: linkedKind === 'none' ? null : linkedKind, linkedId, note: optionalText(b.note, 'Note', 500) })
+  const doc = await documentInsert(c, { name, mediaType, bytes, linkedKind: linkedKind === 'none' ? null : linkedKind, linkedId, note: optionalText(b.note, 'Note', 500) }, max)
   return { id: doc.id, statements: [authority(c.actor, 'record'), ...doc.statements, ...await documentCaptureStatements(c, doc.id, { name, mediaType, bytes, linkedKind: linkedKind === 'none' ? null : linkedKind, linkedId }), audit(who(c.actor), 'document.upload', 'document', doc.id, { name, sha256: doc.sha256, linkedKind, linkedId })] }
 }
 

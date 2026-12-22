@@ -52,11 +52,14 @@ export type CashLine = {
   role: 'control' | 'sale' | 'tax' | 'expense' | 'discount'; description: string; taxCode: string | null; itemId?: string | null
   /** On an early-payment discount credit's line (INVOICE-015): the treatment it applied. */
   early?: string | null
+  /** On a supplier bill's line with a VAT or GST code: the cost, its tax, or a side of its reverse charge. */
+  taxRole?: BillTaxRole | null
   settledBefore: number; settledAfter: number
   settlement: Settlement
 }
 
-type Component = { ordinal?:number; class_name?:string;location_name?:string;project_name?:string; accountId: string; sign: 1 | -1; magnitude: number; role: CashLine['role']; description: string; taxCode: string | null; itemId?: string | null; early?: string | null }
+type BillTaxRole = 'net' | 'reverse' | 'tax' | 'reverse-input' | 'reverse-output'
+type Component = { ordinal?:number; class_name?:string;location_name?:string;project_name?:string; accountId: string; sign: 1 | -1; magnitude: number; role: CashLine['role']; description: string; taxCode: string | null; itemId?: string | null; early?: string | null; taxRole?: BillTaxRole | null }
 type Doc = { kind: CashLine['docKind']; id: string; ref: string; journalId: string; total: number; contactId: string; contactName: string; control: Component; parts: Component[] }
 type Event = { docId: string; date: string; order: string; delta: number; settlement: Settlement }
 
@@ -101,10 +104,15 @@ async function documents(db: D1Database): Promise<Map<string, Doc>> {
   }
   const bills = await all(db, `SELECT b.id, b.reference, b.total_cents, b.journal_id, b.vendor_id, c.name AS contact_name FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id
     WHERE b.journal_id IS NOT NULL AND b.id IN (SELECT target_id FROM pt_allocations WHERE target_kind = 'bill')`)
-  const billLines = await all(db, "SELECT bill_id, line_no, description, amount_cents, account_id, class_name,location_name,project_name FROM pt_bill_lines WHERE bill_id IN (SELECT target_id FROM pt_allocations WHERE target_kind = 'bill') ORDER BY bill_id, line_no")
+  const billLines = await all(db, "SELECT l.*, t.account_id AS tax_account FROM pt_bill_lines l LEFT JOIN pt_tax_codes t ON t.id = l.tax_code WHERE bill_id IN (SELECT target_id FROM pt_allocations WHERE target_kind = 'bill') ORDER BY bill_id, line_no")
   for (const b of bills) docs.set(b.id, { kind: 'bill', id: b.id, ref: b.reference, journalId: b.journal_id, total: b.total_cents, contactId: b.vendor_id, contactName: b.contact_name,
     control: { accountId: control.get('payable')!, sign: -1, magnitude: b.total_cents, role: 'control', description: `${b.contact_name} ${b.reference}`, taxCode: null },
-    parts: billLines.filter(l => l.bill_id === b.id).map(l => ({ ordinal:Number(l.line_no),class_name:l.class_name,location_name:l.location_name,project_name:l.project_name,accountId: l.account_id, sign: 1, magnitude: l.amount_cents, role: 'expense', description: l.description, taxCode: null })) })
+    parts: billLines.filter(l => l.bill_id === b.id).flatMap((l): Component[] => {
+      const tags = { class_name:l.class_name,location_name:l.location_name,project_name:l.project_name }, tax = { ...tags, accountId: l.tax_account, magnitude: l.tax_cents, role: 'expense' as const, taxCode: l.tax_code }
+      return [{ ordinal:Number(l.line_no),...tags,accountId: l.account_id, sign: 1, magnitude: l.amount_cents, role: 'expense', description: l.description, taxCode: l.tax_code, taxRole: l.tax_role },
+        ...(l.tax_role === 'reverse' && l.tax_cents ? [{ ...tax, sign: 1 as const, description: `Reverse charge reclaimed on ${l.description}`, taxRole: 'reverse-input' as const },
+          { ...tax, sign: -1 as const, description: `Reverse charge due on ${l.description}`, taxRole: 'reverse-output' as const }] : [])]
+    }) })
   const vendorCredits = await all(db, `SELECT v.*, c.name AS contact_name FROM pt_vendor_credits v JOIN pt_contacts c ON c.id = v.vendor_id
     WHERE v.id IN (SELECT source_id FROM pt_allocations WHERE source_kind = 'credit' AND target_kind = 'bill')`)
   for (const v of vendorCredits) docs.set(v.id, { kind: 'credit', id: v.id, ref: v.reference, journalId: v.journal_id, total: v.amount_cents, contactId: v.vendor_id, contactName: v.contact_name,
@@ -168,7 +176,7 @@ export async function cashLines(db: D1Database, from: string, to: string): Promi
       // Split recognized controls by the original reviewed component shares.
       // Recoding an income/expense component does not silently recode its AR/AP.
       out.push({ ...common,class_name:p.class_name??'',location_name:p.location_name??'',project_name:p.project_name??'',accountId:d.control.accountId,net:d.control.sign*share,role:'control',description:d.control.description,taxCode:null })
-      out.push({ ...common,class_name:tags.class_name??'',location_name:tags.location_name??'',project_name:tags.project_name??'', accountId: p.accountId, net: -d.control.sign * share, role: p.role, description: p.description+(corrected?` · dimension correction entry ${corrected.number}`:''), taxCode: p.taxCode, itemId: p.itemId ?? null, early: p.early ?? null })
+      out.push({ ...common,class_name:tags.class_name??'',location_name:tags.location_name??'',project_name:tags.project_name??'', accountId: p.accountId, net: -d.control.sign * share, role: p.role, description: p.description+(corrected?` · dimension correction entry ${corrected.number}`:''), taxCode: p.taxCode, itemId: p.itemId ?? null, early: p.early ?? null, taxRole: p.taxRole ?? null })
     })
   }
   return out

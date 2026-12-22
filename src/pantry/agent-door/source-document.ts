@@ -2,11 +2,11 @@
 import type { Context } from '../context'
 import type { Data } from '../core'
 import { one, type Sql } from '../db'
-import { sourceDocument } from '../contacts'
+import { AGENT_DOCUMENT_BYTES, sourceDocument } from '../contacts'
 import { id, schema } from './tools'
 
 export const file = {
-  fileName: id, base64: { type: 'string', minLength: 1, maxLength: 2_000_000, description: 'The file, up to about 700 KB' },
+  fileName: id, base64: { type: 'string', minLength: 1, maxLength: AGENT_DOCUMENT_BYTES / 3 * 4, description: 'The file, up to 3 MB, or about 1.3 MB when a person must approve the call' },
   mediaType: { enum: ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain', 'text/csv'] },
 }
 export const source = schema(file)

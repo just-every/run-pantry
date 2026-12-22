@@ -53,7 +53,7 @@ A replacement credential starts with no keys. If you send earlier work again und
 - An unreversed payment has the same direction, contact, bank account, date, amount and `reference`, whatever its capitals. Equal parts of one transfer can still be recorded against different invoices or bills.
 - An unreversed manual journal has the same date, `memo` and lines.
 
-Read the named record, compare it and keep its ID. Pantry cannot recognize a payment without a reference or an invoice or credit without a number, so always send them. Give a genuinely separate payment its own reference and a separate journal its own memo.
+Read the named record, compare it and keep its ID. Pantry cannot recognize a payment without a reference or an invoice or credit without a number, so always send them. Give a genuinely separate payment its own reference. For a second journal that is equal but separate, such as another postage label the same day, send it again with a new `Idempotency-Key` and `separateFrom` set to the journal ID the answer named. The memo can stay the same. A repeat of that call is refused again.
 
 ## Read the books
 
@@ -105,7 +105,7 @@ Every POST below needs its own `Idempotency-Key`.
 | `contacts` | `externalId`, `kind` (`vendor` or `customer`), `name`, optional `email`, `termsDays` |
 | `bills` | `vendorId`, `reference`, `billDate`, optional `dueDate` and `memo`, `post`, `lines[{description, accountId, amount}]` |
 | `invoices` | `customerId`, optional `number`, `issueDate`, optional `dueDate`, `post`, `lines[{description, quantity, rate, accountId, taxCode}]`; for a credit add `kind: "credit"` and `creditFor` (the invoice ID). |
-| `journals` | `date`, `memo`, `post`, `lines[{accountId, debit}]` and `lines[{accountId, credit}]`; debits and credits must balance. |
+| `journals` | `date`, `memo`, `post`, `lines[{accountId, debit}]` and `lines[{accountId, credit}]`, optional `separateFrom`; debits and credits must balance. |
 | `documents` | `name`, `mediaType`, `base64`, `linkedKind` (for example `bill`), `linkedId`, `note` |
 | `bills/:id/readiness` | `received` and `readyToPay` booleans |
 | `payments` | `direction` (`received` or `paid`), `contactId`, `date`, `amount`, `bankAccountId`, `reference`, `allocations[{targetId, amount}]`; optional `method`, `memo`, `post: true` |
@@ -235,7 +235,7 @@ The connection needs `contacts:write`, `invoices:write`, `payments:write`, `jour
 2. Send each invoice with its original `number`, dates and tax. Compare `total_cents` with the source before continuing.
 3. Send each credit with `kind: "credit"`, its own `number` and `creditFor` set to the Pantry invoice ID.
 4. Send each receipt at its gross amount with the source payment ID as `reference`. Card receipts go to the clearing account and direct transfers to checking. Send an advance with no allocations and apply it later through `payments/:id/allocations`.
-5. For a card refund, first send a credit for the returned sale and its tax. Then record the refund against that credit with `pantry.refund.record`, from the clearing account.
+5. For a card refund the other tool already made, first send a credit for the returned sale and its tax. Then record the refund against that credit with `pantry.refund.record`, from the clearing account. `pantry.refund.send` would return the money a second time.
 6. Send a journal for each processor fee, from clearing to fees, with the processor transaction ID in the `memo`. Send another for each payout, from clearing to checking, with the payout ID.
 7. Import the bank statement and the processor's balance activity with `pantry.statement.import`. Match their lines to the postings already sent, without creating a second fee or receipt, then complete each reconciliation.
 8. Compare open invoices with `pantry.receivables.aging`, cash with each statement, and revenue with the accrual profit and loss. The clearing balance should equal money the processor has not paid out. Explain each remaining difference by record.

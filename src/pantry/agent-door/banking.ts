@@ -15,7 +15,7 @@ export function bankingTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       name: 'statement.import', scope: 'statements:import', clause: 'PAN-07', title: 'Import statement evidence',
       description: 'Import CSV or OFX with the stated balances, dates and bank last four. Does not match or file. Identical content on this account returns the existing statement.',
-      input: schema({ bankAccountId: id, fileName: id, content: { type: 'string', minLength: 1 }, start: day, end: day,
+      input: schema({ bankAccountId: id, fileName: id, content: { type: 'string', minLength: 1, maxLength: 1_400_000, description: 'The file’s text, up to 1.4 MB. Import a longer one as consecutive statements, each with its own dates and balances' }, start: day, end: day,
         opening: balance, closing: balance, confirmLast4: { type: 'string', pattern: '^[0-9]{4}$' } }),
       statement: true, command: bankCommands['statement.import'],
       receipt: r => ({ id: r.statement.id, duplicate: r.duplicate, added: r.added }),

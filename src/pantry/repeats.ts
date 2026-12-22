@@ -24,21 +24,33 @@ export async function newPayment(db: D1Database, b: Data): Promise<Sql[]> {
   return [guard(`(SELECT COUNT(*) ${same}) = ?`, ...facts, held.length)]
 }
 
-/** Refuses a manual entry the books already hold, and fences a concurrent copy. */
-export async function newJournal(db: D1Database, day: string, memo: string, lines: Line[]): Promise<Sql[]> {
+/** Refuses a manual entry the books already hold, and fences a concurrent copy. Two equal purchases on one day are
+ *  real, so `separateFrom` may name the newest equal entry. A repeat of that call names an older one and is refused. */
+export async function newJournal(db: D1Database, day: string, memo: string, lines: Line[], separateFrom?: string): Promise<Sql[]> {
   const same = "FROM pt_journal_entries WHERE entry_date = ? AND memo = ? AND source_kind = 'manual' AND reversed_by_id IS NULL"
   const shape = (rows: (string | number)[][]) => JSON.stringify(rows.map(row => JSON.stringify(row)).sort())
   const wanted = shape(lines.map(l => {
     const tags = dimensionTags(l)
     return [l.accountId, l.debit, l.credit, l.contactId ?? '', tags.className, tags.locationName, tags.projectName]
   }))
-  const held = await all(db, `SELECT id, status ${same} ORDER BY id`, day, memo)
+  const held = await all(db, `SELECT id, status ${same} ORDER BY created_at, rowid`, day, memo)
+  let newest: Data | undefined
   for (const entry of held) {
     const rows = await all(db, 'SELECT account_id, debit_cents, credit_cents, contact_id, class_name, location_name, project_name FROM pt_journal_lines WHERE entry_id = ?', entry.id)
-    requireThat(shape(rows.map(r => [r.account_id, r.debit_cents, r.credit_cents, r.contact_id ?? '', r.class_name, r.location_name, r.project_name])) !== wanted,
-      `Journal ${entry.id} (${entry.status}) already records this entry: same date, memo and lines. Read it before deciding. Give a separate entry its own memo.`, 409)
+    if (shape(rows.map(r => [r.account_id, r.debit_cents, r.credit_cents, r.contact_id ?? '', r.class_name, r.location_name, r.project_name])) === wanted) newest = entry
   }
+  requireThat(!newest || newest.id === separateFrom,
+    `Journal ${newest?.id} (${newest?.status}) already records this entry: same date, memo and lines. Read it before deciding. If this is a second, separate purchase, send it again under a new idempotency key with separateFrom set to ${newest?.id}. The memo can stay the same.`, 409)
+  requireThat(newest || !separateFrom, 'separateFrom names no equal entry. Leave it out unless Pantry refused this entry and named that journal.', 409)
   return [guard(`(SELECT COUNT(*) ${same}) = ?`, day, memo, held.length)]
+}
+
+/** Refuses a refund the books already hold: the same money on the same day, or one still waiting for its outcome.
+ *  Equal parts of one credit may go back to different payments when each is named. */
+export async function newRefund(db: D1Database, kind: 'credit' | 'payment', sourceId: string, amount: number, day: string, paymentId?: string) {
+  const held = await one(db, `SELECT id, status FROM pt_customer_refunds WHERE source_kind = ? AND source_id = ?
+    AND (status = 'pending' OR status = 'succeeded' AND amount_cents = ? AND refund_date = ? AND payment_id IS COALESCE(?, payment_id)) ORDER BY status LIMIT 1`, kind, sourceId, amount, day, paymentId ?? null)
+  requireThat(!held, `Refund ${held?.id} (${held?.status}) already records money returned from this source. Read it before deciding.`, 409)
 }
 
 /** Says which bill already holds a supplier's reference, whatever its capitals. A reversed bill keeps its own. */

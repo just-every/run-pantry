@@ -27,23 +27,39 @@ const refusals = {
   period_locked: ['The accounting period is locked.', 'Ask the accountant how to record the correction in an open period.'],
   already_recorded: ['The books already hold this record.', 'Read the existing record before deciding. Record separate money or work under its own reference or memo.'],
   books_conflict: ['The operation conflicts with the current books.', 'Read the latest balances and reconciliation evidence before proceeding.'],
+  provider_unavailable: ['The payment provider did not confirm.', 'Nothing in the books changed. Try again in a few minutes. If it keeps failing, ask the owner to check the connection.'],
   invalid_record: ['Pantry could not validate this record.', 'Check the dates, amounts and source references.'],
 }
 
 // Say what to do about a native refusal without repeating its amounts or names.
-const nextSteps: [RegExp, string][] = [
+export type NextStep = [message: RegExp, next: string]
+const nextSteps: NextStep[] = [
   [/^Set up the business/, 'The company has no business details yet. Record them with pantry.company.record, or ask the owner to enter them.'],
   [/^The business is already set up/, 'The company is set up. Ask the owner to change business details in Settings.'],
   [/^Resolve before importing|rows were refused|changed since your preview/, 'Run pantry.move_in.preview again with exactly the arguments you will stage, clear every check and refused row, and use the fingerprint it returns. Move-in needs empty books and one import at a time: read pantry.move_in.inspect for one already started, then continue or undo it.'],
+  [/^These files hold/, 'The files of one move can hold up to 500 KB together. Leave out generalLedger, keep it with the old records, and preview again.'],
   [/^This credit opens when/, 'A person signs off the opening balances first. Then apply the credit.'],
   [/^Allocations exceed/, 'The credit has less left than this amount, and may already be applied. Read what remains first.'],
   [/^The opening balances are posted/, 'A person has signed off the opening balances, so the move is final. Correct it with an ordinary entry.'],
   [/^Records entered after the import|^An imported record has changed/, 'Someone has worked on the imported records. Ask the owner before removing anything.'],
+  [/^separateFrom names no equal entry/, 'Leave separateFrom out. Use it only after a refusal, with the journal ID that the refusal names.'],
   [/^Entry does not balance/, 'Total debits must equal total credits. Correct the line amounts.'],
   [/needs either a debit or a credit$/, 'Give each line either a debit or a credit.'],
   [/is a control account/, 'Receivables and payables change only through invoices, bills and their payments. Bring open items from earlier books through move-in.'],
   [/account not found or inactive|choose an active (income|expense)|^Choose an active bank account|^Wrong account type/, 'Use an active account ID of the right type from pantry.books.inspect: income for sales and bank income, expense for fees, expense or asset for bills, subtype bank for a bank account.'],
-  [/unknown or retired sales tax code|^Every invoice line needs a tax code/, 'Use a tax code ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. Ask the owner to add a missing rate.'],
+  [/unknown or retired sales tax code|^Every invoice line needs a tax code/, 'Use a tax code ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. Add a missing VAT or GST rate with pantry.tax.code.record. Ask the owner to add a US sales tax rate.'],
+  [/choose an active VAT or GST code|choose the VAT or GST code/, 'Use a tax code ID with a country from pantry.books.inspect, or add one with pantry.tax.code.record.'],
+  [/tax does not match its code/, 'Give each line’s amount before tax and the tax the supplier printed for it. Check that the code has the rate on the bill.'],
+  [/^(The rate must|A zero-rated or exempt code|Enter the rate for this treatment|Rate is a percentage)/, 'Give a percentage such as 23 or 13.5. Leave rate out for zero and exempt. For reverse-charge give the rate the company would have been charged.'],
+  [/^Choose a time zone by its name/, 'Ask the owner where the company works and give that place’s zone name, such as Australia/Sydney or Europe/Dublin.'],
+  [/^Enter a two-letter country code/, 'Use the country’s two-letter code, such as IE or AU. The owner adds US state sales tax codes in Pantry.'],
+  [/^Choose an active account with the tax role/, 'Read the accounts with pantry.books.inspect and give the ID of one with subtype tax. Add one with pantry.account.record if there is none.'],
+  [/^Issue the invoice before sending/, 'Only an issued invoice can be sent. Issue it with pantry.invoice.issue.'],
+  [/^This invoice is paid/, 'Nothing is owed on this invoice, so there is nothing to send.'],
+  [/^This invoice is void/, 'Do not send it. Send the invoice that replaced it, if there is one.'],
+  [/^Reminders for this invoice are stopped/, 'Do not send it. Ask the owner, who can send it or start its reminders again.'],
+  [/^This invoice is being paid/, 'Do not send it. Read the invoice, and ask the owner if it is disputed.'],
+  [/^Add the customer's email address|is not an email address$/, 'The customer has no usable billing email. Ask the owner to add it to the customer.'],
   [/^Match does not balance/, 'The postings and new items must total the bank lines. Compare them with pantry.statement.inspect, then add the missing fee or income or choose other postings.'],
   [/is already matched/, 'A chosen line or posting is already matched. Read its match with pantry.statement.inspect.'],
   [/matched to a bank statement line/, 'Undo the bank match with pantry.match.undo first.'],
@@ -55,17 +71,20 @@ const nextSteps: [RegExp, string][] = [
   [/^This contact is inactive|(Customer|Vendor) is inactive/, 'Ask the owner to reactivate this contact.'],
 ]
 
-export async function checked<T>(work: () => Promise<T>) {
+/** `steps` are a tool's own answers, read before the shared ones. */
+export async function checked<T>(work: () => Promise<T>, steps: NextStep[] = []) {
   try { return await work() } catch (error) {
     if (!(error instanceof Fault)) throw error
     const code = error.status === 403 ? 'native_denied' : error.status === 404 ? 'record_unavailable'
       : /locked/i.test(error.message) ? 'period_locked'
       : /already records/.test(error.message) ? 'already_recorded'
-      : error.status === 409 ? 'books_conflict' : 'invalid_record'
+      : error.status === 409 ? 'books_conflict' : error.status === 502 ? 'provider_unavailable' : 'invalid_record'
     const [message, next] = refusals[code]
-    const held = code === 'already_recorded' && /^(Payment|Journal) ([\w-]+)/.exec(error.message)
-    const step = held ? `${next} It is pantry://${held[1].toLowerCase()}/${held[2]}.`
-      : nextSteps.find(([pattern]) => pattern.test(error.message))?.[1] ?? next
+    const held = code === 'already_recorded' && /^(Payment|Journal|Refund) ([\w-]+)/.exec(error.message)
+    const step = held && /already records this entry/.test(error.message)
+      ? `Read pantry://journal/${held[2]} before deciding. If this is a second, separate purchase, call pantry.journal.record again with the same arguments, a new idempotency_key and separateFrom set to ${held[2]}. The memo can stay the same.`
+      : held ? `${next} It is pantry://${held[1].toLowerCase()}/${held[2]}.`
+      : [...steps, ...nextSteps].find(([pattern]) => pattern.test(error.message))?.[1] ?? next
     throw new ToolRefusal(code, message, { next: step })
   }
 }
@@ -94,9 +113,14 @@ export type Dispatch = { env: Bindings; request: Request; seq: number }
 type Effect = {
   count: number; value?: number; currency?: string; source?: unknown; description: string
   body?: Data
+  /** For a tool that sends: how many people it writes to, and whether each has had mail from the company before. */
+  recipients?: { count: number; known: boolean }
 }
 type Write = Definition & {
-  command: Command; financial?: boolean; statement?: boolean
+  command: Command; financial?: boolean; statement?: boolean; external?: boolean
+  /** The command moves money at a provider. */
+  money?: boolean
+  steps?: NextStep[]
   inspect(db: D1Database, args: Data, ctx: ToolContext): Promise<Effect>
   authorized?(scopes: readonly string[]): boolean
   /** Refuses a copy of work the books already hold, once policy allows the write. */
@@ -106,7 +130,7 @@ type Write = Definition & {
 }
 
 export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
-  const { command } = def
+  const { command } = def, valued = def.money ? 'money' : def.financial ? 'commitment' : null
   const prepare = async (b: Data, ctx: ToolContext) => checked(async () => {
     const { db } = ctx
     const watermark = (await one(db, 'SELECT coalesce(max(rowid),0) AS n FROM pt_audit'))!.n
@@ -115,26 +139,27 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     // Only recording the company itself precedes its book currency.
     const currency = effect.currency ?? (await requireEntity(db)).book_currency
     const facts: ClassAndFacts[] = [{ class: 'standard', facts: { measure: effect.count } }]
-    if (def.financial) {
+    if (valued) {
       if (!Number.isSafeInteger(effect.value)) throw new ToolRefusal('invalid_amount', 'The amount is outside the supported range.', { next: 'Check the amounts and currency.' })
-      facts.push({ class: 'commitment', facts: { measure: effect.value!, currency, counterparty: 'internal' } })
+      facts.push({ class: valued, facts: { measure: effect.value!, currency, counterparty: def.money ? 'known' : 'internal' } })
     }
     if (def.statement) facts.push({ class: 'sensitive', facts: { measure: effect.count, kind: 'statement' } })
+    if (def.external) facts.push({ class: 'external', facts: { measure: effect.recipients!.count, counterparty: effect.recipients!.known ? 'known' : 'new' } })
     // What the books can already refuse is refused here, before a person is asked to approve it.
     const body = effect.body ?? b
-    await rehearse(ctx, command.need, (db, actor) => command.run({ db, actor, env: dispatch.env, request: dispatch.request }, body))
+    await rehearse(ctx, command.need, (db, actor) => command.run({ db, actor, env: dispatch.env, request: dispatch.request, rehearsal: true }, body))
     const digest = await sha256(JSON.stringify([b, effect.source]))
     return { watermark, facts, body, summary: {
       items: [effect.description, 'Evidence ' + digest],
       // Decision facts use cents. The owner summary formats currency units.
-      ...(def.financial ? { amount: { value: effect.value! / 100, currency } } : {}),
+      ...(valued ? { amount: { value: effect.value! / 100, currency } } : {}),
     } }
-  })
+  }, def.steps)
   // Each request constructs its own registry. The shared door reclassifies
   // held work and compares the full summary before calling run.
   const plans = new WeakMap<Data, Awaited<ReturnType<typeof prepare>>>()
   return defineTool({
-    ...base(def), readOnly: false, classes: def.financial ? ['standard', 'commitment'] : def.statement ? ['standard', 'sensitive'] : ['standard'],
+    ...base(def), readOnly: false, classes: valued ? ['standard', valued] : def.statement ? ['standard', 'sensitive'] : def.external ? ['standard', 'external'] : ['standard'],
     async classify(b, ctx, completed) {
       if (def.authorized && !def.authorized(ctx.scopes)) {
         throw new ToolRefusal('native_denied', refusals.native_denied[0], { next: refusals.native_denied[1] })
@@ -165,7 +190,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
       const row = await checked(async () => {
         await def.repeats?.(ctx.db, body)
         return command.run({ db: ctx.db, actor, env: dispatch.env, request: dispatch.request }, body)
-      })
+      }, def.steps)
       const result = def.receipt ? def.receipt(row) : { id: row.id }
       const resource = def.resource
       const resources = resource && ctx.scopes.includes(resource.scope)

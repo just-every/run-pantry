@@ -1,14 +1,14 @@
 {
   "id": "pantry",
   "name": "Pantry",
-  "version": "0.3.22",
+  "version": "0.3.23",
   "maturity": "first-release-local",
   "category": "accounting",
   "spine": {
     "id": "books-and-close",
     "record": "JournalEntry → JournalLine ← Match → BankLine ← Statement → Reconciliation → Period lock"
   },
-  "description": "Keep the books for one business: bank statements, receipts, invoices, bills and a month-end close you can review with your accountant. Regions: US businesses fully (US tax forms, state sales tax, US bank routing, Stripe in USD). A business elsewhere sets its own currency at set-up and its agent adds local tax such as GST or VAT.",
+  "description": "Keep the books for one business: bank statements, receipts, invoices, bills and a month-end close you can review with your accountant. Regions: US businesses fully (US tax forms, state sales tax, US bank routing, Stripe in USD). A business elsewhere sets its own currency and time zone at set-up and keeps VAT or GST at rates its accountant chooses. Pantry prepares and files no return.",
   "capabilities": [
     {
       "id": "business-and-roles",

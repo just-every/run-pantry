@@ -1,17 +1,20 @@
-// Sales the company already agreed. Issuing records the sale in the books. It
-// never sends the document or collects money.
+// Sales the company already agreed. Issuing records the sale in the books and
+// sending emails it to the customer. Neither collects money.
 import { authority } from '../access'
 import type { Command } from '../context'
-import { requireThat } from '../core'
+import { requireThat, type Data } from '../core'
 import { assertOpen, one, run } from '../db'
+import { agentSendable, invoiceStanding, mailUnavailable, sendInvoiceOnce } from '../delivery'
 import { prepareInvoice } from '../integrations/postings'
 import { invoice, parseInvoice } from '../invoices'
+import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 const saleLines = { type: 'array', minItems: 1, maxItems: 100, items: schema({
   description, quantity: { type: 'string', pattern: '^[0-9]{1,9}(\\.[0-9]{1,3})?$' }, rate: amount, accountId: id, taxCode: id,
 }, ['description', 'rate', 'accountId', 'taxCode']) }
-const taxWords = 'Each line needs an income account and a tax decision: a taxCode ID from pantry.books.inspect, or exempt where the owner says no sales tax applies.'
+const taxWords = 'Each line needs an income account and a tax decision: a taxCode ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. With VAT or GST use a code for zero-rated, exempt and reverse-charge sales too, so the period report counts them.'
 
 const issueSale: Command = { need: 'post', async run(c, b) {
   const prepared = await prepareInvoice(c, { ...b, post: true })
@@ -19,13 +22,28 @@ const issueSale: Command = { need: 'post', async run(c, b) {
   return invoice(c.db, prepared.id)
 } }
 
+const unknownNext = 'It may have arrived. Do not send it again. Ask the owner to check the invoice’s deliveries in Pantry and with the mail provider.'
+
+/** One contact's outcome, by position. The address and the provider's own message stay in Pantry. */
+export function outcome(d: Data, index: number) {
+  const recipient = index + 1, detail = String(d.detail ?? '')
+  if (d.status === 'accepted') return { recipient, status: 'accepted' }
+  if (d.status === 'uncertain' || d.status === 'sending') return { recipient, status: 'unknown', next: unknownNext }
+  const not = (code: string, message: string, next: string) => ({ recipient, status: 'not_sent', code, message, next })
+  if (d.status === 'rate_limited') return not('rate_limited', 'A sending limit is used up. Nothing was sent.', limitNext(detail))
+  if (d.status === 'suppressed') return not('no_mail_here', 'This installation does not send mail.', 'Ask the owner to deploy Pantry with a mail provider.')
+  if (d.status === 'failed' && !NEVER_AGAIN.includes(detail)) return not('not_attempted', 'Pantry stopped before the mail provider was asked.', 'Ask the owner to read the reason on the invoice’s delivery.')
+  const refusal = mailRefusal(detail), [code, reason] = refusal.code.split(':')
+  return { ...not(code || 'refused', refusal.reason, refusal.next), ...(reason ? { reason } : {}) }
+}
+
 export function salesTools(dispatch: Dispatch) {
   const sale = { financial: true, command: issueSale, resource: { kind: 'invoice', scope: 'invoices:read' } }
   const receipt = (row: Record<string, any>) => ({ id: row.id, number: row.number, total: row.total_cents })
   return [
     writeTool(dispatch, {
       ...sale, receipt, name: 'invoice.issue', scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
-      description: 'Post an agreed sale to receivables, income and sales tax. ' + taxWords + ' Returns the number and total in minor units. Does not send the invoice.',
+      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number and total in minor units. Does not send the invoice: use pantry.invoice.send.',
       input: schema({ customerId: id, issueDate: day, dueDate: day, memo: { type: 'string', maxLength: 1000 }, lines: saleLines }, ['customerId', 'issueDate', 'lines']),
       async inspect(db, b) {
         const p = await parseInvoice(db, b)
@@ -35,9 +53,38 @@ export function salesTools(dispatch: Dispatch) {
       },
     }),
     writeTool(dispatch, {
+      name: 'invoice.send', scope: 'invoices:send', clause: 'PAN-04', title: 'Email an issued invoice to its customer',
+      description: 'Send one issued, unpaid invoice to the customer’s billing contacts, at most once each. Refused when the invoice is void, paid, being paid or disputed, or when someone stopped its reminders. You never see or choose the addresses. For each contact returns accepted, not_sent with the reason and next step, or unknown. Accepted means the mail provider took it, not that it was delivered, read or paid. After a lost answer call again with the same idempotency_key. Never send the same invoice another way.',
+      input: schema({ invoiceId: id }), external: true, command: sendInvoiceOnce, resource: { kind: 'invoice', scope: 'invoices:read' },
+      receipt(row) {
+        const deliveries = row.deliveries.map(outcome)
+        return { id: row.invoice.id, number: row.invoice.number, recipients: deliveries.length, accepted: deliveries.filter((d: Data) => d.status === 'accepted').length, deliveries }
+      },
+      async inspect(db, b) {
+        const unavailable = mailUnavailable(dispatch.env)
+        if (unavailable) throw new ToolRefusal('mail_unavailable', 'This installation cannot send mail.', { next: 'The invoice stays issued and unsent. Ask the owner to set up mail for Pantry.' })
+        const current = await invoice(db, b.invoiceId)
+        await agentSendable(db, current)
+        const standing = await invoiceStanding(db, current), ready = standing.filter(s => s.state === 'ready')
+        if (!ready.length) {
+          if (standing.some(s => s.state === 'unknown')) throw new ToolRefusal('delivery_unknown', 'An earlier send of this invoice has no confirmed answer.', { next: unknownNext })
+          const stopped = standing.find(s => s.state === 'stopped')
+          if (stopped && !standing.some(s => s.state === 'accepted')) {
+            const { code, reason, next } = mailRefusal(stopped.detail)
+            throw new ToolRefusal(code, reason, { next })
+          }
+          throw new ToolRefusal('invoice_already_sent', 'The mail provider already accepted this invoice.', { next: 'Do not send it again. Ask the owner if the customer needs another copy.' })
+        }
+        const customer = (await one(db, 'SELECT name, revision FROM pt_contacts WHERE id = ?', current.customer_id))!
+        return { count: 1, body: { id: current.id }, recipients: { count: ready.length, known: ready.every(s => s.known) },
+          source: [current.revision, current.open_cents, customer.revision, standing.map(s => s.state)],
+          description: 'Email invoice ' + current.number + ' to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's') + ' of ' + customer.name }
+      },
+    }),
+    writeTool(dispatch, {
       ...sale, receipt: row => ({ ...receipt(row), creditFor: row.credit_for }), resource: undefined,
       name: 'credit.issue', scope: 'credits:issue', clause: 'PAN-04', title: 'Credit an issued invoice',
-      description: 'Post a credit against one issued invoice and apply it to any open balance. Use the same income accounts and tax codes as the sale. If money already went back to the customer, record it next with pantry.refund.record. Does not send or refund anything.',
+      description: 'Post a credit against one issued invoice and apply it to any open balance. Use the same income accounts and tax codes as the sale. This moves no money. To return a card payment, pass the credit to pantry.refund.send next. If money already went back by hand, record that with pantry.refund.record. Sends nothing.',
       input: schema({ invoiceId: id, date: day, lines: saleLines, reason }),
       async inspect(db, b) {
         const original = await invoice(db, b.invoiceId)
@@ -46,7 +93,9 @@ export function salesTools(dispatch: Dispatch) {
         const p = await parseInvoice(db, body)
         requireThat(p.issueDate >= original.issue_date, 'Date the credit on or after its invoice')
         const credited = await one(db, "SELECT coalesce(sum(total_cents),0) AS cents FROM pt_invoices WHERE kind='credit' AND credit_for=? AND status='issued'", original.id)
-        requireThat(p.total <= original.total_cents - credited!.cents, 'The credit is more than its invoice has left', 409)
+        // Items a person already refunded lowered this sale and its tax once.
+        const returned = await one(db, "SELECT coalesce(sum(amount_cents),0) AS cents FROM pt_invoice_refunds WHERE invoice_id=? AND status IN ('approved','recorded')", original.id)
+        requireThat(p.total <= original.total_cents - credited!.cents - returned!.cents, 'The credit is more than its invoice has left', 409)
         await assertOpen(db, p.issueDate)
         return { count: p.lines.length, value: p.total, source: [original.revision, original.open_cents, p.tax], body,
           description: 'Credit ' + original.number + ' on ' + p.issueDate + ' · ' + b.reason + ' · ' + JSON.stringify(b.lines) }

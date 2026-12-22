@@ -10,6 +10,7 @@ import { base64Bytes, bytesBase64 } from './invoice-logo'
 import { customValues, selectedTemplate } from './invoice-templates'
 import { depositLabel, type Deposit, type Discount } from './discounts'
 import { offerText, type Offer } from './early-payment'
+import { taxLabel } from './vat'
 export { invoiceTemplateCommands as invoiceDocumentCommands, invoiceDocumentsView } from './invoice-templates'
 
 export async function documentInvoice(db: D1Database, id: string) {
@@ -30,6 +31,7 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const lines: Data[] = parsed?.lines ?? inv.lines
   const subtotal = parsed?.subtotal ?? inv.subtotal_cents ?? lines.reduce((s, l) => s + (l.amount_cents ?? l.amount), 0)
   const tax = parsed?.tax ?? inv.tax_cents ?? lines.reduce((s, l) => s + (l.tax_cents ?? l.tax ?? 0), 0)
+  const taxName = await taxLabel(db, lines.map(l => l.tax_code ?? l.taxCode))
   const due = parsed?.dueDate ?? inv.due_date ?? inv.issue_date
   const memo = parsed?.memo ?? inv.memo ?? ''
   const exemption = parsed?.exemption ?? (inv.exemption_evidence ? JSON.parse(inv.exemption_evidence) : inv.exemption)
@@ -51,7 +53,7 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
       ...(template.address ? [['Business address', template.address] as [string, string]] : []), ...(template.remitTo ? [['Remit to', template.remitTo] as [string, string]] : []),
       ...template.fields.map((f: Data) => [f.label, values[f.key]] as [string, string])],
     lines: lines.map(l => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: moneyText(l.amount ?? l.amount_cents) })),
-    totals: [['Subtotal', moneyText(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Sales tax', moneyText(tax)],
+    totals: [['Subtotal', moneyText(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), [taxName, moneyText(tax)],
       ...discounts.filter(d => d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Total', moneyText(inv.total_cents)],
       ...(deposit ? [[depositLabel(deposit), minus(deposit.amount)] as [string, string]] : []),
       ...(advanceApplied ? [['Advance customer deposit applied',minus(advanceApplied)] as [string,string]] : []),

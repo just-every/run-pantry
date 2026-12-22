@@ -26,6 +26,7 @@ import { afterTaxShares, applyDiscounts, discountSettings, parseDeposit, type De
 import { paymentStatements } from './payables'
 import { computeOffer, offerRefusal, parseTerms, treatmentFence, withdrawalStatements, type Offer } from './early-payment'
 import { addressKey, addressMatches, ADDRESS_TAX, jurisdictionAmounts, postalKey, type Jurisdiction, type TaxAddress } from './address-tax'
+import { taxLabel } from './vat'
 
 const parsed = <T>(value: unknown, fallback: T): T => typeof value === 'string' ? JSON.parse(value) : (value as T) ?? fallback
 
@@ -88,7 +89,7 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
   const taxAddress = readTaxAddress(rawAddress, destination)
   const exemption = credit ? null : await applicableExemption(db, customer.id, destination, issueDate)
   const taxCodes = new Map((await all(db, `SELECT * FROM pt_tax_codes WHERE active = 1 OR
-    (jurisdictions IS NOT NULL AND id IN (SELECT tax_code FROM pt_invoice_lines WHERE invoice_id = ?))`,
+    ((jurisdictions IS NOT NULL OR country IS NOT NULL) AND id IN (SELECT tax_code FROM pt_invoice_lines WHERE invoice_id = ?))`,
   credit ? b.creditFor ?? null : null)).map(t => [t.id, t]))
   const matches = addressMatches(taxAddress, [...taxCodes.values()])
   const addressCode = matches.length === 1 ? matches[0].id : null
@@ -260,6 +261,7 @@ export async function issueStatements(db: D1Database, current: Issuable, actor: 
   const certificateGuards = [...await assertInvoiceExemption(db, current), ...await writeOffChecks(db, current), ...await lateDiscountChecks(db, current), ...await invoiceExpenseFences(db, current.id, current.lines)]
   const receivable = await controlAccount(db, 'receivable')
   const taxAccounts = new Map((await all(db, 'SELECT id, account_id FROM pt_tax_codes')).map(t => [t.id, t.account_id]))
+  const taxName = await taxLabel(db, current.lines.map(l => l.tax_code))
   const credit = current.kind === 'credit'
   const side = (amount: number, debit: boolean) => debit ? { debit: amount, credit: 0 } : { debit: 0, credit: amount }
   const coded = current.lines.map((l,i) => ({...l,line_kind:parsed?.lines?.[i]?.kind??l.line_kind,...dimensionTags(parsed?.lines?.[i] ?? l),discount_cents: parsed?.lines?.[i]?.discount ?? l.discount_cents ?? 0}))
@@ -280,7 +282,7 @@ export async function issueStatements(db: D1Database, current: Issuable, actor: 
     else extra.set(key,{...tags,accountId,...side(amount,debit),memo})
   }
   coded.forEach((l,i)=>add(current.discount_account_id!,l.discount_cents+after[i],!credit,`Discounts ${current.number}`,l))
-  for (const l of coded) add(taxAccounts.get(l.tax_code!)!,l.tax_cents,credit,`Sales tax ${current.number}`,l)
+  for (const l of coded) add(taxAccounts.get(l.tax_code!)!,l.tax_cents,credit,`${taxName} ${current.number}`,l)
   lines.push(...extra.values(), ...controls.slice(1))
   const lateHonor = !!current.early_detail?.honoredAfterWindow
   const issuedRevision = uid()

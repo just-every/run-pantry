@@ -9,6 +9,16 @@
 
 An issued invoice never changes. To correct one, choose **Issue a credit**, which is approved and issued the same way and reduces what the customer owes.
 
+A bookkeeper connected through **/agents** can void an unpaid invoice, return a card payment through Stripe and stop reminders when you grant it those tools. Company policy decides which of these wait for your approval. See [Put an invoice right](/docs/agents#put-an-invoice-right).
+
+### Charge VAT or GST
+
+A business outside the US adds its rates under **Books › Sales tax › VAT and GST codes**. Add one code for each rate and treatment your accountant confirms: standard, reduced, zero-rated, exempt or reverse charge. Then choose the code on each invoice line. Enter rates before tax. Use a code for zero-rated, exempt and reverse-charge sales too: a sale marked only **Exempt** is left out of the [VAT and GST figures](/docs/reports#vat-and-gst-for-a-period).
+
+A saved rate never changes. When a rate changes, retire the code and add another. Invoices and bills that used the old one keep it.
+
+The invoice names the tax as VAT or GST. Add your business's own tax number, and any wording your country requires, to the invoice template.
+
 ### Refund items on a paid invoice
 
 Open the paid invoice and choose **Refund invoice items**. Enter the quantities to return, select your cash-on-hand asset account, and choose **Prepare item refund**. Review the net and tax amounts calculated from the original sale. The owner or a second person with the posting grant approves the refund. If your credit limit covers the refund, you can approve and record it in one step. A correction to an invoice you self-approved requires another approver.
@@ -21,7 +31,7 @@ The sales tax report shows the reversal in the refund period. Use the item refun
 
 Open an issued invoice and choose **Send invoice**. Pantry emails it to the customer's address (or the addresses you type) with the PDF attached and a link to the invoice's own page, where the customer can read it, download the PDF and pay. The panel shows when it was **sent** and when the customer first **viewed** it; opening the link yourself while signed in does not count.
 
-Reminders follow the schedule in **Settings → Invoices and reminders**, for example 3 days before the due date, on the due date and 7 days after (`-3, 0, 7`). Each step goes once, at most one a day, and they stop as soon as the invoice is paid. Pause them for one invoice from its panel. Every invoice and reminder Pantry sends is listed under **Deliveries** with the mail provider's answer; "accepted" means the provider took the message, not that the customer read it.
+Reminders follow the schedule in **Settings → Invoices and reminders**, for example 3 days before the due date, on the due date and 7 days after (`-3, 0, 7`). Days follow the company's time zone, which the owner sets there or in **Settings → Business details**. Books that never set one use US Eastern time. Each step goes once, at most one a day, and they stop as soon as the invoice is paid. Pause them for one invoice from its panel, or turn them off for a customer by editing the customer. The invoice panel says when reminders are off, whoever stopped them, and you can start them again in the same place. Every invoice and reminder Pantry sends is listed under **Deliveries** with the mail provider's answer; "accepted" means the provider took the message, not that the customer read it. If the mail service refuses one, the delivery says why and what to do. Pantry never writes again to a person who opted out or said they did not ask for mail.
 
 Pantry on your own computer sends no email. Once it is [online](/docs/hosting) with a mail provider account of your own ([Connections and keys](/docs/connections#mail)), invoices and reminders are emailed.
 
@@ -37,13 +47,17 @@ When you import a bank statement, a deposit for exactly an open invoice's amount
 
 ## Customers pay by card or ACH
 
-Connect your own Stripe account in **Settings → Online payments (Stripe)** by pasting its secret key. Pantry checks the key, adds a webhook when your install is reachable from the internet, and adds two accounts to your chart: **Stripe balance** and **Stripe fees**. The invoice page then offers **Pay by card** and, for a US Stripe account, **Pay by bank account (ACH)**. Customers pay on Stripe's own page; card and bank details never reach Pantry. If a customer opens the payment page again, the earlier page stops taking money, so one invoice is paid once. Pantry records the payment against the invoice in Stripe balance and books Stripe's fee. An ACH payment shows as processing for a few business days and counts as paid when it clears.
+Connect your own Stripe account in **Settings → Online payments (Stripe)** by pasting its secret key. Pantry checks the key, adds a webhook when your install is reachable from the internet, and adds two accounts to your chart: **Stripe balance** and **Stripe fees**. The invoice page then offers **Pay by card** and, for a US Stripe account, **Pay by bank account (ACH)**. Customers pay on Stripe's own page; card and bank details never reach Pantry. If a customer opens the payment page again, the earlier page stops taking money, and none opens once the invoice is paid. A page already open when the invoice is paid another way, credited or voided can still take money until Stripe confirms it has ended, usually within moments. Pantry keeps asking until it does. Money that arrives in between shows as the customer's unapplied payment, for you to refund. Pantry records the payment against the invoice in Stripe balance and books Stripe's fee. An ACH payment shows as processing for a few business days and counts as paid when it clears.
 
 On RER Managed installs online payment is not available yet: they cannot reach Stripe until RER adds a relay, and the invoice page says so.
 
 ## Bills
 
 Record a vendor's bill with its reference, date and lines, and post it to payables. Attach the receipt or vendor invoice under **Attach source document**; it is kept exactly as uploaded. A posted bill without a document stays on the close checklist until a document is attached, or until someone with the post grant records why there is none.
+
+With VAT or GST, choose the code on each bill line and enter the amount before tax. Pantry adds the tax as its own line, so the bill still totals what you owe. Type the tax the supplier printed when it differs from the rate by a cent or two. For a reverse charge the supplier bills no tax: Pantry records the tax due and the tax reclaimed together. Leave the code out, and enter the full amount, when the tax cannot be reclaimed.
+
+Bank lines, bank rules, captured receipts and vendor credits do not take a VAT or GST code. Record the purchase as a bill, then match its payment.
 
 ## Payments
 

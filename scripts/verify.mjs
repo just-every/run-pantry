@@ -11,7 +11,7 @@ const sequence = ['contract:check', 'build', 'typecheck', 'test:pantry', 'test:r
 // and the source job keep their original build-first sequence.
 const prebuilt = process.env.CI === 'true' && process.env.VERIFY_PREBUILT === 'true'
 const browserPlan = test => prebuilt ? [test] : [pnpm('build'), test]
-export const shards = ['source', 'api-1', 'api-2', 'api-3', 'api-4', 'api-5', 'api-6', 'app-1', 'app-2', 'app-3', 'app-4', 'app-5', 'app-6', 'app-7', 'app-8', 'restore-1', 'restore-2']
+export const shards = ['source', 'api-1', 'api-2', 'api-3', 'api-4', 'api-5', 'api-6', 'api-7', 'app-1', 'app-2', 'app-3', 'app-4', 'app-5', 'app-6', 'app-7', 'app-8', 'restore-1', 'restore-2']
 const testFiles = group => readdirSync(resolve(root, 'tests', group)).filter(name => name.endsWith('.test.mjs')).sort()
 
 export function verificationPlan(shard = process.env.VERIFY_SHARD ?? 'all') {
@@ -30,7 +30,14 @@ export function verificationPlan(shard = process.env.VERIFY_SHARD ?? 'all') {
   if (!match) throw new Error(`Unknown VERIFY_SHARD ${JSON.stringify(shard)}; choose ${shards.join(', ')}, or all`)
   const [, group, index] = match
   const part = Number(index)
-  if (group === 'api' && part > 6) throw new Error(`Unknown API shard ${shard}`)
+  if (group === 'api' && part > 7) throw new Error(`Unknown API shard ${shard}`)
+  // One integrations registration runs about seventy signed journeys. It has
+  // api-7 to itself; api-5 runs the rest of that file.
+  const journeys = 'API-001 and SURFACE-004 expose scoped native records and settlement evidence'
+  if (shard === 'api-7') {
+    if (!readFileSync(resolve(root, 'tests/api/integrations.test.mjs'), 'utf8').includes(`test('${journeys}'`)) throw new Error('The signed journeys registration moved; update its CI partition')
+    return [[process.execPath, ['--test', `--test-name-pattern=^${journeys}$`, 'tests/api/integrations.test.mjs']]]
+  }
   const dedicatedApi = ['move-in.test.mjs', 'reports.test.mjs']
   const ledger = 'ledger.test.mjs'
   if (group === 'api' && (part <= 2 || part === 6)) {
@@ -72,7 +79,7 @@ export function verificationPlan(shard = process.env.VERIFY_SHARD ?? 'all') {
   // Separate Miniflare processes reserve then release an ephemeral port before
   // startup. Serialize files within each job so their proxy startups cannot
   // race one another; the independent jobs still run in parallel.
-  const test = [process.execPath, ['--test', '--test-concurrency=1', ...files]]
+  const test = [process.execPath, ['--test', '--test-concurrency=1', ...(shard === 'api-5' ? [`--test-skip-pattern=^${journeys}$`] : []), ...files]]
   // Browser journeys exercise the real emitted Worker and assets, shared by CI.
   return group === 'app' ? browserPlan(test) : [test]
 }

@@ -20,15 +20,21 @@ const LABELS: Data = { accounts: 'Account list', customers: 'Customer Contact Li
 const input = {
   source: { enum: ['quickbooks-online', 'xero'] },
   files: { ...schema(Object.fromEntries(Object.keys(LABELS).map(key => [key, { type: 'string', minLength: 1 }])), ['accounts', 'trialBalance']),
-    description: 'The unedited CSV text of each export. QuickBooks Online: accounts (inactive ones included), customers, vendors, trialBalance, openInvoices, unpaidBills, and generalLedger if the history should come. Xero: accounts, contacts, trialBalance, invoices, bills, bankTransactions. One call holds about 1 MB: if it is refused as too large, leave out generalLedger, or have a person import the files at /app/move-in.' },
+    description: 'The unedited CSV text of each export. QuickBooks Online: accounts (inactive ones included), customers, vendors, trialBalance, openInvoices, unpaidBills, and generalLedger if the history should come. Xero: accounts, contacts, trialBalance, invoices, bills, bankTransactions. Together the files can hold up to 500 KB. If they are refused as too large, leave out generalLedger and keep it with the old records.' },
   banks: { type: 'array', maxItems: 50, items: schema({ account: label, institution: { ...label, maxLength: 120 }, last4: { type: 'string', pattern: '^[0-9]{4}$' }, statementBalance: balance, statementDate: day,
     outstanding: { type: 'array', maxItems: 1000, items: schema({ date: day, amount: { ...balance, description: 'Money out is negative.' }, type: { type: 'string', maxLength: 60 }, number: { type: 'string', maxLength: 60 }, name: { type: 'string', maxLength: 200 } }, ['date', 'amount']) },
   }, ['account', 'institution', 'last4', 'statementBalance']),
     description: 'One per bank account on the trial balance, from its last reconciliation report. outstanding lists what the books hold up to the cutover date that no reconciled statement shows, whether or not the bank has it by now.' },
   stop: { type: 'array', maxItems: 500, items: label, description: 'Customers who asked for no reminders, named as in the customer list. No export carries this, so ask the owner. Use an empty list only when they say there are none.' },
 }
+// Staging holds the whole reviewed plan several times over. In a 128 MB Worker it fits at 480 KB of files and runs out of memory by 680 KB.
+const FILES_LIMIT = 500_000
 // The page and the agent share one import. Its files carry a name as well as text.
-const body = (b: Data): Data => ({ ...b, files: Object.fromEntries(Object.entries(b.files).map(([key, content]) => [key, { name: LABELS[key] + '.csv', content }])) })
+const body = (b: Data): Data => {
+  const size = Object.values(b.files as Record<string, string>).reduce((n, content) => n + content.length, 0)
+  requireThat(size <= FILES_LIMIT, `These files hold ${size} characters together. A move takes up to ${FILES_LIMIT}. Leave out generalLedger and keep it with the old records.`)
+  return { ...b, files: Object.fromEntries(Object.entries(b.files).map(([key, content]) => [key, { name: LABELS[key] + '.csv', content }])) }
+}
 const context = (ctx: ToolContext, dispatch: Dispatch): Context => ({ db: ctx.db, env: dispatch.env, request: dispatch.request,
   actor: { kind: 'agent', id: ctx.agent.id, email: 'agent:' + ctx.agent.id, name: ctx.agent.name, tokenHash: '' } })
 const progress = (job: Data) => ({ id: job.id, state: job.state, done: job.checkpoint, total: job.total,

@@ -212,20 +212,39 @@ const DUPLICATE_CHOICES: Choice[] = [
   { id: 'both-right', label: 'No, both payments are right', effect: 'Pantry stops asking about these two; nothing changes.', action: { type: 'dismiss' } },
 ]
 
+/** Case, spaces and punctuation do not make a reference another one. */
+const referenceKey = (reference: string | null) => (reference ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+const differ = (a: string | null, b: string | null) => !!referenceKey(a) && !!referenceKey(b) && referenceKey(a) !== referenceKey(b)
+
+type PaidBill = { id: string; reference: string }
+/** Two payments with references of their own, or for bills with numbers of their own, are two purchases. Two payments of one bill never are. */
+function separatePayments(a: { reference: string | null; bills: PaidBill[] }, b: { reference: string | null; bills: PaidBill[] }) {
+  if (a.bills.some(x => b.bills.some(y => x.id === y.id))) return false
+  return differ(a.reference, b.reference)
+    || a.bills.length > 0 && b.bills.length > 0 && a.bills.every(x => b.bills.every(y => differ(x.reference, y.reference)))
+}
+
 async function duplicates(c: Ctx): Promise<Issue[]> {
   const out: Issue[] = []
-  const pairs = await all(c.db, `SELECT a.id AS a_id, b.id AS b_id, a.payment_date AS a_date, b.payment_date AS b_date, a.amount_cents, a.reference AS a_ref, b.reference AS b_ref, v.name AS vendor
-    FROM pt_payments a JOIN pt_payments b ON b.contact_id = a.contact_id AND b.amount_cents = a.amount_cents AND b.id > a.id AND b.direction = 'paid' AND b.reversal_id IS NULL
-    JOIN pt_contacts v ON v.id = a.contact_id
-    WHERE a.direction = 'paid' AND a.reversal_id IS NULL AND abs(julianday(a.payment_date) - julianday(b.payment_date)) <= 10 ORDER BY a.id,b.id`)
+  const paidBills = (payment: string) => `(SELECT json_group_array(json_object('id', b.id, 'reference', b.reference)) FROM pt_allocations x JOIN pt_bills b ON b.id = x.target_id
+    WHERE x.source_kind = 'payment' AND x.source_id = ${payment}.id AND x.target_kind = 'bill' AND x.voided_by IS NULL)`
+  // The first of each pair is the earlier payment.
+  const pairs = await all(c.db, `SELECT p.id AS first_id, p.payment_date AS first_date, p.reference AS first_ref, ${paidBills('p')} AS first_bills,
+      n.id AS second_id, n.payment_date AS second_date, n.reference AS second_ref, ${paidBills('n')} AS second_bills, p.amount_cents, v.name AS vendor
+    FROM pt_payments p JOIN pt_payments n ON n.contact_id = p.contact_id AND n.amount_cents = p.amount_cents AND n.direction = 'paid' AND n.reversal_id IS NULL
+      AND (n.payment_date > p.payment_date OR n.payment_date = p.payment_date AND n.id > p.id)
+    JOIN pt_contacts v ON v.id = p.contact_id
+    WHERE p.direction = 'paid' AND p.reversal_id IS NULL AND julianday(n.payment_date) - julianday(p.payment_date) <= 10 ORDER BY p.id, n.id`)
   for (const p of pairs) {
-    const [first, second] = p.a_date <= p.b_date ? [p.a_date, p.b_date] : [p.b_date, p.a_date]
+    if (separatePayments({ reference: p.first_ref, bills: JSON.parse(p.first_bills) }, { reference: p.second_ref, bills: JSON.parse(p.second_bills) })) continue
+    const first = p.first_date, second = p.second_date
+    const named = (day: string, reference: string | null) => `${longDay(day)} (${reference ? `reference ${reference}` : 'no reference'})`
     out.push({
-      kind: 'duplicate-payment', fingerprint: `duplicate:payment:${[p.a_id, p.b_id].sort().join(':')}`, subjectKind: 'payment', subjectId: p.a_date <= p.b_date ? p.b_id : p.a_id, period: second.slice(0, 7), recordDate: second, amount: -p.amount_cents,
+      kind: 'duplicate-payment', fingerprint: `duplicate:payment:${[p.first_id, p.second_id].sort().join(':')}`, subjectKind: 'payment', subjectId: p.second_id, period: second.slice(0, 7), recordDate: second, amount: -p.amount_cents,
       title: `${p.vendor} paid ${moneyText(p.amount_cents)} twice`,
-      question: `Did you pay ${p.vendor} ${moneyText(p.amount_cents)} twice, on ${longDay(first)} and ${longDay(second)}?`,
+      question: `Did you pay ${p.vendor} ${moneyText(p.amount_cents)} twice, on ${named(first, p.first_ref)} and ${named(second, p.second_ref)}?`,
       why: `Two payments of the same amount to the same vendor ${daysBetween(first, second) === 0 ? 'on the same day' : `${plural(daysBetween(first, second), 'day')} apart`} are usually one bill paid twice.`,
-      facts: { Vendor: p.vendor, Amount: moneyText(p.amount_cents), 'First payment': `${longDay(first)}${p.a_ref ? ` · ${p.a_ref}` : ''}`, 'Second payment': `${longDay(second)}${p.b_ref ? ` · ${p.b_ref}` : ''}` },
+      facts: { Vendor: p.vendor, Amount: moneyText(p.amount_cents), 'First payment': `${longDay(first)}${p.first_ref ? ` · ${p.first_ref}` : ''}`, 'Second payment': `${longDay(second)}${p.second_ref ? ` · ${p.second_ref}` : ''}` },
       choices: DUPLICATE_CHOICES,
     })
   }

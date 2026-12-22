@@ -21,6 +21,8 @@ import { checkoutAmount, offeredMethods, startCheckout, stripeSettings, syncChec
 import { percentLabel } from './discounts'
 import { unseal, verifySignature } from './stripe-api'
 import { currencySymbol, homeCurrency } from '../money'
+import { savedZone } from './settings'
+import { businessDay } from './time-zone'
 
 export const customer = new Hono<{ Bindings: Bindings }>()
 
@@ -92,7 +94,7 @@ customer.get('/i/:token', async c => {
   }
   const doc = await invoiceDocument(db, inv), paid = inv.open_cents <= 0
   const processing = await one(db, "SELECT 1 FROM pt_stripe_payments WHERE invoice_id = ? AND status = 'processing'", inv.id)
-  const overdue = !paid && inv.due_date < new Date().toISOString().slice(0, 10)
+  const overdue = !paid && inv.due_date < businessDay(await savedZone(db))
   const chip = inv.disputed_cents > 0 ? '<p class="status due">Payment disputed</p>' : paid ? '<p class="status paid">Paid</p>' : processing ? '<p class="status due">Payment processing</p>' : `<p class="status due">${overdue ? 'Overdue · was due' : 'Due'} ${escape(longDay(inv.due_date))}</p>`
   const offered = paid || processing ? [] : await offeredMethods(c.env, db, inv.customer_id)
   const methods = offered.filter(m => m !== 'offline')

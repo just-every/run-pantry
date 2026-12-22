@@ -5,17 +5,44 @@
 // the AI model's (`model`) when a test reads receipts, and any other provider
 // edge (Stripe) a test answers with `outbound`.
 import { startWorker } from '../start-worker.mjs'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { rmSync } from 'node:fs'
+import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { convertV4MiniflareOptions } from 'miniflare'
+import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
 import { unstable_splitSqlQuery } from 'wrangler'
 
 const BOOTSTRAP = 'local-test-bootstrap-token-0123456789'
 
 export const fixture = (path) => readFile(new URL(`../../fixtures/${path}`, import.meta.url), 'utf8')
+
+const migrations = (await readdir('migrations/core')).filter(f => f.endsWith('.sql')).sort()
+async function applyMigrations(db, files, before) {
+  for (const file of files) {
+    await before?.(db, file)
+    await db.batch(unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => db.prepare(sql)))
+  }
+}
+
+// Applying every migration takes several seconds. Each test process does it
+// once, on an installation nobody uses, and new installations start from a copy.
+let migrated
+const migratedStorage = () => migrated ??= (async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pantry-migrated-'))
+  process.once('exit', () => rmSync(dir, { recursive: true, force: true }))
+  const mf = new Miniflare({ ...convertV4MiniflareOptions({
+    host: '127.0.0.1', port: 0, modules: true, script: 'export default {}', compatibilityDate: '2026-09-08', d1Databases: { DB: 'pantry' },
+  }), resourcePersistencePath: dir })
+  try {
+    await applyMigrations(await mf.getD1Database('DB'), migrations)
+  } finally { await mf.dispose() }
+  return dir
+})()
+
+// Each Worker entry is also compiled once per process.
+const bundles = {}
 
 /** `bindings` extend the Worker's; `outbound` answers any request not bound for the mail provider; `entry` swaps the Worker entry. */
 export async function harness({ bindings = {}, outbound, mailResponse, log, entry = 'tests/api/worker.ts', beforeMigration, throughMigration, beforeOwnerClaim, clock, sessionClock, r2Buckets = {}, company } = {}) {
@@ -34,7 +61,8 @@ export async function harness({ bindings = {}, outbound, mailResponse, log, entr
     },
   }] : []
   const compile = entry => build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', logLevel: 'error', plugins })
-  let bundle = await compile(entry)
+  const bundleFor = entry => company ? compile(entry) : bundles[entry] ??= compile(entry)
+  let bundle = await bundleFor(entry)
   const optionsFor = origin => ({ ...convertV4MiniflareOptions({
     host: '127.0.0.1', port:0, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], ...(log ? { log } : {}),
     d1Databases: { DB: 'pantry' }, r2Buckets: { PANTRY_DOCUMENTS: 'pantry-documents', ...r2Buckets }, unsafeTriggerHandlers: true,
@@ -47,22 +75,22 @@ export async function harness({ bindings = {}, outbound, mailResponse, log, entr
     },
   }), resourcePersistencePath: dir })
   try {
+    let applied = 0
+    if (!beforeMigration && throughMigration === undefined) {
+      await cp(await migratedStorage(), dir, { recursive: true })
+      applied = migrations.length
+    }
     ({ mf, origin, close: closeWorker, restart: restartWorker } = await startWorker(optionsFor))
     let db = await mf.getD1Database('DB')
-    const migrations = (await readdir('migrations/core')).filter(f => f.endsWith('.sql')).sort()
-    let applied = 0
     async function migrate(through) {
       const end = through === undefined ? migrations.length : migrations.indexOf(through) + 1
       assert.ok(end && end >= applied, 'Unknown or backwards migration boundary')
-      for (const file of migrations.slice(applied, end)) {
-        await beforeMigration?.(db, file)
-        await db.batch(unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => db.prepare(sql)))
-        applied++
-      }
+      await applyMigrations(db, migrations.slice(applied, end), beforeMigration)
+      applied = end
     }
     await migrate(throughMigration)
     async function restart({ entry: replacement, migrateRemaining = false } = {}) {
-      if (replacement) bundle = await compile(replacement)
+      if (replacement) bundle = await bundleFor(replacement)
       mf = await restartWorker(async next => {
         db = await next.getD1Database('DB')
         if (migrateRemaining) await migrate()

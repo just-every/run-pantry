@@ -4,6 +4,7 @@ import { paymentNoticesJourney } from './payment-notices-journey.mjs'
 import { voidJourney,erasedVoidJourney } from './void-journey.mjs'
 import { statementsJourney } from './statements-journey.mjs'
 import { remindersJourney } from './reminders-journey.mjs'
+import { timeZoneJourney } from './time-zone-journey.mjs'
 import { fakePlaid } from './plaid.mjs'
 // Invoices out: sending with a PDF and customer link, viewed, reminders on the
 // business's schedule, recurring invoices, deposits that match themselves, and
@@ -169,6 +170,7 @@ async function invoiceInvoiceInvoiceAnIssuedInvoiceIsEmailed(t) {
   await voidJourney(h, {acct,bank})
   await erasedVoidJourney(h,{acct,bank})
   await remindersJourney(t)
+  await timeZoneJourney(t)
 }
 
 async function invoiceCustomerLinksShowPaymentHistoryExpireAfter(t) {

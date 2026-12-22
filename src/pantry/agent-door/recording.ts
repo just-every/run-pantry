@@ -4,7 +4,7 @@ import { assertOpen, audit, changed, one, q, run } from '../db'
 import { invoice } from '../invoices'
 import { balanced, entry, entryStatements, journalCommands, parseLines } from '../journal'
 import { payableCommands } from '../payables'
-import { newJournal, newPayment, newReversal } from '../repeats'
+import { newJournal, newPayment, newRefund, newReversal } from '../repeats'
 import { refundJournal } from '../refunds/posting'
 import { refundSource } from '../refunds/store'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
@@ -47,7 +47,7 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'refund.record', scope: 'refunds:record', clause: 'PAN-06', title: 'Record an outside credit refund',
-      description: 'Record a refund already paid outside Pantry against an issued credit. Never requests a payment or approves a refund draft.',
+      description: 'Record a refund someone already paid outside Pantry against an issued credit. Moves no money. To return a card payment use pantry.refund.send instead, never both.',
       input: schema({ creditId: id, bankAccountId: id, amount, date: day, reason }),
       financial: true, resource: { kind: 'refund', scope: 'refunds:read' },
       async inspect(db, b) {
@@ -56,6 +56,7 @@ export function recordingTools(dispatch: Dispatch) {
         requireThat(value <= available && when >= row.issue_date, 'Credit unavailable', 409)
         requireThat(await one(db, `SELECT 1 FROM pt_bank_accounts b JOIN pt_accounts a ON a.id=b.account_id
           WHERE b.id=? AND a.active=1 AND a.type='asset'`, b.bankAccountId), 'Choose an active bank')
+        await newRefund(db, 'credit', row.id, value, when)
         await assertOpen(db, when)
         return { count: 1, value, source: [row.revision, available],
           description: 'Outside refund of ' + row.number + ' on ' + when + ' from ' + b.bankAccountId + ' · ' + b.reason,
@@ -79,9 +80,10 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'journal.record', scope: 'journals:post', clause: 'PAN-10', title: 'Post a supported journal',
-      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Include the receipt or invoice as source for a cost paid by bank or card. Receivables and payables take bills, receipts and payments instead.',
+      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Include the receipt or invoice as source for a cost paid by bank or card. Receivables and payables take bills, receipts and payments instead. An entry with the same date, memo and lines as one in the books is refused once, in case it is a repeat.',
       input: schema({ date: day, memo: reason, lines: { type: 'array', minItems: 2,
-        items: schema({ accountId: id, debit: amount, credit: amount }, ['accountId']) }, source }, ['date', 'memo', 'lines']),
+        items: schema({ accountId: id, debit: amount, credit: amount }, ['accountId']) }, source,
+        separateFrom: { ...id, description: 'Only for a second, equal purchase: the ID of the journal the refusal named. The memo can stay the same.' } }, ['date', 'memo', 'lines']),
       financial: true, receipt: row => row, resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
         await assertOpen(db, date(b.date))
@@ -89,16 +91,16 @@ export function recordingTools(dispatch: Dispatch) {
           throw new ToolRefusal('control_account', 'Receivables and payables take no direct journal lines.',
             { next: 'Use pantry.bill.record for a supplier bill, pantry.bill.payment.record for its payment, pantry.invoice.issue for a sale and pantry.receipt.record for a customer receipt.' })
         const lines = await parseLines(db, b.lines)
-        return { count: lines.length, value: balanced(lines).debit, body: { date: b.date, memo: text(b.memo, 'Memo'), lines, source: b.source },
-          description: b.date + ' · ' + b.memo + ' · ' + JSON.stringify(b.lines) + (b.source ? sourced(b) : '') }
+        return { count: lines.length, value: balanced(lines).debit, body: { date: b.date, memo: text(b.memo, 'Memo'), lines, source: b.source, separateFrom: b.separateFrom },
+          description: b.date + ' · ' + b.memo + ' · ' + JSON.stringify(b.lines) + (b.separateFrom ? ' · a separate purchase, equal to journal ' + b.separateFrom : '') + (b.source ? sourced(b) : '') }
       },
       // The rehearsal runs before policy, so look for a copy only when posting.
-      repeats: (db, b) => newJournal(db, b.date, b.memo, b.lines),
+      repeats: (db, b) => newJournal(db, b.date, b.memo, b.lines, b.separateFrom),
       command: { need: 'post', async run(c, b) {
         const { db, actor } = c, id = uid()
         await run(db, [authority(actor, 'post'), ...entryStatements({ id, date: b.date, memo: b.memo,
           sourceKind: 'manual', preparedBy: actor.email, preparedKind: 'agent', lines: b.lines }, actor.email),
-          audit(who(actor), 'journal.post', 'journal', id, { memo: b.memo }),
+          audit(who(actor), 'journal.post', 'journal', id, { memo: b.memo, ...(b.separateFrom ? { separateFrom: b.separateFrom } : {}) }),
           ...await sourceStatements(c, b.source, 'journal', id, { vendor: null, invoiceNumber: null, date: b.date, total: balanced(b.lines).debit })])
         return { id, ...(b.source ? { evidence: await evidence(db, 'journal', id, true) } : {}) }
       } },

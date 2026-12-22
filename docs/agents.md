@@ -31,8 +31,14 @@ company may block sensitive and still allow masked investigation.
 | `pantry.move_in.undo` | `move-in:record` | Write | standard | PAN-16 |
 | `pantry.move_in.inspect` | `move-in:read` | Read only | standard | PAN-16 |
 | `pantry.invoice.issue` | `invoices:issue` | Write | standard + commitment | PAN-04 |
+| `pantry.invoice.send` | `invoices:send` | Write | standard + external | PAN-04 |
+| `pantry.tax.code.record` | `tax-codes:record` | Write | standard | PAN-04 |
+| `pantry.tax.inspect` | `tax:read` | Read only | standard | PAN-12 |
 | `pantry.credit.issue` | `credits:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.credit.apply` | `credits:apply` | Write | standard + commitment | PAN-06 |
+| `pantry.refund.send` | `refunds:send` | Write | standard + money | INVOICE-008 |
+| `pantry.invoice.void` | `invoices:void` | Write | standard + commitment | PAN-04 |
+| `pantry.reminders.stop` | `reminders:stop` | Write | standard | INVOICE-004 |
 | `pantry.bill.record` | `bills:record` | Write | standard + commitment | PAN-05 |
 | `pantry.bill.document` | `bills:record` | Write | standard | PAN-05 |
 | `pantry.bill.no_document` | `bills:waive-document` | Write | standard | PAN-05 |
@@ -87,6 +93,7 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    agreed sales with `pantry.invoice.issue` and credits with
    `pantry.credit.issue`. Each line needs a tax code ID or `exempt`. Ask the
    owner which applies. Issuing does not send the invoice.
+   `pantry.invoice.send` emails it.
 4. Enter bills with `pantry.bill.record`, naming the supplier or giving the
    ID from step 3. Send the document with the bill, attach it later with
    `pantry.bill.document`, or give the reason there is none with
@@ -95,6 +102,73 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    rules reserve that bill for the owner. Correct a signed mistake with
    `pantry.payable.reverse`, then record the right bill with a suffix such
    as `-2` on its reference.
+
+## Keep a company outside the United States
+
+The books run in the company's own currency. Choose it in
+`pantry.company.record`, with entity type `other` and no state. Set its
+`timeZone` there too, such as `Australia/Sydney`: due, overdue and reminder
+days follow it, and US Eastern time applies when it is left out. The owner
+changes it later. `pantry.books.inspect` returns it with the company's
+`today`. Use that date when you ask what is overdue.
+
+1. Ask the owner or accountant for the VAT or GST rates and treatments the
+   company uses. Record each with `pantry.tax.code.record`.
+2. Give every sale line a code, including zero-rated, exempt and
+   reverse-charge sales. The `rate` on a sale line is before tax.
+3. Give every bill line whose tax the company reclaims a code, with the
+   amount before tax. Leave the code out and enter the full amount when the
+   tax cannot be reclaimed. Record a purchase as a bill first, then match its
+   payment: a bank line takes no VAT or GST code.
+4. Read a period with `pantry.tax.inspect`. Report `owed` with
+   `withoutCode` and `restsOn`. It is not a tax return. Never call it
+   correct, complete or filed.
+
+## Send an invoice
+
+Call `pantry.invoice.send` with the ID of an issued, unpaid invoice. Pantry
+picks the customer's billing contacts and never shows you an address. It
+refuses an invoice that is void, paid, being paid or disputed, or whose own
+reminders someone stopped. Ask the owner about those.
+
+- `accepted` means the mail provider took it. It is not delivered, read or
+  paid.
+- `not_sent` carries the mail service's `code`, what it means and the next
+  step. Follow that step, then send again with a new key.
+- `unknown` means it may have arrived. Never send it again. Ask the owner.
+- After a lost answer, repeat the call with the same key. Pantry returns the
+  first result and sends nothing more.
+
+## Put an invoice right
+
+Read the invoice first. Its links show each payment and refund.
+
+- **Nobody has paid and the invoice is wrong.** Call `pantry.invoice.void`,
+  then issue the right one. Voiding reverses the sale on the date you give,
+  ends the customer link and any open card page, and keeps the number. It is
+  refused once money or a credit is applied, in a locked month, and while a
+  payment is being taken. Each refusal says what to do instead.
+- **The customer paid through Stripe and should get money back.** Issue a
+  credit for the part returned with `pantry.credit.issue`, then pass its ID
+  to `pantry.refund.send`. That call moves money: Stripe returns it to the
+  card or account that paid. The company's policy for money decides each
+  one. Refunds made here, in Stripe and by hand all count toward what was
+  paid.
+- **A person already paid the customer back.** Record it with
+  `pantry.refund.record`. That moves no money. Never use both for the same
+  money.
+- **The customer wants no more reminders.** Call `pantry.reminders.stop` with
+  the `invoiceId`, or with the `customerId` for every invoice they have now
+  or later. For one invoice, `pantry.invoice.send` then refuses it too. For
+  a customer, each invoice can still be sent once. The answer lists what else
+  can go out, such as collection messages the owner approved. Only a person
+  starts reminders again.
+
+Read `moneyMoved` in every refund answer. `on-the-way` and `unknown` are not
+failures: send nothing more and read `pantry://refund/ID`, which Pantry
+updates when Stripe answers. A lost reply is safe to repeat with the same
+`idempotency_key` and arguments, and only with those. None of these tools
+writes to the customer.
 
 ## Move a company in
 
@@ -112,9 +186,9 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    account give the last reconciled statement's date and balance, and list in
    `outstanding` whatever the books hold that no reconciled statement shows.
    Fix each failed check or refused row in the old product, export again and
-   preview again. Read `notImported` to the owner. One call holds about 1 MB.
-   Leave out the optional `generalLedger` if it is refused as too large, or
-   ask a person to import the files at `/app/move-in`.
+   preview again. Read `notImported` to the owner. Together the
+   files can hold up to 500 KB. If they are refused as too large, leave out the
+   optional `generalLedger` and keep it with the old records.
 4. Send the same arguments and the fingerprint to `pantry.move_in.stage`.
    Call `pantry.move_in.continue` with a new key each time until the state is
    `completed`. `pantry.move_in.undo` removes it all before sign-off. Call it
@@ -150,7 +224,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    `pantry.receipt.reverse` also corrects receipts recorded that way.
    `already_recorded` means the books hold the same payment, journal or
    reversal, and `bill_exists` the same supplier reference. Read the
-   existing record before deciding.
+   existing record before deciding. For a second, equal journal that is a
+   separate purchase, send `separateFrom` with the journal ID the refusal names.
 3. Check differences before completing reconciliation. To correct the
    books, read the newest-first chain with `reconciliations:read`, undo the
    affected proofs and then undo the match. A linked reversal retains the
@@ -212,6 +287,8 @@ The synthetic journey in `agent-surface.json` uses
 `tests/api/bookkeeping-fixtures.mjs`. Pantry computes counts from the
 records, financial values in minor units and sensitive import counts from
 statement lines. Reporting and recording do not initiate a transfer or send.
+Only `pantry.refund.send` moves money.
+Only `pantry.invoice.send` writes to anyone outside the company.
 
 ## Resource templates
 

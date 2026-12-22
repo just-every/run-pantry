@@ -19,8 +19,10 @@ import { customerReminderDays, reminderDays, reminderWording, renderReminder } f
 import { claimReminderBatch, reminderBatchClaim, reminderEligible, type ReminderBatch } from './reminder-claims'
 import type { Command } from './context'
 import { companyTimeZone } from './first-run'
+import { businessDay, companyZone, timeZones } from './time-zone'
+import { NEVER_AGAIN } from './mail-refusals'
 
-type MailResult = { status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }
+type MailResult = { status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string; reason?: string }
 type InvoiceMailer = { send(message: Data): Promise<MailResult> }
 
 type Sending = { reminder_subject: string; reminder_body: string; reminders_on: number; reminder_days: number[]; time_zone: string; reply_to: string; revision: string; updated_by: string | null; updated_at: string | null }
@@ -30,10 +32,7 @@ export async function sendingSettings(db: D1Database): Promise<Sending> {
   return { ...s, reminder_days: JSON.parse(s.reminder_days) } as Sending
 }
 
-/** Today on the business's calendar. */
-export function businessDay(timeZone: string, at = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
-}
+export { businessDay }
 
 export const customerLink = (env: Bindings, token: string) => `${runtimeBindings(env).AUTH_ORIGIN}/i/${token}`
 
@@ -42,6 +41,8 @@ export async function invoiceDocument(db: D1Database, inv: Data) {
   return ['issued','void'].includes(inv.status) ? (await issuedDocument(db, inv.id)).document : buildInvoiceDocument(db, inv)
 }
 
+const invoiceSubject = (inv: Data, business: string) => `Invoice ${inv.number} from ${business}: ${moneyText(inv.open_cents)} due ${longDay(inv.due_date)}`
+
 function reminderSubject(number: string, step: number, business: string) {
   const when = step < 0 ? `is due in ${-step} day${step === -1 ? '' : 's'}` : step === 0 ? 'is due today' : `is ${step} day${step === 1 ? '' : 's'} overdue`
   return `Reminder: invoice ${number} from ${business} ${when}`
@@ -49,16 +50,47 @@ function reminderSubject(number: string, step: number, business: string) {
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
-/**
- * Send one message about an issued invoice to one recipient and record it.
- * Returns the delivery row. A reminder whose step (or day) is already claimed
- * returns null without sending.
- */
-export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, invoiceId: string, recipient: string, kind: 'invoice' | 'reminder', step: number | null = null, approved?:{subject:string;body:string;claim:Sql[];onClaim:(id:string)=>Sql[]}, batch?: ReminderBatch): Promise<Data | null> {
-  recipient = recipient.trim().toLowerCase()
+/** The refusal that ended mail to this person, or ''. Only the person can take it back, so no later send asks again. */
+async function stoppedBy(db: D1Database, recipient: string): Promise<string> {
+  return (await one(db, 'SELECT detail FROM pt_deliveries WHERE lower(recipient) = ? AND detail IN (SELECT value FROM json_each(?)) LIMIT 1', recipient, JSON.stringify(NEVER_AGAIN)))?.detail ?? ''
+}
+
+function sendable(inv: Data) {
+  requireThat(inv.status !== 'void', 'This invoice is void; there is nothing to send', 409)
+  requireThat(inv.kind === 'invoice' && inv.status === 'issued', 'Issue the invoice before sending it', 409)
+  requireThat(inv.open_cents > 0, 'This invoice is paid; there is nothing to send', 409)
+}
+
+const STILL_OWED = `${reminderEligible} AND EXISTS (SELECT 1 FROM pt_invoices WHERE id = ? AND reminders_paused = 0)`
+
+/** What an agent may email: an invoice still owed that nobody is paying, disputing or has asked to leave alone. */
+export async function agentSendable(db: D1Database, inv: Data) {
+  sendable(inv)
+  requireThat(!inv.reminders_paused, 'Reminders for this invoice are stopped; a person decides whether to send it', 409)
+  requireThat(await one(db, `SELECT 1 WHERE ${STILL_OWED}`, inv.id, inv.id), 'This invoice is being paid, is disputed or is no longer pursued', 409)
+}
+
+function sendingMail(env: Bindings) {
   const mailer = operatorMail(runtimeBindings(env)) as unknown as InvoiceMailer | undefined
   requireThat(mailer, 'No mail provider is set up for this installation, so Pantry cannot send email. Set MAIL_PROVIDER and MAIL_API_KEY when you deploy.', 409)
   requireThat(!mailOff(runtimeBindings(env)), 'Email is off for this installation (it was deployed with MAIL_PROVIDER=none), so Pantry cannot send email. Deploy again with a mail provider to send it.', 409)
+  return mailer
+}
+
+/**
+ * Send one message about an issued invoice to one recipient and record it.
+ * Returns the delivery row. A reminder whose step (or day) is already claimed
+ * returns null without sending. `claimed` is a delivery its caller already recorded.
+ */
+export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, invoiceId: string, recipient: string, kind: 'invoice' | 'reminder', step: number | null = null, approved?:{subject:string;body:string;claim:Sql[];onClaim:(id:string)=>Sql[]}, batch?: ReminderBatch, claimed?: string): Promise<Data | null> {
+  recipient = recipient.trim().toLowerCase()
+  const mailer = sendingMail(env)
+  if (claimed && !await one(db, `SELECT 1 WHERE ${STILL_OWED}`, invoiceId, invoiceId)) {
+    // Voided, paid or stopped since the claim. Nothing was asked of the provider, so the delivery ends here.
+    await run(db, [q("UPDATE pt_deliveries SET status='failed',detail=?,finished_at=? WHERE id=? AND status='sending'", 'The invoice changed before it was sent', now(), claimed),
+      audit(actor, 'invoice.send', 'invoice', invoiceId, { recipient, status: 'failed', step })])
+    return one(db, 'SELECT * FROM pt_deliveries WHERE id = ?', claimed)
+  }
   const inv = await invoice(db, invoiceId)
   requireThat(inv.kind === 'invoice' && inv.status === 'issued', 'Issue the invoice before sending it', 409)
   const token = await ensureLink(db, inv.id), link = customerLink(env, token)
@@ -67,9 +99,9 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
   if (mailControl?.row && mailControl.status === 'queued') return null
   const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
   const merge = (value: string) => renderReminder(value, inv, doc.business, customer.name, link)
-  const subject = approved?.subject ?? (kind === 'reminder' && settings.reminder_subject ? merge(settings.reminder_subject) : null) ?? (kind === 'invoice' ? `Invoice ${inv.number} from ${doc.business}: ${moneyText(inv.open_cents)} due ${longDay(inv.due_date)}` : reminderSubject(inv.number, step!, doc.business))
-  const id = uid(), reminderBatch = batch ?? { id: uid(), day: businessDay(settings.time_zone) }
-  try {
+  const subject = approved?.subject ?? (kind === 'reminder' && settings.reminder_subject ? merge(settings.reminder_subject) : null) ?? (kind === 'invoice' ? invoiceSubject(inv, doc.business) : reminderSubject(inv.number, step!, doc.business))
+  const id = claimed ?? uid(),reminderBatch = batch ?? { id: uid(), day: businessDay(settings.time_zone) }
+  if (!claimed) try {
     const claim=q("INSERT INTO pt_deliveries (id, invoice_id, kind, step, recipient, subject, status, attachment_sha256, sent_by, at,reminder_day,reminder_cycle) VALUES (?, ?, ?, ?, ?, ?, 'sending', ?, ?, ?,?,(SELECT reminder_cycle FROM pt_invoices WHERE id=?))",id,inv.id,kind,step,recipient,subject,retained.sha256,actor.email,now(),kind==='reminder'?reminderBatch.day:null,inv.id)
     const fence = kind === 'reminder' ? [guard(reminderEligible, inv.id), ...(batch ? [guard('EXISTS(SELECT 1 FROM pt_reminder_batches WHERE invoice_id=? AND day=? AND id=?) AND EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND reminders_paused=0)', inv.id, batch.day, batch.id, inv.id)] : [reminderBatchClaim(inv.id, reminderBatch), changed()])] : []
     await run(db, [...(approved?.claim ?? []), ...fence, claim, ...(approved?.onClaim(id) ?? [])])
@@ -82,23 +114,28 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
     return one(db, 'SELECT * FROM pt_deliveries WHERE id=?', id)
   }
   const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? `${doc.business} has sent you invoice ${inv.number} for ${moneyText(inv.total_cents)}, due ${longDay(inv.due_date)}.` : `This is a reminder that invoice ${inv.number} from ${doc.business} ${step! < 0 ? `is due on ${longDay(inv.due_date)}` : step === 0 ? 'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
-  const textBody = `${lead}\n\nView the invoice and pay: ${link}\n\nThe invoice is attached as a PDF. Reply to this email to reach ${doc.business}.\n`
-  const html = `<p>${escapeHtml(lead)}</p><p><a href="${escapeHtml(link)}">View invoice ${escapeHtml(inv.number)}</a></p><p>The invoice is attached as a PDF. Reply to this email to reach ${escapeHtml(doc.business)}.</p>`
+  // Pantry's relay sender passes neither an attachment nor a reply address, so its message points to the page that
+  // holds the PDF and says where to write.
+  const relayed = String(runtimeBindings(env).MAIL_PROVIDER) === 'rer', replyTo = settings.reply_to || await ownerEmail(db, env)
+  const closing = relayed ? `Download the PDF from that page. Write to ${replyTo} to reach ${doc.business}.` : `The invoice is attached as a PDF. Reply to this email to reach ${doc.business}.`
+  const textBody = `${lead}\n\nView the invoice and pay: ${link}\n\n${closing}\n`
+  const html = `<p>${escapeHtml(lead)}</p><p><a href="${escapeHtml(link)}">View invoice ${escapeHtml(inv.number)}</a></p><p>${escapeHtml(closing)}</p>`
   const fromName = doc.business.replace(/[<>"\\,;:@()[\]]/g, '').trim()
   const from = String(env.MAIL_FROM ?? '').trim()
   let result: MailResult | null = null, detail = '', held = false
   try {
     requireThat(from, 'MAIL_FROM is not set for this installation', 409)
-    const replyTo = settings.reply_to || await ownerEmail(db, env)
+    const stopped = await stoppedBy(db, recipient)
+    requireThat(!stopped, stopped, 409)
     const live = kind === 'reminder' ? await noticeMailState(db, inv.customer_id, recipient, (await sendingSettings(db)).time_zone) : null
     if (live?.row && live.status !== 'ready') { held = true; detail = live.detail }
     else {
       if (live?.row) await run(db, [noticeMailFence(inv.customer_id, recipient, live.row.revision)])
       result = await mailer.send({
       deliveryId: id, from: fromName ? `${fromName} <${from.replace(/^.*<([^>]+)>.*$/, '$1')}>` : from, to: [recipient], subject, text: textBody, html,
-      replyTo, attachments: [{ filename: `${inv.number}.pdf`, contentType: 'application/pdf', content: pdf }],
+      ...(relayed ? { messageKey: id } : { replyTo, attachments: [{ filename: `${inv.number}.pdf`, contentType: 'application/pdf', content: pdf }] }),
       })
-      detail = result.code ?? ''
+      detail = [result.code, result.reason].filter(Boolean).join(':')
     }
   } catch (error) {
     // The mail module refuses a malformed message with a MailValidationError naming its code.
@@ -127,8 +164,7 @@ function recipients(raw: unknown, defaults: string[]) {
 
 const sendInvoice: Command = { need: 'record', async run(c, b) {
   const inv = await invoice(c.db, text(b.id, 'Invoice'))
-  requireThat(inv.kind === 'invoice' && inv.status === 'issued', 'Issue the invoice before sending it', 409)
-  requireThat(inv.open_cents > 0, 'This invoice is paid; there is nothing to send', 409)
+  sendable(inv)
   const customer = (await one(c.db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
   const to = recipients(b.to, customerRecipients(customer))
   await run(c.db, [authority(c.actor, 'record')])
@@ -137,18 +173,64 @@ const sendInvoice: Command = { need: 'record', async run(c, b) {
   return { deliveries, invoice: await invoice(c.db, inv.id) }
 } }
 
+const ANSWERED_OR_OPEN = "status IN ('accepted', 'sending', 'uncertain')"
+export type Standing = { recipient: string; state: 'ready' | 'accepted' | 'unknown' | 'stopped'; detail: string; known: boolean }
+
+/** Why no invoice can be emailed here, or null. */
+export function mailUnavailable(env: Bindings): string | null {
+  try { sendingMail(env); requireThat(String(env.MAIL_FROM ?? '').trim(), 'MAIL_FROM is not set for this installation', 409) } catch (error) { return (error as Error).message }
+  return null
+}
+
+/** Where one invoice stands with each billing contact. A send without a confirmed answer may have arrived. */
+export async function invoiceStanding(db: D1Database, inv: Data): Promise<Standing[]> {
+  const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
+  const sent = await all(db, `SELECT lower(recipient) AS recipient, status FROM pt_deliveries WHERE invoice_id = ? AND kind = 'invoice' AND ${ANSWERED_OR_OPEN}`, inv.id)
+  const out: Standing[] = []
+  for (const recipient of recipients(undefined, customerRecipients(customer))) {
+    const mine = sent.filter(d => d.recipient === recipient), detail = await stoppedBy(db, recipient)
+    const known = !!await one(db, "SELECT 1 FROM pt_deliveries WHERE lower(recipient) = ? AND status = 'accepted' LIMIT 1", recipient)
+    out.push({ recipient, detail, known, state: mine.some(d => d.status === 'accepted') ? 'accepted' : mine.length ? 'unknown' : detail ? 'stopped' : 'ready' })
+  }
+  return out
+}
+
+/**
+ * Send an issued invoice at most once to each billing contact. The delivery is
+ * recorded with the authority before the provider is called, so a lost answer,
+ * a restart or a second call finds it and does not send again.
+ */
+export const sendInvoiceOnce: Command = { need: 'record', async run(c, b) {
+  const inv = await invoice(c.db, text(b.id, 'Invoice'))
+  await agentSendable(c.db, inv)
+  const unavailable = mailUnavailable(c.env)
+  requireThat(!unavailable, unavailable ?? '', 409)
+  const standing = await invoiceStanding(c.db, inv), ready = standing.filter(s => s.state === 'ready')
+  requireThat(ready.length, 'There is nobody left to send this invoice to', 409)
+  const issued = await issuedDocument(c.db, inv.id), at = now()
+  const claims = ready.map(s => ({ id: uid(), recipient: s.recipient }))
+  await run(c.db, [authority(c.actor, 'record'), guard(STILL_OWED, inv.id, inv.id), ...claims.flatMap(d => [
+    guard(`NOT EXISTS (SELECT 1 FROM pt_deliveries WHERE invoice_id = ? AND kind = 'invoice' AND lower(recipient) = ? AND ${ANSWERED_OR_OPEN})`, inv.id, d.recipient),
+    q(`INSERT INTO pt_deliveries (id, invoice_id, kind, recipient, subject, status, attachment_sha256, sent_by, at, reminder_cycle)
+      VALUES (?, ?, 'invoice', ?, ?, 'sending', ?, ?, ?, (SELECT reminder_cycle FROM pt_invoices WHERE id = ?))`,
+    d.id, inv.id, d.recipient, invoiceSubject(inv, issued.document.business), issued.sha256, who(c.actor).email, at, inv.id)])])
+  const outcomes = new Map<string, Data>()
+  for (const d of claims) {
+    // An unexpected failure leaves the claim open: its outcome is unknown, never "not sent".
+    try { outcomes.set(d.recipient, (await deliver(c.env, c.db, who(c.actor), inv.id, d.recipient, 'invoice', null, undefined, undefined, d.id))!) }
+    catch { outcomes.set(d.recipient, { status: 'uncertain', detail: '' }) }
+  }
+  return { invoice: inv, deliveries: standing.map(s => outcomes.get(s.recipient) ?? { status: s.state === 'unknown' ? 'uncertain' : s.state === 'accepted' ? 'accepted' : 'rejected', detail: s.detail }) }
+} }
+
 const pauseReminders: Command = { need: 'record', async run(c, b) {
   const inv = await invoice(c.db, text(b.id, 'Invoice'))
-  const paused = b.paused === true || b.paused === 'true'
-  await run(c.db, [authority(c.actor, 'record'), q('UPDATE pt_invoices SET reminders_paused = ? WHERE id = ?', paused ? 1 : 0, inv.id), changed(), audit(who(c.actor), paused ? 'invoice.reminders-paused' : 'invoice.reminders-resumed', 'invoice', inv.id)])
+  const paused = b.paused === true || b.paused === 'true', reason = optionalText(b.reason, 'Reason', 300)
+  await run(c.db, [authority(c.actor, 'record'), q('UPDATE pt_invoices SET reminders_paused = ? WHERE id = ?', paused ? 1 : 0, inv.id), changed(), audit(who(c.actor), paused ? 'invoice.reminders-paused' : 'invoice.reminders-resumed', 'invoice', inv.id, reason ? { reason } : {})])
   return invoice(c.db, inv.id)
 } }
 
-const ZONES = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu', 'America/Puerto_Rico']
-function sendingZones(env: Bindings, current: string) {
-  const installed = env.RER_DEMO === '1' ? undefined : companyTimeZone()
-  return [...new Set([...ZONES, current, ...(installed ? [installed] : [])])]
-}
+const sendingZones = (env: Bindings, current: string) => timeZones(current, env.RER_DEMO === '1' ? undefined : companyTimeZone())
 
 const saveSending: Command = { need: 'owner', async run(c, b) {
   const current = await sendingSettings(c.db)
@@ -156,8 +238,7 @@ const saveSending: Command = { need: 'owner', async run(c, b) {
   const days = reminderDays(b.reminderDays)
   const subject = reminderWording(b.reminderSubject, 'Reminder subject', 200, current.reminder_subject)
   const body = reminderWording(b.reminderBody, 'Reminder body', 5000, current.reminder_body)
-  const zone = text(b.timeZone, 'Time zone')
-  requireThat(sendingZones(c.env, current.time_zone).includes(zone), 'Choose an available time zone')
+  const zone = companyZone(b.timeZone)
   const replyTo = optionalText(b.replyTo, 'Reply-to address', 254).toLowerCase()
   requireThat(!replyTo || /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(replyTo), 'Enter a valid reply-to address')
   const on = b.remindersOn === true || b.remindersOn === 'true' || b.remindersOn === 'on'

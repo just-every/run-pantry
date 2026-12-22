@@ -100,6 +100,7 @@ export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchI
       const dimensions=type==='transfer'?{}:itemCoding
       const code=item.taxCodeId?await one(db,'SELECT * FROM pt_tax_codes WHERE id=? AND active=1',text(item.taxCodeId,'Tax code')):null
       requireThat(!item.taxCodeId||code,'Choose an active sales tax code')
+      requireThat(!code?.country,'Record VAT or GST on an invoice or a bill, then match its payment to this line')
       const tax=code?scale(amount,code.rate_milli_percent,100000+code.rate_milli_percent):0
       const entryId = uid(), into = direction === 'in'
       const category:Line={...dimensions,accountId:other.id,debit:into?0:amount-tax,credit:into?amount-tax:0,memo,contactId}

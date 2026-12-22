@@ -37,14 +37,16 @@ export default async function prepare({ request, cookie, origin }) {
     await command('move-in.undo', { jobId: wrong.id })
     await stage()
   }
-  const { accounts } = await api('state'), { jobs } = await api('move-in')
+  const { accounts, contacts } = await api('state'), { jobs } = await api('move-in')
   const acct = Object.fromEntries(accounts.map(a => [a.code, a.id]))
   const index = accounts.filter(a => a.subtype === 'bank').length
+  // Count the phases so far. Each closes its own empty month, never a December, whose close needs year-end reviews.
+  const phase = contacts.filter(c => /^Customer \d+$/.test(c.name)).length, month = n => n + Math.floor(n / 11)
   const account = await command('account.save', { code: String(1100 + index), name: 'Checking ' + index, type: 'asset', subtype: 'bank' })
   const bank = await command('bank-account.save', { name: 'Checking ' + index, accountId: account.id,
     institution: 'Test Bank', numberLast4: '1234', openingDate: '2026-08-31', openingBalance: '0' })
-  // Keep the empty checklist journey independent of this supported packet.
-  const routinePeriod = new Date(Date.UTC(2025, index - 1 + Math.floor((index - 1) / 11), 1)).toISOString().slice(0, 7)
+  // Keep the empty checklist journey, which reaches January 2025, independent of this supported packet.
+  const routinePeriod = new Date(Date.UTC(2025, month(phase + 1), 1)).toISOString().slice(0, 7)
   const document = await command('document.upload', { name: 'contribution-' + index + '.txt', mediaType: 'text/plain',
     base64: Buffer.from('Synthetic equipment contribution ' + index + ', 20.00').toString('base64') })
   const draft = await command('journal.save-draft', { documentId: document.id, date: routinePeriod + '-10',
@@ -59,7 +61,9 @@ export default async function prepare({ request, cookie, origin }) {
   const { packet } = await prepared.json()
   await command('proposal.decide', { id: packet.id, revision: packet.revision, delegatePacket: true })
   await command('agent.deactivate', { id: preparer.id })
-  const customer = await command('contact.save', { name: 'Customer ' + index, kind: 'customer' })
+  if (!(await api('state')).bankAccounts.some(b => b.institution === 'Stripe')) await command('stripe.connect', { secretKey: 'synthetic-pantry-1010' })
+  const stripe = (await api('state')).bankAccounts.find(b => b.institution === 'Stripe')
+  const customer = await command('contact.save', { name: 'Customer ' + index, kind: 'customer', email: 'customer-' + index + '@example.test' })
   const issue = async creditFor => {
     const draft = await command('invoice.save-draft', {
       customerId: customer.id, issueDate: '2026-10-01', ...(creditFor ? { kind: 'credit', creditFor } : {}),
@@ -69,15 +73,16 @@ export default async function prepare({ request, cookie, origin }) {
     return command('invoice.issue', { id: draft.id })
   }
   // Credit for work already paid stays with the customer.
-  const heldCredit = async () => {
+  const pay = async (bankAccountId, reference) => {
     const paid = await issue()
     await command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-10-01', amount: '10',
-      bankAccountId: bank.id, allocations: [{ targetId: paid.id, amount: '10' }] })
+      bankAccountId, reference: reference?.(paid.id), allocations: [{ targetId: paid.id, amount: '10' }] })
     return issue(paid.id)
   }
-  const credit = await heldCredit(), sale = await issue(), spare = { credit: (await heldCredit()).id, sale: (await issue()).id }
-  const period = new Date(Date.UTC(2024, index, 1)).toISOString().slice(0, 7)
+  const credit = await pay(bank.id), cardCredit = await pay(stripe.id, invoice => 'pi_fixture_1000_' + invoice)
+  const sale = await issue(), mistake = await issue(), spare = { credit: (await pay(bank.id)).id, sale: (await issue()).id }
+  const period = new Date(Date.UTC(2024, month(phase), 1)).toISOString().slice(0, 7)
   return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], customer: customer.id,
     newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
-    billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, spare, period, routinePeriod, packetId: packet.id } } }
+    billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, cardCredit: cardCredit.id, mistake: mistake.id, spare, period, routinePeriod, packetId: packet.id } } }
 }

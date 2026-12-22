@@ -98,8 +98,9 @@ export async function prepareJournal(c: Context, b: Data): Promise<Prepared> {
   const day = date(b.date), memo = text(b.memo, 'Description', 500)
   await assertOpen(c.db, day)
   const lines = await parseLines(c.db, b.lines), id = uid(), revision = uid(), post = b.post === true
-  const statements = [periodOpen(day), ...await newJournal(c.db, day, memo, lines), ...entryStatements({ id, date: day, memo, sourceKind: 'manual', preparedBy: c.actor.email, preparedKind: 'import', revision, lines }, post ? c.actor.email : undefined),
-    audit(who(c.actor), post ? 'journal.post' : 'journal.draft', 'journal', id, { memo })]
+  const separateFrom = optionalText(b.separateFrom, 'separateFrom', 100) || undefined
+  const statements = [periodOpen(day), ...await newJournal(c.db, day, memo, lines, separateFrom),...entryStatements({ id, date: day, memo, sourceKind: 'manual', preparedBy: c.actor.email, preparedKind: 'import', revision, lines }, post ? c.actor.email : undefined),
+    audit(who(c.actor), post ? 'journal.post' : 'journal.draft', 'journal', id, { memo, ...(separateFrom ? { separateFrom } : {}) })]
   if (post) statements.push(approval(who(c.actor), 'journal', id, revision, 'integration.post', 'approved', 'Owner delegated posting to this scoped credential'))
   return { id, kind: 'journal', statements }
 }

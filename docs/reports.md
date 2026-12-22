@@ -45,6 +45,22 @@ The balance sheet at October 31: on the accrual basis receivables are $2,553.25,
 
 Each tax code belongs to a state, set when you add it under **Books › Sales tax**; codes made before this report start in the business's own state and can be moved. Pantry uses the rates you enter and files no returns.
 
+## VAT and GST for a period
+
+With a [VAT or GST code](/docs/sales-and-bills#charge-vat-or-gst) in the books, **Sales tax by state** opens with what the period owes: tax on sales, plus any reverse charge due, less tax on purchases. Below zero, the tax office owes the business. Open **entries behind these figures** to see every invoice, credit, refund and bill that counts.
+
+The figures follow the report's basis. On the accrual basis, sales count when issued and purchases when billed. On the cash basis both count as they are paid, in proportion for a part payment. Some schemes count sales when paid and purchases when billed: choose that under **Count purchases**.
+
+Corrections count once, in the period they are dated. On the accrual basis a credit lowers the tax on its issue date and a void on the void date; returning the money changes nothing more. On the cash basis a credit lowers the tax when it is set against an invoice or its money goes back, and voiding an unpaid invoice changes nothing. The period of the original sale stays as it was.
+
+Open invoices and credits brought in from earlier books carry no tax here. Setting such a credit against a new invoice leaves the new invoice's tax in full. Take any tax on the credit from the earlier product's report.
+
+The **Tax on sales, all codes** figure lower on the page counts sales only. When you have VAT or GST codes, the amount the business owes is the one in the VAT and GST section, after tax on purchases.
+
+Read **Not in these figures** before you use them. It names sales marked exempt without a code, bills with no code, expenses recorded without a bill and bills still waiting to be posted. The tie to the ledger shows other entries on the tax account, such as a payment to the tax office.
+
+These are the books' figures, not a tax return. Pantry does not work out bad-debt relief, partial recovery, thresholds, return boxes or your country's rounding rules, and it files nothing. Your accountant decides what to file.
+
 ## 1099 contractors
 
 Mark a vendor you pay for services as a **1099 contractor** and keep its W-9 details: legal name, TIN and address. Ordinary views show only the last four TIN digits. TINs are encrypted with a vendor-specific purpose under the installation session secret; existing stored digits are upgraded before Pantry serves data. The owner or an unmasked accountant can confirm sign-in by email in the same browser and reveal the TIN within five minutes; the display hides after thirty seconds.

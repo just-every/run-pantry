@@ -103,6 +103,27 @@
       "clauses": ["PAN-04"]
     },
     {
+      "name": "pantry.invoice.send",
+      "scope": "invoices:send",
+      "readOnly": false,
+      "classes": ["standard", "external"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.tax.code.record",
+      "scope": "tax-codes:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.tax.inspect",
+      "scope": "tax:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-12"]
+    },
+    {
       "name": "pantry.credit.issue",
       "scope": "credits:issue",
       "readOnly": false,
@@ -115,6 +136,27 @@
       "readOnly": false,
       "classes": ["standard", "commitment"],
       "clauses": ["PAN-06"]
+    },
+    {
+      "name": "pantry.refund.send",
+      "scope": "refunds:send",
+      "readOnly": false,
+      "classes": ["standard", "money"],
+      "clauses": ["INVOICE-008"]
+    },
+    {
+      "name": "pantry.invoice.void",
+      "scope": "invoices:void",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.reminders.stop",
+      "scope": "reminders:stop",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["INVOICE-004"]
     },
     {
       "name": "pantry.bill.record",
@@ -492,6 +534,33 @@
       }
     },
     {
+      "id": "invoice-send",
+      "tool": "pantry.invoice.send",
+      "args": {"invoiceId": {"$from": "invoice-issue", "pointer": "/id"}},
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {"class": "external", "facts": {"measure": 1, "counterparty": "new"}}
+      ]
+    },
+    {
+      "id": "tax-code-record",
+      "tool": "pantry.tax.code.record",
+      "args": {
+        "name": "VAT 23%",
+        "country": "IE",
+        "taxName": "VAT",
+        "treatment": "standard",
+        "rate": "23"
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "tax-inspect",
+      "tool": "pantry.tax.inspect",
+      "args": {"from": "2026-10-01", "to": "2026-12-31"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
       "id": "credit-issue",
       "tool": "pantry.credit.issue",
       "args": {
@@ -530,6 +599,44 @@
         {
           "class": "commitment",
           "facts": {"measure": 400, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "refund-send",
+      "tool": "pantry.refund.send",
+      "args": {"creditId": {"$fixture": "books", "pointer": "/cardCredit"}, "amount": "10", "reason": "Left the course"},
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {"class": "money", "facts": {"measure": 1000, "currency": "USD", "counterparty": "known"}}
+      ],
+      "resource": {
+        "uriTemplate": "pantry://refund/{id}",
+        "state": {
+          "record": {
+            "id": {"$from": "refund-send", "pointer": "/id"},
+            "amount_cents": 1000,
+            "status": "succeeded",
+            "method": "stripe"
+          }
+        }
+      }
+    },
+    {
+      "id": "reminders-stop",
+      "tool": "pantry.reminders.stop",
+      "args": {"invoiceId": {"$fixture": "books", "pointer": "/mistake"}, "reason": "Asked for no reminders"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "invoice-void",
+      "tool": "pantry.invoice.void",
+      "args": {"invoiceId": {"$fixture": "books", "pointer": "/mistake"}, "date": "2026-10-03", "reason": "Wrong course"},
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 1000, "currency": "USD", "counterparty": "internal"}
         }
       ]
     },
@@ -958,5 +1065,9 @@
       ]
     }
   ],
-  "verification": {"fixtures": {"module": "tests/api/bookkeeping-fixtures.mjs"}}
+  "verification": {
+    "owner": {"bindings": {"MAIL_PROVIDER": {"module": "tests/agent-mail-provider.mjs"}, "MAIL_API_KEY": "sessionSecret", "MAIL_FROM": "email"}},
+    "fixtures": {"module": "tests/api/bookkeeping-fixtures.mjs"},
+    "network": {"module": "tests/api/conformance-stripe.mjs", "origins": ["https://api.stripe.com"]}
+  }
 }

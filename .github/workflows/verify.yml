@@ -139,6 +139,8 @@ jobs:
             shards: api-5
           - name: api-ledger
             shards: api-6
+          - name: api-journeys
+            shards: api-7
     env:
       CI: 'true'
       WRANGLER_SEND_METRICS: 'false'

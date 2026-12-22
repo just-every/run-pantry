@@ -2,6 +2,8 @@ Choose how your bookkeeper works. With a paired Business, grant the [MCP tools](
 
 For signed work, start with `pantry.setup.status` and `pantry.books.inspect`. On a new installation, [set up the books](/docs/agents#set-up-a-new-installation) first. Use `pantry.investigation.inspect` to find open issues and issued sales by month without starting outreach. Check the actual evidence before recording an outside receipt or refund. Importing a statement through MCP leaves matching and filing for a separate decision. Inspect it, link existing postings and add only missing fees or income. Complete a reconciliation only when its proof balances.
 
+To refund a customer, void a wrong invoice or stop reminders, follow [Put an invoice right](/docs/agents#put-an-invoice-right).
+
 For corrections, undo affected reconciliations newest first before undoing a match. Correct a mistyped balance with a reason. Use a linked reversal for a manual journal, or for a receipt, bill or bill payment recorded through MCP. Recheck the figures in `pantry.report.inspect`, prepare the close and cite what you checked on each task. Lock only when every native check passes. A lock grant carries no permission to reopen.
 
 ## Check a held report
@@ -230,7 +232,7 @@ A signed bookkeeper can take a month from its supplier bills to the lock. Grant 
 5. Read `stops` in `pantry.close.inspect`. Each stop names the check, its open items, who can clear it and how. Dates and amounts appear with `journals:read`, `statements:read` or `bank-lines:read`. The agent should ask you about a bank line nothing explains.
 6. Call `pantry.period.lock` once `stops` is empty. Before then it answers `close_not_ready` and lists the checks that remain.
 
-A document can be up to about 700 KB in a signed call. Add a larger one in Pantry.
+A document can be up to 3 MB in a signed call, or about 1.3 MB when a person must approve the call. Add a larger one in Pantry.
 
 Grant more only if you want the agent to do more of this work. `contacts:record` lets it add a new supplier. `bills:record` also lets it attach a document to a posted bill with `pantry.bill.document`, and `bills:waive-document` lets it record why there is none. `payables:reverse` lets it reverse a bill or bill payment that a signed agent recorded. A reversed bill keeps its reference, so the corrected one needs a suffix such as `-2`. Without these grants, that work stays with you. Recording why a card receipt is missing always stays with a person.
 
@@ -243,7 +245,32 @@ Pantry checks a write against the books before it asks for approval, so work it 
 
 A bill payment counts as the same when the supplier, account, date, amount and reference all match, whatever the capitals in the reference. A bank fee under another memo or money without a reference is not recognized as a repeat. `pantry.invoice.issue` and `pantry.credit.issue` take the next number, so Pantry cannot recognize the same sale or credit sent under a new key. Credits stop at the invoice total.
 
+Two equal costs on one day can both be real, such as two postage labels. Pantry refuses the second journal with `already_recorded` and names the first. If it is a separate purchase, send the same call with a new `idempotency_key` and `separateFrom` set to that journal ID. The memo can stay the same. Sending that call again names an older entry, so it is refused and nothing posts twice.
+
 To withdraw this access, revoke the grants in the Business. Recorded bills stay in the books.
+
+## Keep VAT or GST and send the invoices
+
+For a company outside the US, grant `tax-codes:record` to add its rates and `tax:read` to read what a period owes. Sales and bills keep their own grants. Grant `invoices:send` only if the agent may email customers. Your policy for sending outside the company decides each send.
+
+1. Tell the agent the rates your accountant confirmed. It records one code each with `pantry.tax.code.record` and finds their IDs with `pantry.books.inspect`.
+2. It puts a code on every line of `pantry.invoice.issue` and `pantry.bill.record`, with amounts before tax.
+3. It reads the quarter with `pantry.tax.inspect` and reports `owed`, `withoutCode` and `restsOn` together. The figures are not a tax return. You or your accountant decide what to file.
+4. It emails an issued invoice with `pantry.invoice.send`. It never sees or chooses the address. Each billing contact gets the invoice at most once. It refuses an invoice that is void, paid, being paid or disputed, or whose reminders someone stopped.
+
+| Answer | What the agent does |
+| --- | --- |
+| `accepted` | Reports that the mail provider took it. The provider can still refuse it later. This does not show that it arrived, was read or was paid. |
+| `unknown` or `delivery_unknown` | Does not send again. You check the delivery in Pantry and with the mail provider. |
+| `business_mail_recipient_forbidden` with `outside_mail_off` | Waits for you to turn on mail to customers, then sends with a new key. |
+| `business_mail_recipient_opted_out` | Never writes to this person again. |
+| `business_mail_recipient_did_not_ask` | Does not write to this person again. You check the billing email. |
+| `business_mail_reply_address_forbidden` | Waits for you to correct the reply address, then sends with a new key. |
+| `business_mail_domain_unsigned` | Waits for you to finish the email set-up of the company's domain, then sends with a new key. |
+| `rate_limited` | Waits as the answer says: a day for one person's limit, or every invoice held back for the company's. Then it sends with a new key. |
+| `invoice_already_sent` | Stops. You can send another copy from the invoice. |
+
+Any other refusal shows the mail service's own code. To withdraw this work, revoke the grants in the Business. Codes, invoices and bills stay in the books.
 
 ## Give your agent a proposal token
 

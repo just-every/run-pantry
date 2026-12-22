@@ -72,8 +72,8 @@ export async function reportExport(db: D1Database, kind: string, from: string, t
   } else if (kind === 'sales-tax') {
     title = 'Sales tax by state'
     const r = await salesTax(db, from, to, basis, scope)
-    rows = r.states.flatMap(s => s.codes.flatMap((c: Data) => [row(`${s.state} · ${c.name} · taxable sales`, c.taxable), row(`${s.state} · ${c.name} · tax owed`, c.owed)]))
-    totals = [row('Tax owed', r.totals.owed)]
+    rows = r.states.flatMap(s => s.codes.flatMap((c: Data) => [row(`${s.state} · ${c.name} · taxable sales`, c.taxable), row(`${s.state} · ${c.name} · tax ${r.vat ? 'on sales' : 'owed'}`, c.owed)]))
+    totals = [row(r.vat ? 'Tax on sales, before tax on purchases' : 'Tax owed', r.totals.owed)]
   } else throw new Fault(404, 'Choose a financial report to export')
   if(scope)title+=` · ${scope.label}`
   const range = ['trial-balance', 'balance-sheet', 'receivables', 'payables'].includes(kind) ? `As of ${to}` : `${from} to ${to}`
