@@ -29,8 +29,11 @@ export function matchInput(b: Data): MatchInput {
   return input
 }
 
+type MatchOptions = { automatic?: boolean; recordedReceipt?: boolean
+  /** An entry written earlier in the same batch whose bank posting joins this match. Undoing the match leaves it posted. */
+  written?: { entryId: string; signed: number } }
 /** Validate a match and build its batch. Pantry's own matches are `automatic` and name the receipt they record. */
-export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchInput, { automatic = false, recordedReceipt = false } = {}) {
+export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchInput, { automatic = false, recordedReceipt = false, written }: MatchOptions = {}) {
   const lines = await all(db, `SELECT * FROM pt_bank_lines WHERE id IN (SELECT value FROM json_each(?)) ORDER BY posted_date,id`, JSON.stringify(input.bankLineIds))
   requireThat(lines.length === input.bankLineIds.length, 'A statement line was not found', 404)
   requireThat(lines.every(l => !l.excluded_at),'Restore an excluded line before filing it',409)
@@ -60,7 +63,7 @@ export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchI
     return {type,amount,direction,signed:direction==='in'?amount:-amount}
   })
   const statementTotal=lines.reduce((sum,line)=>sum+line.amount_cents,0)
-  const ledgerTotal=postings.reduce((sum,p)=>sum+p.debit_cents-p.credit_cents,0)+requested.reduce((sum,item)=>sum+item.signed,0)
+  const ledgerTotal=postings.reduce((sum,p)=>sum+p.debit_cents-p.credit_cents,0)+requested.reduce((sum,item)=>sum+item.signed,0)+(written?.signed??0)
   requireThat(statementTotal===ledgerTotal,`Match does not balance: statement ${moneyText(statementTotal)}, ledger ${moneyText(ledgerTotal)}, difference ${moneyText(statementTotal-ledgerTotal)}`)
   const codedItems=requested
   const contributions=distributeDimensionAmounts([
@@ -117,9 +120,9 @@ export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchI
     ...lines.map(l => q('INSERT INTO pt_match_bank_lines (match_id, bank_line_id, active) VALUES (?, ?, 1)', id, l.id)),
     ...postings.map(p => q('INSERT INTO pt_match_postings (match_id, journal_line_id, active) VALUES (?, ?, 1)', id, p.id)),
     // The new postings' bank-account lines join the match inside the same batch.
-    ...created.map(x => q('INSERT INTO pt_match_postings (match_id, journal_line_id, active) SELECT ?, id, 1 FROM pt_journal_lines WHERE entry_id = ? AND account_id = ?', id, x.entryId, bank.account_id)),
+    ...[...created, ...(written ? [written] : [])].map(x => q('INSERT INTO pt_match_postings (match_id, journal_line_id, active) SELECT ?, id, 1 FROM pt_journal_lines WHERE entry_id = ? AND account_id = ?', id, x.entryId, bank.account_id)),
     ...created.map(x=>q('INSERT INTO pt_match_created_entries(match_id,entry_id,payment_id)VALUES(?,?,?)',id,x.entryId,x.paymentId??null)),
-    audit(who(actor), automatic ? 'match.automatic' : 'match.approve', 'match', id, { statementLines: lines.length, postings: postings.length, created: created.map(x => x.kind), amount: statementTotal, proposal: input.proposalId ?? null }),
+    audit(who(actor), automatic ? 'match.automatic' : 'match.approve', 'match', id, { statementLines: lines.length, postings: postings.length + (written ? 1 : 0), created: created.map(x => x.kind), amount: statementTotal, proposal: input.proposalId ?? null }),
   )
   return { id, statements, statementTotal, entryIds: created.map(x => x.entryId) }
 }

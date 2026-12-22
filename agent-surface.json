@@ -187,6 +187,27 @@
       "clauses": ["PAN-06"]
     },
     {
+      "name": "pantry.sales.record",
+      "scope": "sales:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.payout.record",
+      "scope": "payouts:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-08"]
+    },
+    {
+      "name": "pantry.payout.resolve",
+      "scope": "payouts:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-08"]
+    },
+    {
       "name": "pantry.journal.record",
       "scope": "journals:post",
       "readOnly": false,
@@ -713,6 +734,92 @@
         {
           "class": "commitment",
           "facts": {"measure": 1000, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "sales-record",
+      "tool": "pantry.sales.record",
+      "args": {
+        "customerId": {"$fixture": "books", "pointer": "/customer"},
+        "accounts": {"goods": {"$fixture": "books", "pointer": "/income"}},
+        "taxCodes": {"other": "exempt"},
+        "sales": {
+          "format": "rer-sales/1",
+          "unit": "minor",
+          "seller": "shop",
+          "sales": [
+            {
+              "id": {"$fixture": "books", "pointer": "/order"},
+              "number": {"$fixture": "books", "pointer": "/order"},
+              "date": "2026-10-02",
+              "currency": "USD",
+              "payment": {"provider": "stripe", "reference": {"$fixture": "books", "pointer": "/orderPayment"}},
+              "lines": [{"kind": "goods", "description": "Cup", "quantity": 1, "gross": 1000, "tax": null, "taxRate": null}],
+              "total": 1000
+            }
+          ],
+          "refunds": []
+        }
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 1000, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "payout-record",
+      "tool": "pantry.payout.record",
+      "args": {
+        "bankAccountId": {"$fixture": "books", "pointer": "/bank"},
+        "payout": {
+          "id": {"$fixture": "books", "pointer": "/payout"},
+          "provider": "shop pay",
+          "arrivalDate": "2026-10-04",
+          "currency": "USD",
+          "amount": "7"
+        },
+        "lines": [
+          {
+            "id": {"$fixture": "books", "pointer": "/payoutSale"},
+            "type": "sale",
+            "date": "2026-10-02",
+            "gross": "10",
+            "references": [{"$fixture": "books", "pointer": "/orderPayment"}]
+          },
+          {
+            "id": {"$fixture": "books", "pointer": "/payoutOther"},
+            "type": "other",
+            "date": "2026-10-03",
+            "gross": "-3",
+            "description": "Terminal rent"
+          }
+        ]
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 2}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 1000, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "payout-resolve",
+      "tool": "pantry.payout.resolve",
+      "args": {
+        "lineId": {"$fixture": "books", "pointer": "/payoutOther"},
+        "accountId": {"$fixture": "books", "pointer": "/expense"},
+        "reason": "Rent of the card terminal"
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 300, "currency": "USD", "counterparty": "internal"}
         }
       ]
     },

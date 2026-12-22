@@ -1,6 +1,7 @@
 import { monthEndWeek } from './month-end-week.mjs'
 import { moveInWeek } from './move-in-week.mjs'
 import { australianQuarter, invoiceSending, irishQuarter } from './vat-quarter.mjs'
+import { coursePayoutMonth, shopPayoutMonth } from './payout-months.mjs'
 import { projectionBills, projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
 import { projectionScope, projectionDecisions, projectionErasure } from './mcp-projection-authority.mjs'
 import { projectionJourney, projectionReversals, projectionCoverage } from './mcp-cash-projection.mjs'
@@ -447,6 +448,8 @@ export const bookkeepingJourneys = [
   ['PAN-16 signed bookkeeper moves a company out of QuickBooks Online and keeps its first week, each item once', moveInWeek],
   ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
   ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
+  ['PAN-08 a signed bookkeeper explains a month of a Stall shop’s card payouts with GST and locks it', shopPayoutMonth],
+  ['PAN-08 a signed bookkeeper explains a month of a course seller’s card payouts with VAT and locks it', coursePayoutMonth],
   ['PAN-04 a signed bookkeeper emails each invoice at most once and learns why one was refused', invoiceSending],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],

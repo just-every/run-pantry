@@ -39,7 +39,8 @@ export default async function prepare({ request, cookie, origin }) {
   }
   const { accounts } = await api('state'), { jobs } = await api('move-in')
   const acct = Object.fromEntries(accounts.map(a => [a.code, a.id]))
-  const index = accounts.filter(a => a.subtype === 'bank').length
+  // The clearing account the first payout opens is not one of the phases' banks.
+  const index = accounts.filter(a => a.subtype === 'bank' && a.name !== 'Shop Pay payouts').length
   const account = await command('account.save', { code: String(1100 + index), name: 'Checking ' + index, type: 'asset', subtype: 'bank' })
   const bank = await command('bank-account.save', { name: 'Checking ' + index, accountId: account.id,
     institution: 'Test Bank', numberLast4: '1234', openingDate: '2026-08-31', openingBalance: '0' })
@@ -77,5 +78,6 @@ export default async function prepare({ request, cookie, origin }) {
   const period = new Date(Date.UTC(2024, index + Math.floor(index / 11), 1)).toISOString().slice(0, 7)
   return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], customer: customer.id,
     newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
+    order: 'ORDER-' + index, orderPayment: 'pi_fixture' + index, payout: 'po_' + index, payoutSale: 'po_' + index + '_sale', payoutOther: 'po_' + index + '_rent',
     billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, period, routinePeriod, packetId: packet.id } } }
 }

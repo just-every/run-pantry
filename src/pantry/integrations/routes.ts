@@ -170,7 +170,7 @@ const document = (db: D1Database, id: string) => one(db, 'SELECT id,name,media_t
 for (const spec of [
   { path: '/contacts', scope: 'contacts:write', prepare: prepareContact, read: contact },
   { path: '/bills', scope: 'bills:write', prepare: prepareBill, read: bill },
-  { path: '/invoices', scope: 'invoices:write', prepare: prepareInvoice, read: invoice },
+  { path: '/invoices', scope: 'invoices:write', prepare: (c: Context, b: Data) => prepareInvoice(c, b), read: invoice },
   { path: '/journals', scope: 'journals:write', prepare: prepareJournal, read: entry },
   { path: '/documents', scope: 'documents:write', prepare: prepareDocument, read: document },
   { path: '/payments', scope: 'payments:write', prepare: preparePayment, read: payment },

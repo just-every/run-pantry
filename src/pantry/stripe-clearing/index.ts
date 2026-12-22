@@ -7,7 +7,7 @@ export async function clearingState(db: D1Database): Promise<Data | null> {
     JOIN pt_bank_accounts b ON b.id = s.bank_account_id JOIN pt_accounts a ON a.id = b.account_id WHERE s.id = 1 AND s.payout_bank_account_id IS NOT NULL`)
   const connected = !!s
   const snap = s ? await one(db, 'SELECT * FROM pt_stripe_clearing_snapshot WHERE account_id = ?', s.provider_account)
-    : await one(db, 'SELECT * FROM pt_stripe_clearing_snapshot ORDER BY observed_at DESC LIMIT 1')
+    : await one(db, "SELECT * FROM pt_stripe_clearing_snapshot WHERE account_id NOT LIKE 'payouts:%' ORDER BY observed_at DESC LIMIT 1")
   if (!s && !snap) return null
   if (!s) s = { provider_account: snap!.account_id, ledger_id: snap!.ledger_account_id, name: snap!.account_name, payouts_error: '' }
   const ledger = await one(db, `SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS cents FROM pt_journal_lines l

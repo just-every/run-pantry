@@ -227,7 +227,9 @@ The response includes the allocation. Read the invoice again to confirm its `ope
 
 ## Bring in a month of sales
 
-Use this order to carry invoices, receipts, card fees, refunds and credits from any billing tool. Carry the records yourself; the two tools do not need a connection. Build each idempotency key from the source record's own ID, such as `sales:payment:<id>`, so a later session sends the same key.
+A signed agent can carry a shop's sales and its card payouts in fewer calls with [`pantry.sales.record` and `pantry.payout.record`](/docs/agent-work#explain-card-payouts). They need no credential.
+
+Otherwise use this order to carry invoices, receipts, card fees, refunds and credits from any billing tool. Carry the records yourself; the two tools do not need a connection. Build each idempotency key from the source record's own ID, such as `sales:payment:<id>`, so a later session sends the same key.
 
 The connection needs `contacts:write`, `invoices:write`, `payments:write`, `journals:write` and `post`. Refunds, returned payments, statements, matching and reconciliation use the [MCP agent door](/docs/agents) with its own grants. The owner sets up the accounts, including a bank account for card processor clearing, and any opening balances.
 

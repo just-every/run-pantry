@@ -1,0 +1,50 @@
+// What the books hold about one payout: each line with the record it settled,
+// or what it waits for. The same answer comes back however often it is asked.
+import { requireThat, type Data } from '../core'
+import { all, one } from '../db'
+
+const settledBy = `SELECT i.id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.net_cents, i.status, i.reason, i.entry_id, e.entry_date, e.reversed_by_id, i.fee_entry_id,
+  p.id AS payment_id, p.direction, r.id AS refund_id, c.id AS credit_id, c.number AS credit_number, COALESCE(inv.id, d.id) AS invoice_id, COALESCE(inv.number, d.number) AS invoice_number, b.id AS bill_id, b.reference AS bill_reference
+  FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
+  LEFT JOIN pt_payments p ON p.journal_id = i.entry_id LEFT JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.voided_by IS NULL
+  LEFT JOIN pt_customer_refunds r ON r.journal_id = i.entry_id LEFT JOIN pt_invoices c ON r.source_kind = 'credit' AND c.id = r.source_id
+  LEFT JOIN pt_invoices inv ON inv.id = COALESCE(r.invoice_id, CASE a.target_kind WHEN 'invoice' THEN a.target_id END)
+  LEFT JOIN pt_invoices d ON i.type IN ('dispute', 'dispute_won') AND d.id = e.source_id LEFT JOIN pt_bills b ON a.target_kind = 'bill' AND b.id = a.target_id`
+
+/** Open records of the same amount. They are a place to look, never a match. */
+async function candidates(db: D1Database, line: Data) {
+  const amount = Math.abs(line.amount_cents)
+  if (line.type !== 'sale' && line.type !== 'refund') return []
+  return all(db, `SELECT id, number, kind FROM pt_invoices i WHERE status = 'issued' AND kind = ? AND total_cents = ? AND issue_date BETWEEN date(?, '-45 days') AND date(?, '+7 days')
+    AND total_cents > COALESCE((SELECT SUM(amount_cents) FROM pt_allocations WHERE voided_by IS NULL AND ${line.type === 'sale' ? "target_kind = 'invoice' AND target_id" : "source_kind = 'credit' AND source_id"} = i.id), 0) ORDER BY issue_date DESC LIMIT 3`,
+  line.type === 'sale' ? 'invoice' : 'credit', amount, line.event_date, line.event_date)
+}
+
+const waits = (l: Data) => l.status === 'held' || !!l.reversed_by_id
+/** Lines whose look-alikes are looked up in one answer. */
+const LOOKED_UP = 10
+
+async function shown(db: D1Database, l: Data, lookUp: boolean) {
+  const waiting = waits(l)
+  const dispute = l.type === 'dispute' && !waiting ? { dispute: l.status === 'adopted' ? 'closed' : 'open' } : {}
+  const possible = lookUp ? await candidates(db, l) : []
+  return { id: l.id, type: l.type, date: l.event_date, gross: l.amount_cents, fee: l.fee_cents, net: l.net_cents, status: waiting ? 'waiting' : 'matched', ...dispute,
+    ...(waiting ? { reason: l.reversed_by_id ? 'Its entry was reversed. Record this payout again or settle the line with pantry.payout.resolve.' : l.reason, ...(possible.length ? { sameAmount: possible } : {}) } : {
+      ...(l.entry_date !== l.event_date ? { bookedOn: l.entry_date } : {}),
+      record: { ...(l.invoice_id ? { invoiceId: l.invoice_id, invoice: l.invoice_number } : {}), ...(l.credit_id ? { creditId: l.credit_id, credit: l.credit_number } : {}), ...(l.bill_id ? { billId: l.bill_id, bill: l.bill_reference } : {}),
+        ...(l.payment_id ? { paymentId: l.payment_id } : {}), ...(l.refund_id ? { refundId: l.refund_id } : {}), journalId: l.entry_id } }) }
+}
+
+export async function payoutView(db: D1Database, payoutId: string) {
+  const [payout, rows] = await Promise.all([
+    one(db, `SELECT p.*, e.reversed_by_id, (SELECT m.match_id FROM pt_match_postings m JOIN pt_journal_lines l ON l.id = m.journal_line_id WHERE l.entry_id = p.entry_id AND m.active = 1 LIMIT 1) AS match_id
+      FROM pt_stripe_payouts p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.id = ?`, payoutId),
+    all(db, `${settledBy} WHERE i.payout_id = ? GROUP BY i.id ORDER BY i.type = 'fees', i.event_date, i.id`, payoutId)])
+  requireThat(rows.length || payout, 'Payout not found', 404)
+  const first = new Set(rows.filter(waits).slice(0, LOOKED_UP)), lines = await Promise.all(rows.map(l => shown(db, l, first.has(l)))), total = (...types: string[]) => rows.filter(l => types.includes(l.type)).reduce((n, l) => n + l.amount_cents, 0)
+  const waiting = lines.filter(l => l.status === 'waiting')
+  return { id: payoutId, unit: 'minor', state: !payout ? 'unfinished' : waiting.length ? 'booked-with-lines-waiting' : 'booked',
+    ...(payout ? { arrivalDate: payout.arrival_date, amount: payout.amount_cents, journalId: payout.entry_id, bankMatch: payout.match_id ?? null,
+      explained: { sales: total('sale'), refunds: total('refund'), disputes: total('dispute', 'dispute_won'), other: total('other'), fees: total('fees') } } : {}),
+    matched: lines.length - waiting.length, waiting: waiting.length, waitingAmount: rows.filter(waits).reduce((n, l) => n + l.amount_cents, 0), lines }
+}

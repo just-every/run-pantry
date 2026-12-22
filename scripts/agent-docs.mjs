@@ -80,6 +80,35 @@ changes it later. \`pantry.books.inspect\` returns it with the company's
    \`withoutCode\` and \`restsOn\`. It is not a tax return. Never call it
    correct, complete or filed.
 
+## Explain a card payout
+
+A payout is one bank line made of sales, refunds, disputes and fees. Pantry
+books each of them. Never write a journal for one.
+
+1. Get the sales in first. For a shop, pass each page its tool returns to
+   \`pantry.sales.record\` unchanged, such as the answer of
+   \`stall.sales.export\`. Read \`refused\` and settle each reason. While
+   \`remaining\` is above 0, send the page again with a new key. For invoices
+   issued here, use the invoice number or keep the payment ID in the memo.
+2. Give the payout and its lines to \`pantry.payout.record\`: Stripe's own
+   objects as \`stripe\`, its itemised reconciliation report as \`file\`, or
+   \`lines\` for any other processor. Name the processor as the supplier in
+   \`fees\`, with the tax code of its fees where they carry VAT or GST.
+3. Read \`state\`. \`booked\` means every line is matched. For
+   \`unfinished\`, send the same payout again with a new key. For
+   \`booked-with-lines-waiting\`, each waiting line says what is missing and
+   \`sameAmount\` names records to look at. They are not a match.
+4. Issue the missing invoice or credit and send the payout again, or settle
+   the line with \`pantry.payout.resolve\`. Ask the owner what a line is when
+   nothing names it. A waiting line holds up neither the payout nor the month.
+5. An open dispute sits in its own account. If it is won, the money returns in
+   a later payout. If it is lost, issue the credit and give its ID to
+   \`pantry.payout.resolve\`.
+
+Refused by name, with nothing recorded: \`other_currency\`,
+\`payout_does_not_add_up\`, \`test_payout\`, \`payout_not_paid\` and
+\`file_not_read\`.
+
 ## Send an invoice
 
 Call \`pantry.invoice.send\` with the ID of an issued, unpaid invoice. Pantry

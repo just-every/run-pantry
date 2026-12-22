@@ -26,7 +26,7 @@ import { afterTaxShares, applyDiscounts, discountSettings, parseDeposit, type De
 import { paymentStatements } from './payables'
 import { computeOffer, offerRefusal, parseTerms, treatmentFence, withdrawalStatements, type Offer } from './early-payment'
 import { addressKey, addressMatches, ADDRESS_TAX, jurisdictionAmounts, postalKey, type Jurisdiction, type TaxAddress } from './address-tax'
-import { taxLabel } from './vat'
+import { ROUNDING, taxLabel } from './vat'
 
 const parsed = <T>(value: unknown, fallback: T): T => typeof value === 'string' ? JSON.parse(value) : (value as T) ?? fallback
 
@@ -74,7 +74,8 @@ export async function openBalance(db: D1Database, kind: 'invoice' | 'bill', id: 
   return total - Number(r?.applied ?? 0)
 }
 
-export async function parseInvoice(db: D1Database, b: Data, options: { estimate?: boolean } = {}) {
+/** `charged` is the tax a shop already took on each line of a price that included it. */
+export async function parseInvoice(db: D1Database, b: Data, options: { estimate?: boolean; charged?: number[] } = {}) {
   const customer = await contact(db, text(b.customerId, 'Customer'), 'customer')
   requireThat(customer.active, 'Customer is inactive')
   const issueDate = date(b.issueDate, 'Issue date')
@@ -125,13 +126,15 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
   })
   // Before-tax discounts reduce the taxable line amount. Round each jurisdiction half up before adding them.
   const { discounts, afterTax } = applyDiscounts(b.discounts, priced, credit)
-  const lines = priced.map(l => {
+  const lines = priced.map((l, i) => {
     const code = l.taxCode ? taxCodes.get(l.taxCode) : null
     const net = l.amount - l.discount
     const jurisdictions = code?.jurisdictions ? jurisdictionAmounts(net, parsed<Jurisdiction[]>(code.jurisdictions, [])) : null
-    const tax = jurisdictions ? jurisdictions.reduce((sum, part) => sum + part.taxCents, 0)
+    const rated = jurisdictions ? jurisdictions.reduce((sum, part) => sum + part.taxCents, 0)
       : code ? scale(net, code.rate_milli_percent, 100000) : 0
-    return { ...l, tax, jurisdictions }
+    const charged = options.charged?.[i]
+    requireThat(charged === undefined || !jurisdictions && Math.abs(charged - rated) <= ROUNDING && (rated > 0 || charged === 0), `Line ${i + 1}: the tax does not match its code's rate`)
+    return { ...l, tax: charged ?? rated, jurisdictions }
   })
   const subtotal = lines.reduce((s, l) => s + l.amount, 0), discount = lines.reduce((s, l) => s + l.discount, 0), tax = lines.reduce((s, l) => s + l.tax, 0)
   const total = subtotal - discount + tax - afterTax
@@ -301,13 +304,14 @@ export async function issueStatements(db: D1Database, current: Issuable, actor: 
   }
   if (!credit) statements.push(...await depositForIssue(db, actor, {...current,revision:issuedRevision,status:'issued'}))
   if (credit) {
-    const target = await invoice(db, current.credit_for!)
+    const target: Data = parsed?.target ?? await invoice(db, current.credit_for!)
     requireThat(target.status === 'issued' || current.early_for_number, 'Apply a credit to an issued invoice', 409)
     // Any credit other than the early-payment discount itself withdraws a live early-payment offer (INVOICE-013).
     if (!current.early_for_number && !lateHonor) statements.push(...await withdrawalStatements(db, actor, target, current.id, current.number))
     // A late honor, like an ordinary credit, can leave unapplied funds on a
     // paid invoice. Only write-offs and discounts taken at settlement must fit in full.
-    const room = await allocationRoom(db, 'invoice', target, current.issue_date)
+    // Money already sent back to the shopper stays on the credit until the refund is recorded.
+    const room = parsed?.onAccount ? { available: 0, guards: [] } : await allocationRoom(db, 'invoice', target, current.issue_date)
     if (current.write_off || current.early_for_number) requireRoom(room.available, current.total_cents)
     const applied = Math.min(current.total_cents, room.available)
     if (applied > 0) statements.push(q("INSERT INTO pt_allocations (id, source_kind, source_id, target_kind, target_id, amount_cents, allocation_date, created_by, created_at) VALUES (?, 'credit', ?, 'invoice', ?, ?, ?, ?, ?)", uid(), current.id, target.id, applied, current.issue_date, actor.email, now()), ...room.guards)

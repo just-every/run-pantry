@@ -245,6 +245,76 @@ A bill payment counts as the same when the supplier, account, date, amount and r
 
 To withdraw this access, revoke the grants in the Business. Recorded bills stay in the books.
 
+## Explain card payouts
+
+A signed bookkeeper can turn each card payout into the sales, refunds, disputes and fees inside it. Grant `payouts:record`, and `sales:record` if it also brings in a shop's sales. It needs `contacts:record` to add the processor as a supplier. Your policy on commitments decides each call, by the larger of the payout and the money the call books.
+
+1. The agent records the shop's sales with `pantry.sales.record`. Each sale becomes an issued invoice with its own number and the tax the shop charged. Each refund becomes a credit. Pantry sends nothing to the shopper.
+2. It gives the payout to `pantry.payout.record` with every line inside it. The lines must add up to the payout to the cent.
+3. Pantry matches each line by a number or ID it carries, never by its amount alone. It records the receipt or refund, posts the fees as the processor's bill with their tax, and matches the bank line when the statement is already imported.
+4. A line nothing names waits in the processor's clearing account, such as **Stripe payouts**, with what is missing. It does not hold up the other lines or the month. The close checklist lists it.
+5. The agent settles a waiting line by recording what was missing and sending the payout again, or with `pantry.payout.resolve`.
+
+Sending the same payout or page again records nothing twice. A sale in a locked month is booked on the first open day, at the latest on the day the payout arrived.
+
+| What happened | What Pantry does |
+| --- | --- |
+| A refund larger than the day's sales | Books the payout as money leaving the bank. |
+| A payout over two months | Books each line on its own day. Fees become one bill for each month. |
+| A dispute opens | Moves the money to **Disputed payments**. The sale stays paid. |
+| A dispute is won | Moves the money back when its line arrives in a payout. |
+| A dispute is lost | Waits for you or the agent to credit the sale, which returns its tax, or to name an expense account. |
+| The customer paid in another currency | Uses the amount the processor settled. A difference from the invoice waits until someone names the account for it. |
+| The payout is in another currency than the books | Refuses it as `other_currency`. |
+| A bill rule reserves the fee bill for you | The fees wait. You approve the bill and the agent gives its ID to `pantry.payout.resolve`. |
+
+To undo a line, reverse its receipt with `pantry.receipt.reverse`, its fee payment and bill with `pantry.payable.reverse`, or the entry of an open dispute, an account or the bank money with `pantry.journal.reverse`. The line then waits again, and booking it again also takes back a difference booked with it. A recorded refund and a closed dispute stay as they are: correct those with a new journal. To withdraw the access, revoke the grants in the Business. Recorded payouts stay in the books.
+
+If your US-dollar books already read payouts from a connected Stripe account, Pantry keeps doing that and refuses the same payouts here.
+
+### The sales shape another tool can use
+
+`pantry.sales.record` takes `rer-sales/1`, which Stall returns from `stall.sales.export`. Any tool can return it. Amounts are whole numbers in the smallest unit of the sale's own currency.
+
+```json
+{
+  "format": "rer-sales/1",
+  "unit": "minor",
+  "seller": "stall",
+  "sales": [{
+    "id": "order-81", "number": "81", "date": "2026-07-01", "currency": "AUD",
+    "payment": { "provider": "stripe", "reference": "pi_81" },
+    "lines": [
+      { "kind": "goods", "description": "Linen towel", "quantity": 1, "gross": 5500, "tax": 500, "taxRate": "10" },
+      { "kind": "shipping", "description": "Standard post", "quantity": 1, "gross": 1100, "tax": 100, "taxRate": "10" }
+    ],
+    "total": 6600
+  }],
+  "refunds": [{
+    "id": "refund-9", "number": "R-9", "saleId": "order-81", "saleNumber": "81", "date": "2026-07-04", "currency": "AUD",
+    "payment": { "provider": "stripe", "reference": "re_9" },
+    "lines": [{ "kind": "goods", "description": "Linen towel", "quantity": 1, "gross": 5500, "tax": 500, "taxRate": "10" }],
+    "total": 5500
+  }]
+}
+```
+
+- `gross` is what the shopper paid for the line after discounts, with the tax inside it. The lines add up to `total`.
+- `tax` is the tax inside `gross`. Use `null` when the shop recorded none, never 0. Pantry then takes the tax out of the price at the rate of the code you name in `taxCodes.other`.
+- `kind` is `goods`, `shipping` or `other`, and chooses the income account.
+- `payment.reference` is the processor's ID for the payment. It is what matches the sale to its payout line.
+- One page holds up to 25 records.
+
+### The payout shape for other processors
+
+Give `payout` with its `id`, `provider`, `arrivalDate`, `currency` and `amount`, and `lines` with decimal amounts:
+
+```json
+{ "id": "line-1", "type": "sale", "date": "2026-07-01", "gross": "66.00", "fee": "1.65", "feeTax": "0.15", "references": ["pi_81"] }
+```
+
+`type` is `sale`, `refund`, `dispute`, `dispute_won`, `fee` or `other`. Money taken is negative in `gross`. `fee` is what the processor kept, tax included. Up to 500 lines fit in one payout, and each call books 25 of them.
+
 ## Keep VAT or GST and send the invoices
 
 For a company outside the US, grant `tax-codes:record` to add its rates and `tax:read` to read what a period owes. Sales and bills keep their own grants. Grant `invoices:send` only if the agent may email customers. Your policy for sending outside the company decides each send.

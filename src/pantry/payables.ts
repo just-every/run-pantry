@@ -38,7 +38,7 @@ export async function bill(db: D1Database, id: string) {
   return row
 }
 
-export async function parseBill(db: D1Database, b: Data) {
+export async function parseBill(db: D1Database, b: Data, rounding?: number) {
   const vendor = await contact(db, text(b.vendorId, 'Vendor'), 'vendor')
   requireThat(vendor.active, 'Vendor is inactive')
   const billDate = date(b.billDate, 'Bill date'), dueDate = b.dueDate ? date(b.dueDate, 'Due date') : addDays(billDate, vendor.terms_days)
@@ -50,7 +50,7 @@ export async function parseBill(db: D1Database, b: Data) {
     const a = accounts.get(text(l.accountId, `Line ${i + 1} account`))
     requireThat(a && a.active && !['receivable', 'payable', 'bank'].includes(a.subtype), `Line ${i + 1}: choose an active expense or asset account`)
     const amount = cents(l.amount, `Line ${i + 1} amount`)
-    return { ...dimensionTags({...l,className:l.className??b.className,locationName:l.locationName??b.locationName,projectName:l.projectName??b.projectName}), description: text(l.description, `Line ${i + 1} description`, 500), accountId: a.id as string, amount, ...purchaseTax(codes, l, amount, `Line ${i + 1}`) }
+    return { ...dimensionTags({...l,className:l.className??b.className,locationName:l.locationName??b.locationName,projectName:l.projectName??b.projectName}), description: text(l.description, `Line ${i + 1} description`, 500), accountId: a.id as string, amount, ...purchaseTax(codes, l, amount, `Line ${i + 1}`, rounding) }
   })
   const lines = withTaxLines(costs)
   const catalogue=await dimensionsView(db)
@@ -60,14 +60,20 @@ export async function parseBill(db: D1Database, b: Data) {
 
 /** Build one bill's complete write batch, also used by the idempotent integration API. */
 export async function billStatements(c: Context, b: Data) {
-  const p = await parseBill(c.db, b)
+  const { id, statements } = await billWrites(c, b)
+  return { id, statements: [authority(c.actor, 'record'), ...statements] }
+}
+
+/** The same bill inside a larger batch that already carries its own authority. */
+export async function billWrites(c: Context, b: Data, rounding?: number) {
+  const p = await parseBill(c.db, b, rounding)
   const id = uid(), post = b.post === true || b.post === 'true'
   // A locked month refuses bills dated in it, drafts included (PAN-13).
   await assertOpen(c.db, p.billDate)
   const payable = post ? await controlAccount(c.db, 'payable') : null
   const journalId = uid(), rules = await billRules(c.db, { total: p.total, vendorId: p.vendor.id, lines: p.lines, className: p.className })
   requireThat(!post || !rules.ownerRequired, 'Save this bill as a draft for owner approval before posting', 409)
-  const statements: Sql[] = [authority(c.actor, 'record'), periodOpen(p.billDate), ...(post ? rules.guards : []),
+  const statements: Sql[] = [periodOpen(p.billDate), ...(post ? rules.guards : []),
     q("INSERT INTO pt_bills (id, vendor_id, reference, bill_date, due_date, status, memo, total_cents, opening, prepared_by, revision, created_at, class_name, updated_at) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, 0, ?, ?, ?, ?, ?)",
       id, p.vendor.id, p.reference, p.billDate, p.dueDate, p.memo, p.total, c.actor.email, uid(), now(), p.className, now()),
     ...billLineStatements(id, p.lines)]
@@ -136,12 +142,14 @@ export async function allocations(db: D1Database, direction: 'received' | 'paid'
   return { list: items, guards }
 }
 
-const allocationInsert = (actor: AuditActor, paymentId: string, kind: string, a: Allocation & { counted?: boolean }, day: string) =>
+export const allocationInsert = (actor: AuditActor, paymentId: string, kind: string, a: Allocation & { counted?: boolean }, day: string) =>
   q("INSERT INTO pt_allocations (id, source_kind, source_id, target_kind, target_id, amount_cents, allocation_date, created_by, created_at, early_counted) VALUES (?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?)", uid(), paymentId, kind, a.targetId, a.amount, day, actor.email, now(), a.counted ? 1 : 0)
 
 /** Statements recording one external payment and its allocations; used directly, from bank matching and by Pantry itself (Stripe, automatic matches).
  *  `sessionCounts` is Pantry's own word (never a client's) that a Stripe Checkout session qualified for an early-payment offer. */
-export async function paymentStatements(db: D1Database, actor: AuditActor, b: Data, opts: { sessionCounts?: boolean; bankCoding?: Data; controlCoding?: Data; bankLines?: Line[] } = {}) {
+export async function paymentStatements(db: D1Database, actor: AuditActor, b: Data, opts: { sessionCounts?: boolean; bankCoding?: Data; controlCoding?: Data; bankLines?: Line[]
+  /** The account, when the same batch opens it. */
+  account?: { id: string; account_id: string } } = {}) {
   const direction = text(b.direction, 'Direction')
   requireThat(direction === 'received' || direction === 'paid', 'A payment is received or paid')
   const who_ = await contact(db, text(b.contactId, direction === 'received' ? 'Customer' : 'Vendor'), direction === 'received' ? 'customer' : 'vendor')
@@ -149,7 +157,7 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
   let method = optionalText(b.method, 'Payment method') || 'unrecorded'
   requireThat((['unrecorded', ...METHODS] as string[]).includes(method), 'Payment method is check, ACH, wire, cash, card or a payment network')
   await assertOpen(db, day)
-  const bank = await one(db, 'SELECT b.*, a.type AS ledger_type, a.active AS ledger_active FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE b.id = ?', text(b.bankAccountId, 'Bank account'))
+  const bank: Data | null = opts.account ? { ...opts.account, ledger_type: 'asset', ledger_active: 1 } : await one(db, 'SELECT b.*, a.type AS ledger_type, a.active AS ledger_active FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE b.id = ?', text(b.bankAccountId, 'Bank account'))
   requireThat(bank, 'Bank account not found', 404)
   requireThat(bank.ledger_active, 'The paying account is inactive')
   const cardLast4 = direction === 'paid' && bank.ledger_type === 'liability' ? bank.number_last4 : null

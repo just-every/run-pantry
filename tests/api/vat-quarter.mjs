@@ -10,7 +10,7 @@ import { approvalPolicy, decide, error } from './close-routine.mjs'
 
 const relayUrl = 'https://relay.example.test/send'
 
-async function studio(t, { legalName, currency, taxMethod, timeZone, ...options }) {
+export async function studio(t, { legalName, currency, taxMethod, timeZone, ...options }) {
   const installation = await businessInstallation(t, { entry: t.entry, ...options })
   const { h, pair, adopt, mcp } = installation, answers = []
   await pair()

@@ -176,12 +176,13 @@ Pantry keeps every record the category runs on: the chart, ledger, bank and card
 
 #### PAN-08 — Matching
 
-**Requirement.** A person (or an agent action decided by the company’s policy for standard and commitment) matches statement lines to ledger postings: one-to-one, one deposit split across several receipts, a fee or bank income the books lack, a transfer between accounts, a vendor payment, or a partial customer settlement. A payment already recorded is cleared by its bank line without being posted again. A match that does not balance is refused; a line or posting is matched once.
+**Requirement.** A person (or an agent action decided by the company’s policy for standard and commitment) matches statement lines to ledger postings: one-to-one, one deposit split across several receipts, a fee or bank income the books lack, a transfer between accounts, a vendor payment, or a partial customer settlement. A payment already recorded is cleared by its bank line without being posted again. A match that does not balance is refused; a line or posting is matched once. A signed bookkeeper with the payout grant gives a card payout with the lines inside it, and each line is matched by its references to the invoice, credit or bill it belongs to, or waits in clearing with what is missing. Fees are booked as the processor's bill with their tax. A waiting line holds up neither the payout nor the close.
 
 **Acceptance.**
 1. Match statement lines to postings one-to-one, split a deposit across receipts, add a missing fee or bank income, and match transfers, vendor payments and partial customer settlements.
 2. Clear an already recorded payment without posting it again.
 3. Refuse an unbalanced match and a second match of a line or posting.
+4. Keep a month of card payouts for a shop with GST and a course seller with VAT through the signed tools, against hand-made ledgers: a payout over two months, a refund larger than the day's sales, a dispute won and one lost, and a sale paid in another currency. A line without its sale waits by name while the bank reconciles and the month locks. A repeated payout books nothing twice, and a test payout, one in another currency or one that does not add up is refused by name.
 
 #### PAN-09 — Reconciliation
 
@@ -1809,7 +1810,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.pan.customers_vendors_and_documents_03` | Customers, vendors and documents | PAN-03 | standard or commitment or sensitive | `pantry.contact.record` |
 
-| `pantry.pan.invoices_and_credits_04` | Invoices and credits | PAN-04 | standard or external or money or commitment or destructive or sensitive | `pantry.invoice.issue`, `pantry.invoice.send`, `pantry.credit.issue`, `pantry.tax.code.record` |
+| `pantry.pan.invoices_and_credits_04` | Invoices and credits | PAN-04 | standard or external or money or commitment or destructive or sensitive | `pantry.invoice.issue`, `pantry.invoice.send`, `pantry.credit.issue`, `pantry.sales.record`, `pantry.tax.code.record` |
 
 | `pantry.pan.bills_and_evidence_05` | Bills and evidence | PAN-05 | standard or commitment or sensitive | `pantry.bill.record`, `pantry.bill.document`, `pantry.bill.no_document` |
 
@@ -1817,7 +1818,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.pan.statement_import_07` | Statement import | PAN-07 | standard or commitment or sensitive | `pantry.statement.import`, `pantry.statement.correct`, `pantry.bank_account.record` |
 
-| `pantry.pan.matching_08` | Matching | PAN-08 | standard or commitment or sensitive | `pantry.match.record`, `pantry.match.undo` |
+| `pantry.pan.matching_08` | Matching | PAN-08 | standard or commitment or sensitive | `pantry.match.record`, `pantry.match.undo`, `pantry.payout.record`, `pantry.payout.resolve` |
 
 | `pantry.pan.reconciliation_09` | Reconciliation | PAN-09 | standard or commitment or sensitive | `pantry.statement.inspect`, `pantry.reconciliation.complete` |
 
@@ -2410,7 +2411,7 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 | `PAN-05` | Bills and evidence | published | partial | `src/pantry/payables.ts`, `src/pantry/close.ts`, `tests/api/subledgers.test.mjs` | Asserted: Posted payable status, due date and open amount; Expense/payable lines. Unasserted: Specific attached original returned from the posted bill. Unasserted: The no-document reason itself is read back rather than only submitted. |
 | `PAN-06` | Payments recorded from outside Pantry | published | partial | `src/pantry/payables.ts`, `src/pantry/allocation-dates.ts`, `tests/api/subledgers.test.mjs`, `tests/api/mcp-allocation-dates.mjs` | Tests check balanced bank and receivable lines, remaining unapplied credit, dated replacements, duplicate targets, concurrent applications and signed receipt replay. The evidence covers local books only. |
 | `PAN-07` | Statement import | published | done | Covering journey: “BANK-005 / PAN-07 CSV and OFX statements import against the right bank account, and repeats create no duplicates”. It imports bank and card files including QFX and QBO, refuses wrong accounts and cross-format overlap, checks replay counts and downloads originals. Evidence: `src/pantry/bank.ts`, `src/pantry/statement-files.ts`, `src/ui/bank.tsx`, `tests/api/bank.test.mjs`, `tests/api/harness.mjs` |  |
-| `PAN-08` | Matching | published | partial | `src/pantry/matching.ts`, `tests/api/bank.test.mjs` | Asserted: Split deposit across two receipts; Fee amount. Unasserted: Bank-income and each vendor-payment outcome are not all independently read by the named matching assertion. Unasserted: Second line/posting match refusal asserting helper is outside the cited Evidence set. |
+| `PAN-08` | Matching | published | partial | `src/pantry/matching.ts`, `src/pantry/processor-payouts/record.ts`, `tests/api/bank.test.mjs`, `tests/api/payout-months.mjs` | Asserted: Split deposit across two receipts; Fee amount. Asserted: Two months of signed card payouts to hand-made ledgers. Unasserted: Payout lines read from a live Stripe account. Unasserted: Bank-income and each vendor-payment outcome are not all independently read by the named matching assertion. Unasserted: Second line/posting match refusal asserting helper is outside the cited Evidence set. |
 | `PAN-09` | Reconciliation | published | partial | `src/pantry/reconcile.ts`, `tests/api/bank.test.mjs` | Asserted: Wrong statement movement and unmatched blockers; Cleared balance and ready state. Unasserted: Continuity/opening assertions live in tests/api/opening-reconciliation.mjs, which the old clause does not cite. Unasserted: All proof fields and frozen-match refusal require the uncited helper assertion or additional field read-back. Unasserted: Correction reason read-back. |
 | `PAN-10` | Journals | published | partial | `src/pantry/journal.ts`, `tests/api/ledger.test.mjs` | Asserted: Preparer, poster, posted state and cited document; Exact reviewed revision and approver. Unasserted: Balanced manual entry; no general-ledger total is asserted in this evidence block. Unasserted: Control-account restrictions across invoice, bill and payment routes; rejecting assertion lives in tests/api/harness.mjs. |
 | `PAN-11` | Reversal | published | partial | `src/pantry/journal.ts`, `tests/api/ledger.test.mjs` | Asserted: Forward and reverse links; Both entries remain in the ledger. Unasserted: Reversal date read-back and post-grant refusal assertion. Unasserted: Invoice-credit route and matched-posting refusal use helper assertions outside this clause’s old Evidence. |

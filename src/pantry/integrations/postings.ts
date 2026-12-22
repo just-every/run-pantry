@@ -55,16 +55,19 @@ export async function preparePaymentAllocation(c: Context, b: Data): Promise<Pre
   return { id, kind: 'payment', statements }
 }
 
-export async function prepareInvoice(c: Context, b: Data): Promise<Prepared> {
+/** What a shop's own sale already settles: the tax it took on each line, and for money sent back,
+ *  the sale it belongs to (perhaps written earlier in this batch) with the credit kept on account. */
+export type ShopSale = { charged: number[]; target?: Data }
+export async function prepareInvoice(c: Context, b: Data, shop?: ShopSale): Promise<Prepared> {
   const time = await invoiceTime(c.db, b)
-  const p = await parseInvoice(c.db, time.body), kind = b.kind === 'credit' ? 'credit' : 'invoice'
+  const p = { ...await parseInvoice(c.db, time.body, { charged: shop?.charged }), target: shop?.target, onAccount: !!shop?.target }, kind = b.kind === 'credit' ? 'credit' : 'invoice'
   await assertOpen(c.db, p.issueDate)
   const id = uid(), revision = uid(), number = b.number ? text(b.number, 'Number', 40) : await nextNumber(c.db, kind)
   const held = await one(c.db, 'SELECT id,kind,status FROM pt_invoices WHERE number = ?', number)
   requireThat(!held, `${number} already exists as ${held?.status} ${held?.kind} ${held?.id}. Read it and compare before deciding.`, 409)
   let creditFor = null
   if (kind === 'credit') {
-    const target = await invoice(c.db, text(b.creditFor, 'Invoice being credited'))
+    const target = shop?.target ?? await invoice(c.db, text(b.creditFor, 'Invoice being credited'))
     requireThat(target.kind === 'invoice' && target.status === 'issued' && target.customer_id === p.customer.id, 'A credit applies to an issued invoice of the same customer')
     creditFor = target.id
   }
