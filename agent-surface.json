@@ -103,6 +103,27 @@
       "clauses": ["PAN-04"]
     },
     {
+      "name": "pantry.invoice.send",
+      "scope": "invoices:send",
+      "readOnly": false,
+      "classes": ["standard", "external"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.tax.code.record",
+      "scope": "tax-codes:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.tax.inspect",
+      "scope": "tax:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-12"]
+    },
+    {
       "name": "pantry.credit.issue",
       "scope": "credits:issue",
       "readOnly": false,
@@ -483,6 +504,33 @@
           }
         }
       }
+    },
+    {
+      "id": "invoice-send",
+      "tool": "pantry.invoice.send",
+      "args": {"invoiceId": {"$from": "invoice-issue", "pointer": "/id"}},
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {"class": "external", "facts": {"measure": 1, "counterparty": "new"}}
+      ]
+    },
+    {
+      "id": "tax-code-record",
+      "tool": "pantry.tax.code.record",
+      "args": {
+        "name": "VAT 23%",
+        "country": "IE",
+        "taxName": "VAT",
+        "treatment": "standard",
+        "rate": "23"
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "tax-inspect",
+      "tool": "pantry.tax.inspect",
+      "args": {"from": "2026-10-01", "to": "2026-12-31"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {
       "id": "credit-issue",
@@ -933,5 +981,8 @@
       ]
     }
   ],
-  "verification": {"fixtures": {"module": "tests/api/bookkeeping-fixtures.mjs"}}
+  "verification": {
+    "owner": {"bindings": {"MAIL_PROVIDER": {"module": "tests/agent-mail-provider.mjs"}, "MAIL_API_KEY": "sessionSecret", "MAIL_FROM": "email"}},
+    "fixtures": {"module": "tests/api/bookkeeping-fixtures.mjs"}
+  }
 }

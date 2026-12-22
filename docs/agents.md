@@ -31,6 +31,9 @@ company may block sensitive and still allow masked investigation.
 | `pantry.move_in.undo` | `move-in:record` | Write | standard | PAN-16 |
 | `pantry.move_in.inspect` | `move-in:read` | Read only | standard | PAN-16 |
 | `pantry.invoice.issue` | `invoices:issue` | Write | standard + commitment | PAN-04 |
+| `pantry.invoice.send` | `invoices:send` | Write | standard + external | PAN-04 |
+| `pantry.tax.code.record` | `tax-codes:record` | Write | standard | PAN-04 |
+| `pantry.tax.inspect` | `tax:read` | Read only | standard | PAN-12 |
 | `pantry.credit.issue` | `credits:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.bill.record` | `bills:record` | Write | standard + commitment | PAN-05 |
 | `pantry.bill.document` | `bills:record` | Write | standard | PAN-05 |
@@ -86,6 +89,7 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    agreed sales with `pantry.invoice.issue` and credits with
    `pantry.credit.issue`. Each line needs a tax code ID or `exempt`. Ask the
    owner which applies. Issuing does not send the invoice.
+   `pantry.invoice.send` emails it.
 4. Enter bills with `pantry.bill.record`, naming the supplier or giving the
    ID from step 3. Send the document with the bill, attach it later with
    `pantry.bill.document`, or give the reason there is none with
@@ -94,6 +98,40 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    rules reserve that bill for the owner. Correct a signed mistake with
    `pantry.payable.reverse`, then record the right bill with a suffix such
    as `-2` on its reference.
+
+## Keep a company outside the United States
+
+The books run in the company's own currency. Choose it in
+`pantry.company.record`, with entity type `other` and no state. Set its
+`timeZone` there too, such as `Australia/Sydney`: due, overdue and reminder
+days follow it, and US Eastern time applies when it is left out. The owner
+changes it later. `pantry.books.inspect` returns it with the company's
+`today`. Use that date when you ask what is overdue.
+
+1. Ask the owner or accountant for the VAT or GST rates and treatments the
+   company uses. Record each with `pantry.tax.code.record`.
+2. Give every sale line a code, including zero-rated, exempt and
+   reverse-charge sales. The `rate` on a sale line is before tax.
+3. Give every bill line whose tax the company reclaims a code, with the
+   amount before tax. Leave the code out and enter the full amount when the
+   tax cannot be reclaimed. Record a purchase as a bill first, then match its
+   payment: a bank line takes no VAT or GST code.
+4. Read a period with `pantry.tax.inspect`. Report `owed` with
+   `withoutCode` and `restsOn`. It is not a tax return. Never call it
+   correct, complete or filed.
+
+## Send an invoice
+
+Call `pantry.invoice.send` with the ID of an issued, unpaid invoice. Pantry
+picks the customer's billing contacts and never shows you an address.
+
+- `accepted` means the mail provider took it. It is not delivered, read or
+  paid.
+- `not_sent` carries the mail service's `code`, what it means and the next
+  step. Follow that step, then send again with a new key.
+- `unknown` means it may have arrived. Never send it again. Ask the owner.
+- After a lost answer, repeat the call with the same key. Pantry returns the
+  first result and sends nothing more.
 
 ## Move a company in
 
@@ -202,6 +240,7 @@ The synthetic journey in `agent-surface.json` uses
 `tests/api/bookkeeping-fixtures.mjs`. Pantry computes counts from the
 records, financial values in minor units and sensitive import counts from
 statement lines. Reporting and recording do not initiate a transfer or send.
+Only `pantry.invoice.send` writes to anyone outside the company.
 
 ## Resource templates
 

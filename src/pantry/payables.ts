@@ -1,6 +1,6 @@
 import { allocationRoom, requireRoom } from './allocation-dates'
 import { refunded } from './refunds/store'
-import { dimensionRefusal, dimensionsView, dimensionTags, dimensionValues } from './dimensions'
+import { dimensionRefusal, dimensionsView, dimensionTags } from './dimensions'
 import { dimensionAmounts } from './dimensions/allocations'
 // Payables and recorded money movement. Bills post expense against payables;
 // payments record money that moved outside Pantry and allocate it to open items.
@@ -20,11 +20,12 @@ import { requiresOwner } from './receipts/draft-approval'
 import { billRulePayload, billRules, manualBillPostingApproval } from './bill-approval'
 import { paymentReceivedAlert } from './notifications/delivery'
 import { takeEarlyDiscounts } from './early-payment'
+import { billLineStatements, purchaseCodes, purchaseTax, reverseChargePostings, withTaxLines } from './vat'
 
 const billLineDetails = `SELECT l.*, s.id IS NOT NULL AS expense_eligible, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
   e.project_id AS expense_project_id, e.description AS expense_description, e.markup_bps AS expense_markup_bps,
-  e.charge_cents AS expense_charge_cents, il.invoice_id AS expense_invoice_id
-  FROM pt_bill_lines l LEFT JOIN pt_billable_bill_sources s ON s.id = l.id
+  e.charge_cents AS expense_charge_cents, il.invoice_id AS expense_invoice_id, t.account_id AS tax_account_id, COALESCE(t.retired_name, t.name) AS tax_code_name
+  FROM pt_bill_lines l LEFT JOIN pt_tax_codes t ON t.id = l.tax_code LEFT JOIN pt_billable_bill_sources s ON s.id = l.id
   LEFT JOIN pt_billable_expenses e ON e.bill_line_id = l.id
   LEFT JOIN pt_invoice_lines il ON il.billable_expense_id = e.id`
 
@@ -43,11 +44,15 @@ export async function parseBill(db: D1Database, b: Data) {
   const billDate = date(b.billDate, 'Bill date'), dueDate = b.dueDate ? date(b.dueDate, 'Due date') : addDays(billDate, vendor.terms_days)
   requireThat(dueDate >= billDate, 'Due date is on or after the bill date')
   const accounts = new Map((await all(db, 'SELECT id, type, subtype, active FROM pt_accounts')).map(a => [a.id, a]))
-  const lines = list<Data>(b.lines, 'Bill lines', 100).map((l, i) => {
+  const codes = await purchaseCodes(db)
+  // With a VAT or GST code a line's amount excludes tax. The tax the supplier charged follows as its own lines.
+  const costs = list<Data>(b.lines, 'Bill lines', 100).map((l, i) => {
     const a = accounts.get(text(l.accountId, `Line ${i + 1} account`))
     requireThat(a && a.active && !['receivable', 'payable', 'bank'].includes(a.subtype), `Line ${i + 1}: choose an active expense or asset account`)
-    return { ...dimensionTags({...l,className:l.className??b.className,locationName:l.locationName??b.locationName,projectName:l.projectName??b.projectName}), description: text(l.description, `Line ${i + 1} description`, 500), accountId: a.id, amount: cents(l.amount, `Line ${i + 1} amount`) }
+    const amount = cents(l.amount, `Line ${i + 1} amount`)
+    return { ...dimensionTags({...l,className:l.className??b.className,locationName:l.locationName??b.locationName,projectName:l.projectName??b.projectName}), description: text(l.description, `Line ${i + 1} description`, 500), accountId: a.id as string, amount, ...purchaseTax(codes, l, amount, `Line ${i + 1}`) }
   })
+  const lines = withTaxLines(costs)
   const catalogue=await dimensionsView(db)
   for(const line of lines){const refusal=await dimensionRefusal(db,[line.accountId],line,catalogue);requireThat(!refusal,refusal??'Invalid dimensions',409)}
   return { vendor, billDate, dueDate, lines, total: lines.reduce((s, l) => s + l.amount, 0), reference: text(b.reference, "Vendor's invoice number", 80), memo: optionalText(b.memo, 'Memo', 1000), className: optionalText(b.className, 'Class', 100) }
@@ -65,8 +70,8 @@ export async function billStatements(c: Context, b: Data) {
   const statements: Sql[] = [authority(c.actor, 'record'), periodOpen(p.billDate), ...(post ? rules.guards : []),
     q("INSERT INTO pt_bills (id, vendor_id, reference, bill_date, due_date, status, memo, total_cents, opening, prepared_by, revision, created_at, class_name, updated_at) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, 0, ?, ?, ?, ?, ?)",
       id, p.vendor.id, p.reference, p.billDate, p.dueDate, p.memo, p.total, c.actor.email, uid(), now(), p.className, now()),
-    ...p.lines.map((l, i) => q('INSERT INTO pt_bill_lines (id, bill_id, line_no, description, account_id, amount_cents, class_name, location_name, project_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', uid(), id, i + 1, l.description, l.accountId, l.amount,...dimensionValues(l)))]
-  if (payable) statements.push(...postBill(c.actor, { id, journalId, payable: payable.id, vendor: p.vendor, reference: p.reference, date: p.billDate, lines: p.lines.map(l => ({ account_id: l.accountId, amount_cents: l.amount, description: l.description,...dimensionTags(l) })), total: p.total }))
+    ...billLineStatements(id, p.lines)]
+  if (payable) statements.push(...postBill(c.actor, { id, journalId, payable: payable.id, vendor: p.vendor, reference: p.reference, date: p.billDate, lines: p.lines.map(l => ({ account_id: l.accountId, amount_cents: l.amount, description: l.description, tax_role: l.taxRole, tax_cents: l.tax, tax_account_id: l.taxAccountId, ...dimensionTags(l) })), total: p.total }))
   statements.push(audit(who(c.actor), post ? 'bill.record' : 'bill.draft', 'bill', id, { vendor: p.vendor.name, reference: p.reference, total: p.total }))
   return { id, statements }
 }
@@ -80,7 +85,7 @@ const saveBill: Command = { need: 'record', async run(c, b) {
 export function postBill(actor: Actor, b: { id: string; journalId: string; payable: string; vendor: Data; reference: string; date: string; lines: Data[]; total: number }): Sql[] {
   const controls = dimensionAmounts(b.lines.map(l => ({ source:l, amount:l.amount_cents })))
     .map(({ amount,...tags }) => ({ ...tags, accountId:b.payable, debit:0, credit:amount, memo:`${b.vendor.name} ${b.reference}`, contactId:b.vendor.id }))
-  const lines: Line[] = [...b.lines.map(l => ({ ...dimensionTags(l), accountId: l.account_id, debit: l.amount_cents, credit: 0, memo: l.description })), ...controls]
+  const lines: Line[] = [...b.lines.map(l => ({ ...dimensionTags(l), accountId: l.account_id, debit: l.amount_cents, credit: 0, memo: l.description })), ...controls, ...reverseChargePostings(b.lines)]
   return [...nativeApprovalAuthority(actor, 'bill', b.total), ...entryStatements({ id: b.journalId, date: b.date, memo: `Bill ${b.reference} — ${b.vendor.name}`, sourceKind: 'bill', sourceId: b.id, preparedBy: actor.email, preparedKind: actor.kind === 'agent' ? 'agent' : 'person', lines }, actor.email),
     q(`UPDATE pt_bills SET status = 'posted', journal_id = ?, revision = ?,
       submitted_revision = CASE WHEN submitted_revision = revision THEN submitted_revision END

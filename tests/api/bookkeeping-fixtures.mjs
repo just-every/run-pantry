@@ -43,8 +43,9 @@ export default async function prepare({ request, cookie, origin }) {
   const account = await command('account.save', { code: String(1100 + index), name: 'Checking ' + index, type: 'asset', subtype: 'bank' })
   const bank = await command('bank-account.save', { name: 'Checking ' + index, accountId: account.id,
     institution: 'Test Bank', numberLast4: '1234', openingDate: '2026-08-31', openingBalance: '0' })
-  // Keep the empty checklist journey independent of this supported packet.
-  const routinePeriod = new Date(Date.UTC(2025, index - 1 + Math.floor((index - 1) / 11), 1)).toISOString().slice(0, 7)
+  // Keep the empty checklist journey independent of this supported packet: the
+  // months it locks run to February 2025, and packets start in March.
+  const routinePeriod = new Date(Date.UTC(2025, index + 1 + Math.floor((index + 1) / 11), 1)).toISOString().slice(0, 7)
   const document = await command('document.upload', { name: 'contribution-' + index + '.txt', mediaType: 'text/plain',
     base64: Buffer.from('Synthetic equipment contribution ' + index + ', 20.00').toString('base64') })
   const draft = await command('journal.save-draft', { documentId: document.id, date: routinePeriod + '-10',
@@ -59,7 +60,7 @@ export default async function prepare({ request, cookie, origin }) {
   const { packet } = await prepared.json()
   await command('proposal.decide', { id: packet.id, revision: packet.revision, delegatePacket: true })
   await command('agent.deactivate', { id: preparer.id })
-  const customer = await command('contact.save', { name: 'Customer ' + index, kind: 'customer' })
+  const customer = await command('contact.save', { name: 'Customer ' + index, kind: 'customer', email: 'customer-' + index + '@example.test' })
   const issue = async creditFor => {
     const draft = await command('invoice.save-draft', {
       customerId: customer.id, issueDate: '2026-10-01', ...(creditFor ? { kind: 'credit', creditFor } : {}),
@@ -72,7 +73,8 @@ export default async function prepare({ request, cookie, origin }) {
   await command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-10-01', amount: '10',
     bankAccountId: bank.id, allocations: [{ targetId: paid.id, amount: '10' }] })
   const credit = await issue(paid.id), sale = await issue()
-  const period = new Date(Date.UTC(2024, index, 1)).toISOString().slice(0, 7)
+  // A year-end month also needs its review tasks, so the month to lock skips December.
+  const period = new Date(Date.UTC(2024, index + Math.floor(index / 11), 1)).toISOString().slice(0, 7)
   return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], customer: customer.id,
     newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
     billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, period, routinePeriod, packetId: packet.id } } }

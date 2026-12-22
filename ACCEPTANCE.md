@@ -23,10 +23,10 @@ Judged from the code and tests at commit `a5c876e597b8aa8bebb1ef10cd677272e5e807
 
 Core · published · **partial** · Cites BASE-ROLE-001 · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** The owner records the legal name, entity type, state, fiscal year start, books start date, the tax method declared with the accountant and the book/report policies; adds people with a role and grants and invites them to sign in.
+**Requirement.** The owner records the legal name, entity type, state, time zone, fiscal year start, books start date, the tax method declared with the accountant and the book/report policies; adds people with a role and grants and invites them to sign in.
 
 **Acceptance.**
-1. Record and read back the legal name, entity type, state, fiscal year start, books start date, declared tax method and book/report policies.
+1. Record and read back the legal name, entity type, state, time zone, fiscal year start, books start date, declared tax method and book/report policies.
 2. Add people with their Pantry roles and grants and invite them to sign in.
 
 **Evidence.** `src/pantry/settings.ts`, `src/pantry/access.ts`, `tests/api/ledger.test.mjs`
@@ -63,21 +63,22 @@ Core · published · **partial** · Cites BASE-INPUT-003 · Rules D-1, D-2, D-4,
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person drafts an invoice with lines, income accounts and a sales tax code or exemption per line; a line with no tax decision stops approval. A second person approves the exact version, except the owner and ACCESS-003 atomic within-limit self-issue; automatic recurring runs, early-payment discounts, integration mappings, imported/opening sign-offs and ACCT-003 bulk write-offs retain their named approvals. Issuing posts receivable, income and sales tax. A credit for an issued invoice is approved and issued the same way and applies to that invoice. Sending, payment and follow-up are INVOICE-002 to INVOICE-005 and PAY-001 to PAY-005. Issuing limits that let a preparer issue alone within an amount the owner sets are ACCESS-003.
+**Requirement.** A person drafts an invoice with lines, income accounts and a sales tax code or exemption per line; a line with no tax decision stops approval. A second person approves the exact version, except the owner and ACCESS-003 atomic within-limit self-issue; automatic recurring runs, early-payment discounts, integration mappings, imported/opening sign-offs and ACCT-003 bulk write-offs retain their named approvals. Issuing posts receivable, income and sales tax. A credit for an issued invoice is approved and issued the same way and applies to that invoice. A business outside the US records VAT or GST codes for its country (standard, reduced, zero, exempt and reverse charge) and uses them on the same lines. A signed bookkeeper with the send grant may email an issued invoice to its billing contacts at most once each and is told whether the mail provider accepted it, never the address. Sending, payment and follow-up are INVOICE-002 to INVOICE-005 and PAY-001 to PAY-005. Issuing limits that let a preparer issue alone within an amount the owner sets are ACCESS-003.
 
 **Acceptance.**
 1. Draft an invoice with lines, income accounts and a tax code or exemption for each line; missing tax decisions stop approval.
 2. Approve the exact revision through the owner, second-person or ACCESS-003 within-limit issuing door and post receivable, income and sales tax.
 3. Approve and issue a credit for an issued invoice by the same rules and apply it to that invoice.
+4. With only the send grant, email an issued invoice through the relay. A refused, lost or repeated send mails nobody twice, each refusal names its reason and next step, and no address reaches the agent.
 
-**Evidence.** `src/pantry/invoices.ts`, `tests/api/subledgers.test.mjs`
-**Gap.** Asserted: Unknown tax stops approval; Invoice line amounts and tax. Unasserted: Every owner/within-limit revision route; asserting helper tests/api/access003-journey.mjs is not old Evidence for this clause. Unasserted: Credit exact-revision approver read-back, beyond the command helper’s successful HTTP assertion.
+**Evidence.** `src/pantry/invoices.ts`, `src/pantry/delivery.ts`, `src/pantry/vat.ts`, `tests/api/subledgers.test.mjs`, `tests/api/vat-quarter.mjs`
+**Gap.** Asserted: Unknown tax stops approval; Invoice line amounts and tax. Asserted: Signed sends through a relay faked at the network edge, with each refusal, a lost answer, replay, approval, pause and Stop. Unasserted: The live relay’s refusal body. Unasserted: Every owner/within-limit revision route; asserting helper tests/api/access003-journey.mjs is not old Evidence for this clause. Unasserted: Credit exact-revision approver read-back, beyond the command helper’s successful HTTP assertion.
 
 #### PAN-05 — Bills and evidence
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person records a bill or expense with lines and posts it to payables, attaches its source document, and sees its payable status. A posted bill without a document is a close exception until a document is attached or someone with the post grant records why there is none. A signed bookkeeper with the bill grant may enter a bill from an active vendor, with its source document or without one. Pantry posts it under company policy, or leaves it submitted for the owner when an approval rule applies, and refuses a reference already entered for that vendor.
+**Requirement.** A person records a bill or expense with lines and posts it to payables, attaches its source document, and sees its payable status. A posted bill without a document is a close exception until a document is attached or someone with the post grant records why there is none. A signed bookkeeper with the bill grant may enter a bill from an active vendor, with its source document or without one. Pantry posts it under company policy, or leaves it submitted for the owner when an approval rule applies, and refuses a reference already entered for that vendor. A line may name a VAT or GST code: its tax is recorded apart from the cost, and a reverse charge records both the tax due and the tax reclaimed.
 
 **Acceptance.**
 1. Record a bill or expense with lines, post it to payables, attach its source document and read its payable status.
@@ -173,7 +174,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** Trial balance, general ledger with running balances, profit and loss, balance sheet (with calculated current and prior-year earnings) and receivables/payables aging, all from the same posted lines, with the subledgers tied to their control accounts. REPORT-001 to REPORT-008 extend these into the full reporting job.
+**Requirement.** Trial balance, general ledger with running balances, profit and loss, balance sheet (with calculated current and prior-year earnings) and receivables/payables aging, all from the same posted lines, with the subledgers tied to their control accounts. For a business with VAT or GST codes, tax on sales less tax on purchases for a period on the cash or accrual basis, with the entries behind it and a tie to the ledger; Pantry prepares and files no return. REPORT-001 to REPORT-008 extend these into the full reporting job.
 
 **Acceptance.**
 1. Calculate trial balance, general ledger with running balances, profit and loss, balance sheet with current and prior-year earnings, and receivables/payables aging from the same posted lines.
@@ -182,8 +183,9 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 4. With only `payables-aging:read`, compare signed open bills, overdue totals and the payable control against native reports at two month ends. Separate payments, vendor credits and closing valuation. Flag missing posting or due-date evidence independently of a control difference. Keep supplier, bank and journal details private. The read grants no payment authority.
 5. For each signed aging read, claim agreement only on or after the start of the books with a matching control and posting support for every open item. Withhold unsupported items, count them for policy and flag incomplete evidence even when the visible difference is zero. Keep supported balances with unusable due dates in the total and unaged. Require a fresh decision when the approved report changes.
 6. Compare both native aging reports and their separate signed reads to the posted accrual controls across application, reversal and cutover dates. Keep historical overapplications visible with their signed amounts, outside the due-date buckets. Flag allocation exceptions and withhold agreement even when the totals match.
+7. Keep one quarter of VAT and one of GST through the signed tools and match a hand-made ledger on both bases, with every entry behind the figure.
 
-**Evidence.** `src/pantry/reports.ts`, `tests/api/close.test.mjs`, `src/pantry/agent-door/receivables.ts`, `src/pantry/agent-door/aging.ts`, `tests/api/mcp-receivables.mjs`, `tests/api/mcp-aging-authority.mjs`, `src/pantry/agent-door/aging-balances.ts`, `src/pantry/agent-door/payables.ts`, `tests/api/mcp-payables.mjs`, `tests/api/mcp-payables-authority.mjs`, `tests/api/mcp-aging-controls.mjs`, `src/pantry/open-items.ts`, `tests/api/mcp-allocation-lab.mjs`, `tests/api/mcp-allocation-dates.mjs`, `tests/api/mcp-allocation-retained.mjs`
+**Evidence.** `src/pantry/reports.ts`, `tests/api/close.test.mjs`, `src/pantry/agent-door/receivables.ts`, `src/pantry/agent-door/aging.ts`, `tests/api/mcp-receivables.mjs`, `tests/api/mcp-aging-authority.mjs`, `src/pantry/agent-door/aging-balances.ts`, `src/pantry/agent-door/payables.ts`, `tests/api/mcp-payables.mjs`, `tests/api/mcp-payables-authority.mjs`, `tests/api/mcp-aging-controls.mjs`, `src/pantry/open-items.ts`, `tests/api/mcp-allocation-lab.mjs`, `tests/api/mcp-allocation-dates.mjs`, `tests/api/mcp-allocation-retained.mjs`, `src/pantry/tax-owed.ts`, `tests/api/vat-quarter.mjs`
 **Gap.** Trial balance agrees to posted lines. Tests cover profit and loss totals and signed invoice and bill aging at two month ends. Both aging reads distinguish a supported tie, a visible gap, a gap hidden by a missing posting, a missing control, dates before the books and supported unaged amounts. Tests verify native totals, independent close and inspection grants, policy counts for withheld items, fresh decisions on changed evidence, pause, revocation and Stop. Payables tests include partial allocations, reversal, later void, closing valuation, staged and accepted openings and actor isolation. Both reads match dated payment and credit applications to posted accrual lines across restart. Tests cover early funds, accepted cutover, historical overlaps, separate suppliers and unaged exception drill-through. Retained-store checks compare both builds on the same ledger and verify hidden policy measures and authorized receipt replay. Unasserted: Prior-year earnings and each running balance are not all read back in the cited report set.
 
 #### PAN-13 — Close and lock
@@ -715,7 +717,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-11, D-6 �
 
 Core · target · **done** · Cites BASE-MAIL-001 · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** The business sets a reminder schedule, for example 3 days before the due date, on the due date, and 7, 14 and 30 days after, with editable wording and merge fields. The schedule can be overridden per customer and paused per invoice. Reminders stop the moment an invoice is paid, voided, credited to zero or disputed, and pause while an ACH payment is processing. No invoice gets more than one reminder a day, and every send is recorded on the invoice. Reminders go by email through CONNECT-005's route, and by text to customers who consented (INVOICE-011).
+**Requirement.** The business sets a reminder schedule, for example 3 days before the due date, on the due date, and 7, 14 and 30 days after, with editable wording and merge fields. The schedule can be overridden per customer and paused per invoice. Reminders stop the moment an invoice is paid, voided, credited to zero or disputed, and pause while an ACH payment is processing. Due, overdue and reminder days follow the company's own time zone, any the owner chooses; books that never chose one keep US Eastern time. No invoice gets more than one reminder a day, and every send is recorded on the invoice. Reminders go by email through CONNECT-005's route, and by text to customers who consented (INVOICE-011).
 
 **Acceptance.**
 1. Advance the clock across the schedule on three invoices: one paid on day 5 after the due date, one paused and one left open.

@@ -245,6 +245,27 @@ A bill payment counts as the same when the supplier, account, date, amount and r
 
 To withdraw this access, revoke the grants in the Business. Recorded bills stay in the books.
 
+## Keep VAT or GST and send the invoices
+
+For a company outside the US, grant `tax-codes:record` to add its rates and `tax:read` to read what a period owes. Sales and bills keep their own grants. Grant `invoices:send` only if the agent may email customers. Your policy for sending outside the company decides each send.
+
+1. Tell the agent the rates your accountant confirmed. It records one code each with `pantry.tax.code.record` and finds their IDs with `pantry.books.inspect`.
+2. It puts a code on every line of `pantry.invoice.issue` and `pantry.bill.record`, with amounts before tax.
+3. It reads the quarter with `pantry.tax.inspect` and reports `owed`, `withoutCode` and `restsOn` together. The figures are not a tax return. You or your accountant decide what to file.
+4. It emails an issued invoice with `pantry.invoice.send`. It never sees or chooses the address. Each billing contact gets the invoice at most once.
+
+| Answer | What the agent does |
+| --- | --- |
+| `accepted` | Reports that the mail provider took it. This does not show that it arrived, was read or was paid. |
+| `unknown` or `delivery_unknown` | Does not send again. You check the delivery in Pantry and with the mail provider. |
+| `business_mail_recipient_forbidden` with `outside_mail_off` | Waits for you to turn on mail to customers, then sends with a new key. |
+| `business_mail_recipient_opted_out` | Never writes to this person again. |
+| `business_mail_recipient_did_not_ask` | Does not write to this person again. You check the billing email. |
+| `business_mail_reply_address_forbidden` | Waits for you to correct the reply address, then sends with a new key. |
+| `invoice_already_sent` | Stops. You can send another copy from the invoice. |
+
+Any other refusal shows the mail service's own code. To withdraw this work, revoke the grants in the Business. Codes, invoices and bills stay in the books.
+
 ## Give your agent a proposal token
 
 The owner opens **Settings → Agent access**, enters a name and chooses **Create agent token**. The token is shown once: copy it into your agent's settings straight away. Pantry keeps only its hash, and you can deactivate the agent at any time.

@@ -41,7 +41,16 @@ const nextSteps: [RegExp, string][] = [
   [/needs either a debit or a credit$/, 'Give each line either a debit or a credit.'],
   [/is a control account/, 'Receivables and payables change only through invoices, bills and their payments. Bring open items from earlier books through move-in.'],
   [/account not found or inactive|choose an active (income|expense)|^Choose an active bank account|^Wrong account type/, 'Use an active account ID of the right type from pantry.books.inspect: income for sales and bank income, expense for fees, expense or asset for bills, subtype bank for a bank account.'],
-  [/unknown or retired sales tax code|^Every invoice line needs a tax code/, 'Use a tax code ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. Ask the owner to add a missing rate.'],
+  [/unknown or retired sales tax code|^Every invoice line needs a tax code/, 'Use a tax code ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. Add a missing VAT or GST rate with pantry.tax.code.record. Ask the owner to add a US sales tax rate.'],
+  [/choose an active VAT or GST code|choose the VAT or GST code/, 'Use a tax code ID with a country from pantry.books.inspect, or add one with pantry.tax.code.record.'],
+  [/tax does not match its code/, 'Give each line’s amount before tax and the tax the supplier printed for it. Check that the code has the rate on the bill.'],
+  [/^(The rate must|A zero-rated or exempt code|Enter the rate for this treatment|Rate is a percentage)/, 'Give a percentage such as 23 or 13.5. Leave rate out for zero and exempt. For reverse-charge give the rate the company would have been charged.'],
+  [/^Choose a time zone by its name/, 'Ask the owner where the company works and give that place’s zone name, such as Australia/Sydney or Europe/Dublin.'],
+  [/^Enter a two-letter country code/, 'Use the country’s two-letter code, such as IE or AU. The owner adds US state sales tax codes in Pantry.'],
+  [/^Choose an active account with the tax role/, 'Read the accounts with pantry.books.inspect and give the ID of one with subtype tax. Add one with pantry.account.record if there is none.'],
+  [/^Issue the invoice before sending/, 'Only an issued invoice can be sent. Issue it with pantry.invoice.issue.'],
+  [/^This invoice is paid/, 'Nothing is owed on this invoice, so there is nothing to send.'],
+  [/^Add the customer's email address|is not an email address$/, 'The customer has no usable billing email. Ask the owner to add it to the customer.'],
   [/^Match does not balance/, 'The postings and new items must total the bank lines. Compare them with pantry.statement.inspect, then add the missing fee or income or choose other postings.'],
   [/is already matched/, 'A chosen line or posting is already matched. Read its match with pantry.statement.inspect.'],
   [/matched to a bank statement line/, 'Undo the bank match with pantry.match.undo first.'],
@@ -92,9 +101,11 @@ export type Dispatch = { env: Bindings; request: Request; seq: number }
 type Effect = {
   count: number; value?: number; currency?: string; source?: unknown; description: string
   body?: Data
+  /** For a tool that sends: how many people it writes to, and whether each has had mail from the company before. */
+  recipients?: { count: number; known: boolean }
 }
 type Write = Definition & {
-  command: Command; financial?: boolean; statement?: boolean
+  command: Command; financial?: boolean; statement?: boolean; external?: boolean
   inspect(db: D1Database, args: Data, ctx: ToolContext): Promise<Effect>
   authorized?(scopes: readonly string[]): boolean
   /** Refuses a copy of work the books already hold, once policy allows the write. */
@@ -118,6 +129,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
       facts.push({ class: 'commitment', facts: { measure: effect.value!, currency, counterparty: 'internal' } })
     }
     if (def.statement) facts.push({ class: 'sensitive', facts: { measure: effect.count, kind: 'statement' } })
+    if (def.external) facts.push({ class: 'external', facts: { measure: effect.recipients!.count, counterparty: effect.recipients!.known ? 'known' : 'new' } })
     // What the books can already refuse is refused here, before a person is asked to approve it.
     const body = effect.body ?? b
     await rehearse(ctx, command.need, (db, actor) => command.run({ db, actor, env: dispatch.env, request: dispatch.request }, body))
@@ -132,7 +144,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
   // held work and compares the full summary before calling run.
   const plans = new WeakMap<Data, Awaited<ReturnType<typeof prepare>>>()
   return defineTool({
-    ...base(def), readOnly: false, classes: def.financial ? ['standard', 'commitment'] : def.statement ? ['standard', 'sensitive'] : ['standard'],
+    ...base(def), readOnly: false, classes: def.financial ? ['standard', 'commitment'] : def.statement ? ['standard', 'sensitive'] : def.external ? ['standard', 'external'] : ['standard'],
     async classify(b, ctx, completed) {
       if (def.authorized && !def.authorized(ctx.scopes)) {
         throw new ToolRefusal('native_denied', refusals.native_denied[0], { next: refusals.native_denied[1] })

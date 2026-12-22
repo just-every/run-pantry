@@ -25,7 +25,7 @@ function Sending({ s, onDone }: { s: D; onDone: () => Promise<void> }) {
       <Field label="Reminder days" name="reminderDays" defaultValue={(s.reminder_days as number[]).join(', ')} hint="Days from the due date: -3 is three days before, 0 the due date, 7 a week after" />
       <Field label="Reminder subject" name="reminderSubject" defaultValue={s.reminder_subject ?? ''} hint="Leave blank to use Pantry's built-in subject." wide />
       <Field label="Reminder message" name="reminderBody" type="textarea" defaultValue={s.reminder_body ?? ''} rows={6} hint="Plain text. Leave blank to use Pantry's built-in message. Merge fields: {{customer}}, {{business}}, {{invoice}}, {{due_date}}, {{balance}}, {{link}}." wide />
-      <Field label="Time zone" name="timeZone" defaultValue={s.time_zone} required options={(s.zones as string[]).map(z => ({ value: z, label: ZONE_LABEL[z] ?? z }))} />
+      <Field label="Time zone" name="timeZone" defaultValue={s.time_zone} required options={(s.zones as string[]).map(z => ({ value: z, label: ZONE_LABEL[z] ?? z.replaceAll('_', ' ') }))} hint="The company's time zone, also shown under Business details" />
       <Field label="Replies go to" name="replyTo" type="email" defaultValue={s.reply_to} hint={placeholderEmail(s.ownerEmail) ? 'Blank uses the owner\'s sign-in email' : `Blank uses the owner's address, ${s.ownerEmail}`} />
     </Form>}
   </Card>

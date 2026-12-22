@@ -122,6 +122,7 @@ import { customerHistory } from './customer-history'
 import { billApprovalCommands } from './bill-approval'
 import { exemptionCommands, exemptionView } from './exemptions'
 import { nexusCommands, nexusWatch } from './nexus'
+import { taxOwed } from './tax-owed'
 import { salesTaxCalendar, salesTaxFilingCommands, salesTaxRemittances } from './sales-tax-filings'
 import { reviewCommands, reviewView } from './review'
 import { smallBalances, writeOffCommands } from './write-offs'
@@ -310,6 +311,7 @@ view('self-approved', async (ctx, c) => { must(ctx.actor, 'owner'); return { doc
 view('activity', async (ctx, c) => activity(ctx.db, c.req.query()))
 view('exemptions', async ctx => exemptionView(ctx.db))
 view('sales-tax/nexus', async ctx => nexusWatch(ctx.db))
+view('tax-owed', async (ctx, c) => taxOwed(ctx.db, c.req.query()))
 view('sales-tax/calendar', async ctx => salesTaxCalendar(ctx))
 view('sales-tax/calendar/:id/remittances', async (ctx, c) => salesTaxRemittances(ctx, c.req.param('id')!))
 view('documents', async ctx => ({ documents: await documents(ctx.db) }))

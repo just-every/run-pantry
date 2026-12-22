@@ -47,11 +47,13 @@ export function billTools(dispatch: Dispatch) {
   return [
     writeTool(dispatch, {
       name: 'bill.record', scope: 'bills:record', clause: 'PAN-05', title: 'Record a supplier bill',
-      description: 'Enter a bill received from a supplier, with its reference, dates and expense or asset lines. Use an asset account such as prepaid expenses for a cost that belongs to a later month. Include the document as source, or add it later with pantry.bill.document, or the close will ask for it. Returns posted, or awaiting-owner when the company requires owner approval. Never pays.',
+      description: 'Enter a bill received from a supplier, with its reference, dates and expense or asset lines. Use an asset account such as prepaid expenses for a cost that belongs to a later month. For VAT or GST the company reclaims, give each line its taxCode and the amount before tax: Pantry adds the tax to the bill, or accounts for both sides of a reverse charge. Leave taxCode out and enter the full amount when the tax cannot be reclaimed. Include the document as source, or add it later with pantry.bill.document, or the close will ask for it. Returns posted, or awaiting-owner when the company requires owner approval. Never pays.',
       input: schema({ supplier: { ...id, description: 'Supplier name in Pantry, or the ID from pantry.contact.record' },
         reference: { ...reason, maxLength: 80, description: 'The supplier’s own invoice number' }, billDate: day, dueDate: { ...day, description: 'Supplier terms apply when left out' },
         memo: { type: 'string', maxLength: 1000 },
-        lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ accountId: id, amount, description }) }, source },
+        lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ accountId: id, amount, description,
+          taxCode: { ...id, description: 'VAT or GST code ID from pantry.books.inspect. The amount is then before tax' },
+          tax: { ...amount, description: 'The tax the supplier printed for this line, when it differs by a cent or two from the rate' } }, ['accountId', 'amount', 'description']) }, source },
       ['supplier', 'reference', 'billDate', 'lines']),
       financial: true, command: recordBill, receipt: row => row,
       async inspect(db, { supplier, ...b }) {
@@ -61,10 +63,12 @@ export function billTools(dispatch: Dispatch) {
         const held = await heldBill(db, p.vendor.id, p.reference)
         if (held) throw new ToolRefusal('bill_exists', 'This supplier reference is already in the books.', { next: held })
         const ownerRequired = await requiresOwner(db, { ...p, vendorId: p.vendor.id })
-        return { count: p.lines.length, value: p.total, source: [p.vendor.revision, ownerRequired],
+        const costs = p.lines.filter(l => l.taxRole !== 'tax'), tax = (role: string) => costs.filter(l => l.taxRole === role).reduce((n, l) => n + l.tax, 0)
+        const taxed = [['tax', tax('net')], ['reverse-charge tax', tax('reverse')]].filter(([, n]) => n).map(([label, n]) => ' · ' + label + ' ' + (Number(n) / 100).toFixed(2)).join('')
+        return { count: costs.length, value: p.total, source: [p.vendor.revision, ownerRequired],
           body: { ...body, reference: p.reference, ownerRequired, supplierName: p.vendor.name, total: p.total },
           description: 'Bill ' + p.reference + ' from ' + p.vendor.name + ' dated ' + p.billDate + ' due ' + p.dueDate + ' · '
-            + JSON.stringify(b.lines) + sourced(b) + (ownerRequired ? ' · waits for owner approval in Sales & bills' : '') }
+            + JSON.stringify(b.lines) + taxed + sourced(b) + (ownerRequired ? ' · waits for owner approval in Sales & bills' : '') }
       },
     }),
     writeTool(dispatch, {

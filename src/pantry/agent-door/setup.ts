@@ -7,7 +7,8 @@ import { contactCommands } from '../contacts'
 import { addDays, cents, date, requireThat, text } from '../core'
 import { one } from '../db'
 import { WORKSPACE_CURRENCIES } from '../../money'
-import { createEntity, entity, ENTITY_TYPES, sameEntity, STATES } from '../settings'
+import { createEntity, entity, ENTITY_TYPES, sameEntity, savedZone, STATES } from '../settings'
+import { companyZone } from '../time-zone'
 import { balance, day, id, schema, writeTool, type Dispatch } from './tools'
 
 const name = { type: 'string', minLength: 1, maxLength: 200 }
@@ -18,16 +19,16 @@ export function setupTools(dispatch: Dispatch) {
   return [
     writeTool(dispatch, {
       name: 'company.record', scope: 'company:record', clause: 'PAN-01', title: 'Record the company once',
-      description: 'Record the business details the owner approved, once. The same details again return the saved record. A change is refused and stays with the owner. taxMethod is undeclared until the owner and accountant decide. Leave state out for a business outside the US and use entityType other. booksStart is the first day the books cover, on or before the opening balance date.',
+      description: 'Record the business details the owner approved, once. The same details again return the saved record. A change is refused and stays with the owner. taxMethod is undeclared until the owner and accountant decide. Leave state out for a business outside the US and use entityType other. timeZone is where the company works, such as Australia/Sydney: due, overdue and reminder days follow it, and US Eastern time applies when it is left out. booksStart is the first day the books cover, on or before the opening balance date.',
       input: schema({ legalName: name, entityType: { enum: ENTITY_TYPES }, state: { enum: STATES }, currency: { enum: [...WORKSPACE_CURRENCIES] },
         fiscalYearStart: { type: 'integer', minimum: 1, maximum: 12 }, taxMethod: { enum: ['cash', 'accrual', 'undeclared'] }, booksStart: day,
-        policies: { type: 'string', maxLength: 5000 } }, ['legalName', 'entityType', 'currency', 'fiscalYearStart', 'taxMethod', 'booksStart']),
-      financial: true, command: createEntity, receipt: row => ({ id: 'company', currency: row.book_currency, booksStart: row.books_start }),
+        timeZone: { type: 'string', minLength: 1, maxLength: 100 }, policies: { type: 'string', maxLength: 5000 } }, ['legalName', 'entityType', 'currency', 'fiscalYearStart', 'taxMethod', 'booksStart']),
+      financial: true, command: createEntity, receipt: row => ({ id: 'company', currency: row.book_currency, booksStart: row.books_start, timeZone: row.time_zone }),
       async inspect(db, b) {
-        const current = await entity(db)
-        requireThat(!current || sameEntity(current, b), 'The business is already set up', 409)
+        const current = await entity(db), saved = await savedZone(db), zone = b.timeZone ? companyZone(b.timeZone) : saved
+        requireThat(!current || sameEntity(current, b, saved), 'The business is already set up', 409)
         return { count: 1, value: 0, currency: b.currency, source: current?.revision, description: 'Set up ' + text(b.legalName, 'Legal name') + ' · ' + b.entityType + ' ' + (b.state ?? '')
-          + ' · books in ' + b.currency + ' from ' + date(b.booksStart) + ' · fiscal year from month ' + b.fiscalYearStart + ' · tax method ' + b.taxMethod }
+          + ' · books in ' + b.currency + ' from ' + date(b.booksStart) + ' · fiscal year from month ' + b.fiscalYearStart + ' · tax method ' + b.taxMethod + ' · days follow ' + zone }
       },
     }),
     writeTool(dispatch, {

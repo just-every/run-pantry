@@ -4,7 +4,8 @@ import { booksCurrent } from '../dashboard'
 import { all } from '../db'
 import { figureDetail } from '../drilldown'
 import { openBalance } from '../invoices'
-import { requireEntity } from '../settings'
+import { requireEntity, savedZone } from '../settings'
+import { businessDay } from '../time-zone'
 import { findIssues } from '../questions/checks'
 import { agentSettings } from '../questions/store'
 import { creditRefunds, depositFees } from '../deposit-evidence'
@@ -25,12 +26,13 @@ export const investigationTools = [
       const links = Object.hasOwn(scopes, key) && granted.includes(scopes[key]) ? [link(key, i.subjectId)] : []
       return { kind: i.kind, date: i.recordDate, amount: i.amount, links }
     })
-    const sales = granted.includes(scopes.invoice) ? await all(db, `SELECT id,kind,number,issue_date,total_cents,credit_for
+    const sales = granted.includes(scopes.invoice) ? await all(db, `SELECT id,kind,number,issue_date,total_cents,credit_for,sent_at IS NOT NULL AS sent
       FROM pt_invoices WHERE status='issued' AND issue_date BETWEEN ? AND ? AND early_reversal_id IS NULL
       ORDER BY issue_date,number`, start, end < b.asOf ? end : b.asOf) : []
     const bills = granted.includes('bills:record') ? await all(db, `SELECT b.id,b.bill_date,b.due_date,b.total_cents,
       (b.evidence_waived IS NOT NULL OR EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind='bill' AND d.linked_id=b.id)) AS documented
       FROM pt_bills b WHERE b.status='posted' AND b.bill_date BETWEEN ? AND ? ORDER BY b.bill_date,b.id`, start, end < b.asOf ? end : b.asOf) : []
+    for (const row of sales) row.sent = row.sent === 1
     for (const row of bills) {
       row.documented = row.documented === 1
       row.open_cents = await openBalance(db, 'bill', row.id, row.total_cents, b.asOf)
@@ -47,14 +49,15 @@ export const investigationTools = [
   }),
   readTool({
     name: 'books.inspect', scope: 'books:inspect', clause: 'PAN-15', title: 'Find accounting records',
-    description: 'List the chart, sales tax codes, masked bank accounts and statement IDs for investigation. No routing numbers or customer data.',
+    description: 'List the chart, sales tax, VAT and GST codes, masked bank accounts and statement IDs for investigation. today is the date in the company’s own timeZone, which due and overdue follow. No routing numbers or customer data.',
     input: schema({}),
   }, async (_, { db }) => {
     const accounts = await all(db, 'SELECT id,code,name,type,subtype FROM pt_accounts WHERE active=1 ORDER BY code')
     const banks = await all(db, 'SELECT id,account_id,name,number_last4 FROM pt_bank_accounts ORDER BY name,id')
     const statements = await all(db, 'SELECT id,bank_account_id,start_date,end_date FROM pt_statements ORDER BY end_date,id')
-    const taxCodes = await all(db, 'SELECT id,name,state,rate_milli_percent FROM pt_tax_codes WHERE active=1 ORDER BY name,id')
-    return { result: { accounts, banks, statements, taxCodes }, count: accounts.length + banks.length + statements.length + taxCodes.length }
+    const taxCodes = await all(db, 'SELECT id,name,state,rate_milli_percent,country,tax_name,treatment,reverse_rate_milli_percent FROM pt_tax_codes WHERE active=1 ORDER BY name,id')
+    const timeZone = await savedZone(db)
+    return { result: { timeZone, today: businessDay(timeZone), accounts, banks, statements, taxCodes }, count: accounts.length + banks.length + statements.length + taxCodes.length }
   }),
   readTool({
     name: 'cash_flow.inspect', scope: 'cash-flow:read', clause: 'REPORT-003', title: 'Explain the change in cash',

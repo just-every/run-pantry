@@ -8,6 +8,7 @@ import { all, audit, changed, guard, one, q, run, type Sql } from './db'
 import type { Command, Context } from './context'
 import { setHomeCurrency, workspaceCurrency, WORKSPACE_CURRENCIES } from '../money'
 import { accountingPrefill } from './first-run'
+import { companyZone } from './time-zone'
 
 // The US legal profile: these entity types and states are US law. A business outside the US chooses
 // 'other' and no state; its currency is the workspace currency below, never implied by the profile.
@@ -29,6 +30,9 @@ export async function requireEntity(db: D1Database) {
   return e
 }
 
+/** One setting for the whole company: its days for reminders, due dates and scheduled work. */
+export const savedZone = async (db: D1Database): Promise<string> => (await one(db, 'SELECT time_zone FROM pt_sending WHERE id = 1'))!.time_zone
+
 async function writeEntity(c: Context, b: Data, need: 'owner' | 'post') {
   const current = await entity(c.db)
   const legal = text(b.legalName, 'Legal name', 200)
@@ -47,7 +51,7 @@ async function writeEntity(c: Context, b: Data, need: 'owner' | 'post') {
   requireThat(['cash', 'accrual', 'undeclared'].includes(taxMethod), 'Tax method is cash, accrual or undeclared (decided with your accountant)')
   const booksStart = date(b.booksStart, 'Books start date')
   const policies = optionalText(b.policies, 'Book and report policies', 5000)
-  const revision = uid(), at = now()
+  const revision = uid(), at = now(), saved = await savedZone(c.db), zone = b.timeZone ? companyZone(b.timeZone) : saved
   if (current) {
     requireThat(b.revision === current.revision, 'Business settings changed; reload', 409)
     const posted = await one(c.db, "SELECT 1 FROM pt_journal_entries WHERE status = 'posted' LIMIT 1")
@@ -69,11 +73,14 @@ async function writeEntity(c: Context, b: Data, need: 'owner' | 'post') {
       ? q('UPDATE pt_entity SET legal_name = ?, entity_type = ?, state = ?, book_currency = ?, fiscal_year_start = ?, tax_method = ?, policies = ?, books_start = ?, revision = ?, updated_by = ?, updated_at = ? WHERE id = 1 AND revision = ?', legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at, current.revision)
       : q("INSERT INTO pt_entity (id, legal_name, entity_type, state, book_currency, fiscal_year_start, book_basis, tax_method, policies, books_start, revision, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?, 'accrual', ?, ?, ?, ?, ?, ?)", legal, entityType, state, currency, fy, taxMethod, policies, booksStart, revision, c.actor.email, at),
     changed(),
+    ...(zone === saved ? [] : [q('UPDATE pt_sending SET time_zone = ?, revision = ?, updated_by = ?, updated_at = ? WHERE id = 1 AND time_zone = ?', zone, uid(), c.actor.email, at, saved), changed(),
+      audit(who(c.actor), 'sending.time-zone', 'sending', '1', { before: saved, after: zone })]),
     audit(who(c.actor), current ? 'entity.update' : 'entity.create', 'entity', '1', { legalName: legal, entityType, state, currency, fiscalYearStart: fy, taxMethod, before: current, after: { id: 1, legal_name: legal, entity_type: entityType, state, book_currency: currency, fiscal_year_start: fy, book_basis: 'accrual', tax_method: taxMethod, policies, books_start: booksStart, revision, updated_by: c.actor.email, updated_at: at } })])
   setHomeCurrency(currency)
   return (await entity(c.db))!
 }
-export const sameEntity = (e: Data, b: Data) => e.legal_name === b.legalName && e.entity_type === b.entityType && e.state === (b.state ?? '')
+/** An agent may name the zone again, but a different one is a change, which stays with the owner. */
+export const sameEntity = (e: Data, b: Data, zone: string) => (!b.timeZone || companyZone(b.timeZone) === zone) && e.legal_name === b.legalName && e.entity_type === b.entityType && e.state === (b.state ?? '')
   && e.book_currency === b.currency && e.fiscal_year_start === b.fiscalYearStart && e.tax_method === b.taxMethod && e.books_start === b.booksStart
   && (b.policies === undefined || e.policies === b.policies)
 const saveEntity: Command = { need: 'owner', run: (c, b) => writeEntity(c, b, 'owner') }
@@ -82,9 +89,9 @@ const saveEntity: Command = { need: 'owner', run: (c, b) => writeEntity(c, b, 'o
 export const createEntity: Command = { need: 'post', async run(c, b) {
   requireThat(c.actor.kind === 'agent' && 'delegated' in c.actor, 'Signed delegation required', 403)
   const current = await entity(c.db)
-  if (!current) return writeEntity(c, b, 'post')
-  requireThat(sameEntity(current, b), 'The business is already set up', 409)
-  return current
+  if (current) requireThat(sameEntity(current, b, await savedZone(c.db)), 'The business is already set up', 409)
+  const row = current ?? await writeEntity(c, b, 'post')
+  return { ...row, time_zone: await savedZone(c.db) }
 } }
 
 const saveMember: Command = { need: 'owner', async run(c, b) {
@@ -214,6 +221,7 @@ export async function settingsView(c: Context): Promise<Data> {
     issuingLimits: await limitsView(c.db, c.actor),
     rolePrivacy: owner ? await privacyView(c.db) : [],
     entity: await entity(c.db),
+    timeZone: await savedZone(c.db),
     accountingPrefill: c.env.RER_DEMO === '1' ? null : accountingPrefill(),
     members: owner ? await all(c.db, 'SELECT * FROM pt_members ORDER BY email') : [],
     agents: owner ? await all(c.db, 'SELECT id, name, created_by, created_at, active FROM pt_agents ORDER BY created_at') : [],

@@ -5,6 +5,7 @@ import { Link, useSearch } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState } from 'react'
 import { AskAccountant } from './ask-accountant'
 import { Chip, command, day, Field, FileInput, FileLink, Form, Loading, readFileBase64, Table, moneyText, useView, type D } from './kit'
+import { VatOwed } from './vat'
 
 const rate = (milli: number) => `${(milli / 1000).toFixed(3)}%`
 const FILING_STATUS = {
@@ -101,6 +102,7 @@ export function SalesTax({ r }: { r: D }) {
     ...(early ? [open([...scope, 'kept'], row.early.kept), open([...scope, 'reduced'], row.early.reduced), open([...scope, 'taxReduced'], row.early.taxReduced)] : [])]
   return <>
     <FilingCalendar r={r} />
+    <VatOwed from={r.from} to={r.to} basis={r.basis} />
     <p className="hint">{cash ? 'Cash basis: sales and tax count when customers pay; tax owed is the tax collected.' : 'Accrual basis: sales and tax count when an invoice is issued, less credits issued; tax collected is what customers paid in the period.'} Rates are the ones your business entered; Pantry files no returns.</p>
     {r.states.length ? r.states.map((s: D) => <div key={s.state || 'none'} className="gl-account"><h3>{s.state || 'State not set'}</h3>
       <Table heads={heads} figures={heads.map((_, i) => i).slice(1)}>

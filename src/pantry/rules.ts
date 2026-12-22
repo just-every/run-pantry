@@ -112,7 +112,7 @@ export async function ruleInput(db: D1Database, b: Data, catalogue?: Awaited<Ret
     requireThat(a && a.active && !['bank', 'receivable', 'payable'].includes(a.subtype), 'Choose an income, expense or other active category')
   }
   if (r.contactId) requireThat(catalogue ? catalogue.contacts.some(a => a.id === r.contactId) : await one(db, 'SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1', r.contactId), 'Contact not found', 404)
-  if (r.taxCodeId) requireThat(await one(db, 'SELECT 1 FROM pt_tax_codes WHERE id = ? AND active = 1', r.taxCodeId), 'Tax code not found', 404)
+  if (r.taxCodeId) requireThat(await one(db, 'SELECT 1 FROM pt_tax_codes WHERE id = ? AND active = 1 AND country IS NULL', r.taxCodeId), 'Sales tax code not found. VAT and GST are recorded on invoices and bills', 404)
   const refusal = await dimensionRefusal(db, [], r.dimensionActions, catalogue?.dimensions) ?? await dimensionRefusal(db, [], r.dimensionConditions, catalogue?.dimensions)
   requireThat(!refusal,refusal??'Invalid dimension actions',409)
   return r

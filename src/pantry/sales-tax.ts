@@ -124,6 +124,9 @@ export function figureParts(metric: string, basis: Basis): [Contribution['set'],
   return [basis === 'cash' ? 'paid' : 'accrual', 'taxable']
 }
 
+/** A US state, or a country's tax spelled out: "VAT DE" is Germany, "DE" is Delaware. */
+const placeOf = (code: Data): string => code.country ? `${code.tax_name} ${code.country}` : code.state
+
 export async function salesTax(db: D1Database, from: string, to: string, basis: Basis, dimension?: DimensionScope) {
   const codes = await all(db, 'SELECT t.*, a.code AS account_code, a.name AS account_name FROM pt_tax_codes t JOIN pt_accounts a ON a.id = t.account_id ORDER BY t.state, t.name')
   const contributions = await salesTaxContributions(db, from, to, dimension), sums = new Map<string, number>()
@@ -132,9 +135,9 @@ export async function salesTax(db: D1Database, from: string, to: string, basis: 
   const row = (key: string): Row => ({ taxable: value(key, 'taxable'), charged: value(key, 'charged'), collected: value(key, 'collected'), owed: value(key, 'owed') })
   const earlyOf = (key: string): Early => ({ reduced: value(key, 'reduced'), taxReduced: value(key, 'taxReduced'), kept: value(key, 'kept'), exempt: value(key, 'exempt') })
   const byCode = new Map<string, Row>([['exempt', row('exempt')], ...codes.map(c => [c.id, row(c.id)] as [string, Row])])
-  const codeRows = codes.map(c => ({ id: c.id, name: c.retired_name ?? c.name, state: c.state, rate: c.rate_milli_percent, accountId: c.account_id, ...byCode.get(c.id)!,
+  const codeRows = codes.map(c => ({ id: c.id, name: c.retired_name ?? c.name, state: placeOf(c), rate: c.rate_milli_percent, accountId: c.account_id, ...byCode.get(c.id)!,
     early: earlyOf(c.id), treatment: c.early_treatment, againstSuggestion: !!suggestionFor(c.state) && c.early_treatment !== 'undecided' && suggestionFor(c.state)!.suggested !== c.early_treatment }))
-  const states = [...new Set(codes.map(c => c.state))].map(state => {
+  const states = [...new Set(codes.map(placeOf))].map(state => {
     const rows = codeRows.filter(r => r.state === state), total = zero(), early = noEarly()
     for (const r of rows) { add(total, r); for (const k of ['reduced', 'taxReduced', 'kept', 'exempt'] as const) early[k] += r.early[k] }
     return { state, codes: rows, ...total, early }

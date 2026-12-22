@@ -58,7 +58,7 @@ export function MatchPanel({ lines, postings, bankId, clear, onDone, suggestedCa
             {(it.type === 'fee' || it.type === 'income') && <Field label="Account" name={`account-${k}`} value={it.accountId ?? ''} onChange={(e: any) => set(k, { accountId: e.target.value })} options={accountOptions(state.accounts, a => !['bank', 'receivable', 'payable'].includes(a.subtype))} />}
             {(it.type === 'fee' || it.type === 'income') && <Field label="Payee" name={`payee-${k}`} empty="No named payee" value={it.contactId ?? ''} onChange={(e: any) => set(k, { contactId: e.target.value })} options={contactOptions(state.contacts, it.type === 'fee' ? 'vendor' : 'customer')} />}
             {(it.type === 'fee' || it.type === 'income') && <>
-              <Field label="Sales tax included" name={`tax-${k}`} empty="No sales tax" value={it.taxCodeId ?? ''} onChange={(e:any)=>set(k,{taxCodeId:e.target.value})} options={state.taxCodes.filter((c:D)=>c.active).map((c:D)=>({value:c.id,label:c.name}))} />
+              <Field label="Sales tax included" name={`tax-${k}`} empty="No sales tax" value={it.taxCodeId ?? ''} onChange={(e:any)=>set(k,{taxCodeId:e.target.value})} options={state.taxCodes.filter((c:D)=>c.active&&!c.country).map((c:D)=>({value:c.id,label:c.name}))} />
               <Field label="Memo" name={`memo-${k}`} value={it.memo ?? ''} onChange={(e:any)=>set(k,{memo:e.target.value})} />
               <Field label="Class" name={`class-${k}`} value={it.className ?? ''} onChange={(e:any)=>set(k,{className:e.target.value})} />
               <Field label="Location" name={`location-${k}`} value={it.locationName ?? ''} onChange={(e:any)=>set(k,{locationName:e.target.value})} />

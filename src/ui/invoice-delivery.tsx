@@ -4,6 +4,7 @@ import { InvoiceTexting } from './texting'
 // reminder, online payments, and every delivery with the provider's answer.
 import { LateFeeCharge } from './late-fees'
 import { customerRecipients } from '../pantry/customer-profile'
+import { refusalText } from '../pantry/mail-refusals'
 import { Action, Chip, command, Form, Field, Table, day, moneyText, useShared, useWho, type D } from './kit'
 
 type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral'
@@ -52,7 +53,7 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
       {online.map(p => { const [label, tone] = PAYMENT[p.status]; return <li key={p.id}><span><strong>{moneyText(p.amount_cents)}</strong> {p.method === 'card' ? 'by card' : 'by ACH bank debit'}</span><Chip tone={tone}>{label}</Chip><small>Started {day(p.created_at)}{p.fee_cents === null ? '' : ` · Stripe fee ${moneyText(p.fee_cents)}`}</small></li> })}
     </ul></>}
     {deliveries.length > 0 && <><h3>Deliveries</h3><ul className="send-log">
-      {deliveries.map(d => <li key={d.id}><span><strong>{messageLabel(d)}</strong> to {d.recipient}</span><DeliveryChip status={d.status} /><small>{day(d.at)} · by {who(d.sent_by)}{d.detail ? ` · ${d.detail}` : ''}</small></li>)}
+      {deliveries.map(d => <li key={d.id}><span><strong>{messageLabel(d)}</strong> to {d.recipient}</span><DeliveryChip status={d.status} /><small>{day(d.at)} · by {who(d.sent_by)}{d.detail ? ` · ${refusalText(d.detail)}` : ''}</small></li>)}
     </ul></>}
   </div>
 }
@@ -60,6 +61,6 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
 export function Deliveries({ data }: { data: D }) {
   const who = useWho()
   return <Table heads={['When', 'Invoice', 'Customer', 'Message', 'To', 'Sent by', 'Outcome']} empty="Nothing has been sent yet. Issue an invoice, then send it from its panel.">
-    {(data.deliveries as D[]).map(d => <tr key={d.id}><td>{day(d.at)}</td><td className="nowrap">{d.number}</td><td>{d.customer_name}</td><td>{messageLabel(d)}</td><td>{d.recipient}</td><td>{who(d.sent_by)}</td><td><DeliveryChip status={d.status} />{d.detail && <small className="sub block">{d.detail}</small>}</td></tr>)}
+    {(data.deliveries as D[]).map(d => <tr key={d.id}><td>{day(d.at)}</td><td className="nowrap">{d.number}</td><td>{d.customer_name}</td><td>{messageLabel(d)}</td><td>{d.recipient}</td><td>{who(d.sent_by)}</td><td><DeliveryChip status={d.status} />{d.detail && <small className="sub block">{refusalText(d.detail)}</small>}</td></tr>)}
   </Table>
 }

@@ -5,10 +5,12 @@ import { Action, Card, Chip, command, contactOptions, Field, Form, Table, accoun
 import { CaptureApprovalRules } from './capture-approval-rules'
 import { BillWorkflow, CapturedBills, RecurringBills, nextBillStep } from './bill-workflow'
 import { VendorHistory } from './vendor-history'
+import { purchaseTaxOptions } from './vat'
 
 function BillForm({ bill, onDone, onCancel }: { bill?: D; onDone: () => Promise<void>; onCancel?: () => void }) {
-  const { state } = useShared(), [lines, setLines] = useState<D[]>(bill ? bill.lines.map((l: D) => ({ description: l.description, accountId: l.account_id, amount: (l.amount_cents / 100).toFixed(2),className:l.class_name,locationName:l.location_name,projectName:l.project_name })) : [{ description: '', accountId: '', amount: '' }])
+  const { state } = useShared(), [lines, setLines] = useState<D[]>(bill ? bill.lines.filter((l: D) => l.tax_role !== 'tax').map((l: D) => ({ description: l.description, accountId: l.account_id, amount: (l.amount_cents / 100).toFixed(2), ...(l.tax_code ? { taxCode: l.tax_code, tax: (l.tax_cents / 100).toFixed(2) } : {}),className:l.class_name,locationName:l.location_name,projectName:l.project_name })) : [{ description: '', accountId: '', amount: '' }])
   const set = (i: number, patch: D) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l))
+  const taxes = purchaseTaxOptions(state.taxCodes)
   const expense = accountOptions(state.accounts, a => !['bank', 'receivable', 'payable'].includes(a.subtype) && (a.type === 'expense' || a.type === 'asset'))
   return <Form label={bill ? "Save bill revision" : "Save bill"} submit={b => command(bill ? 'bill.update' : 'bill.save', { ...b, ...(bill ? { id: bill.id, revision: bill.revision } : {}), post: b.post === 'on', lines })} onDone={async () => { setLines([{ description: '', accountId: '', amount: '' }]); await onDone() }}>
     <div className="grid-form">
@@ -23,7 +25,9 @@ function BillForm({ bill, onDone, onCancel }: { bill?: D; onDone: () => Promise<
       <Field label={`Line ${i + 1} description`} name={`d${i}`} value={l.description} onChange={(e: any) => set(i, { description: e.target.value })} required />
       <Field label={`Line ${i + 1} account`} name={`a${i}`} value={l.accountId} onChange={(e: any) => set(i, { accountId: e.target.value })} required options={expense} />
       <DimensionFields line={l} index={i} onChange={patch=>set(i,patch)} />
-      <Field label={`Line ${i + 1} amount`} name={`m${i}`} value={l.amount} onChange={(e: any) => set(i, { amount: e.target.value })} required inputMode="decimal" />
+      <Field label={`Line ${i + 1} amount`} name={`m${i}`} value={l.amount} onChange={(e: any) => set(i, { amount: e.target.value, tax: '' })} required inputMode="decimal" hint={l.taxCode ? 'Before tax' : undefined} />
+      {(taxes.length > 0 || l.taxCode) && <><Field label={`Line ${i + 1} VAT or GST`} name={`t${i}`} value={l.taxCode ?? ''} onChange={(e: any) => set(i, { taxCode: e.target.value, tax: '' })} empty="No code: nothing reclaimed" options={taxes} />
+        {l.taxCode && <Field label={`Line ${i + 1} tax`} name={`x${i}`} value={l.tax ?? ''} onChange={(e: any) => set(i, { tax: e.target.value })} inputMode="decimal" hint="Blank uses the code's rate" />}</>}
     </div>)}
     <button type="button" className="btn btn-secondary" onClick={() => setLines(ls => [...ls, { description: '', accountId: '', amount: '' }])}>Add line</button>
     {!bill && <label className="check"><input type="checkbox" name="post" /> Record it now (bills matching an owner rule must first be saved as drafts)</label>}
@@ -50,7 +54,7 @@ export function Bills({ data, reload, initialBillId }: { data: D; reload: () => 
         <p>{moneyText(current.total_cents)} due {day(current.due_date)}; {moneyText(current.open_cents)} open.</p>
         {!!current.received && <p><Chip tone="good">Received</Chip> {current.ready_to_pay ? <Chip tone="good">Ready to pay</Chip> : <Chip>Not ready to pay</Chip>}</p>}
         {current.status === 'draft' && current.capture_receipt_id && <a href={`/app/receipts#receipt-${current.capture_receipt_id}`}>Review and approve document draft</a>}
-        <Table heads={['Description', 'Account', 'Amount']} figures={[2]}>{current.lines.map((l: D) => <tr key={l.id}><td>{l.description}{(l.expense_eligible || l.expense_revision) && <BillableExpense source={l} reload={reload} />}</td><td>{state.accounts.find((a: D) => a.id === l.account_id)?.name}</td><td className="fig">{moneyText(l.amount_cents)}</td></tr>)}</Table>
+        <Table heads={['Description', 'Account', 'Amount']} figures={[2]}>{current.lines.map((l: D) => <tr key={l.id}><td>{l.description}{l.tax_role && l.tax_role !== 'tax' && <small className="sub"> · {l.tax_code_name}{l.tax_role === 'reverse' ? `, ${moneyText(l.tax_cents)} accounted for by the business` : ''}</small>}{(l.expense_eligible || l.expense_revision) && <BillableExpense source={l} reload={reload} />}</td><td>{state.accounts.find((a: D) => a.id === l.account_id)?.name}</td><td className="fig">{moneyText(l.amount_cents)}</td></tr>)}</Table>
         {current.class_name && <p>Class: {current.class_name}</p>}
         {current.status === 'draft' && !current.capture_receipt_id && <>
           <p>{current.approved_revision === current.revision ? `This revision was approved by ${current.approved_by}.` : current.owner_required ? 'Owner approval required before posting this revision.' : 'No owner-only rule matches this revision.'}</p>

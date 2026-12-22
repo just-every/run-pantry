@@ -1,5 +1,6 @@
 import { monthEndWeek } from './month-end-week.mjs'
 import { moveInWeek } from './move-in-week.mjs'
+import { australianQuarter, invoiceSending, irishQuarter } from './vat-quarter.mjs'
 import { projectionBills, projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
 import { projectionScope, projectionDecisions, projectionErasure } from './mcp-projection-authority.mjs'
 import { projectionJourney, projectionReversals, projectionCoverage } from './mcp-cash-projection.mjs'
@@ -67,7 +68,7 @@ async function reviewed(t) {
     if (!def.readOnly) args.idempotency_key = step.id
     const before = await audit()
     let response = await call(step.tool, args)
-    if (def.classes.includes('commitment') || def.classes.includes('sensitive')) {
+    if (['commitment', 'sensitive', 'external'].some(c => def.classes.includes(c))) {
       assert.equal(error(response)?.code, 'approval_required', step.tool + ' ' + error(response)?.code)
       assert.equal(await audit(), before)
       const { id } = error(response).approval
@@ -103,7 +104,9 @@ async function reviewed(t) {
   const resource = await mcp('resources/read', { uri: 'pantry://journal/' + reversal.id })
   assert.equal(JSON.parse(resource.value.result.contents[0].text).record.reverses_id, outputs.get('journal-record').id)
   assert.equal(await h.db.prepare('SELECT count(*) FROM pt_notifications').first('count(*)'), 0)
-  assert.deepEqual(h.mail, [])
+  // The approved send is the only email, to the one contact on file, however often it was asked for.
+  assert.deepEqual(h.mail.map(m => m.to), [['customer-1@example.test']])
+  assert.ok(h.mail[0].subject.includes(outputs.get('invoice-send').number))
 }
 
 async function autonomous(t) {
@@ -442,6 +445,9 @@ export const bookkeepingJourneys = [
   ['PAN-15 owner reads CAD commitments and unverifiable history before deciding', t => commitmentDisplay(t, 'CAD')],
   ['PAN-13 signed bookkeeper keeps the last week of a month, names what stops the close and locks it once answered', monthEndWeek],
   ['PAN-16 signed bookkeeper moves a company out of QuickBooks Online and keeps its first week, each item once', moveInWeek],
+  ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
+  ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
+  ['PAN-04 a signed bookkeeper emails each invoice at most once and learns why one was refused', invoiceSending],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
   ['PAN-01 a signed agent takes a new installation to its first locked month', firstMonth],
