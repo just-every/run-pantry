@@ -348,15 +348,15 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    Read every account's balance on a day in one call with
    `pantry.balances.inspect`, not one account at a time. It agrees with the
    trial balance and shows each bank account's latest statement beside it.
-2. Record only receipts already received, or refunds and bill payments
-   already paid outside Pantry. Enter decimal amounts in the book currency. Use
+2. Keep to [the order of a month](/docs/agent-work#the-order-of-a-month). Use
    `pantry.statement.import` for evidence only. Read the statement with
    `statements:read` and add `bank-lines:read` and `journals:read` to see
-   the line and posting IDs. Keep to [the order of a
-   month](/docs/agent-work#the-order-of-a-month): call `pantry.match.record`
-   with only `statementId` first. It matches each line that names a payment or
-   payout already in the books and lists the rest once. Match other lines by
-   their IDs and add only missing items. Then
+   the line and posting IDs. Call `pantry.match.record` with only
+   `statementId` first. It matches each line that names a payment or payout
+   already in the books and lists the rest once. Match other lines by their IDs
+   and record only what is missing: receipts already received, and refunds and
+   bill payments already paid outside Pantry, with decimal amounts in the book
+   currency. Then
    [book the costs the statement shows](/docs/agent-work#book-the-costs-a-statement-shows)
    with `pantry.costs.inspect` and `pantry.costs.record` in one call. When a
    read shows `notCovered`, say with the profit what it leaves out.

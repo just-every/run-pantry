@@ -160,7 +160,7 @@ A bank file and a card payout both show money the billing tool knows already. Us
 5. `waiting` lists what is left once, with the reason. Record each as what it is and match it: the payment of an open bill, a transfer between own accounts, or a question for the owner.
 6. Book the costs with `pantry.costs.inspect` and `pantry.costs.record`. Then revalue what is open in another currency, complete the reconciliation and check the close.
 
-Never type a customer's payment into Pantry when the billing tool sends it. If that has happened, the tool's entry is refused with `maybe_recorded`. A repeated file, an overlapping statement and a repeated send add nothing.
+Never type a customer's payment into Pantry when the billing tool sends it. If that has happened, Pantry takes the typed receipt when the bank line it is matched to names the payment, and otherwise refuses the tool's entry with `maybe_recorded`. A repeated file, an overlapping statement and a repeated send add nothing.
 
 ## Refusals
 

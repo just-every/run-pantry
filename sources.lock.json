@@ -117,7 +117,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "e80163e219040f720bbedb22b119986104a655d475e882dd4d78314e364a3156",
+      "sha256": "46e555fd446ecb58c778929bf447aaec221754d29a43c7d03628db517f35fe48",
       "executable": false
     },
     "composition.lock.json": {
@@ -149,11 +149,11 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "e2e6953b533a81ad453ce059e69c0fc58f29c5b2c26fdd7c5b2fe3977a01ff7e",
+      "sha256": "798cc2e080310e6276ea2d90308280d69e28b6266c2e8e98d7101fddfb835767",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "c9dc8be268981a516745d85e2aef5d134c84540777c5d881ed6c0732a444c8c5",
+      "sha256": "03187c049b2fae4f8c717d2c07340e695e017b51a128f35d1e8c6f50354b5f84",
       "executable": false
     },
     "docs/backup.md": {
@@ -245,7 +245,7 @@
       "executable": false
     },
     "docs/sales-ledger.md": {
-      "sha256": "fc7ff32bdbc3789b89d1e13ae8115548efe6f2338d75801c9ba45c967fbcec61",
+      "sha256": "c11f8e88ad1c64482ad49c5ebb64c57f8d0b00df1be2032e07a3aa2d7bf5e3fc",
       "executable": false
     },
     "docs/site.json": {
@@ -1397,7 +1397,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "307cb9aec0319d75b7ab3cc43905e62c88692e946fb1160e97a0d4d3327f3994",
+      "sha256": "42cf38adbba16427f35587099615c4177cd59cd16ac8ec42da87f447fc938430",
       "executable": false
     },
     "rer-project.json": {
@@ -1413,7 +1413,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "65b9034666ee0ef563967d2e98b0c20aa50b931bf8770d0db69a3d3abddebead",
+      "sha256": "1b66c6a6bd899a859623119fae6c54cf8df48076437868f9a75953b69f9ca9c2",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -4853,7 +4853,7 @@
       "executable": false
     },
     "src/pantry/agent-door/index.ts": {
-      "sha256": "3d32ad744a066748765e059582c97fa209020c5f23a3411896fbe8dc929daa60",
+      "sha256": "3b77476b9d5ac9bb27cfc8e42968757035c2cba428bebc2d9d50e39c9f5f8d8b",
       "executable": false
     },
     "src/pantry/agent-door/investigation.ts": {
