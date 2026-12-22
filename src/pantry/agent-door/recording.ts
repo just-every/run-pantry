@@ -4,7 +4,7 @@ import { assertOpen, audit, changed, one, q, run } from '../db'
 import { invoice } from '../invoices'
 import { balanced, entry, entryStatements, journalCommands, parseLines } from '../journal'
 import { payableCommands } from '../payables'
-import { newJournal, newPayment, newReversal } from '../repeats'
+import { newJournal, newPayment, newRefund, newReversal } from '../repeats'
 import { refundJournal } from '../refunds/posting'
 import { refundSource } from '../refunds/store'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
@@ -47,7 +47,7 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'refund.record', scope: 'refunds:record', clause: 'PAN-06', title: 'Record an outside credit refund',
-      description: 'Record a refund already paid outside Pantry against an issued credit. Never requests a payment or approves a refund draft.',
+      description: 'Record a refund someone already paid outside Pantry against an issued credit. Moves no money. To return a card payment use pantry.refund.send instead, never both.',
       input: schema({ creditId: id, bankAccountId: id, amount, date: day, reason }),
       financial: true, resource: { kind: 'refund', scope: 'refunds:read' },
       async inspect(db, b) {
@@ -56,6 +56,7 @@ export function recordingTools(dispatch: Dispatch) {
         requireThat(value <= available && when >= row.issue_date, 'Credit unavailable', 409)
         requireThat(await one(db, `SELECT 1 FROM pt_bank_accounts b JOIN pt_accounts a ON a.id=b.account_id
           WHERE b.id=? AND a.active=1 AND a.type='asset'`, b.bankAccountId), 'Choose an active bank')
+        await newRefund(db, 'credit', row.id, value, when)
         await assertOpen(db, when)
         return { count: 1, value, source: [row.revision, available],
           description: 'Outside refund of ' + row.number + ' on ' + when + ' from ' + b.bankAccountId + ' · ' + b.reason,

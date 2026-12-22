@@ -1,3 +1,5 @@
+import { courseMonth } from './course-month.mjs'
+import stripe from './conformance-stripe.mjs'
 import { monthEndWeek } from './month-end-week.mjs'
 import { moveInWeek } from './move-in-week.mjs'
 import { projectionBills, projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
@@ -36,7 +38,7 @@ const check = (r, name) => {
 }
 
 async function connect(t, policy) {
-  const installation = await businessInstallation(t, { entry: t.entry })
+  const installation = await businessInstallation(t, { entry: t.entry, outbound: stripe.fetch })
   const { h, pair, adopt, mcp } = installation
   await pair()
   await adopt(policy)
@@ -67,7 +69,7 @@ async function reviewed(t) {
     if (!def.readOnly) args.idempotency_key = step.id
     const before = await audit()
     let response = await call(step.tool, args)
-    if (def.classes.includes('commitment') || def.classes.includes('sensitive')) {
+    if (['commitment', 'sensitive', 'money'].some(cls => def.classes.includes(cls))) {
       assert.equal(error(response)?.code, 'approval_required', step.tool + ' ' + error(response)?.code)
       assert.equal(await audit(), before)
       const { id } = error(response).approval
@@ -441,6 +443,7 @@ export const bookkeepingJourneys = [
   ['PAN-15 owner reads signed USD commitments across review, restart and period lock', t => commitmentDisplay(t, 'USD')],
   ['PAN-15 owner reads CAD commitments and unverifiable history before deciding', t => commitmentDisplay(t, 'CAD')],
   ['PAN-13 signed bookkeeper keeps the last week of a month, names what stops the close and locks it once answered', monthEndWeek],
+  ['PAN-04 / PAN-06 a signed bookkeeper refunds, voids and quiets a course business’s invoices, and the books match a hand-kept ledger', courseMonth],
   ['PAN-16 signed bookkeeper moves a company out of QuickBooks Online and keeps its first week, each item once', moveInWeek],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],

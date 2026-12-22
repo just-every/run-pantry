@@ -110,6 +110,27 @@
       "clauses": ["PAN-04"]
     },
     {
+      "name": "pantry.refund.send",
+      "scope": "refunds:send",
+      "readOnly": false,
+      "classes": ["standard", "money"],
+      "clauses": ["INVOICE-008"]
+    },
+    {
+      "name": "pantry.invoice.void",
+      "scope": "invoices:void",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.reminders.stop",
+      "scope": "reminders:stop",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["INVOICE-004"]
+    },
+    {
       "name": "pantry.bill.record",
       "scope": "bills:record",
       "readOnly": false,
@@ -505,6 +526,44 @@
         {
           "class": "commitment",
           "facts": {"measure": 500, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "refund-send",
+      "tool": "pantry.refund.send",
+      "args": {"creditId": {"$fixture": "books", "pointer": "/cardCredit"}, "amount": "10", "reason": "Left the course"},
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {"class": "money", "facts": {"measure": 1000, "currency": "USD", "counterparty": "known"}}
+      ],
+      "resource": {
+        "uriTemplate": "pantry://refund/{id}",
+        "state": {
+          "record": {
+            "id": {"$from": "refund-send", "pointer": "/id"},
+            "amount_cents": 1000,
+            "status": "succeeded",
+            "method": "stripe"
+          }
+        }
+      }
+    },
+    {
+      "id": "reminders-stop",
+      "tool": "pantry.reminders.stop",
+      "args": {"invoiceId": {"$fixture": "books", "pointer": "/mistake"}, "reason": "Asked for no reminders"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "invoice-void",
+      "tool": "pantry.invoice.void",
+      "args": {"invoiceId": {"$fixture": "books", "pointer": "/mistake"}, "date": "2026-10-03", "reason": "Wrong course"},
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 1000, "currency": "USD", "counterparty": "internal"}
         }
       ]
     },
@@ -933,5 +992,8 @@
       ]
     }
   ],
-  "verification": {"fixtures": {"module": "tests/api/bookkeeping-fixtures.mjs"}}
+  "verification": {
+    "fixtures": {"module": "tests/api/bookkeeping-fixtures.mjs"},
+    "network": {"module": "tests/api/conformance-stripe.mjs", "origins": ["https://api.stripe.com"]}
+  }
 }

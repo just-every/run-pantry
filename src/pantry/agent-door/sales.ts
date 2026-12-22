@@ -37,7 +37,7 @@ export function salesTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       ...sale, receipt: row => ({ ...receipt(row), creditFor: row.credit_for }), resource: undefined,
       name: 'credit.issue', scope: 'credits:issue', clause: 'PAN-04', title: 'Credit an issued invoice',
-      description: 'Post a credit against one issued invoice and apply it to any open balance. Use the same income accounts and tax codes as the sale. If money already went back to the customer, record it next with pantry.refund.record. Does not send or refund anything.',
+      description: 'Post a credit against one issued invoice and apply it to any open balance. Use the same income accounts and tax codes as the sale. This moves no money. To return a card payment, pass the credit to pantry.refund.send next. If money already went back by hand, record that with pantry.refund.record. Sends nothing.',
       input: schema({ invoiceId: id, date: day, lines: saleLines, reason }),
       async inspect(db, b) {
         const original = await invoice(db, b.invoiceId)

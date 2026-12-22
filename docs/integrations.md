@@ -235,7 +235,7 @@ The connection needs `contacts:write`, `invoices:write`, `payments:write`, `jour
 2. Send each invoice with its original `number`, dates and tax. Compare `total_cents` with the source before continuing.
 3. Send each credit with `kind: "credit"`, its own `number` and `creditFor` set to the Pantry invoice ID.
 4. Send each receipt at its gross amount with the source payment ID as `reference`. Card receipts go to the clearing account and direct transfers to checking. Send an advance with no allocations and apply it later through `payments/:id/allocations`.
-5. For a card refund, first send a credit for the returned sale and its tax. Then record the refund against that credit with `pantry.refund.record`, from the clearing account.
+5. For a card refund the other tool already made, first send a credit for the returned sale and its tax. Then record the refund against that credit with `pantry.refund.record`, from the clearing account. `pantry.refund.send` would return the money a second time.
 6. Send a journal for each processor fee, from clearing to fees, with the processor transaction ID in the `memo`. Send another for each payout, from clearing to checking, with the payout ID.
 7. Import the bank statement and the processor's balance activity with `pantry.statement.import`. Match their lines to the postings already sent, without creating a second fee or receipt, then complete each reconciliation.
 8. Compare open invoices with `pantry.receivables.aging`, cash with each statement, and revenue with the accrual profit and loss. The clearing balance should equal money the processor has not paid out. Explain each remaining difference by record.

@@ -16,7 +16,7 @@ export async function refundOutcome(db: D1Database, id: string, outcome: Data, e
   const by = actor ?? pantry('stripe'), journalId = status === 'succeeded' ? uid() : null
   const statements: Sql[] = []
   if (journalId) statements.push(...await refundJournal(db, current, journalId, current.approved_by,
-    current.prepared_by.startsWith('pantry:') ? 'import' : 'person'))
+    current.prepared_by.startsWith('pantry:') ? 'import' : current.prepared_by.startsWith('agent:') ? 'agent' : 'person'))
   statements.push(...extra, q("UPDATE pt_customer_refunds SET status=?,provider_id=?,provider_status=?,provider_created=?,journal_id=?,updated_at=?,revision=? WHERE id=? AND status IN ('approved','pending')", status, outcome.id ?? null, outcome.status, outcome.created ?? null, journalId, now(), uid(), id), changed(),
     audit(by, 'customer-refund.outcome', 'customer-refund', id, { status, provider: outcome.id ?? null, journalId }))
   await run(db, statements)

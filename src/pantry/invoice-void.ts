@@ -1,20 +1,21 @@
 // Voiding ends an untouched receivable. Settlement corrections are separate
 // actions: a void never reverses customer money or manufactures a credit.
-import { authority, must, who } from './access'
+import { authority, must, who, type Need } from './access'
+import { assertUnpaid, endPage } from './checkout-pages'
 import type { Command } from './context'
 import { date, now, requireThat, text, uid } from './core'
 import { all, audit, changed, guard, one, periodOpen, q, run, type Sql } from './db'
 import { invoice } from './invoices'
 import { entry, reversalStatements } from './journal'
 import { stripeSettings } from './stripe'
-import { stripeCall, unseal } from './stripe-api'
+import { unseal } from './stripe-api'
 
 const unsettled = `NOT EXISTS(SELECT 1 FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id
  WHERE a.target_kind='invoice' AND a.target_id=? AND a.voided_on IS NULL AND (a.source_kind='credit' OR p.reversal_id IS NULL))`
 const noItemRefund = "NOT EXISTS (SELECT 1 FROM pt_invoice_refunds WHERE invoice_id = ? AND status = 'recorded')"
 
-export const voidInvoice: Command = { need: 'owner', async run(c, b) {
-  must(c.actor, 'owner')
+const voidWith = (need: Need): Command => ({ need, async run(c, b) {
+  must(c.actor, need)
   const inv=await invoice(c.db,text(b.id,'Invoice')), day=date(b.date,'Void date'), reason=text(b.reason,'Void reason',500)
   requireThat(inv.kind==='invoice' && inv.status==='issued' && !inv.void_date && !inv.opening,'Only an issued non-opening invoice can be voided',409)
   requireThat(inv.revision===b.revision,'Invoice changed; reload before voiding',409)
@@ -34,15 +35,11 @@ export const voidInvoice: Command = { need: 'owner', async run(c, b) {
     requireThat(settings,'Reconnect Stripe before closing this invoice payment session',409)
     const key=await unseal(c.env,settings.key_sealed)
     for(const row of sessions){
-      const path=`/checkout/sessions/${encodeURIComponent(row.id)}`
-      let session=await stripeCall(key,'GET',path)
-      requireThat(session.status==='open'||session.status==='expired','A checkout completed; resolve its payment before voiding',409)
-      if(session.status==='open')session=await stripeCall(key,'POST',path+'/expire')
-      requireThat(session.status==='expired','Stripe has not confirmed this checkout expired',409)
+      await (c.rehearsal?assertUnpaid:endPage)(key,row.id)
       expired.push(q("UPDATE pt_stripe_payments SET status='expired',updated_at=? WHERE id=? AND status='open'",now(),row.id),changed())
     }
   }
-  await run(c.db,[authority(c.actor,'owner'),periodOpen(day),
+  await run(c.db,[authority(c.actor,need),periodOpen(day),
     guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND revision=? AND status='issued' AND void_date IS NULL AND opening=0)",inv.id,b.revision),
     guard(unsettled,inv.id),
     guard(noItemRefund,inv.id),
@@ -57,6 +54,9 @@ export const voidInvoice: Command = { need: 'owner', async run(c, b) {
     q("UPDATE pt_collection_cases SET status='stopped',approved_by=NULL,approved_revision=NULL,revision=?,updated_at=? WHERE invoice_id=?",uid(),now(),inv.id),
     audit(who(c.actor),'invoice.void','invoice',inv.id,{number:inv.number,date:day,reason,reversalId:reversal.id,expiredCheckouts:sessions.map(s=>s.id)})])
   return invoice(c.db,inv.id)
-} }
+} })
+export const voidInvoice = voidWith('owner')
+/** The same void for a signed bookkeeper. Company policy decides in the owner's place. */
+export const delegatedVoid = voidWith('post')
 
 export const invoiceVoidCommands: Record<string, Command> = { 'invoice.void': voidInvoice }

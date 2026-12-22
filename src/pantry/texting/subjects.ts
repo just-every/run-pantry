@@ -16,7 +16,7 @@ export async function textSubject(env:Bindings,db:D1Database,id:string,kind='inv
  if(kind==='invoice') {
   requireThat(row.kind==='invoice'&&row.status==='issued'&&await invoiceByLink(db,row.link_token),'This invoice link is unavailable',409)
   if(purpose==='reminder'){
-   requireThat(!row.reminders_paused&&await one(db,`SELECT 1 WHERE ${reminderEligible}`,id),'Reminders are stopped for this invoice',409)
+   requireThat(!row.reminders_paused&&!await one(db,"SELECT 1 FROM pt_contacts WHERE id=? AND reminder_days='[]'",row.customer_id)&&await one(db,`SELECT 1 WHERE ${reminderEligible}`,id),'Reminders are stopped for this invoice',409)
    requireThat(!await autopayHolding(env,db,id),'Reminders pause during automatic payment attempts',409)
   }
  }else requireThat(['sent','accepted'].includes(row.status)&&!estimateExpired(JSON.parse(row.pricing)),'This estimate link is unavailable',409)

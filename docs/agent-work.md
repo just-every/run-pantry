@@ -2,6 +2,8 @@ Choose how your bookkeeper works. With a paired Business, grant the [MCP tools](
 
 For signed work, start with `pantry.setup.status` and `pantry.books.inspect`. On a new installation, [set up the books](/docs/agents#set-up-a-new-installation) first. Use `pantry.investigation.inspect` to find open issues and issued sales by month without starting outreach. Check the actual evidence before recording an outside receipt or refund. Importing a statement through MCP leaves matching and filing for a separate decision. Inspect it, link existing postings and add only missing fees or income. Complete a reconciliation only when its proof balances.
 
+To refund a customer, void a wrong invoice or stop reminders, follow [Put an invoice right](/docs/agents#put-an-invoice-right).
+
 For corrections, undo affected reconciliations newest first before undoing a match. Correct a mistyped balance with a reason. Use a linked reversal for a manual journal, or for a receipt, bill or bill payment recorded through MCP. Recheck the figures in `pantry.report.inspect`, prepare the close and cite what you checked on each task. Lock only when every native check passes. A lock grant carries no permission to reopen.
 
 ## Check a held report

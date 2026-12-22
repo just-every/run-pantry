@@ -22,11 +22,12 @@ const PAYMENT: Record<string, [string, Tone]> = { open: ['Started, not paid', 'n
 
 export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () => Promise<void> }) {
   const { state } = useShared(), who = useWho()
-  const defaultTo = customerRecipients(state.contacts.find((c: D) => c.id === i.customer_id) ?? { email: i.customer_email }).join(',')
+  const customer = state.contacts.find((c: D) => c.id === i.customer_id)
+  const defaultTo = customerRecipients(customer ?? { email: i.customer_email }).join(',')
   const deliveries = (data.deliveries as D[]).filter(d => d.invoice_id === i.id)
   const online = (data.onlinePayments as D[]).filter(p => p.invoice_id === i.id)
   const plan = data.reminders as D, next = plan.plans[i.id]
-  const reminder = i.open_cents === 0 ? 'None: the invoice is paid' : i.reminders_paused ? 'Paused for this invoice' : !i.sent_at ? 'After the invoice is sent' : !plan.on ? 'Reminders are off for the business' : next ? (next === plan.today ? 'Due now; it goes out with the next due-work run' : <>On {day(next)}</>) : 'None left in the schedule'
+  const reminder = i.open_cents === 0 ? 'None: the invoice is paid' : i.reminders_paused ? 'Paused for this invoice' : customer?.reminder_days === '[]' ? 'Off for this customer. Change it on the customer' : !i.sent_at ? 'After the invoice is sent' : !plan.on ? 'Reminders are off for the business' : next ? (next === plan.today ? 'Due now; it goes out with the next due-work run' : <>On {day(next)}</>) : 'None left in the schedule'
   return <div className="send-panel">
     <h3>Sending</h3>
     <InvoiceTexting invoice={i} />

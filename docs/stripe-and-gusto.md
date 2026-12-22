@@ -13,6 +13,8 @@ Pantry reads Stripe’s balance transactions independently of paid payouts. Each
 
 Prior payout entries stay immutable and their constituent provider IDs are associated with those entries before new recognition. Native invoice receipts are adopted once. The configured activity start date keeps otherwise-unowned earlier activity in a named historical review queue; use the accountant’s existing correction/opening-entry process to resolve a historical difference. Locked event dates remain held until an approved reopening permits their posting.
 
+When an invoice is paid another way, credited or voided while a customer still has its Stripe page open, Pantry ends that page. If Stripe cannot be reached, Pantry tries again on its next check. When Stripe’s answer to a refund is lost, the refund stays pending and Pantry looks for it at Stripe on each check. It never asks for the refund again by itself.
+
 Payouts are read every few hours and when you choose **Read payouts now**. Manual, unsupported and non-USD movements remain named items for review. Stripe in Pantry is US-dollar only: it connects only to books kept in USD.
 
 ## Gusto payroll

@@ -127,6 +127,7 @@ import { reviewCommands, reviewView } from './review'
 import { smallBalances, writeOffCommands } from './write-offs'
 import { budgetCommands, budget, budgetsView } from './budgets/commands'
 import { budgetReport, budgetCsv } from './budgets/report'
+import { endSettledCheckouts } from './checkout-pages'
 import { checkCommands, checksView } from './checks/commands'
 import { checksRoutes } from './checks/routes'
 import { itemCommands } from './items/commands'
@@ -172,6 +173,7 @@ api.use('*', async (c, next) => {
   await loadHomeCurrency(c.env.DB)
   await next()
   if (c.req.method !== 'GET' && c.res.status < 400) await drainDocumentObjects(c.env.DB, c.env.PANTRY_DOCUMENTS)
+  if (c.req.method !== 'GET' && c.res.status < 400) c.executionCtx.waitUntil(endSettledCheckouts(c.env, c.env.DB))
   if(c.req.method!=='GET')c.executionCtx.waitUntil(runWebhooks(c.env).catch(()=>console.error('Webhook dispatch failed')))
   c.executionCtx.waitUntil(runDueWork(c.env).catch(error => console.error('Pantry due work failed:', error)))
 })

@@ -58,6 +58,35 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    \`pantry.payable.reverse\`, then record the right bill with a suffix such
    as \`-2\` on its reference.
 
+## Put an invoice right
+
+Read the invoice first. Its links show each payment and refund.
+
+- **Nobody has paid and the invoice is wrong.** Call \`pantry.invoice.void\`,
+  then issue the right one. Voiding reverses the sale on the date you give,
+  ends the customer link and any open card page, and keeps the number. It is
+  refused once money or a credit is applied, in a locked month, and while a
+  payment is being taken. Each refusal says what to do instead.
+- **The customer paid through Stripe and should get money back.** Issue a
+  credit for the part returned with \`pantry.credit.issue\`, then pass its ID
+  to \`pantry.refund.send\`. That call moves money: Stripe returns it to the
+  card or account that paid. The company's policy for money decides each
+  one. Refunds made here, in Stripe and by hand all count toward what was
+  paid.
+- **A person already paid the customer back.** Record it with
+  \`pantry.refund.record\`. That moves no money. Never use both for the same
+  money.
+- **The customer wants no more reminders.** Call \`pantry.reminders.stop\` with
+  the \`invoiceId\`, or with the \`customerId\` for every invoice they have now
+  or later. The answer lists what can still go out. Only a person starts
+  reminders again.
+
+Read \`moneyMoved\` in every refund answer. \`on-the-way\` and \`unknown\` are not
+failures: send nothing more and read \`pantry://refund/ID\`, which Pantry
+updates when Stripe answers. A lost reply is safe to repeat with the same
+\`idempotency_key\` and arguments, and only with those. None of these tools
+writes to the customer.
+
 ## Move a company in
 
 The owner or accountant exports the old books and signs off the opening

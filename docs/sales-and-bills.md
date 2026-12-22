@@ -9,6 +9,8 @@
 
 An issued invoice never changes. To correct one, choose **Issue a credit**, which is approved and issued the same way and reduces what the customer owes.
 
+A bookkeeper connected through **/agents** can void an unpaid invoice, return a card payment through Stripe and stop reminders when you grant it those tools. Company policy decides which of these wait for your approval. See [Put an invoice right](/docs/agents#put-an-invoice-right).
+
 ### Refund items on a paid invoice
 
 Open the paid invoice and choose **Refund invoice items**. Enter the quantities to return, select your cash-on-hand asset account, and choose **Prepare item refund**. Review the net and tax amounts calculated from the original sale. The owner or a second person with the posting grant approves the refund. If your credit limit covers the refund, you can approve and record it in one step. A correction to an invoice you self-approved requires another approver.
@@ -21,7 +23,7 @@ The sales tax report shows the reversal in the refund period. Use the item refun
 
 Open an issued invoice and choose **Send invoice**. Pantry emails it to the customer's address (or the addresses you type) with the PDF attached and a link to the invoice's own page, where the customer can read it, download the PDF and pay. The panel shows when it was **sent** and when the customer first **viewed** it; opening the link yourself while signed in does not count.
 
-Reminders follow the schedule in **Settings → Invoices and reminders**, for example 3 days before the due date, on the due date and 7 days after (`-3, 0, 7`). Each step goes once, at most one a day, and they stop as soon as the invoice is paid. Pause them for one invoice from its panel. Every invoice and reminder Pantry sends is listed under **Deliveries** with the mail provider's answer; "accepted" means the provider took the message, not that the customer read it.
+Reminders follow the schedule in **Settings → Invoices and reminders**, for example 3 days before the due date, on the due date and 7 days after (`-3, 0, 7`). Each step goes once, at most one a day, and they stop as soon as the invoice is paid. Pause them for one invoice from its panel, or turn them off for a customer by editing the customer. The invoice panel says when reminders are off, whoever stopped them, and you can start them again in the same place. Every invoice and reminder Pantry sends is listed under **Deliveries** with the mail provider's answer; "accepted" means the provider took the message, not that the customer read it.
 
 Pantry on your own computer sends no email. Once it is [online](/docs/hosting) with a mail provider account of your own ([Connections and keys](/docs/connections#mail)), invoices and reminders are emailed.
 

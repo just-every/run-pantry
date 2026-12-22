@@ -27,11 +27,13 @@ const refusals = {
   period_locked: ['The accounting period is locked.', 'Ask the accountant how to record the correction in an open period.'],
   already_recorded: ['The books already hold this record.', 'Read the existing record before deciding. Record separate money or work under its own reference or memo.'],
   books_conflict: ['The operation conflicts with the current books.', 'Read the latest balances and reconciliation evidence before proceeding.'],
+  provider_unavailable: ['The payment provider did not confirm.', 'Nothing in the books changed. Try again in a few minutes. If it keeps failing, ask the owner to check the connection.'],
   invalid_record: ['Pantry could not validate this record.', 'Check the dates, amounts and source references.'],
 }
 
 // Say what to do about a native refusal without repeating its amounts or names.
-const nextSteps: [RegExp, string][] = [
+export type NextStep = [message: RegExp, next: string]
+const nextSteps: NextStep[] = [
   [/^Set up the business/, 'The company has no business details yet. Record them with pantry.company.record, or ask the owner to enter them.'],
   [/^The business is already set up/, 'The company is set up. Ask the owner to change business details in Settings.'],
   [/^Resolve before importing|rows were refused|changed since your preview/, 'Run pantry.move_in.preview again with exactly the arguments you will stage, clear every check and refused row, and use the fingerprint it returns. Move-in needs empty books: read pantry.move_in.inspect for an import already started.'],
@@ -53,17 +55,18 @@ const nextSteps: [RegExp, string][] = [
   [/^This contact is inactive|(Customer|Vendor) is inactive/, 'Ask the owner to reactivate this contact.'],
 ]
 
-export async function checked<T>(work: () => Promise<T>) {
+/** `steps` are a tool's own answers, read before the shared ones. */
+export async function checked<T>(work: () => Promise<T>, steps: NextStep[] = []) {
   try { return await work() } catch (error) {
     if (!(error instanceof Fault)) throw error
     const code = error.status === 403 ? 'native_denied' : error.status === 404 ? 'record_unavailable'
       : /locked/i.test(error.message) ? 'period_locked'
       : /already records/.test(error.message) ? 'already_recorded'
-      : error.status === 409 ? 'books_conflict' : 'invalid_record'
+      : error.status === 409 ? 'books_conflict' : error.status === 502 ? 'provider_unavailable' : 'invalid_record'
     const [message, next] = refusals[code]
-    const held = code === 'already_recorded' && /^(Payment|Journal) ([\w-]+)/.exec(error.message)
+    const held = code === 'already_recorded' && /^(Payment|Journal|Refund) ([\w-]+)/.exec(error.message)
     const step = held ? `${next} It is pantry://${held[1].toLowerCase()}/${held[2]}.`
-      : nextSteps.find(([pattern]) => pattern.test(error.message))?.[1] ?? next
+      : [...steps, ...nextSteps].find(([pattern]) => pattern.test(error.message))?.[1] ?? next
     throw new ToolRefusal(code, message, { next: step })
   }
 }
@@ -95,6 +98,9 @@ type Effect = {
 }
 type Write = Definition & {
   command: Command; financial?: boolean; statement?: boolean
+  /** The command moves money at a provider. */
+  money?: boolean
+  steps?: NextStep[]
   inspect(db: D1Database, args: Data, ctx: ToolContext): Promise<Effect>
   authorized?(scopes: readonly string[]): boolean
   /** Refuses a copy of work the books already hold, once policy allows the write. */
@@ -104,7 +110,7 @@ type Write = Definition & {
 }
 
 export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
-  const { command } = def
+  const { command } = def, valued = def.money ? 'money' : def.financial ? 'commitment' : null
   const prepare = async (b: Data, ctx: ToolContext) => checked(async () => {
     const { db } = ctx
     const watermark = (await one(db, 'SELECT coalesce(max(rowid),0) AS n FROM pt_audit'))!.n
@@ -113,26 +119,26 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     // Only recording the company itself precedes its book currency.
     const currency = effect.currency ?? (await requireEntity(db)).book_currency
     const facts: ClassAndFacts[] = [{ class: 'standard', facts: { measure: effect.count } }]
-    if (def.financial) {
+    if (valued) {
       if (!Number.isSafeInteger(effect.value)) throw new ToolRefusal('invalid_amount', 'The amount is outside the supported range.', { next: 'Check the amounts and currency.' })
-      facts.push({ class: 'commitment', facts: { measure: effect.value!, currency, counterparty: 'internal' } })
+      facts.push({ class: valued, facts: { measure: effect.value!, currency, counterparty: def.money ? 'known' : 'internal' } })
     }
     if (def.statement) facts.push({ class: 'sensitive', facts: { measure: effect.count, kind: 'statement' } })
     // What the books can already refuse is refused here, before a person is asked to approve it.
     const body = effect.body ?? b
-    await rehearse(ctx, command.need, (db, actor) => command.run({ db, actor, env: dispatch.env, request: dispatch.request }, body))
+    await rehearse(ctx, command.need, (db, actor) => command.run({ db, actor, env: dispatch.env, request: dispatch.request, rehearsal: true }, body))
     const digest = await sha256(JSON.stringify([b, effect.source]))
     return { watermark, facts, body, summary: {
       items: [effect.description, 'Evidence ' + digest],
       // Decision facts use cents. The owner summary formats currency units.
-      ...(def.financial ? { amount: { value: effect.value! / 100, currency } } : {}),
+      ...(valued ? { amount: { value: effect.value! / 100, currency } } : {}),
     } }
-  })
+  }, def.steps)
   // Each request constructs its own registry. The shared door reclassifies
   // held work and compares the full summary before calling run.
   const plans = new WeakMap<Data, Awaited<ReturnType<typeof prepare>>>()
   return defineTool({
-    ...base(def), readOnly: false, classes: def.financial ? ['standard', 'commitment'] : def.statement ? ['standard', 'sensitive'] : ['standard'],
+    ...base(def), readOnly: false, classes: valued ? ['standard', valued] : def.statement ? ['standard', 'sensitive'] : ['standard'],
     async classify(b, ctx, completed) {
       if (def.authorized && !def.authorized(ctx.scopes)) {
         throw new ToolRefusal('native_denied', refusals.native_denied[0], { next: refusals.native_denied[1] })
@@ -163,7 +169,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
       const row = await checked(async () => {
         await def.repeats?.(ctx.db, body)
         return command.run({ db: ctx.db, actor, env: dispatch.env, request: dispatch.request }, body)
-      })
+      }, def.steps)
       const result = def.receipt ? def.receipt(row) : { id: row.id }
       const resource = def.resource
       const resources = resource && ctx.scopes.includes(resource.scope)

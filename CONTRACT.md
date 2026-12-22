@@ -1807,7 +1807,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.pan.customers_vendors_and_documents_03` | Customers, vendors and documents | PAN-03 | standard or commitment or sensitive | `pantry.contact.record` |
 
-| `pantry.pan.invoices_and_credits_04` | Invoices and credits | PAN-04 | standard or external or money or commitment or destructive or sensitive | `pantry.invoice.issue`, `pantry.credit.issue` |
+| `pantry.pan.invoices_and_credits_04` | Invoices and credits | PAN-04 | standard or external or money or commitment or destructive or sensitive | `pantry.invoice.issue`, `pantry.credit.issue`, `pantry.invoice.void` |
 
 | `pantry.pan.bills_and_evidence_05` | Bills and evidence | PAN-05 | standard or commitment or sensitive | `pantry.bill.record`, `pantry.bill.document`, `pantry.bill.no_document` |
 
@@ -1897,7 +1897,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.pay.saved_payment_methods_and_005` | Saved payment methods and autopay | PAY-005 | standard or external or money or commitment or gated or sensitive or live | No MCP tool |
 
-| `pantry.invoice.reminders_that_stop_once_004` | Reminders that stop once paid | INVOICE-004 | standard or external or money or commitment or live | No MCP tool |
+| `pantry.invoice.reminders_that_stop_once_004` | Reminders that stop once paid | INVOICE-004 | standard or external or money or commitment or live | `pantry.reminders.stop` |
 
 | `pantry.invoice.recurring_invoices_005` | Recurring invoices | INVOICE-005 | standard or external or money or commitment or live | No MCP tool |
 
@@ -1905,7 +1905,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.invoice.billable_time_and_expenses_007` | Billable time and expenses on invoices | INVOICE-007 | standard or external or money or commitment | No MCP tool |
 
-| `pantry.invoice.statements_late_fees_write_008` | Statements, late fees, write-offs and refunds | INVOICE-008 | standard or external or money or commitment | No MCP tool |
+| `pantry.invoice.statements_late_fees_write_008` | Statements, late fees, write-offs and refunds | INVOICE-008 | standard or external or money or commitment | `pantry.refund.send` |
 
 | `pantry.invoice.discounts_delivery_charges_and_010` | Discounts, delivery charges and deposits on the invoice | INVOICE-010 | standard or external or money or commitment | No MCP tool |
 

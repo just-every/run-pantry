@@ -11,7 +11,7 @@ export const matchedPostings = `
 
 // Discovery and direct reads must agree on which credits have actually been refunded.
 export function creditRefunds(db: D1Database, key?: 'invoice_id' | 'id' | 'source_id', id?: string) {
-  return all(db, `SELECT r.id, r.invoice_id, r.refund_date, r.amount_cents, r.status, r.journal_id, r.bank_account_id,
+  return all(db, `SELECT r.id, r.invoice_id, r.refund_date, r.amount_cents, r.status, r.method, r.journal_id, r.bank_account_id,
       c.id AS credit_id, c.number AS credit_number
     FROM pt_customer_refunds r
     JOIN pt_invoices c ON c.id = r.source_id AND c.kind = 'credit' AND c.credit_for = r.invoice_id

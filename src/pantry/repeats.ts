@@ -41,6 +41,14 @@ export async function newJournal(db: D1Database, day: string, memo: string, line
   return [guard(`(SELECT COUNT(*) ${same}) = ?`, day, memo, held.length)]
 }
 
+/** Refuses a refund the books already hold: the same money on the same day, or one still waiting for its outcome.
+ *  Equal parts of one credit may go back to different payments when each is named. */
+export async function newRefund(db: D1Database, kind: 'credit' | 'payment', sourceId: string, amount: number, day: string, paymentId?: string) {
+  const held = await one(db, `SELECT id, status FROM pt_customer_refunds WHERE source_kind = ? AND source_id = ?
+    AND (status = 'pending' OR status = 'succeeded' AND amount_cents = ? AND refund_date = ? AND payment_id IS COALESCE(?, payment_id)) ORDER BY status LIMIT 1`, kind, sourceId, amount, day, paymentId ?? null)
+  requireThat(!held, `Refund ${held?.id} (${held?.status}) already records money returned from this source. Read it before deciding.`, 409)
+}
+
 /** Says which bill already holds a supplier's reference, whatever its capitals. A reversed bill keeps its own. */
 export async function heldBill(db: D1Database, vendorId: string, reference: string): Promise<string | null> {
   const held = await one(db, "SELECT id, status FROM pt_bills WHERE vendor_id = ? AND lower(reference) = lower(?) ORDER BY status = 'void' LIMIT 1", vendorId, reference)

@@ -139,8 +139,8 @@ const sendInvoice: Command = { need: 'record', async run(c, b) {
 
 const pauseReminders: Command = { need: 'record', async run(c, b) {
   const inv = await invoice(c.db, text(b.id, 'Invoice'))
-  const paused = b.paused === true || b.paused === 'true'
-  await run(c.db, [authority(c.actor, 'record'), q('UPDATE pt_invoices SET reminders_paused = ? WHERE id = ?', paused ? 1 : 0, inv.id), changed(), audit(who(c.actor), paused ? 'invoice.reminders-paused' : 'invoice.reminders-resumed', 'invoice', inv.id)])
+  const paused = b.paused === true || b.paused === 'true', reason = optionalText(b.reason, 'Reason', 300)
+  await run(c.db, [authority(c.actor, 'record'), q('UPDATE pt_invoices SET reminders_paused = ? WHERE id = ?', paused ? 1 : 0, inv.id), changed(), audit(who(c.actor), paused ? 'invoice.reminders-paused' : 'invoice.reminders-resumed', 'invoice', inv.id, reason ? { reason } : {})])
   return invoice(c.db, inv.id)
 } }
 

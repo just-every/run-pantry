@@ -9,6 +9,14 @@ const API = 'https://api.stripe.com/v1'
  *  account's own default version (new accounts start on the newest) never changes a request. */
 export const STRIPE_VERSION = '2026-09-30.endive'
 
+/** Stripe answered and refused. `http` tells a refusal of the request from a failure whose effect is unknown. */
+export class StripeRefusal extends Fault {
+  constructor(public http: number) {
+    // Provider diagnostics may echo the submitted credential. Keep only status.
+    super(http === 401 || http === 403 ? 400 : 502, `Stripe refused the request (HTTP ${http}); check the key and its permissions in Stripe`)
+  }
+}
+
 /** Stripe's bracketed form encoding for nested objects and lists. */
 export function form(value: Data, prefix = '', out = new URLSearchParams()) {
   for (const [k, v] of Object.entries(value)) {
@@ -30,8 +38,7 @@ export async function stripeCall(key: string, method: 'GET' | 'POST' | 'DELETE',
     throw new Fault(502, 'Pantry could not reach Stripe; try again in a minute')
   }
   const value = await response.json().catch(() => ({})) as Data
-  // Provider diagnostics may echo the submitted credential. Keep only status.
-  if (!response.ok) throw new Fault(response.status === 401 || response.status === 403 ? 400 : 502, `Stripe refused the request (HTTP ${response.status}); check the key and its permissions in Stripe`)
+  if (!response.ok) throw new StripeRefusal(response.status)
   return value
 }
 
