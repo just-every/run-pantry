@@ -310,7 +310,7 @@ async function restricted(t) {
   await adopt(heldPolicy())
   const pending = error(await post('pending')).approval
   await adopt(limited)
-  assert.equal((await decide(h, pending.id)).code, 'approval_evidence_changed')
+  assert.equal((await decide(h, pending.id)).code, 'policy_blocked')
   for (const key of ['first', 'fresh']) assert.equal(error(await post(key)).code, 'policy_blocked')
   await adopt(autonomousPolicy(), { paused: true })
   assert.equal(error(await post('paused')).code, 'agents_paused')

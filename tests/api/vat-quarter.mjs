@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { autonomousPolicy, accessToken } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { businessInstallation } from './business-installation.mjs'
 import { approvalPolicy, decide, error } from './close-routine.mjs'
+import { heldWaits } from './held-waits.mjs'
 
 const relayUrl = 'https://relay.example.test/send'
 
@@ -237,4 +238,12 @@ export async function invoiceSending(t) {
   assert.equal((await ask('invoice.send', { invoiceId: more.id, idempotency_key: 'stopped' })).status, 401)
   assert.equal(relayed.length, count + 1)
   assert.ok(answers.every(a => !a.includes('@customer.example')), 'no customer address reaches the agent')
+
+  // Held for the owner, an invoice still goes once, and a shop's sale is still booked once, when the yes
+  // comes late. Neither happens after its wait. This needs the source entry's test clock, on a company of its own.
+  const outbox = []
+  const later = await studio({ after: cleanup => t.after(cleanup) }, { legalName: 'Dockside Studio Ltd', currency: 'EUR', taxMethod: 'accrual',
+    bindings: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl },
+    async outbound(request) { outbox.push(await request.json()); return accept() } })
+  await heldWaits(later, outbox)
 }

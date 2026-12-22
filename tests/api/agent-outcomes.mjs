@@ -3,8 +3,6 @@ import assert from 'node:assert/strict'
 // Public facts stay empty even when the owner sees a nonzero measure.
 export const incompleteFacts = {}
 export const revokedApproval = { status: 200, code: 'approval_authority_lost' }
-export const changedConsent = 'approval_authority_lost'
-export const replacedPolicy = 'approval_authority_lost'
 
 // A read or a hold goes ahead without arguments the tool does not declare, and
 // says so in every place the caller may look. Require that exact notice, then

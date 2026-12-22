@@ -1,4 +1,4 @@
-import { incompleteFacts, noticed, revokedApproval, changedConsent, replacedPolicy } from './agent-outcomes.mjs'
+import { incompleteFacts, noticed, revokedApproval } from './agent-outcomes.mjs'
 import { measured } from './agent-evidence.mjs'
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
@@ -82,14 +82,16 @@ export async function agingAuthority(t) {
   assert.equal(retry.value.result.structuredContent.overdue, 1495)
   refused(await replay(approved, grant, { asOf: '2026-09-29' }), 'invalid_arguments')
   refused(await replay(approved, await accessToken(company, { scope: 'close:packet' })), 'insufficient_scope')
-  refused(await replay(approved, await accessToken(company, { scope, consent: 'unrelated' })), changedConsent)
+  // A later bearer carries a consent of its own and collects the same approved read.
+  assert.deepEqual((await replay(approved, await accessToken(company, { scope, consent: 'later' }))).value.result.structuredContent,
+    retry.value.result.structuredContent)
   await receipt(args.asOf, '1', second)
   refused(await replay(approved), 'approval_evidence_changed')
   const waiting = await hold()
   const mark = await audit()
   await adopt({ ...autonomousPolicy(), rules: [block] })
-  assert.equal((await decide(h, waiting, 'approve')).code, 'approval_evidence_changed')
-  refused(await replay(approved), replacedPolicy)
+  assert.equal((await decide(h, waiting, 'approve')).code, 'policy_blocked')
+  refused(await replay(approved), 'policy_blocked')
   await adopt(autonomousPolicy(), { paused: true })
   refused(await call(args), 'agents_paused')
   await adopt(approvalPolicy())

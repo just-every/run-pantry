@@ -1,4 +1,4 @@
-import { incompleteFacts, noticed, revokedApproval, changedConsent, replacedPolicy } from './agent-outcomes.mjs'
+import { incompleteFacts, noticed, revokedApproval } from './agent-outcomes.mjs'
 import { measured } from './agent-evidence.mjs'
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
@@ -108,7 +108,9 @@ export async function payableDecisions(t) {
   assert.equal((await replay(approved)).value.result.structuredContent.overdue, 4576)
   refused(await replay(approved, grant, { asOf: '2026-09-29' }), 'invalid_arguments')
   refused(await replay(approved, await accessToken(company, { scope: invoiceScope })), 'insufficient_scope')
-  refused(await replay(approved, await accessToken(company, { scope, consent: 'unrelated' })), changedConsent)
+  // A later bearer carries a consent of its own and collects the same approved read.
+  assert.deepEqual((await replay(approved, await accessToken(company, { scope, consent: 'later' }))).value.result.structuredContent,
+    (await replay(approved)).value.result.structuredContent)
   const second = await accessToken({ ...company, agentId: 'another-manager' }, { scope })
   refused(await replay(approved, second), 'invalid_arguments')
   refused(await mcp('tools/call', { name: receivables, arguments: args, requestState: approved.value.result.requestState }),
@@ -119,8 +121,8 @@ export async function payableDecisions(t) {
   const pending = await hold()
   const before = await activity()
   await adopt({ ...autonomousPolicy(), rules: [{ id: 'block', class: 'standard', do: 'blocked' }] })
-  assert.equal((await decide(h, pending, 'approve')).code, 'approval_evidence_changed')
-  refused(await replay(approved), replacedPolicy)
+  assert.equal((await decide(h, pending, 'approve')).code, 'policy_blocked')
+  refused(await replay(approved), 'policy_blocked')
   await adopt(autonomousPolicy(), { paused: true })
   refused(await call(args), 'agents_paused')
   await adopt(approvalPolicy())
