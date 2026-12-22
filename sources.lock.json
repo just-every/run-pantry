@@ -89,7 +89,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "347b3c7dc77c6264b6d426fa813be148882d2652fa1ccc618688b30107e9aea2",
+      "sha256": "829d992b11a69f62d75497a0aacda872167135fd191a1376a1d6f89df7ceaf5a",
       "executable": false
     },
     "ADAPTING.md": {
@@ -97,7 +97,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "f0600e9d347c68f72cddaaf7b570f30c8d2cd16294bad6163fdd01d8a91a6fc6",
+      "sha256": "0eb7b9b3ef51fbc0ae02f59b11ac6ab96ebc3c2d3b32df33b1353f30124ce537",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -109,7 +109,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "d2485b2b6a3abfd0e5406cfb41f6fbe6e2e5e1f33905c2a2bde0a20cc3889b66",
+      "sha256": "1573e9360fcf3c983b3296386a797aa1871f693bdf81e73fbadb5d7a4a224541",
       "executable": false
     },
     "base-copies.json": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a39c633cdb962baed05fec635c559fb12624ab90918d297055035213bc1c79a8",
+      "sha256": "26b3aab8d690420e34f04941019d23420b9ae0afb02f8647788a759036f185cd",
       "executable": false
     },
     "DEMO.md": {
@@ -149,11 +149,11 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "6900af264a1a7a8086686c0aa034efb3a184f788c6c6f8d4ab79e5ca38b93a0c",
+      "sha256": "731fda5c749bb611334eb281603973a93ff449314b733ded6601f662c8e7b205",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "efc9a2e8549a54daab0c739a813b654436b4da4a26fcfea653042897c54ef136",
+      "sha256": "d6b85602830d458a2d09f01fa7b6501a2cc823cae6ee5b1e276d2cc236f3e7bb",
       "executable": false
     },
     "docs/backup.md": {
@@ -169,7 +169,7 @@
       "executable": false
     },
     "docs/close.md": {
-      "sha256": "95c870fb2425dfaaf127323380dd54245e589edc4647b555db0a7b3161bdf189",
+      "sha256": "7d117861b1cf882b6648a490823e211ff99553f9d02ac638b8aad31f81a36588",
       "executable": false
     },
     "docs/connections.md": {
@@ -1405,7 +1405,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "d1945b6a9cdb9baa7af1517398d1e25fe2bce290f179e021394130ad5d192b24",
+      "sha256": "8c2a3322fc02e2f76eae4dbb7884643598e2ff614dd0988e67c8829eb0c0d6e5",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -4768,12 +4768,16 @@
       "sha256": "259299e487346597f06f6d0a5e341b384d4e354b799990afb7cae2a274b3d2c4",
       "executable": false
     },
+    "src/pantry/agent-door/close-stops.ts": {
+      "sha256": "64f4550c34ab86839ae2462bc85b2e58be907b1305bd627a656e3db90cac2eed",
+      "executable": false
+    },
     "src/pantry/agent-door/closing.ts": {
-      "sha256": "bdecc0c676821d929a7d7c77d264ef65efc3a4d8ff9d66d742ebaa20d0342d1c",
+      "sha256": "951f800fcf891dd6202312eaf8a2cdde482053a611bcecf4ec3b6e786873e320",
       "executable": false
     },
     "src/pantry/agent-door/index.ts": {
-      "sha256": "30f44873054d0068cf1bde3412443d536d6e6beb874bc626a0cfeefb634ea31a",
+      "sha256": "4552de88ac771f671bff5357de033fb2603d8c4a655ccb61b2726534c3838585",
       "executable": false
     },
     "src/pantry/agent-door/investigation.ts": {
@@ -4797,7 +4801,7 @@
       "executable": false
     },
     "src/pantry/agent-door/recording.ts": {
-      "sha256": "7bbb2b923bc2f4e9c15a0d1748d289dadf99efd2477ea91e83b0bd6dc812950f",
+      "sha256": "dacb0880413468fc41519c3ce696c0a10138474c8fdca0fbf2e7509155ef4edc",
       "executable": false
     },
     "src/pantry/agent-door/setup-status.ts": {
@@ -5013,7 +5017,7 @@
       "executable": false
     },
     "src/pantry/contacts.ts": {
-      "sha256": "d0ffa69659c7fa7ac24c3abd2af411d0751454d2f5d61e0fc887997ec52bb5af",
+      "sha256": "ec5593a6909db3a96ad7de0f27f90cb22fbd7f8eea2446a2df18879f5ddfd08a",
       "executable": false
     },
     "src/pantry/context.ts": {
@@ -5801,7 +5805,7 @@
       "executable": false
     },
     "src/pantry/payables.ts": {
-      "sha256": "8cadede544f034fe067590f89534d508cd61d4b6ed8396ab430027f684edf3b5",
+      "sha256": "59b257459b7f36ac4e91be4527feb27787b492e7f2daa18fe57d0b4c5fff604c",
       "executable": false
     },
     "src/pantry/payment-notices.ts": {
@@ -5949,7 +5953,7 @@
       "executable": false
     },
     "src/pantry/receipts/document-intake.ts": {
-      "sha256": "23ed95f823af4c7141618c3d49fa70a8cab9c34bfe9959610bc644a02080d823",
+      "sha256": "d6c1b40c73c75161cc7d0c1d760d5abfa9d0162a9c12bbab295284b87ea4eb8c",
       "executable": false
     },
     "src/pantry/receipts/draft-approval.ts": {
@@ -7605,11 +7609,11 @@
       "executable": false
     },
     "tests/api/bookkeeping-fixtures.mjs": {
-      "sha256": "ac8cb6d043f23ff9fa316ad49399f326643b4724f32e694c7bac2047381835e0",
+      "sha256": "97e50f269579a7060d7b3d2d1c15af0fb82458f2fdafc33c82ddac7dde3b25cb",
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "88c5c3f5946cc1313a5a5eb598670cdff8061bf61e51803f0f8a0582acbeb2c0",
+      "sha256": "eb9a67bff8ed9149ee15e99156ec8f245200c1382084b560f3677e17ec6884a1",
       "executable": false
     },
     "tests/api/business-installation.mjs": {
@@ -7645,7 +7649,7 @@
       "executable": false
     },
     "tests/api/close-routine.mjs": {
-      "sha256": "bb0d8af7a60a061c04543358f72a0f1b2cb6b713bc8161d1bee0684c8bccc4d2",
+      "sha256": "275d61ed5434817ed4fa56e581b64fc7c2dfc1c52369d0441eceaf54b139c351",
       "executable": false
     },
     "tests/api/close.test.mjs": {
@@ -7846,6 +7850,14 @@
     },
     "tests/api/month-close-journey.mjs": {
       "sha256": "972073e83fd687152a7f8d48d6df834a1f5d3637eb94c7927950043b7dcac7c3",
+      "executable": false
+    },
+    "tests/api/month-end-company.mjs": {
+      "sha256": "4c82d040672996e56632b0e71d96c6614a6ad3540850906a852de7a695d8d24c",
+      "executable": false
+    },
+    "tests/api/month-end-week.mjs": {
+      "sha256": "867c3f625df7f656462ed3e245266d8f31ef0c9080286e7e6883502677996f0f",
       "executable": false
     },
     "tests/api/move-in.test.mjs": {

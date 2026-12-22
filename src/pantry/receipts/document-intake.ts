@@ -9,10 +9,11 @@ import { documentMatch, type Fingerprint } from './fingerprints'
 import { duplicateDetails } from './duplicates'
 import { readable, readWith } from './intake'
 
-export async function documentCaptureStatements(c: Context, id: string, input: NewDocument): Promise<Sql[]> {
-  const bill = input.linkedKind === 'bill' ? await one(c.db, 'SELECT c.name, b.reference, b.bill_date, b.total_cents FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE b.id = ?', input.linkedId) : null
-  const reading = bill ? null : (await readWith(c.db, c.env, readable(input))).reading
-  const f: Fingerprint = { vendor: bill?.name ?? reading?.vendor ?? null, invoiceNumber: bill?.reference ?? reading?.invoiceNumber ?? null, date: bill?.bill_date ?? reading?.date ?? null, total: bill?.total_cents ?? reading?.total ?? null }
+/** `known` holds the facts of a record filed in this same batch, so its document needs no lookup or reading. */
+export async function documentCaptureStatements(c: Context, id: string, input: NewDocument, known?: Fingerprint): Promise<Sql[]> {
+  const bill = !known && input.linkedKind === 'bill' ? await one(c.db, 'SELECT c.name, b.reference, b.bill_date, b.total_cents FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE b.id = ?', input.linkedId) : null
+  const reading = known || bill ? null : (await readWith(c.db, c.env, readable(input))).reading
+  const f: Fingerprint = known ?? { vendor: bill?.name ?? reading?.vendor ?? null, invoiceNumber: bill?.reference ?? reading?.invoiceNumber ?? null, date: bill?.bill_date ?? reading?.date ?? null, total: bill?.total_cents ?? reading?.total ?? null }
   const match = documentMatch([id], f)
   return [
     q('UPDATE pt_documents SET capture_vendor = ?, capture_invoice_number = ?, capture_date = ?, capture_total_cents = ?, requested_linked_kind = linked_kind, requested_linked_id = linked_id WHERE id = ?', f.vendor, f.invoiceNumber ?? null, f.date, f.total, id),

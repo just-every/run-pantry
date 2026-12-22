@@ -219,6 +219,21 @@ To rehearse the switch in disposable CAD books, build each version separately wi
 
 The separate rollback across the paired authority upgrade has additional limits. Keep imports paused. Isolate affected reads, direct calls, queues, retries and events outside the old Worker even under Stop. Pause jobs, reconcile each hold against the books, retire affected links, tokens and consents and verify denial. Drain requests and freeze writers. [Back up the database](/docs/backup), documents, configuration, keys and erasure journal together. Apply 0133 then 0134 once with all old writers stopped. Install the frozen rer 0.2.262 pair. An unbound hold closes. Treat an unfinished execution as uncertain and never replay it. To undo, repeat isolation and backup, then run signed v0.3.18 with its frozen dependencies on the retained stores for native inspection only. Keep both migrations, authority history, erasures, audit, usage, receipts, decisions and revocations. Keep affected access and writers closed until the fixed pair is verified.
 
+## Keep supplier bills and close the month
+
+A signed bookkeeper can take a month from its supplier bills to the lock. Grant `bills:record` and `bill-payments:record` for this work. Existing agents keep their current access until you add them.
+
+1. Call `pantry.bill.record` with the supplier's name as it appears in Pantry, the reference, both dates, the lines and the document as `source`. A cost that belongs to a later month goes to an asset account such as prepaid expenses.
+2. If the answer is `awaiting-owner`, one of your approval rules covers the bill. Approve and post it in **Sales & bills**. Pantry sends no alert for it, so the agent should tell you.
+3. After a bill has been paid outside Pantry, call `pantry.bill.payment.record` with the `billId`, the account it was paid from, the date, amount and reference. This moves no money.
+4. For a card or bank cost without a bill, include the receipt as `source` in `pantry.journal.record`. An `evidence` answer of `duplicate` means Pantry already holds the same document elsewhere, so a person should review it in **Documents**.
+5. Read `stops` in `pantry.close.inspect`. Each stop names the check, its open items, who can clear it and how. Dates and amounts appear with `journals:read`, `statements:read` or `bank-lines:read`. The agent should ask you about a bank line nothing explains.
+6. Call `pantry.period.lock` once `stops` is empty. Before then it answers `close_not_ready` and lists the checks that remain.
+
+A document can be up to about 700 KB in a signed call. Add a larger one in Pantry. You add new suppliers, reverse a bill or its payment and record why a receipt is missing.
+
+To withdraw this access, revoke the two grants in the Business. Recorded bills stay in the books.
+
 ## Give your agent a proposal token
 
 The owner opens **Settings → Agent access**, enters a name and chooses **Create agent token**. The token is shown once: copy it into your agent's settings straight away. Pantry keeps only its hash, and you can deactivate the agent at any time.

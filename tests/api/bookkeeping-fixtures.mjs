@@ -39,6 +39,7 @@ export default async function prepare({ request, cookie, origin }) {
   await command('proposal.decide', { id: packet.id, revision: packet.revision, delegatePacket: true })
   await command('agent.deactivate', { id: preparer.id })
   const customer = await command('contact.save', { name: 'Customer ' + index, kind: 'customer' })
+  const supplier = await command('contact.save', { name: 'Supplier ' + index, kind: 'vendor' })
   const issue = async creditFor => {
     const draft = await command('invoice.save-draft', {
       customerId: customer.id, issueDate: '2026-10-01', ...(creditFor ? { kind: 'credit', creditFor } : {}),
@@ -52,5 +53,5 @@ export default async function prepare({ request, cookie, origin }) {
     bankAccountId: bank.id, allocations: [{ targetId: paid.id, amount: '10' }] })
   const credit = await issue(paid.id), sale = await issue()
   const period = new Date(Date.UTC(2024, index, 1)).toISOString().slice(0, 7)
-  return { values: { books: { bank: bank.id, fee: acct['6400'], expense: acct['6200'], sale: sale.id, credit: credit.id, period, routinePeriod, packetId: packet.id } } }
+  return { values: { books: { bank: bank.id, fee: acct['6400'], expense: acct['6200'], sale: sale.id, credit: credit.id, supplier: supplier.name, period, routinePeriod, packetId: packet.id } } }
 }

@@ -9,6 +9,7 @@ import { customerProfile } from './customer-profile'
 import { selectedTemplate } from './invoice-templates'
 import { documentStatements as stageDocument, type NewDocument } from './documents'
 import { documentCaptureStatements, decideDocumentDuplicate } from './receipts/document-intake'
+import type { Fingerprint } from './receipts/fingerprints'
 
 export async function contact(db: D1Database, id: string, kind?: 'customer' | 'vendor') {
   const row = await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', id)
@@ -64,11 +65,24 @@ export async function documentInsert(c: { actor: any }, input: NewDocument) {
   return stageDocument(c.actor.email, input)
 }
 
-export async function documentStatements(c: Context, b: Record<string, any>) {
+function documentBytes(b: Record<string, any>) {
   const name = text(b.name, 'File name', 200), mediaType = text(b.mediaType, 'File type', 100)
   requireThat(MEDIA.test(mediaType), 'Upload a PDF, image, text, CSV or OFX file')
   requireThat(typeof b.base64 === 'string' && /^[A-Za-z0-9+/]+=*$/.test(b.base64), 'File content is missing')
-  const bytes = Uint8Array.from(atob(b.base64), ch => ch.charCodeAt(0))
+  return { name, mediaType, bytes: Uint8Array.from(atob(b.base64), ch => ch.charCodeAt(0)) }
+}
+
+/** The source document of a bill or entry written earlier in the same batch.
+ * A file Pantry already keeps for another record stays unlinked, as in every other upload. */
+export async function sourceDocument(c: Context, b: Record<string, any>, linkedKind: 'bill' | 'journal', linkedId: string, facts: Fingerprint) {
+  const input = { ...documentBytes(b), linkedKind, linkedId }
+  const doc = await documentInsert(c, input)
+  return [...doc.statements, ...await documentCaptureStatements(c, doc.id, input, facts),
+    audit(who(c.actor), 'document.upload', 'document', doc.id, { name: input.name, sha256: doc.sha256, linkedKind, linkedId })]
+}
+
+export async function documentStatements(c: Context, b: Record<string, any>) {
+  const { name, mediaType, bytes } = documentBytes(b)
   const linkedKind = optionalText(b.linkedKind, 'Linked record') || 'none'
   requireThat(LINKABLE.includes(linkedKind), 'Documents attach to a bill, invoice, journal, payment or statement')
   const linkedId = linkedKind === 'none' ? null : text(b.linkedId, 'Linked record')

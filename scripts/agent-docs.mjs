@@ -40,10 +40,13 @@ proposal tokens and sibling credentials keep their separate permissions.
    \`pantry.statement.import\` for evidence only. Read the statement with
    \`statements:read\` and add \`bank-lines:read\` and \`journals:read\` to see
    the line and posting IDs. Match those IDs and add only missing items.
+   [Record supplier bills](/docs/agent-work#keep-supplier-bills-and-close-the-month)
+   and their completed payments with the document each came from.
 3. Check differences before completing reconciliation. To correct the
    books, read the newest-first chain with \`reconciliations:read\`, undo the
    affected proofs and then undo the match. A linked reversal retains the
-   original. A lock stops changes to that period.
+   original. Read \`stops\` from \`pantry.close.inspect\` for each item that
+   holds the month open and who can clear it. A lock stops changes to that period.
 4. Trace \`net-income\` with \`pantry.report.inspect\` on cash and accrual
    bases. Follow the [invoice evidence](/docs/agent-work) with separate
    grants for each destination. Only the explicit \`investigations:read\`

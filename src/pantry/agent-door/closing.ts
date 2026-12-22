@@ -1,6 +1,8 @@
 import { closeCommands, closeState, packetFindings, recordRoutine, routinePlan } from '../close'
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { closeStops, stopCount } from './close-stops'
 import { id, month, readTool, reason, schema, writeTool, type Dispatch } from './tools'
 
 const routineScopes = (granted: readonly string[]) =>
@@ -10,7 +12,7 @@ export function closingTools(dispatch: Dispatch) {
   return [
     readTool({
       name: 'close.inspect', scope: 'close:read', clause: 'PAN-13', title: 'Inspect a month',
-      description: 'Read the close checks and task revisions for YYYY-MM. Review pending proposals affecting this month, earlier balances or unknown periods before locking.',
+      description: 'Read the close checks and task revisions for YYYY-MM. stops lists each open item, who can clear it and how. Amounts are minor units and need journals:read, statements:read or bank-lines:read. Review pending proposals affecting this month, earlier balances or unknown periods before locking.',
       input: schema({ period: month }),
     }, async (b, { db, scopes }) => {
       const s = await closeState(db, b.period)
@@ -22,7 +24,8 @@ export function closingTools(dispatch: Dispatch) {
           entries: routine.entries, priorEntries: routine.priorEntries } } : {}),
       }))
       const citations = tasks.reduce((n: number, t: Data) => n + (t.routine ? t.routine.entries.length + t.routine.priorEntries.length : 0), 0)
-      return { result: { status: s.status, ready: s.ready, checks, tasks }, count: checks.length + tasks.length + citations }
+      const stops = await closeStops(db, s, scopes)
+      return { result: { status: s.status, ready: s.ready, stops, checks, tasks }, count: checks.length + tasks.length + citations + stopCount(stops) }
     }),
     writeTool(dispatch, {
       name: 'close.prepare', scope: 'close:prepare', clause: 'PAN-13', title: 'Prepare a month checklist',
@@ -83,6 +86,12 @@ export function closingTools(dispatch: Dispatch) {
       input: schema({ period: month }), financial: true, command: closeCommands['period.lock'],
       async inspect(db, b) {
         const state = await closeState(db, b.period)
+        if (state.status === 'open' && !state.ready) {
+          const waiting = state.checks.filter((c: Data) => !c.ok).map((c: Data) => c.title)
+          if (!state.tasks.length || state.tasks.some((t: Data) => t.status !== 'done')) waiting.push('Review tasks done')
+          throw new ToolRefusal('close_not_ready', b.period + ' is not ready to lock.',
+            { next: 'Not yet: ' + waiting.join('; ') + '. pantry.close.inspect lists each open item and who can clear it.' })
+        }
         const entries = await all(db, `SELECT e.id,e.revision,sum(l.debit_cents) AS amount FROM pt_journal_entries e
           JOIN pt_journal_lines l ON l.entry_id=e.id WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ?
           GROUP BY e.id ORDER BY e.id`, state.start, state.end)
