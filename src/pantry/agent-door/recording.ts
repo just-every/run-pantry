@@ -3,7 +3,7 @@ import { cents, date, requireThat, text, uid, type Data } from '../core'
 import { assertOpen, audit, one, run } from '../db'
 import { invoice } from '../invoices'
 import { balanced, entry, entryStatements, journalCommands, parseLines } from '../journal'
-import { payableCommands } from '../payables'
+import { currencyDocument, moneyOf, settle, settledNote, settledStatements, settlementFence, type Settled } from '../currency/foreign'
 import { newJournal, newPayment, newRefund, newReversal } from '../repeats'
 import { payoutEntry } from '../processor-payouts/accounts'
 import { recordedRefund } from '../refunds/recorded'
@@ -11,6 +11,8 @@ import { refundSource } from '../refunds/store'
 import { bookedLike, bookedTwice } from '../stripe-clearing/lookalikes'
 import { followBooked } from '../stripe-clearing/recorded'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { foreignMoney, foreignWords } from './currency'
+import { foreignPayment, recordSettlement, settledReceipt } from './settlement'
 import { evidence, source, sourced, sourceStatements } from './source-document'
 import { amount, day, id, reason, schema, writeTool, type Dispatch } from './tools'
 
@@ -20,7 +22,6 @@ async function repeatsCardSale(db: D1Database, journalId: string) {
   return twice.length ? { looksBookedFromStripe: { items: twice.map(i => ({ id: i.id, date: i.date, amount: i.amount })), journalId,
     next: 'Recorded. Pantry already booked a Stripe item that looks like this money. If they are one, say so with pantry.card_sales.decide: itemId, and sameAs with this journalId. If not, use separateFrom. Without that tool, ask the owner to answer under Online payments.' } } : {}
 }
-const answered = ({ id, looksBookedFromStripe }: Data) => ({ id, ...(looksBookedFromStripe ? { looksBookedFromStripe } : {}) })
 
 /** Refuses once to type in what Pantry booked from Stripe. `separateFrom` says it is other money. */
 async function newFromStripe(db: D1Database, b: Data) {
@@ -34,17 +35,23 @@ export function recordingTools(dispatch: Dispatch) {
   return [
     writeTool(dispatch, {
       name: 'receipt.record', scope: 'receipts:record', clause: 'PAN-06', title: 'Record an outside receipt',
-      description: 'Apply money already received to one issued invoice. Supply the bank account, date, decimal amount and evidence reference. No collection or send. looksBookedFromStripe in the answer names a card payment Pantry already booked for the same amount: say with pantry.card_sales.decide whether it is this one.',
-      input: schema({ invoiceId: id, bankAccountId: id, date: day, amount, reference: { ...reason, maxLength: 80 } }),
-      financial: true, resource: { kind: 'payment', scope: 'payments:read' }, receipt: answered,
-      command: { need: payableCommands['payment.record'].need, async run(c, b) {
-        const { id } = await payableCommands['payment.record'].run(c, b)
+      description: 'Apply money already received to one issued invoice. Supply the bank account, date, decimal amount and evidence reference. No collection or send. looksBookedFromStripe in the answer names a card payment Pantry already booked for the same amount: say with pantry.card_sales.decide whether it is this one.' + foreignWords,
+      input: schema({ invoiceId: id, bankAccountId: id, date: day, reference: { ...reason, maxLength: 80 },
+        ...foreignMoney('What arrived in the bank for this invoice', 'What the bank kept before the money arrived, so it is not in amount, and the expense account for it') },
+      ['invoiceId', 'bankAccountId', 'date', 'reference']),
+      financial: true, resource: { kind: 'payment', scope: 'payments:read' },
+      receipt: ({ looksBookedFromStripe, ...row }) => ({ ...settledReceipt(row), ...(looksBookedFromStripe ? { looksBookedFromStripe } : {}) }),
+      command: { need: recordSettlement.need, async run(c, b) {
+        const row = await recordSettlement.run(c, b)
         // A receipt that carries a card payment's ID is that payment, also when Pantry booked it first.
         await followBooked(c.db)
-        return { id,...await repeatsCardSale(c.db, (await one(c.db, 'SELECT journal_id FROM pt_payments WHERE id=?', id))!.journal_id) }
+        return { id: row.id, exchange: row.exchange, ...await repeatsCardSale(c.db, (await one(c.db, 'SELECT journal_id FROM pt_payments WHERE id=?', row.id))!.journal_id) }
       } },
       async inspect(db, b) {
         const sale = await invoice(db, b.invoiceId)
+        requireThat(sale.kind === 'invoice' && sale.status === 'issued', 'Invoice unavailable', 409)
+        const exchanged = await foreignPayment(db, 'invoice', sale, b)
+        if (exchanged) return exchanged
         const value = cents(b.amount, 'Receipt')
         const body = { ...b, direction: 'received', contactId: sale.customer_id, allocations: [{ targetId: sale.id, amount: b.amount }] }
         await newPayment(db, body)
@@ -72,29 +79,34 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'refund.record', scope: 'refunds:record', clause: 'PAN-06', title: 'Record an outside credit refund',
-      description: 'Record a refund someone already paid outside Pantry against an issued credit. Moves no money. To return a card payment use pantry.refund.send instead, never both.',
-      input: schema({ creditId: id, bankAccountId: id, amount, date: day, reason }),
-      financial: true, resource: { kind: 'refund', scope: 'refunds:read' }, receipt: answered,
+      description: 'Record a refund someone already paid outside Pantry against an issued credit. Moves no money. To return a card payment use pantry.refund.send instead, never both.' + foreignWords,
+      input: schema({ creditId: id, bankAccountId: id, date: day, reason,
+        ...foreignMoney('What left the bank for this refund', 'The part of amount the bank kept as its own fee, and the expense account for it') }, ['creditId', 'bankAccountId', 'date', 'reason']),
+      financial: true, resource: { kind: 'refund', scope: 'refunds:read' },
+      receipt: ({ looksBookedFromStripe, ...row }) => ({ ...settledReceipt(row), ...(looksBookedFromStripe ? { looksBookedFromStripe } : {}) }),
       async inspect(db, b) {
-        const { row, available } = await refundSource(db, 'credit', b.creditId)
-        const value = cents(b.amount, 'Refund'), when = date(b.date)
+        const { row, available } = await refundSource(db, 'credit', b.creditId), doc = await currencyDocument(db, 'invoice', row.id), when = date(b.date)
+        requireThat(doc || (b.amount !== undefined && !b.foreignAmount && !b.rate && !b.fee && !b.exchangeAccountId), 'This item is in the book currency. Give amount only', 409)
+        const exchange = doc && await settle(db, 'out', when, [{ doc, native: row }], moneyOf(b)), value = exchange ? exchange.home : cents(b.amount, 'Refund')
         requireThat(value <= available && when >= row.issue_date, 'Credit unavailable', 409)
         requireThat(await one(db, `SELECT 1 FROM pt_bank_accounts b JOIN pt_accounts a ON a.id=b.account_id
           WHERE b.id=? AND a.active=1 AND a.type='asset'`, b.bankAccountId), 'Choose an active bank')
         await newRefund(db, 'credit', row.id, value, when)
         await assertOpen(db, when)
-        return { count: 1, value, source: [row.revision, available],
-          description: 'Outside refund of ' + row.number + ' on ' + when + ' from ' + b.bankAccountId + ' · ' + b.reason,
-          body: { credit: row, amount_cents: value, refund_date: when, customer_id: row.customer_id,
+        return { count: 1, value: exchange ? exchange.bank : value, source: [row.revision, available, exchange?.foreign, exchange?.bank],
+          description: 'Outside refund of ' + row.number + ' on ' + when + ' from ' + b.bankAccountId + ' · ' + b.reason + (exchange ? ' · ' + settledNote(exchange) : ''),
+          body: { exchange, credit: row, amount_cents: value, refund_date: when, customer_id: row.customer_id,
             bank_account_id: b.bankAccountId, reason: text(b.reason, 'Reason') } }
       },
       command: { need: 'post', async run({ actor, db }, b) {
+        const s = b.exchange as Settled | null, by = who(actor)
         const refund = await recordedRefund(db, actor, { source: { kind: 'credit', id: b.credit.id }, customerId: b.customer_id, invoiceId: b.credit.credit_for,
-          amount: b.amount_cents, date: b.refund_date, bankAccountId: b.bank_account_id, reason: b.reason })
-        await run(db, [authority(actor, 'post'), ...refund.statements])
+          amount: b.amount_cents, date: b.refund_date, bankAccountId: b.bank_account_id, reason: b.reason, exchange: s ? { bank: s.bank, lines: s.lines } : undefined })
+        await run(db, [authority(actor, 'post'), ...(s ? [...await settlementFence(db, [b.credit.id]), ...s.rate.statements(by)] : []),
+          ...refund.statements, ...(s ? settledStatements(by, s, { kind: 'customer-refund', id: refund.id }, b.refund_date) : [])])
         // Where the card payment is known to be this invoice's receipt, its refund is this one.
         await followBooked(db)
-        return { id: refund.id, ...await repeatsCardSale(db, refund.journalId) }
+        return { id: refund.id, exchange: s, ...await repeatsCardSale(db, refund.journalId) }
       } },
     }),
     writeTool(dispatch, {

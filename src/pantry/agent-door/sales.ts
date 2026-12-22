@@ -1,7 +1,8 @@
 // Sales the company already agreed. Issuing records the sale in the books and
 // sending emails it to the customer. Neither collects money.
-import { authority } from '../access'
+import { authority, who } from '../access'
 import type { Command } from '../context'
+import { bookCurrency, convertDocument, creditTerms, currencyDocument, decimal, documentCurrency, foreignCurrency, foreignResult, noteFor, settlementEvent, settlementFence, taxRounding, withNote, type Rate } from '../currency/foreign'
 import { requireThat, type Data } from '../core'
 import { assertOpen, one, run } from '../db'
 import { agentSendable, invoiceStanding, mailUnavailable, sendInvoiceOnce } from '../delivery'
@@ -10,6 +11,7 @@ import { invoice, parseInvoice } from '../invoices'
 import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
 import { invoiceDelivered, remindersOf } from '../outside-delivery'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { currencyCode, rateInput } from './currency'
 import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 const saleLines = { type: 'array', minItems: 1, maxItems: 100, items: schema({
@@ -17,11 +19,22 @@ const saleLines = { type: 'array', minItems: 1, maxItems: 100, items: schema({
 }, ['description', 'rate', 'accountId', 'taxCode']) }
 const taxWords = 'Each line needs an income account and a tax decision: a taxCode ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. With VAT or GST use a code for zero-rated, exempt and reverse-charge sales too, so the period report counts them.'
 
-const issueSale: Command = { need: 'post', async run(c, b) {
-  const prepared = await prepareInvoice(c, { ...b, post: true })
-  await run(c.db, [authority(c.actor, 'post'), ...prepared.statements])
-  return invoice(c.db, prepared.id)
+const issueSale: Command = { need: 'post', async run(c, { foreign, taxes, rounding, terms, ...b }) {
+  const prepared = await prepareInvoice(c, { ...b, post: true }, taxes && { charged: taxes, rounding }), by = who(c.actor)
+  await run(c.db, [authority(c.actor, 'post'), ...(terms ? await settlementFence(c.db, [b.creditFor]) : []), ...prepared.statements,
+    ...(foreign ? documentCurrency(by, 'invoice', prepared.id, b.customerId, foreign.home, foreign.of) : []),
+    ...(terms?.applied ? [settlementEvent(by, { target: b.creditFor, sourceKind: 'credit', source: prepared.id, day: b.issueDate, currency: foreign.of.currency, foreign: terms.applied, home: terms.appliedHome, rate: terms.rate })] : [])])
+  return { ...await invoice(c.db, prepared.id), foreign: foreign?.of }
 } }
+
+/** A sale priced in another currency becomes book-currency lines of the same sale. */
+async function inBooks(db: D1Database, currency: string, written: Awaited<ReturnType<typeof parseInvoice>>, rate: { rate?: Data } | { at: Rate; total: number }) {
+  const c = await convertDocument(db, { currency, day: written.issueDate, ...rate }, written.lines.map(l => ({ net: l.amount, tax: l.tax })))
+  const lines = written.lines.map((l, i) => ({ description: (l.description + (l.qty === 1000 ? '' : ` (${l.qty / 1000} × ${currency} ${decimal(l.unit)})`)).slice(0, 500),
+    quantity: '1', rate: decimal(c.nets[i]), accountId: l.accountId, taxCode: l.taxCode }))
+  requireThat(!written.lines.some(l => l.jurisdictions), 'A combined local sales tax rate cannot be charged in another currency', 409)
+  return { lines, taxes: c.taxes, rounding: c.taxes.map(() => taxRounding(c.of.rate.value, lines.length)), foreign: { home: c.total, of: c.of } }
+}
 
 const unknownNext = 'It may have arrived. Do not send it again. Ask the owner to check the invoice’s deliveries in Pantry and with the mail provider.'
 
@@ -40,18 +53,24 @@ export function outcome(d: Data, index: number) {
 
 export function salesTools(dispatch: Dispatch) {
   const sale = { financial: true, command: issueSale, resource: { kind: 'invoice', scope: 'invoices:read' } }
-  const receipt = (row: Record<string, any>) => ({ id: row.id, number: row.number, total: row.total_cents })
+  const receipt = (row: Record<string, any>) => ({ id: row.id, number: row.number, total: row.total_cents, ...(row.foreign ? foreignResult(row.foreign) : {}) })
   return [
     writeTool(dispatch, {
       ...sale, receipt: row => ({ ...receipt(row), reminders: row.reminders }), name: 'invoice.issue',
       command: { need: 'post', async run(c, b) { const row = await issueSale.run(c, b); return { ...row, reminders: await remindersOf(c.db, row) } } }, scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
-      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way.',
-      input: schema({ customerId: id, issueDate: day, dueDate: day, memo: { type: 'string', maxLength: 1000 }, lines: saleLines }, ['customerId', 'issueDate', 'lines']),
-      async inspect(db, b) {
-        const p = await parseInvoice(db, b)
+      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way. For a sale agreed in another currency give currency and the rate of the issue date, with line rates in that currency: total is then the book amount. Pantry’s own invoice shows the book currency only, so Pantry neither emails it nor reminds about it: the company sends the customer that document and chases it itself.',
+      input: schema({ customerId: id, issueDate: day, dueDate: day, memo: { type: 'string', maxLength: 1000 }, lines: saleLines,
+        currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' }, rate: rateInput }, ['customerId', 'issueDate', 'lines']),
+      async inspect(db, { currency, rate, ...sent }) {
+        const other = foreignCurrency(currency, await bookCurrency(db)), written = await parseInvoice(db, sent)
+        requireThat(other || !rate, 'Give the three-letter code of the other currency with its rate, a two-decimal currency')
+        const books = other ? await inBooks(db, other, written, { rate }) : null
+        const b: Data = books ? { ...sent, ...books, memo: withNote(sent.memo, noteFor(books.foreign.of)) } : sent
+        const p = books ? await parseInvoice(db, b, { charged: books.taxes, rounding: books.rounding }) : written
         await assertOpen(db, p.issueDate)
-        return { count: p.lines.length, value: p.total, source: [p.customer.revision, p.tax],
-          description: 'Invoice ' + p.customer.name + ' on ' + p.issueDate + ', due ' + p.dueDate + ' · ' + JSON.stringify(b.lines) }
+        requireThat(!books || p.total === books.foreign.home, 'The converted lines do not add up to the total', 409)
+        return { count: p.lines.length, value: p.total, source: [p.customer.revision, p.tax], body: b,
+          description: 'Invoice ' + p.customer.name + ' on ' + p.issueDate + ', due ' + p.dueDate + ' · ' + JSON.stringify(sent.lines) + (books ? ' · ' + noteFor(books.foreign.of) : '') }
       },
     }),
     writeTool(dispatch, {
@@ -66,6 +85,7 @@ export function salesTools(dispatch: Dispatch) {
         const unavailable = mailUnavailable(dispatch.env)
         if (unavailable) throw new ToolRefusal('mail_unavailable', 'This installation cannot send mail.', { next: 'The invoice stays issued and unsent. Ask the owner to set up mail for Pantry.' })
         const current = await invoice(db, b.invoiceId)
+        if (current.status === 'issued' && await currencyDocument(db, 'invoice', current.id)) throw new ToolRefusal('foreign_invoice', 'Pantry’s invoice shows the book currency, and this sale was agreed in another one.', { next: 'Ask the owner to send the customer the invoice in its own currency. The books already hold it.' })
         await agentSendable(db, current)
         const standing = await invoiceStanding(db, current), ready = standing.filter(s => s.state === 'ready')
         if (!ready.length) {
@@ -98,14 +118,21 @@ export function salesTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       ...sale, receipt: row => ({ ...receipt(row), creditFor: row.credit_for }), resource: undefined,
       name: 'credit.issue', scope: 'credits:issue', clause: 'PAN-04', title: 'Credit an issued invoice',
-      description: 'Post a credit against one issued invoice and apply it to any open balance. Use the same income accounts and tax codes as the sale. This moves no money. To return a card payment, pass the credit to pantry.refund.send next. If money already went back by hand, record that with pantry.refund.record. Sends nothing.',
+      description: 'Post a credit against one issued invoice and apply it to any open balance. Use the same income accounts and tax codes as the sale. This moves no money. To return a card payment, pass the credit to pantry.refund.send next. If money already went back by hand, record that with pantry.refund.record. For an invoice in another currency give the line rates in that currency: the credit takes the invoice’s own rate, so it books no gain or loss. Sends nothing.',
       input: schema({ invoiceId: id, date: day, lines: saleLines, reason }),
       async inspect(db, b) {
         const original = await invoice(db, b.invoiceId)
         requireThat(original.kind === 'invoice' && original.status === 'issued', 'Invoice unavailable', 409)
-        const body = { kind: 'credit', creditFor: original.id, customerId: original.customer_id, issueDate: b.date, memo: b.reason, lines: b.lines }
-        const p = await parseInvoice(db, body)
+        let body: Data = { kind: 'credit', creditFor: original.id, customerId: original.customer_id, issueDate: b.date, memo: b.reason, lines: b.lines }
+        let p = await parseInvoice(db, body)
         requireThat(p.issueDate >= original.issue_date, 'Date the credit on or after its invoice')
+        const doc = await currencyDocument(db, 'invoice', original.id)
+        if (doc) {
+          const terms = await creditTerms(db, original, doc, p.total), books = await inBooks(db, doc.currency, p, { at: terms.rate, total: terms.total })
+          body = { ...body, ...books, terms, memo: withNote(b.reason, noteFor(books.foreign.of)) }
+          p = await parseInvoice(db, body, { charged: books.taxes, rounding: books.rounding })
+          requireThat(p.total === books.foreign.home, 'The converted lines do not add up to the total', 409)
+        }
         const credited = await one(db, "SELECT coalesce(sum(total_cents),0) AS cents FROM pt_invoices WHERE kind='credit' AND credit_for=? AND status='issued'", original.id)
         // Items a person already refunded lowered this sale and its tax once.
         const returned = await one(db, "SELECT coalesce(sum(amount_cents),0) AS cents FROM pt_invoice_refunds WHERE invoice_id=? AND status IN ('approved','recorded')", original.id)

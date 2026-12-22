@@ -13,15 +13,15 @@ export async function books(db: D1Database) {
     all(db, `SELECT b.id,a.code,b.name,b.account_id IN (${clearingLedgers}) AS clearing FROM pt_bank_accounts b JOIN pt_accounts a ON a.id=b.account_id WHERE a.active=1 AND a.type='asset' ORDER BY a.code,b.name`),
     all(db, ordinary('expense')), all(db, 'SELECT * FROM pt_tax_codes WHERE active=1 ORDER BY name')])
   return { currency: entity.book_currency as string, booksStart: entity.books_start as string, closed, codes,
-    choices: { income: incomeAccounts, bank: bankAccounts, badDebts: badDebtAccounts } }
+    choices: { income: incomeAccounts, bank: bankAccounts, badDebts: badDebtAccounts, exchange: [...incomeAccounts, ...badDebtAccounts], fees: badDebtAccounts } }
 }
 export type Books = Awaited<ReturnType<typeof books>>
 
 export const publicBooks = (b: Books) => ({ shape: 'sales-ledger/1', currency: b.currency, booksStart: b.booksStart, closedMonths: b.closed.map(p => p.id),
-  incomeAccounts: b.choices.income, bankAccounts: b.choices.bank.map(({ clearing: _, ...account }) => account), badDebtAccounts: b.choices.badDebts,
+  incomeAccounts: b.choices.income, bankAccounts: b.choices.bank.map(({ clearing: _, ...account }) => account), badDebtAccounts: b.choices.badDebts, exchangeAccounts: b.choices.exchange, feeAccounts: b.choices.fees,
   taxCodes: b.codes.map(c => ({ id: c.id, name: c.name, country: c.country ?? 'US', tax: c.tax_name ?? 'sales tax', treatment: c.treatment ?? 'standard', rate: String((c.treatment === 'reverse-charge' ? 0 : c.rate_milli_percent) / 1000), ...(c.state ? { state: c.state } : {}) })) })
 
-const LABEL = { income: 'income account', bank: 'bank account', badDebts: 'bad debts account' }
+const LABEL = { income: 'income account', bank: 'bank account', badDebts: 'bad debts account', exchange: 'account for exchange gains and losses', fees: 'account for bank fees' }
 
 export function choose(b: Books, kind: keyof Books['choices'], chosen: unknown): string {
   const options = b.choices[kind], label = LABEL[kind]

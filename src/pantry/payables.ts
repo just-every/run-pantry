@@ -147,7 +147,7 @@ export const allocationInsert = (actor: AuditActor, paymentId: string, kind: str
 
 /** Statements recording one external payment and its allocations; used directly, from bank matching and by Pantry itself (Stripe, automatic matches).
  *  `sessionCounts` is Pantry's own word (never a client's) that a Stripe Checkout session qualified for an early-payment offer. */
-export async function paymentStatements(db: D1Database, actor: AuditActor, b: Data, opts: { sessionCounts?: boolean; bankCoding?: Data; controlCoding?: Data; bankLines?: Line[]
+export async function paymentStatements(db: D1Database, actor: AuditActor, b: Data, opts: { sessionCounts?: boolean; bankCoding?: Data; controlCoding?: Data; bankLines?: Line[]; exchange?: { bank: number; lines: Line[] }
   /** The account, when the same batch opens it. */
   account?: { id: string; account_id: string } } = {}) {
   const direction = text(b.direction, 'Direction')
@@ -167,12 +167,14 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
   const id = uid(), journalId = uid(), received = direction === 'received'
   // An allocation that first meets an invoice's early-payment offer posts its discount first and is capped (INVOICE-013).
   const early = received ? await takeEarlyDiscounts(db, actor, allocated.list, day, { sessionCounts: opts.sessionCounts, payments: id }) : { allocations: allocated.list.map(a => ({ ...a, counted: false })), before: [], after: [] }
-  const bankLines: Line[] = opts.bankLines ?? [{ ...(opts.bankCoding??dimensionTags(b)), accountId:bank.account_id, debit:received?amount:0, credit:received?0:amount, memo:`${received?'Received from':'Paid to'} ${who_.name}` }]
-  requireThat(bankLines.length>0&&bankLines.every(l=>l.accountId===bank.account_id&&Number.isSafeInteger(l.debit)&&Number.isSafeInteger(l.credit)&&l.debit>=0&&l.credit>=0&&((l.debit>0)!==(l.credit>0)))&&bankLines.reduce((sum,l)=>sum+l.debit-l.credit,0)===(received?amount:-amount),'Payment bank contributions do not equal its amount')
+  // An item in another currency is settled at its own book amount. The bank moves its real one, and `exchange.lines` hold the rest.
+  const moved = opts.exchange?.bank ?? amount
+  const bankLines: Line[] = opts.bankLines ?? [{ ...(opts.bankCoding??dimensionTags(b)), accountId:bank.account_id, debit:received?moved:0, credit:received?0:moved, memo:`${received?'Received from':'Paid to'} ${who_.name}` }]
+  requireThat(bankLines.length>0&&bankLines.every(l=>l.accountId===bank.account_id&&Number.isSafeInteger(l.debit)&&Number.isSafeInteger(l.credit)&&l.debit>=0&&l.credit>=0&&((l.debit>0)!==(l.credit>0)))&&bankLines.reduce((sum,l)=>sum+l.debit-l.credit,0)===(received?moved:-moved),'Payment bank contributions do not equal its amount')
   const controlLine: Line = { ...(opts.controlCoding??dimensionTags(b)), accountId:control.id, debit:received?0:amount, credit:received?amount:0, memo:`Payment ${optionalText(b.reference,'Reference',80)}`, contactId:who_.id }
-  const lines: Line[] = received ? [bankLines[0],controlLine,...bankLines.slice(1)] : [controlLine,...bankLines]
+  const lines: Line[] = [...(received ? [bankLines[0],controlLine,...bankLines.slice(1)] : [controlLine,...bankLines]), ...(opts.exchange?.lines ?? [])]
   const statements: Sql[] = [
-    ...nativeApprovalAuthority(actor, 'payment', amount), ...bankAuthority(actor, [bank.id]),
+    ...nativeApprovalAuthority(actor, 'payment', Math.max(amount, moved)), ...bankAuthority(actor, [bank.id]),
     ...entryStatements({ id: journalId, date: day, memo: `${received ? 'Payment from' : 'Payment to'} ${who_.name}`, sourceKind: 'payment', sourceId: id, preparedBy: actor.email, preparedKind: actor.business ? 'agent' : actor.kind === 'system' ? 'import' : 'person', lines }, actor.email),
     q('INSERT INTO pt_payments (id, direction, contact_id, payment_date, amount_cents, bank_account_id, reference, memo, method, card_last4, journal_id, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, direction, who_.id, day, amount, bank.id, optionalText(b.reference, 'Reference', 80), optionalText(b.memo, 'Memo', 500), method, cardLast4, journalId, actor.email, now()),
@@ -180,7 +182,7 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
     ...(received && !actor.business ? [paymentReceivedAlert(id)] : []),
     audit(who(actor), 'payment.record', 'payment', id, { ...dimensionTags(b), direction, amount, method, cardLast4, allocations: early.allocations }),
   ]
-  return { id, journalId, bankLedgerAccount: bank.account_id, statements, signed: received ? amount : -amount }
+  return { id, journalId, bankLedgerAccount: bank.account_id, statements, signed: received ? moved : -moved }
 }
 
 const recordPayment: Command = { need: 'record', async run(c, b) {

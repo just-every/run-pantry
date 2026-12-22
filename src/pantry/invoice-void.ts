@@ -23,6 +23,7 @@ const voidWith = (need: Need): Command => ({ need, async run(c, b) {
   requireThat(await one(c.db,`SELECT 1 WHERE ${noItemRefund}`,inv.id),'This invoice has a recorded item refund and cannot be voided',409)
   const latest=await one(c.db,`SELECT MAX(COALESCE(a.voided_on,r.entry_date)) AS day FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id LEFT JOIN pt_journal_entries r ON r.id=p.reversal_id WHERE a.target_kind='invoice' AND a.target_id=?`,inv.id)
   requireThat(!latest?.day || day>=latest.day,'Void on or after the settlement corrections',409)
+  requireThat(!await one(c.db,"SELECT 1 FROM pt_currency_documents d JOIN pt_currency_bill_revaluations x ON x.document_id=d.id WHERE d.kind='invoice' AND d.target_id=? AND x.as_of>=?",inv.id,day),'A posted exchange revaluation depends on what was open on that date. Use a later date',409)
   requireThat(!await one(c.db,`SELECT 1 FROM pt_reclassifications r JOIN pt_journal_lines l ON l.id=r.document_line_id WHERE l.entry_id=?`,inv.journal_id),'Undo document dimension corrections before voiding this invoice',409)
   requireThat(!await one(c.db,"SELECT 1 FROM pt_stripe_payments WHERE invoice_id=? AND status='processing'",inv.id),'A payment is processing; resolve it before voiding',409)
   requireThat(!await one(c.db,"SELECT 1 FROM pt_terminal_payments WHERE invoice_id=? AND status IN ('prepared','processing')",inv.id),'A Terminal payment is pending; resolve it before voiding',409)

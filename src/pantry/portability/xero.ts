@@ -1,4 +1,4 @@
-import { completeCoverage, dimensionBlock, documentSupported, journalIds, net, ownLines, sourceMappings, xeroLines } from './common'
+import { completeCoverage, dimensionBlock, documentSupported, EXCHANGED, exchanged, journalIds, net, ownLines, sourceMappings, xeroLines } from './common'
 import { amount } from './format'
 import { block, emptyPlan, mapping, operation, ref, type Snapshot } from './types'
 
@@ -51,6 +51,7 @@ export function xeroPlan(s: Snapshot) {
     held.add(p.journal_id)
     const allocations = s.allocations.filter(a => a.source_kind === 'payment' && a.source_id === p.id), bank = s.banks.find(b => b.id === p.bank_account_id)!
     if (p.reversal_id && s.entries.some(e => e.id === p.reversal_id)) { block(plan, `Payment:${p.id}`, 'Reversed payments need native payment reversal lifecycle replay; source and reversal are both retained.'); continue }
+    if (exchanged(s, p, bank.account_id)) { block(plan, `Payment:${p.id}`, EXCHANGED); continue }
     if (allocations.reduce((n,a) => n + a.amount_cents, 0) !== p.amount_cents) { block(plan, `Payment:${p.id}`, 'Unapplied payment requires a destination overpayment or prepayment resource and actual allocation lineage. No cash receipt or bill was invented.'); continue }
     for (const [index,a] of allocations.entries()) operation(plan, 'Payment', `${p.id}:${a.id}`, path('Payments'), { Payments: [{ Invoice: { InvoiceID: ref(`${a.target_kind === 'bill' ? 'Bill' : 'Invoice'}:${a.target_id}`) }, Account: { AccountID: ref(`Account:${bank.account_id}`) }, Date: p.payment_date, Amount: amount(a.amount_cents), Reference: p.reference }] }, 'Payments.0.PaymentID', index === 0 ? [p.journal_id] : [])
   }

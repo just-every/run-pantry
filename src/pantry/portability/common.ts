@@ -4,6 +4,10 @@ import { block, mapping, type Plan, type Snapshot } from './types'
 
 export const ownLines = (s: Snapshot, entry: string) => s.lines.filter(l => l.entry_id === entry)
 export const net = (line: Data): number => line.debit_cents - line.credit_cents
+/** A payment that moved another amount in the bank than it settled, because of an exchange difference or a bank fee. */
+export const EXCHANGED = 'The bank amount of this payment differs from what it settled, by an exchange difference or a bank fee. Enter it by hand with its own journal lines; it was not exported as an equal payment.'
+export const exchanged = (s: Snapshot, p: Data, bankAccount: string) =>
+  ownLines(s, p.journal_id).some(l => l.account_id !== bankAccount && !['receivable', 'payable'].includes(s.accounts.find(a => a.id === l.account_id)?.subtype))
 export const journalIds = (s: Snapshot, doc: Data) => doc.journal_id && s.entries.some(e => e.id === doc.journal_id) ? [doc.journal_id] : []
 export function documentSupported(plan: Plan, s: Snapshot, doc: Data, kind: string) {
   const source = `${kind}:${doc.id}`

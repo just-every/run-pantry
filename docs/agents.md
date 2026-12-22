@@ -35,6 +35,9 @@ company may block sensitive and still allow masked investigation.
 | `pantry.invoice.delivered` | `invoices:delivered` | Write | standard | INVOICE-004 |
 | `pantry.tax.code.record` | `tax-codes:record` | Write | standard | PAN-04 |
 | `pantry.tax.inspect` | `tax:read` | Read only | standard | PAN-12 |
+| `pantry.currency.inspect` | `currency:read` | Read only | standard | CURRENCY-001 |
+| `pantry.currency.rate.record` | `currency-rates:record` | Write | standard | CURRENCY-001 |
+| `pantry.currency.revalue` | `currency:revalue` | Write | standard + commitment | CURRENCY-001 |
 | `pantry.credit.issue` | `credits:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.credit.apply` | `credits:apply` | Write | standard + commitment | PAN-06 |
 | `pantry.refund.send` | `refunds:send` | Write | standard + money | INVOICE-008 |
@@ -162,7 +165,50 @@ books each of them. Never write a journal for one.
 
 Refused by name, with nothing recorded: `other_currency`,
 `payout_does_not_add_up`, `test_payout`, `payout_not_paid` and
-`file_not_read`.
+`file_not_read`. A sale line that names an invoice in another currency waits:
+record that receipt with `pantry.receipt.record`, giving `amount` as the
+payout’s gross for it and `foreignAmount`, then settle the line with
+`pantry.payout.resolve` and its `receiptId`.
+
+## Work in another currency
+
+The books keep one currency. A bill, a sale or a payment in another one is
+recorded as it was written, and Pantry holds the exact book amount beside it.
+A rate is always the book currency for one unit of the other: `0.79` when
+one USD costs 0.79 GBP. Never estimate one. `rate_needed` means you must find
+it: a central bank or tax office table for that date, or the bank statement.
+
+1. Give `pantry.bill.record` or `pantry.invoice.issue` the `currency`, the
+   line amounts in it, and `rate` with its `value` and `source` for the
+   date of the document. For a bill already paid in full you can give
+   `bankAmount`, what the bank or card took for it, instead of a rate.
+2. Give the payment, receipt or refund the `amount` the bank shows and the
+   `foreignAmount` it settled. Pantry works out the rate from the two. Put a
+   fee the bank kept in `fee`, with its account: money out has the fee inside
+   `amount`, money in arrives without it. The first difference also needs
+   `exchangeAccountId`, the account for exchange gains and losses.
+3. A credit takes its invoice's own rate. Give its lines in that currency.
+4. At month end, first load the month's statements and record every payment
+   they show. Then call `pantry.currency.revalue` once for each currency with
+   the closing rate of the last day, and lock the month. The entries reverse
+   the next day. A revaluation cannot be taken back, and afterwards no payment
+   dated in that month or earlier can be recorded for a revalued item.
+   `pantry.close.inspect` shows `otherCurrencies` while something is still at
+   its old rate.
+5. Read what is open, each rate and its source, and the gains and losses of a
+   period with `pantry.currency.inspect`.
+
+Wrong rate on a bill: reverse its payment, then the bill, with
+`pantry.payable.reverse`, and record the bill again with a suffix. Wrong rate
+on a sale: credit all of it, then issue it again. In a locked month nothing
+changes. Pantry does not send an invoice in another currency to the customer
+or remind them about it, and a bank account is always in the book currency.
+An exchange gain or loss is no payment: no statement shows it, and nothing has
+to be matched or booked for it.
+
+`pantry.currency.rate.record` fills the company's own list of rates, which
+then applies wherever a record on exactly that date names none. It needs its
+own grant, so a company that keeps that list itself leaves it out.
 
 ## Send an invoice
 

@@ -57,6 +57,9 @@ function peak(kind: Target) {
     SELECT coalesce(max(used),0) AS used FROM daily`
 }
 
+const revalued = `EXISTS (SELECT 1 FROM pt_currency_documents d JOIN pt_currency_bill_revaluations x ON x.document_id=d.id
+  WHERE d.kind='invoice' AND d.target_id=? AND x.as_of>=?)`
+
 /** Check the effective date before planning and repeat the limit after every
  * allocation in the batch, covering duplicate targets and concurrent writes. */
 export async function allocationRoom(db: D1Database, kind: Target, item: Data, day: string) {
@@ -77,6 +80,11 @@ export async function allocationRoom(db: D1Database, kind: Target, item: Data, d
   }
   guards.push(guard(`EXISTS (SELECT 1 ${target} AND ${eligible} AND ${targetStart(kind)}=?
     AND t.total_cents >= (${peak(kind)}))`, item.id, row.start, ...params))
+  // A posted month-end revaluation counted what was open that day. Triggers hold bills to it.
+  if (invoice && await one(db, "SELECT 1 FROM pt_currency_documents WHERE kind='invoice' AND target_id=?", item.id)) {
+    requireThat(!await one(db, `SELECT 1 WHERE ${revalued}`, item.id, start), 'A posted exchange revaluation depends on what was open on that date. Use a later date', 409)
+    guards.push(guard(`NOT ${revalued}`, item.id, start))
+  }
   return { available: item.total_cents - row.used, guards }
 }
 

@@ -21,8 +21,8 @@ export async function postedInvoices(db: D1Database, asOf: string) {
 }
 
 export async function receivables(db: D1Database, asOf: string) {
-  const { header, items, totals } = await agingBalances(db, 'receivable', asOf, postedInvoices)
+  const { header, items, valuation, totals } = await agingBalances(db, 'receivable', asOf, postedInvoices)
   // Preserve field order for the evidence digests of existing approvals.
   const invoices = items.map(({ id, docDate, ...balance }) => ({ invoiceId: id, issueDate: docDate, ...balance }))
-  return { ...header, invoices, ...totals }
+  return { ...header, invoices, ...totals, ...(valuation ? { valuation } : {}) }
 }

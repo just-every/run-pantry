@@ -8,6 +8,7 @@ import stripe from './conformance-stripe.mjs'
 import { monthEndWeek } from './month-end-week.mjs'
 import { moveInExports, moveInHolds } from './move-in-guards.mjs'
 import { moveInWeek } from './move-in-week.mjs'
+import { dollarSupplier, poundStudio } from './foreign-month.mjs'
 import { taxCorrections } from './tax-corrections.mjs'
 import { everydayRepeats } from './everyday-repeats.mjs'
 import { australianQuarter, invoiceSending, irishQuarter, newZealandQuarter } from './vat-quarter.mjs'
@@ -474,6 +475,8 @@ export const bookkeepingJourneys = [
   ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],
   ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
   ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
+  ['CURRENCY-001 a signed bookkeeper keeps a UK month of dollar bills and a dollar sale to its hand-made ledger', poundStudio],
+  ['CURRENCY-001 a signed bookkeeper carries a dollar bill over an Australian month end and pays it the next month', dollarSupplier],
   ['PAN-12 a New Zealand 15% GST code needs no state and reaches a bill, an invoice and the return figures', newZealandQuarter],
   ['PAN-08 a signed bookkeeper explains a month of a Stall shop’s card payouts with GST and locks it', shopPayoutMonth],
   ['PAN-08 a signed bookkeeper explains a month of a course seller’s card payouts with VAT and locks it', coursePayoutMonth],

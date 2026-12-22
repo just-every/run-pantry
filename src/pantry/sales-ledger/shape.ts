@@ -11,7 +11,9 @@ export class Refusal extends Error {
 export type Tax = { amount: number; country: string; name: string; treatment: string; rate: number }
 export type Line = { description: string; net: number; tax: Tax | null; parts: number }
 export type Applied = { invoice: string; amount: number }
-type Common = { id: string; date: string; currency: string; customer: { id: string; name: string; email: string; contactId: string | null } }
+/** What an entry in another currency brings, so that the books never pick a rate. */
+export type InBooks = { rate: { value: string; source: string } | null; amount: number | null; fee: number }
+type Common = { id: string; date: string; currency: string; books: InBooks | null; customer: { id: string; name: string; email: string; contactId: string | null } }
 export type Entry = Common & (
   | { kind: 'invoice'; number: string; due: string; total: number; lines: Line[] }
   | { kind: 'credit'; number: string; invoice: string; total: number; lines: Line[]; reason: string }
@@ -66,11 +68,24 @@ function applied(raw: unknown, min: number): Applied[] {
   return list
 }
 
+function inBooks(raw: Data | null | undefined, kind: unknown): InBooks | null {
+  if (raw === undefined || raw === null) return null
+  requireThat(typeof raw === 'object' && !Array.isArray(raw), 'books is an object')
+  requireThat(['invoice', 'payment', 'refund'].includes(kind as string), 'books belongs on an invoice, payment or refund. A credit and a bad debt take the rate of their invoice')
+  const value = raw.rate === undefined || raw.rate === null ? null : text(raw.rate, 'books.rate', 13)
+  requireThat(value === null || /^\d{1,4}(\.\d{1,8})?$/.test(value), 'books.rate is the book currency for one foreign unit as text, such as 0.79')
+  const rate = value === null ? null : { value, source: text(raw.source, 'books.source', 300) }
+  requireThat(kind !== 'invoice' || (rate && raw.amount === undefined && raw.fee === undefined), 'books on an invoice is its rate and source')
+  const amount = raw.amount === undefined || raw.amount === null ? null : whole(raw.amount, 'books.amount')
+  requireThat(rate || amount, 'books holds the amount the bank moved, or a rate and its source')
+  return { rate, amount, fee: raw.fee === undefined || raw.fee === null ? 0 : whole(raw.fee, 'books.fee', { zero: true }) }
+}
+
 export function parseEntry(raw: Data): Entry {
   requireThat(raw && typeof raw === 'object' && !Array.isArray(raw), 'An entry is an object')
   const c = raw.customer
   requireThat(c && typeof c === 'object', 'Name the customer')
-  const common = { id: entryId(raw), date: date(raw.date, 'Date'), currency: text(raw.currency, 'Currency', 3),
+  const common = { id: entryId(raw), date: date(raw.date, 'Date'), currency: text(raw.currency, 'Currency', 3), books: inBooks(raw.books, raw.kind),
     customer: { id: text(c.id, 'Customer ID', 200), name: text(c.name, 'Customer name', 200), email: typeof c.email === 'string' ? c.email.trim().toLowerCase() : '', contactId: c.contactId ? text(c.contactId, 'Contact', 200) : null } }
   requireThat(/^[A-Z]{3}$/.test(common.currency), 'Currency is three capital letters')
   const reason = () => text(raw.reason, 'Reason', 500), number = () => text(raw.number, 'Number', 40), invoice = () => text(raw.invoice, 'Invoice entry', 200)
@@ -99,6 +114,9 @@ export function source(b: Data) {
   return b.source
 }
 
+/** The entry whose rate this one takes. A payment and a refund bring their own. */
+export const follows = (e: Entry) => e.kind === 'credit' || e.kind === 'bad_debt' || e.kind === 'recovery' ? e.invoice : e.kind === 'application' ? e.of : null
+
 /** What an entry does to what the customer owes. */
 export function owes(e: Entry) {
   switch (e.kind) {
@@ -114,13 +132,15 @@ export function owes(e: Entry) {
 export function facts(e: Entry): string {
   const base = [e.kind, e.date, e.currency, e.customer.id]
   const sorted = (list: Applied[]) => list.map(a => [a.invoice, a.amount]).sort((a, b) => String(a[0]) < String(b[0]) ? -1 : 1)
+  // Only an entry that brings them has these, so what was recorded before still compares equal.
+  const books = e.books ? [[e.books.rate && Number(e.books.rate.value), e.books.amount, e.books.fee]] : []
   switch (e.kind) {
     case 'invoice': case 'credit':
       return JSON.stringify([...base, e.number, e.kind === 'credit' ? e.invoice : null, e.total,
-        e.lines.map(l => JSON.stringify([l.net, l.tax && [l.tax.amount, l.tax.country, l.tax.name, l.tax.treatment, l.tax.rate]])).sort()])
-    case 'payment': return JSON.stringify([...base, e.amount, sorted(e.applied)])
+        e.lines.map(l => JSON.stringify([l.net, l.tax && [l.tax.amount, l.tax.country, l.tax.name, l.tax.treatment, l.tax.rate]])).sort(), ...books])
+    case 'payment': return JSON.stringify([...base, e.amount, sorted(e.applied), ...books])
     case 'application': return JSON.stringify([...base, e.of, sorted(e.applied)])
-    case 'refund': return JSON.stringify([...base, e.of, e.amount])
+    case 'refund': return JSON.stringify([...base, e.of, e.amount, ...books])
     case 'bad_debt': return JSON.stringify([...base, e.invoice, e.amount])
     case 'recovery': return JSON.stringify([...base, e.number, e.invoice, e.amount])
     case 'other': return JSON.stringify([...base, e.amount])

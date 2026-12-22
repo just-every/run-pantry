@@ -7,6 +7,7 @@ import { must } from '../access'
 import type { Command } from '../context'
 import { Fault, sha256, type Data } from '../core'
 import { one } from '../db'
+import { CurrencyRefusal } from '../currency/foreign'
 import { requireEntity } from '../settings'
 import { bookkeeper, rehearse, requireDelegation } from './authority'
 
@@ -81,6 +82,11 @@ const nextSteps: NextStep[] = [
   [/^(Reconcile the statement|Statement (opening|lines total)|The books show|Cleared books|Correct the opening|Bank balance)|statement lines? not matched|removed by the bank/, 'Read the blockers and the difference with pantry.statement.inspect and settle each one.'],
   [/^The payment is more than|has [\d.]+ open$/, 'The amount is more than the item has open. Check what is already applied to it.'],
   [/^The credit is more than/, 'Credits for a sale cannot add up to more than its invoice. Read the credits already issued with pantry.investigation.inspect.'],
+  [/exchange revaluation depends on/, 'The month end already counted what was open that day. Date the correction on or after the first day of the next month.'],
+  [/^Enter \w{3} per one foreign unit|^Rate is outside/, 'Give the rate as a plain decimal with at most eight places: the book currency one unit of the other currency costs.'],
+  [/two-decimal (foreign )?currency/, 'Give the three-letter code of a listed currency other than the book currency.'],
+  [/active expense account for the bank fee/, 'Use an active expense account ID from pantry.books.inspect for the fee.'],
+  [/^The fee is as large/, 'fee is only the part the bank kept, in the book currency.'],
   [/payments or vendor credits allocated/, 'Reverse the bill’s payments first, then the bill on or after those dates.'],
   [/^That record already exists/, 'A record with this name, code or reference already exists. Use that record. Do not add another.'],
   [/^This contact is inactive|(Customer|Vendor) is inactive/, 'Ask the owner to reactivate this contact.'],
@@ -89,6 +95,7 @@ const nextSteps: NextStep[] = [
 /** `steps` are a tool's own answers, read before the shared ones. */
 export async function checked<T>(work: () => Promise<T>, steps: NextStep[] = []) {
   try { return await work() } catch (error) {
+    if (error instanceof CurrencyRefusal) throw new ToolRefusal(error.code, error.message, { next: error.next })
     if (!(error instanceof Fault)) throw error
     const code = error.status === 403 ? 'native_denied' : error.status === 404 ? 'record_unavailable'
       : /locked/i.test(error.message) ? 'period_locked'

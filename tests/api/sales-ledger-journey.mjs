@@ -90,6 +90,40 @@ export async function salesLedgerJourney(t) {
   assert.deepEqual(new Set(both.differences.map(d => `${d.id} ${d.problem}`)), new Set(['i9 late', 'b2 waiting', 'i4 other_currency', 'i1 only_in_pantry', 'null figures_differ']))
   assert.deepEqual(both.elsewhere.map(e => [e.date, e.customersOwe, e.money]), [['2026-12-04', -1000, 1000]])
 
+  // Dollar work brings its rate and where it comes from. The same studio, another tool.
+  // D-1: USD 2,400.00 at 0.80 is 1,920.00. USD 1,000.00 arrives as 790.00 (800.00 of the bill, a loss of 10.00),
+  // USD 800.00 as 650.00 after a 4.00 fee (640.00 of it, a gain of 14.00). USD 100.00 of that is sent back
+  // for 81.00: 80.00 is owed again and 1.00 is a loss. USD 600.00 is credited at 0.80, and USD 100.00 given up: 80.00.
+  const dollars = (id, kind, date, more) => ({ ...entry(id, kind, date, more, 'c3'), currency: 'USD', customer: { id: 'c3', name: 'Harbor Books' } })
+  const from = 'Synthetic published table, December 2026', d1 = dollars('d1', 'invoice', '2026-12-01', { number: 'D-1', due: '2026-12-31', total: 240000, lines: [vat(200000, 40000)] })
+  const december = [
+    { ...d1, books: { rate: '0.80', source: from } },
+    dollars('dp1', 'payment', '2026-12-02', { amount: 100000, reference: 'dp1', applied: [{ invoice: 'd1', amount: 100000 }], books: { amount: 79000 } }),
+    dollars('dp2', 'payment', '2026-12-03', { amount: 80000, reference: 'dp2', applied: [{ invoice: 'd1', amount: 80000 }], books: { amount: 65000, fee: 400 } }),
+    dollars('dr1', 'refund', '2026-12-03', { of: 'dp2', amount: 10000, reason: 'Sent too much', invoice: 'd1', books: { rate: '0.81', source: from } }),
+    dollars('dk1', 'credit', '2026-12-04', { number: 'D-C1', invoice: 'd1', total: 60000, lines: [vat(50000, 10000)], reason: 'One page dropped' }),
+    dollars('db1', 'bad_debt', '2026-12-04', { invoice: 'd1', amount: 10000, reason: 'Not worth chasing' }),
+  ]
+  const abroad = body => call('', { ...tool({ startedBy: 'agent', accounts: { ...accounts, fees: acct['6400'] }, ...body }), source: 'dollar-till' })
+  assert.deepEqual((await abroad({ entries: [d1, { ...d1, books: { rate: '0.80' } }] })).results.map(r => r.code), ['other_currency', 'invalid_entry'])
+  assert.equal((await abroad({ entries: december.slice(0, 2) })).results[1].code, 'choose_account')
+  const exchange = await h.command('account.save', { code: '4950', name: 'Exchange differences', type: 'income' })
+  const sendDollars = async entries => (await abroad({ entries, accounts: { ...accounts, fees: acct['6400'], exchange: exchange.id } })).results
+  assert.deepEqual((await sendDollars(december)).map(r => r.code ?? r.status), ['already', ...december.slice(1).map(() => 'recorded')])
+  assert.deepEqual((await sendDollars(december)).map(r => r.status), december.map(() => 'already'))
+  const over = dollars('dp3', 'payment', '2026-12-04', { amount: 100, reference: 'dp3', applied: [{ invoice: 'd1', amount: 100 }], books: { amount: 80 } })
+  assert.deepEqual((await sendDollars([{ ...december[1], books: { amount: 79100 } }, over])).map(r => r.code), ['changed', 'not_open'])
+  const dollarCheck = await call('/check', { ...tool({ from: '2026-12-01', to: '2026-12-31', entries: december, figures: { customersOwe: 0, customersOweBefore: 0, currencies: [{ currency: 'USD', customersOwe: 0, customersOweBefore: 0 }] } }), source: 'dollar-till' })
+  assert.deepEqual([dollarCheck.agrees, dollarCheck.differences], [true, []], JSON.stringify(dollarCheck))
+  assert.deepEqual(dollarCheck.currencies, [{ currency: 'USD', customersOwe: { tool: 0, pantry: 0, difference: 0 },
+    inBooks: { currency: 'GBP', billed: { tool: 192000, pantry: 192000, difference: 0 }, money: { tool: 135900, pantry: 135900, difference: 0 }, customersOwe: 0, fees: 400, exchangeGain: 300 } }])
+  assert.ok(!dollarCheck.elsewhere.some(e => /D-|dp/.test(e.record)))
+  const ledger = async id => (await h.db.prepare("SELECT COALESCE(SUM(l.credit_cents-l.debit_cents),0) n FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id=l.entry_id WHERE e.status='posted' AND l.account_id=?").bind(id).first()).n
+  assert.deepEqual([await ledger(exchange.id), await ledger(acct['6400'])], [300, -400])
+  // Before the credit and the bad debt USD 700.00 was open, which the books hold as 560.00.
+  const part = await call('/check', { ...tool({ from: '2026-12-01', to: '2026-12-03', entries: december.slice(0, 4), figures: { customersOwe: 0, customersOweBefore: 0 } }), source: 'dollar-till' })
+  assert.deepEqual([part.agrees, part.currencies[0].customersOwe.pantry, part.currencies[0].inBooks.customersOwe], [true, 70000, 56000], JSON.stringify(part))
+
   // Pause holds for an agent's work. Revoking the credential ends all of it.
   await h.db.prepare("INSERT INTO bs_settings(singleton,stopped) VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET stopped=1").run()
   await call('', tool({ startedBy: 'agent', accounts, entries: [bill('i10', 'T-10', '2026-12-04', [vat(100, 20)])] }), 409)

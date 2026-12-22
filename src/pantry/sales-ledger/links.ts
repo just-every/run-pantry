@@ -15,6 +15,9 @@ const COLUMNS = `json_extract(a.detail,'$.entry') AS entry, json_extract(a.detai
   FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision`
 const link = (row: Record<string, string>): Link => ({ entry: row.entry, kind: row.kind as Entry['kind'], record: { kind: row.record_kind as RecordKind, id: row.record_id }, date: row.recorded_on, due: row.entry_date, facts: row.facts })
 
+/** The currency an entry was recorded in. The position is that in facts(). */
+export const linkCurrency = (l: Link): string => JSON.parse(l.facts)[2]
+
 export async function linkOf(db: D1Database, source: string, id: string): Promise<Link | null> {
   const row = await one<Record<string, string>>(db, `SELECT ${COLUMNS} WHERE r.subject_kind=? AND r.subject_id=?`, KIND, key(source, id))
   return row && link(row)

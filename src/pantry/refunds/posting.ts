@@ -2,7 +2,7 @@ import { pantry } from '../access'
 import { controlAccount } from '../accounts'
 import { now, requireThat, uid, type Data } from '../core'
 import { audit, changed, one, periodOpen, q, run, type Sql, type AuditActor } from '../db'
-import { entryStatements } from '../journal'
+import { entryStatements, type Line } from '../journal'
 import { processorDimensions } from '../dimensions/processor'
 import { refund } from './store'
 
@@ -24,11 +24,12 @@ export async function refundOutcome(db: D1Database, id: string, outcome: Data, e
 }
 
 /** Already-paid refunds and provider confirmations have the same ledger effect. */
-export async function refundJournal(db: D1Database, current: Data, journalId: string, postedBy: string, preparedKind: 'person' | 'agent' | 'import') {
+export async function refundJournal(db: D1Database, current: Data, journalId: string, postedBy: string, preparedKind: 'person' | 'agent' | 'import', exchange?: { bank: number; lines: Line[] }) {
   const bank: Data = current.bank_ledger_id ? { account_id: current.bank_ledger_id } : (await one(db, 'SELECT account_id FROM pt_bank_accounts WHERE id=?', current.bank_account_id))!, control = await controlAccount(db, 'receivable')
   const dimensions = await processorDimensions(db)
   return [...dimensions.guards, periodOpen(current.refund_date), ...entryStatements({ id: journalId, date: current.refund_date, memo: `Customer refund — ${current.reason}`, sourceKind: 'bank', sourceId: current.id, preparedBy: postedBy, preparedKind, lines: [
     { ...dimensions.coding('receivable'), accountId: control.id, debit: current.amount_cents, credit: 0, contactId: current.customer_id, memo: current.reason },
-    { ...dimensions.coding('clearing'), accountId: bank.account_id, debit: 0, credit: current.amount_cents, memo: current.reason },
+    { ...dimensions.coding('clearing'), accountId: bank.account_id, debit: 0, credit: exchange?.bank ?? current.amount_cents, memo: current.reason },
+    ...(exchange?.lines ?? []),
   ] }, postedBy)]
 }
