@@ -64,7 +64,7 @@ export function currencyTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'currency.revalue', scope: 'currency:revalue', clause: 'CURRENCY-001', title: 'Revalue open foreign amounts at month end',
-      description: 'Post the exchange difference on every bill, invoice and credit still open in one currency at the end of a month, one entry each, and reverse them on the first day of the next month. Run it once per currency after the month’s payments are recorded and before the lock. Both months must be open. rate is the closing rate on the last day of the month. Each item is revalued once for a month, so check the rate first. remaining above zero: call again with a new idempotency_key. unknown lists items whose foreign balance is not known. Open balances for payment do not change.',
+      description: 'Post the exchange difference on every bill, invoice and credit still open in one currency at the end of a month, one entry each, and reverse them on the first day of the next month. Run it once per currency after the month’s statements are loaded and its payments are recorded, and before the lock. It cannot be taken back, and afterwards no payment dated in that month or earlier can be recorded for a revalued item. Both months must be open. rate is the closing rate on the last day of the month. Each item is revalued once for a month, so check the rate first. remaining above zero: call again with a new idempotency_key. unknown lists items whose foreign balance is not known. Open balances for payment do not change.',
       input: schema({ month, currency: currencyCode, rate: rateInput, exchangeAccountId }, ['month', 'currency']),
       financial: true, command: revalue, receipt: row => row,
       async inspect(db, b) {

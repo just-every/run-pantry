@@ -18,7 +18,9 @@ export type Sale = { id: string; number: string; customerId: string; date: strin
   /** Customer money received for it that no invoice uses. */
   onAccount: Money[]
   /** Pantry's own Stripe connection has a card page or payment for it that is not settled. */
-  unsettled: boolean }
+  unsettled: boolean
+  /** The other currency the sale was made in. A payout cannot say how much of that it settled. */
+  currency?: string | null }
 export type Bill = { id: string; number: string; vendorId: string; date: string; open: number }
 export type Dispute = { lineId: string; amount: number; invoiceId: string }
 
@@ -74,7 +76,8 @@ export class Books {
         COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a WHERE a.source_kind = 'payment' AND a.target_kind = 'invoice' AND a.target_id = i.id AND ${live}), 0)
           - COALESCE((SELECT SUM(r.amount_cents) FROM pt_customer_refunds r JOIN pt_invoices c ON c.id = r.source_id WHERE r.source_kind = 'credit' AND c.credit_for = i.id AND r.status IN ${RETURNED}), 0)
           - COALESCE((SELECT SUM(amount_cents) FROM pt_invoice_refunds WHERE invoice_id = i.id AND status IN ('approved', 'recorded')), 0) AS returnable,
-        EXISTS (SELECT 1 FROM pt_stripe_payments s WHERE s.invoice_id = i.id AND s.status IN ('open', 'processing') AND EXISTS (SELECT 1 FROM pt_stripe WHERE id = 1)) AS unsettled
+        EXISTS (SELECT 1 FROM pt_stripe_payments s WHERE s.invoice_id = i.id AND s.status IN ('open', 'processing') AND EXISTS (SELECT 1 FROM pt_stripe WHERE id = 1)) AS unsettled,
+        (SELECT d.currency FROM pt_currency_documents d WHERE d.kind = 'invoice' AND d.target_id = i.id) AS currency
         FROM pt_invoices i WHERE i.kind = 'invoice' AND i.status = 'issued' AND i.id IN (SELECT value FROM json_each(?))`, invoiceIds),
       all(db, `SELECT c.id, c.number, c.issue_date, c.credit_for, c.total_cents - COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a WHERE a.source_kind = 'credit' AND a.source_id = c.id AND a.voided_by IS NULL), 0)
           - COALESCE((SELECT SUM(amount_cents) FROM pt_customer_refunds WHERE source_kind = 'credit' AND source_id = c.id AND status IN ${RETURNED}), 0) AS available
@@ -91,7 +94,7 @@ export class Books {
         WHERE d.type = 'dispute' AND d.status = 'posted' AND e.reversed_by_id IS NULL AND e.source_id IN (SELECT value FROM json_each(?))`, invoiceIds),
       readHeld(db, refs, JSON.parse(invoiceIds), also.held), one(db, 'SELECT ledger_account_id FROM pt_stripe_clearing_snapshot WHERE account_id = ?', key),
     ])
-    for (const i of invoices) books.sales.set(i.id, { id: i.id, number: i.number, customerId: i.customer_id, date: i.issue_date, total: i.total_cents, open: i.open_cents, credited: Math.max(0, i.credited - money.filter(m => m.invoice_id === i.id).reduce((n, m) => n + m.extra_cents, 0)), writtenOff: i.written_off, returnable: i.returnable, unsettled: !!i.unsettled,
+    for (const i of invoices) books.sales.set(i.id, { id: i.id, number: i.number, customerId: i.customer_id, date: i.issue_date, total: i.total_cents, open: i.open_cents, credited: Math.max(0, i.credited - money.filter(m => m.invoice_id === i.id).reduce((n, m) => n + m.extra_cents, 0)), writtenOff: i.written_off, returnable: i.returnable, unsettled: !!i.unsettled, currency: i.currency,
       onAccount: money.filter(m => m.invoice_id === i.id && m.left_cents > 0).map(m => ({ paymentId: m.id, date: m.payment_date, left: m.left_cents })) })
     books.credits = credits.map(c => ({ id: c.id, number: c.number, date: c.issue_date, available: c.available, invoiceId: c.credit_for }))
     books.bills = bills.map(b => ({ id: b.id, number: b.reference, vendorId: b.vendor_id, date: b.bill_date, open: b.open_cents }))
@@ -150,6 +153,7 @@ export class Books {
     if (sale.unsettled) return { line, waits: `Pantry’s Stripe connection has a card page or payment for ${sale.number} that is not settled. Record this payout again once it is.` }
     if (paid && amount !== sale.open && amount !== sale.total) return { line, waits: `${sale.number} has ${plain(sale.open)} open and this settled as ${plain(amount)}.${paid} Give the invoice and an account for the exchange difference to pantry.payout.resolve.` }
     const perhaps = this.perhaps('receipt', sale, amount, line), room = amount <= sale.open + sale.credited
+    if (sale.currency && sale.open > 0) return { line, waits: `${sale.number} was sold in ${sale.currency}, and a payout cannot say how much of that it settled.${perhaps || ` Record the receipt with pantry.receipt.record, amount ${plain(amount)} and foreignAmount in ${sale.currency}, then give its receiptId to pantry.payout.resolve.`}` }
     // The invoice still has room, but this money may be the receipt already there. Booking it would count it twice.
     if (perhaps && room) return { line, waits: `${sale.number} has ${plain(sale.open)} open.${perhaps} If it is other money, give the invoiceId, ${sale.id}, instead.` }
     // A credit issued before the money was recorded already lowered what is open. The rest waits on the customer's account for the refund.
@@ -161,6 +165,7 @@ export class Books {
   private refund(line: PayoutLine, sale: Sale, amount: number, paid: string): Outcome {
     const own = this.ids('credit', line.refs), credits = this.credits.filter(c => c.invoiceId === sale.id && (own.length ? own.includes(c.id) : c.available === amount))
     const fits = credits.filter(c => c.available >= amount)
+    if (sale.currency) return { line, waits: `${sale.number} was sold in ${sale.currency}, and a payout cannot say how much of that went back.${this.perhaps('refund', sale, amount, line) || ` Record the refund with pantry.refund.record against its credit, amount ${plain(amount)} and foreignAmount in ${sale.currency}, then give its refundId to pantry.payout.resolve.`}` }
     if (fits.length > 1) return { line, waits: `${sale.number} has more than one credit of ${plain(amount)}: ${fits.map(c => c.number).join(', ')}. Choose one with pantry.payout.resolve.` }
     if (fits.length && sale.returnable >= amount) return { line, target: { kind: 'refund', sale, source: { kind: 'credit', id: fits[0].id, number: fits[0].number, date: fits[0].date }, amount } }
     if (fits.length) return { line, waits: `Credit ${fits[0].number} is in the books, but the money received for ${sale.number} is less than this refund. Missing: the sale’s own payment.` }

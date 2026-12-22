@@ -6,7 +6,8 @@ import { q, type Sql } from './db'
 export const reminderEligible = `EXISTS (SELECT 1 FROM pt_invoices i WHERE i.id=? AND i.kind='invoice' AND i.status='issued' AND i.void_date IS NULL
  AND i.total_cents > COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a LEFT JOIN pt_payments p ON p.id=a.source_id AND a.source_kind='payment' WHERE a.target_kind='invoice' AND a.target_id=i.id AND (a.source_kind='credit' OR p.reversal_id IS NULL) AND a.voided_on IS NULL),0)
  AND NOT EXISTS (SELECT 1 FROM pt_stripe_payments sp WHERE sp.invoice_id=i.id AND (sp.status='processing' OR sp.disputed_cents>0))
- AND NOT EXISTS (SELECT 1 FROM pt_collection_cases cc WHERE cc.invoice_id=i.id AND cc.status IN ('disputed','stopped')))`
+ AND NOT EXISTS (SELECT 1 FROM pt_collection_cases cc WHERE cc.invoice_id=i.id AND cc.status IN ('disputed','stopped'))
+ AND NOT EXISTS (SELECT 1 FROM pt_currency_documents d WHERE d.kind='invoice' AND d.target_id=i.id))`
 
 export type ReminderBatch = { id: string; day: string }
 export function reminderBatchClaim(invoiceId: string, batch: ReminderBatch): Sql {

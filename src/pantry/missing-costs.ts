@@ -18,7 +18,11 @@ export type Span = { from: string; to: string }
 export type MoneyOut = {
   line: Data; kind: 'cost' | 'question' | 'recorded' | 'transfer' | 'bill' | 'owner'; held: boolean; why: string
   accountId?: string; options?: string[]; evidence?: { journalLineId?: string; journalId?: string; billId?: string; bankAccountId?: string; bankLineId?: string; accountId?: string }
+  /** What to do, where the usual step for the kind is not enough. */
+  next?: string
 }
+
+const foreignBill = (currency: string) => `If it pays the bill, record it with pantry.bill.payment.record on the line’s date: amount is what this line took, foreignAmount how much of the bill it settled in ${currency}, and a fee inside the line goes in fee. Then match the two with pantry.match.record.`
 
 const words = (s: unknown) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()
 // How a bank words any payment, the month it was for and what a company is called. None of it names the payee.
@@ -74,6 +78,8 @@ async function uncovered(db: D1Database, accounts: Data[], { from, to }: Span) {
 }
 
 type Cost = { date: string; cents: number; account: string; code: string; name: string; payee: string[] }
+/** An exchange difference on a settlement is no cost that was paid and no sale: no statement ever shows it. */
+const exchanged = (line: string) => `(${line}.memo LIKE 'Exchange gain · %' OR ${line}.memo LIKE 'Exchange loss · %')`
 /** Every cost posted in the dates with the name it goes by: its supplier, the bank's wording or the memo. */
 async function costs(db: D1Database, { from, to }: Span): Promise<Cost[]> {
   const rows = await all(db, `SELECT e.entry_date AS date, a.id AS account, a.code, a.name, SUM(j.debit_cents - j.credit_cents) AS cents,
@@ -81,7 +87,7 @@ async function costs(db: D1Database, { from, to }: Span): Promise<Cost[]> {
         (SELECT COALESCE(NULLIF(l.payee, ''), l.description) FROM pt_journal_lines x JOIN pt_match_postings mp ON mp.journal_line_id = x.id AND mp.active = 1
           JOIN pt_match_bank_lines mb ON mb.match_id = mp.match_id AND mb.active = 1 JOIN pt_bank_lines l ON l.id = mb.bank_line_id WHERE x.entry_id = e.id LIMIT 1), e.memo) AS payee
     FROM pt_journal_entries e JOIN pt_journal_lines j ON j.entry_id = e.id JOIN pt_accounts a ON a.id = j.account_id AND a.type = 'expense' LEFT JOIN pt_contacts c ON c.id = j.contact_id
-    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.entry_date BETWEEN ? AND ?
+    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.entry_date BETWEEN ? AND ? AND NOT ${exchanged('j')}
     GROUP BY e.id, a.id HAVING cents > 0 ORDER BY e.entry_date, e.number`, from, to)
   return rows.map(r => ({ ...r, payee: naming(r.payee) }) as Cost)
 }
@@ -137,7 +143,7 @@ export async function notCovered(db: D1Database, span: Span) {
   const out = missing.filter(l => l.amount_cents < 0), into = missing.filter(l => l.amount_cents > 0)
   const months = monthsOf(reach), known = await costs(db, { from: addDays(monthBounds(months[0]).start, -100), to: addDays(reach.to, 5) })
   const sales = (await all(db, `SELECT substr(e.entry_date, 1, 7) AS month, SUM(j.credit_cents - j.debit_cents) AS cents FROM pt_journal_entries e JOIN pt_journal_lines j ON j.entry_id = e.id
-    JOIN pt_accounts a ON a.id = j.account_id AND a.type = 'income' WHERE e.status = 'posted' AND e.entry_date BETWEEN ? AND ? GROUP BY month HAVING cents > 0 ORDER BY month`, reach.from, reach.to))
+    JOIN pt_accounts a ON a.id = j.account_id AND a.type = 'income' WHERE e.status = 'posted' AND e.entry_date BETWEEN ? AND ? AND NOT ${exchanged('j')} GROUP BY month HAVING cents > 0 ORDER BY month`, reach.from, reach.to))
     .map(r => r.month as string)
   // A month whose statements are all in and all entered had no cost to record.
   const whole = (month: string) => accounts.length > 0 && !out.some(l => l.posted_date.slice(0, 7) === month) && !gaps.some(g => g.from.slice(0, 7) <= month && g.to.slice(0, 7) >= month)
@@ -173,9 +179,10 @@ export async function moneyOut(db: D1Database, span: Span) {
     all(db, "SELECT start_date, end_date FROM pt_periods WHERE status = 'locked'"),
     rules(db), lineSuggestions(db, lines),
     // Bills with money still open, and bills that wait for the owner's yes.
-    all(db, `SELECT * FROM (SELECT b.id, b.status, b.bill_date, v.name AS vendor, b.total_cents - COALESCE((SELECT SUM(x.amount_cents) FROM pt_allocations x LEFT JOIN pt_payments p ON x.source_kind = 'payment' AND p.id = x.source_id
+    all(db, `SELECT * FROM (SELECT b.id, b.status, b.bill_date, v.name AS vendor, d.currency, d.foreign_cents, b.total_cents -COALESCE((SELECT SUM(x.amount_cents) FROM pt_allocations x LEFT JOIN pt_payments p ON x.source_kind = 'payment' AND p.id = x.source_id
         WHERE x.target_kind = 'bill' AND x.target_id = b.id AND x.voided_by IS NULL AND (x.source_kind = 'credit' OR p.reversal_id IS NULL)), 0) AS open
-      FROM pt_bills b JOIN pt_contacts v ON v.id = b.vendor_id WHERE b.status IN ('posted', 'draft') OR b.opening = 1 AND b.status <> 'void') WHERE open > 0 ORDER BY bill_date DESC, id`),
+      FROM pt_bills b JOIN pt_contacts v ON v.id = b.vendor_id LEFT JOIN pt_currency_documents d ON d.kind = 'bill' AND d.target_id = b.id
+      WHERE b.status IN ('posted', 'draft') OR b.opening = 1 AND b.status <> 'void') WHERE open > 0 ORDER BY bill_date DESC, id`),
     // How earlier lines were entered, whoever entered them.
     all(db, `SELECT l.payee, l.description, l.posted_date AS date, e.id AS entry, e.source_kind, a.id AS account, a.type, a.subtype FROM pt_match_bank_lines mb JOIN pt_bank_lines l ON l.id = mb.bank_line_id
       JOIN pt_match_postings mp ON mp.match_id = mb.match_id AND mp.active = 1 JOIN pt_journal_lines bank ON bank.id = mp.journal_line_id JOIN pt_journal_entries e ON e.id = bank.entry_id
@@ -192,7 +199,12 @@ export async function moneyOut(db: D1Database, span: Span) {
       ORDER BY abs(julianday(e.entry_date) - julianday(x.posted_date)), e.number`, ids),
     all(db, "SELECT h.bank_line_id, h.expected_bank_account_id AS other FROM pt_transfer_halves h WHERE h.status IN ('pending', 'exception') AND h.bank_line_id IN (SELECT value FROM json_each(?))", ids),
   ])
-  const byId = new Map(chart.map(a => [a.id, a])), expense = (id?: string | null) => { const a = byId.get(id ?? ''); return a?.active && a.type === 'expense' ? a : undefined }
+  // Bills in another currency already paid, that no statement line shows: the bank's own figure can differ from the one recorded.
+  const paidAbroad = await all(db, `SELECT DISTINCT e.id AS journal, e.entry_date AS date, j.id AS posting, j.credit_cents AS cents, b.account_id, v.name AS vendor, d.currency
+    FROM pt_payments p JOIN pt_journal_entries e ON e.id = p.journal_id JOIN pt_bank_accounts b ON b.id = p.bank_account_id JOIN pt_journal_lines j ON j.entry_id = e.id AND j.account_id = b.account_id AND j.credit_cents > 0
+    JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'bill' JOIN pt_currency_documents d ON d.kind = 'bill' AND d.target_id = a.target_id JOIN pt_contacts v ON v.id = p.contact_id
+    WHERE p.direction = 'paid' AND p.reversal_id IS NULL AND e.entry_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = j.id AND m.active = 1) ORDER BY e.entry_date, e.number`, addDays(span.from, -10), addDays(span.to, 10))
+  const byId = new Map(chart.map(a => [a.id, a])), expense =(id?: string | null) => { const a = byId.get(id ?? ''); return a?.active && a.type === 'expense' ? a : undefined }
   const label = (a: Data) => `${a.code} ${a.name}`
   const assigned = new Set(found.near.map(l => found.books(l).own?.id).filter(Boolean))
   const equity = chart.filter(a => a.active && a.type === 'equity' && a.subtype === 'other'), drawings = equity.find(a => /draw|distribution/i.test(a.name)) ?? equity.find(a => /owner/i.test(a.name)) ?? equity[0]
@@ -210,7 +222,14 @@ export async function moneyOut(db: D1Database, span: Span) {
     if (other) return { kind: 'transfer', held: true, why: `Money moved to ${banks.find(b => b.id === other)!.name}, one of the company’s own accounts. A card settlement is one too: its costs are the purchases on the card.`, evidence: { bankAccountId: other, ...(mirror?.bank_account_id === other ? { bankLineId: mirror!.id } : {}) } }
 
     const named = (vendor: string) => { const v = naming(vendor); return v.length > 0 && (v[0] === name[0] || (' ' + text + ' ').includes(' ' + words(vendor) + ' ')) }
-    const bill = bills.find(b => named(b.vendor) && b.open === abs) ?? bills.find(b => named(b.vendor)) ?? bills.find(b => b.open === abs && b.bill_date <= addDays(line.posted_date, 5))
+    // Close in time and amount, or in time under the supplier's name.
+    const paid = paidAbroad.find(p => !assigned.has(p.posting) && p.date >= addDays(line.posted_date, -10) && p.date <= addDays(line.posted_date, 10) && (Math.abs(p.cents - abs) * 10 <= p.cents || named(p.vendor) && Math.abs(p.cents - abs) * 4 <= p.cents))
+    if (paid) return { kind: 'question', held: true, why: `A bill in ${paid.currency} was recorded as paid on ${paid.date} for ${(paid.cents / 100).toFixed(2)}, and no statement line shows that. Banks convert at their own rate and add fees. Is this that payment?`, evidence: { journalId: paid.journal },
+      next: 'If it is, take the recorded payment back with pantry.payable.reverse and record it again with pantry.bill.payment.record: amount is what this line took, with a fee inside it in fee. Then match the two with pantry.match.record. Book this line as a cost only when the owner says it is separate money.' }
+    // The bank takes a bill in another currency at its own rate, often with a fee, so an open one is near the line, not equal to it.
+    const near = (b: Data) => b.currency && b.bill_date <= addDays(line.posted_date, 5) && (Math.abs(b.open - abs) * 10 <= b.open || (' ' + text + ' ').includes(' ' + words(`${b.currency} ${(b.foreign_cents / 100).toFixed(2)}`) + ' '))
+    const bill = bills.find(b => named(b.vendor) && b.open === abs) ?? bills.find(b => named(b.vendor)) ?? bills.find(b => b.open === abs && b.bill_date <= addDays(line.posted_date, 5)) ?? bills.find(near)
+    if (bill?.currency && bill.status !== 'draft') return { kind: named(bill.vendor) ? 'bill' : 'question', held: true, why: `${named(bill.vendor) ? 'This supplier has an open bill' : 'An open bill of another name is close to this amount'} in ${bill.currency}, which the bank takes at its own rate. The bill is already the cost.`, evidence: { billId: bill.id }, next: foreignBill(bill.currency) }
     if (bill?.status === 'draft') return { kind: 'question', held: true, why: 'A bill that looks like this payment waits for the owner’s approval. Booking it here would count the cost twice.', evidence: { billId: bill.id } }
     if (bill && named(bill.vendor) && bill.open === abs) return { kind: 'bill', held: true, why: 'It pays an open bill of this supplier for exactly this amount. The bill is already the cost.', evidence: { billId: bill.id } }
     if (bill) return { kind: 'question', held: true, why: named(bill.vendor) ? 'This supplier has an open bill for another amount. Is this a part payment of it, or a separate cost?' : 'An open bill has exactly this amount, under another name. Does this pay it?', evidence: { billId: bill.id } }

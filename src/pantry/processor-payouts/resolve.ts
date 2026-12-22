@@ -41,11 +41,13 @@ async function decision(db: D1Database, b: Data) {
   if (b.invoiceId) {
     const sale = books.sales.get(b.invoiceId)
     requireThat(sale && into, 'Choose an issued invoice for money received', 409)
+    requireThat(!sale.currency, `${sale.number} was sold in ${sale.currency}. Record its receipt with pantry.receipt.record and foreignAmount, then give receiptId`, 409)
     const part = share(sale.open + sale.credited, sale.number)
     target = { kind: 'sale', sale, apply: Math.min(part, sale.open), amount: part }
   } else if (b.creditId) {
     const credit = books.credits.find(c => c.id === b.creditId), sale = credit && books.sales.get(credit.invoiceId)
     requireThat(credit && sale && !into && (!lost || sale.id === row.dispute_sale), lost ? 'Choose a credit of the disputed sale' : 'Choose an issued credit for money sent back', 409)
+    requireThat(!sale.currency, `${sale.number} was sold in ${sale.currency}. Record its refund with pantry.refund.record and foreignAmount, then give refundId`, 409)
     const part = share(credit.available, credit.number)
     requireThat(part <= sale.returnable, `The money received for ${sale.number} is less than this refund`, 409)
     target = { kind: 'refund', sale, source: { kind: 'credit', id: credit.id, number: credit.number, date: credit.date }, amount: part }

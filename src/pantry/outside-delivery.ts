@@ -18,19 +18,22 @@ const STATES = {
   billing_tool: 'The billing tool that made this invoice sends it and chases payment. Pantry sends no reminder for it. Do not send it a second time.',
   stopped: 'Someone stopped the reminders for this invoice or this customer. Only a person can start them again.',
   off: 'The company has payment reminders switched off. The owner can switch them on in Settings.',
+  other_currency: 'This sale is in another currency and Pantry’s invoice would show the book currency, so Pantry neither emails it nor reminds about it. The company sends and chases it itself.',
 }
+
+const abroad = async (db: D1Database, ids: string[]) => new Set((await all(db, "SELECT target_id FROM pt_currency_documents WHERE kind = 'invoice' AND target_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).map(r => r.target_id as string))
 
 /** Whether Pantry reminds the customer about an issued invoice, and what to do when it does not. */
 export async function remindersOf(db: D1Database, inv: Data) {
   const quiet = inv.reminders_paused || await one(db, "SELECT 1 FROM pt_contacts WHERE id = ? AND reminder_days = '[]'", inv.customer_id)
-  const state: keyof typeof STATES = !(await sendingSettings(db)).reminders_on ? 'off' : quiet ? 'stopped' : inv.sent_at ? 'on' : (await toolInvoices(db, [inv.id])).size ? 'billing_tool' : 'not_sent'
+  const state: keyof typeof STATES = (await abroad(db, [inv.id])).size ? 'other_currency' : !(await sendingSettings(db)).reminders_on ? 'off' : quiet ?'stopped' : inv.sent_at ? 'on' : (await toolInvoices(db, [inv.id])).size ? 'billing_tool' : 'not_sent'
   return { state, next: STATES[state] }
 }
 
 /** The open invoices that get no reminder because Pantry does not know the customer has them. */
 export async function unsentInvoices(db: D1Database, ids: string[]) {
   if (!(await sendingSettings(db)).reminders_on) return { on: false, notSent: [], next: STATES.off }
-  const theirs = await toolInvoices(db, ids)
+  const theirs = new Set([...await toolInvoices(db, ids), ...await abroad(db, ids)])
   const notSent = (await all(db, 'SELECT id FROM pt_invoices WHERE id IN (SELECT value FROM json_each(?)) AND sent_at IS NULL AND reminders_paused = 0 AND customer_id NOT IN (SELECT id FROM pt_contacts WHERE reminder_days = \'[]\') ORDER BY due_date, id', JSON.stringify(ids))).map(r => r.id as string).filter(id => !theirs.has(id))
   return { on: true, notSent, next: notSent.length ? 'Pantry sends no reminders for the invoices in notSent. Email each with pantry.invoice.send. For one already handed over another way, record the day with pantry.invoice.delivered.' : null }
 }

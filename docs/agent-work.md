@@ -270,7 +270,7 @@ Grant `costs:read` to list the lines and `costs:record` to book them. Existing a
 2. Call `pantry.costs.inspect` with `from` and `to`. `proposed` has an account for each cost and why: a bank rule, how this payee was entered before, the supplier's own account or the bank's wording.
 3. Answer `questions`. Choose the account when the wording makes it clear. One marked `waitsForOwner` needs the owner's answer, because it may already be in the books or settle something.
 4. Send up to 25 lines to `pantry.costs.record`. Either every line is booked and matched on its own date, or none is.
-5. Follow `next` on each of `notCosts`. They are money already recorded, transfers and card settlements, payments of open bills and the owner's own money.
+5. Follow `next` on each of `notCosts`. They are money already recorded, transfers and card settlements, payments of open bills and the owner's own money. A bill in another currency is paid at the bank's own rate, so its line rarely equals what the books hold: Pantry names the open bill, or the recorded payment whose figure differs, and the line waits. Record the payment with the line's own amount, then match it. An exchange gain or loss is no cost on any statement.
 6. Read the profit again. `notCovered` is gone when the statements cover the month and every line is in the books.
 
 `pantry.costs.record` refuses a line of `notCosts` or one marked `waitsForOwner` and books nothing from that call. When the owner says such a line is a cost of its own, send it with their answer as `ownerSays`. Loading a statement that overlaps an earlier one adds only its new lines. Undo one cost with `pantry.match.undo` and its `matchId`, and the line comes back.

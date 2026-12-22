@@ -71,10 +71,14 @@ export async function rateFor(db: D1Database, currency: string, home: string, da
 export const needRate = () => new CurrencyRefusal('rate_needed', 'This needs a rate for its date, and no rate list holds one.',
   'Give rate with its value, the book currency one foreign unit costs, and its source, such as the central bank or tax office table and its date. If the bank already took or paid in the money, give the amount it shows instead. Never estimate a rate.')
 
-/** No offered currency moves by half between two dates a business settles. The rate is upside down or the amounts are swapped. */
+/** No offered currency moves by half between two dates a business settles. The rate is upside down or the amounts are swapped.
+ *  Two currencies near one another pass that test upside down, so a rate that is almost exactly one over the known one is refused too. */
 function plausible(value: number, known: number | undefined | null) {
   refuse(!known || (value * 2 < known * 3 && value * 3 > known * 2), 'rate_unlikely', 'This rate is more than half as much again as the one the books already use for this currency, or less than two thirds of it.',
     'One of the two rates is probably upside down, or the bank amount and the foreign amount are swapped. A rate is the book currency one foreign unit costs. If the recorded item has the wrong rate, reverse a bill or credit an invoice in full, and record it again.')
+  const turned = !!known && Math.abs((value / 1e8) * (known / 1e8) - 1) <= 0.03 && Math.abs(value / known - 1) > 0.08
+  refuse(!turned, 'rate_unlikely', 'This rate is close to one divided by the rate the books already use for this currency, so it looks upside down.',
+    'A rate is the book currency one foreign unit costs. Check which way round your source states it. If it really is right, ask the owner to confirm it and to put it in the company’s rate list for this date, then record without rate.')
 }
 
 export function foreignCurrency(value: unknown, home: string): string | null {

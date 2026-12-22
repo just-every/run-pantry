@@ -49,9 +49,9 @@ const instead: Record<string, string> = {
 const held = 'Settle it with the owner first.'
 
 function shown(item: MoneyOut, accounts: Map<string, Data>) {
-  const { line, accountId, options, evidence, why } = item, named = (id: string) => ({ accountId: id, account: accounts.get(id)!.code + ' ' + accounts.get(id)!.name })
+  const { line, accountId, options, evidence, why, next } = item, named = (id: string) => ({ accountId: id, account: accounts.get(id)!.code + ' ' + accounts.get(id)!.name })
   return { bankLineId: line.id, date: line.posted_date, amount: -line.amount_cents, bankAccountId: line.bank_account_id, bankSays: line.payee ? line.payee + ' · ' + line.description : line.description,
-    ...(accountId ? named(accountId) : {}), why, ...(evidence ? { evidence } : {}), ...(options ? { options: options.map(named) } : {}) }
+    ...(accountId ? named(accountId) : {}), why, ...(evidence ? { evidence } : {}), ...(options ? { options: options.map(named) } : {}), ...(next ? { next } : {}) }
 }
 
 const LIST = 200, BATCH = 25
@@ -85,7 +85,7 @@ export const costsInspect = readTool({
   const proposed = pick(i => i.kind === 'cost'), questions = listed.filter(i => i.kind === 'question').map(i => ({ ...shown(i, chart), ...(i.held ? { waitsForOwner: true } : {}) }))
   const vat = await all(db, 'SELECT 1 FROM pt_tax_codes WHERE active = 1 AND country IS NOT NULL LIMIT 1')
   return { count: 1 + listed.length + entered.length, result: { from: span.from, to: span.to, currency: entity.book_currency, unit: 'minor',
-    proposed, questions, notCosts: listed.filter(i => instead[i.kind]).map(i => ({ kind: i.kind, ...shown(i, chart), next: instead[i.kind] })),
+    proposed, questions, notCosts: listed.filter(i => instead[i.kind]).map(i => ({ kind: i.kind, next: instead[i.kind], ...shown(i, chart) })),
     ...(items.length > LIST ? { more: items.length - LIST } : {}),
     ...(moneyIn.length ? { moneyInNotInBooks: { count: moneyIn.length, amount: moneyIn.reduce((n, l) => n + l.amount_cents, 0) } } : {}),
     ...(entered.length ? { enteredNotOnStatement: entered.map(e => ({ journalId: e.journal, journalLineId: e.id, date: e.date, amount: e.amount })) } : {}),
@@ -118,7 +118,7 @@ export function costTools(dispatch: Dispatch) {
         requireThat(accounts.length === new Set(costs.map(c => c.accountId)).size, 'Choose an active expense account')
         const { items } = await moneyOut(db, { from: lines[0].posted_date, to: lines.at(-1)!.posted_date })
         const mine = lines.map(line => ({ line, item: items.find(i => i.line.id === line.id)!, cost: costs.find(c => c.bankLineId === line.id)! }))
-        const stops = mine.filter(m => m.item.held && !m.cost.ownerSays).map(({ item }) => ({ bankLineId: item.line.id, kind: item.kind, why: item.why, ...(item.evidence ? { evidence: item.evidence } : {}), next: instead[item.kind] ?? held }))
+        const stops = mine.filter(m => m.item.held && !m.cost.ownerSays).map(({ item }) => ({ bankLineId: item.line.id, kind: item.kind, why: item.why, ...(item.evidence ? { evidence: item.evidence } : {}), next: item.next ?? instead[item.kind] ?? held }))
         if (stops.length) throw new ToolRefusal(stops.some(s => s.kind === 'recorded') ? 'already_recorded' : 'not_a_new_cost', `Nothing was booked. ${many(stops.length, 'line')} may not be a new cost.`,
           { lines: stops, next: 'Leave these lines out and send the rest again. Follow next on each. Only when the owner answers that a line is a separate cost, add their answer as ownerSays.' })
         const value = lines.reduce((n, l) => n - l.amount_cents, 0), account = (id: string) => { const a = accounts.find(x => x.id === id)!; return a.code + ' ' + a.name }
