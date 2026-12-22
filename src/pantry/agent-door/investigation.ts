@@ -12,12 +12,13 @@ import { creditRefunds, depositFees } from '../deposit-evidence'
 import { link, scopes, statementEvidence } from './invoice-evidence'
 import { payablesAging, receivablesAging } from './aging'
 import { cardSalesNotice } from './card-sales'
+import { notCoveredNotice } from './costs'
 import { day, id, month, readTool, schema } from './tools'
 
 export const investigationTools = [
   readTool({
     name: 'investigation.inspect', scope: 'investigations:read', clause: 'PAN-18', title: 'Investigate open items',
-    description: 'Run the native discrepancy checks as of a date. List masked findings, and by grant the month’s issued invoices and credits (invoices:read) and posted bills with open balances and missing documents (bills:record). A finding with alreadyRecorded true is a bank line whose money is already in the books: match the two with pantry.match.record and never record it again. An invoice with sent false gets no payment reminders; pantry://invoice/ID says what to do. No contact, changes or model calls.',
+    description: 'Run the native discrepancy checks as of a date. List masked findings, and by grant the month’s issued invoices and credits (invoices:read) and posted bills with open balances and missing documents (bills:record). A finding with alreadyRecorded true is a bank line whose money is already in the books: match the two with pantry.match.record and never record it again. An invoice with sent false gets no payment reminders; pantry://invoice/ID says what to do. notCovered appears only when costs or statements are known to be missing from the month, with counts, amounts and what to do. No contact, changes or model calls.',
     input: schema({ period: month, asOf: day }),
   }, async (b, { db, scopes: granted }) => {
     const { start, end } = monthBounds(b.period)
@@ -38,7 +39,8 @@ export const investigationTools = [
       row.documented = row.documented === 1
       row.open_cents = await openBalance(db, 'bill', row.id, row.total_cents, b.asOf)
     }
-    return { result: { issues, sales, ...(granted.includes('bills:record') ? { bills } : {}) }, count: issues.length + sales.length + bills.length }
+    return { result: { issues, sales, ...(granted.includes('bills:record') ? { bills } : {}),
+      ...(b.asOf >= start ? await notCoveredNotice(db, start, end < b.asOf ? end : b.asOf) : {}) }, count: issues.length + sales.length + bills.length }
   }),
   readTool({
     name: 'statement.inspect', scope: 'statements:read', clause: 'PAN-09', title: 'Inspect reconciliation evidence',
@@ -84,7 +86,7 @@ export const investigationTools = [
   payablesAging,
   readTool({
     name: 'report.inspect', scope: 'reports:inspect', clause: 'PAN-12', title: 'Trace a posted figure',
-    description: 'Read a cash or accrual profit-and-loss or balance-sheet figure and its posted sources. Use net-income, assets or a ledger account ID. Links require the corresponding record grant.',
+    description: 'Read a cash or accrual profit-and-loss or balance-sheet figure and its posted sources. Use net-income, assets or a ledger account ID. notCovered appears beside a profit-and-loss figure only when something is known to be missing from it: statement lines not in the books, accounts without a statement, a month of sales without costs, or a monthly cost that stopped. Say so wherever you give the profit, and follow its next. Links require the corresponding record grant.',
     input: schema({ report: { enum: ['profit-and-loss', 'balance-sheet'] }, line: id, from: day, to: day, basis: { enum: ['cash', 'accrual'] } }),
   }, async (b, { db, scopes: granted }) => {
     const entity = await requireEntity(db)
@@ -107,6 +109,7 @@ export const investigationTools = [
       if (granted.includes(scopes['bank-line'])) for (const line of r.bank) links.push(link('bank-line', line.id))
       return { date: r.date, amount: r.amount, account: r.account.code, links }
     })
-    return { result: { figure: detail.figure, total: detail.total, ties: detail.ties, currency: entity.book_currency, rows }, count: rows.length }
+    return { result: { figure: detail.figure, total: detail.total, ties: detail.ties, currency: entity.book_currency,
+      ...(b.report === 'profit-and-loss' ? await notCoveredNotice(db, b.from, b.to) : {}), rows }, count: rows.length }
   }),
 ]

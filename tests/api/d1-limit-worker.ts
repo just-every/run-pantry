@@ -1,4 +1,4 @@
-// The test Worker, held to D1's 1,000 statements for one shop page. The local
+// The test Worker, held to D1's 1,000 statements for one shop page or one call of costs. The local
 // database has no such limit of its own.
 import worker from './worker'
 
@@ -18,7 +18,7 @@ function limited(db: any) {
 export default {
   ...worker,
   async fetch(request: Request, env: any, ctx: ExecutionContext) {
-    const page = new URL(request.url).pathname === '/mcp' && (await request.clone().text()).includes('pantry.sales.record')
+    const page = new URL(request.url).pathname === '/mcp' && /pantry\.(sales|costs)\.record/.test(await request.clone().text())
     return worker.fetch(request, page ? { ...env, DB: limited(env.DB) } : env, ctx)
   },
 }

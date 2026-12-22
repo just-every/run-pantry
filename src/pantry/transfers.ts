@@ -54,6 +54,12 @@ function externalPayee(line: Data, banks: Data[]) {
   }
   return !!payee && !banks.some(b => [b.institution, b.name].some(name => normalize(name) === normalize(payee)))
 }
+/** Whether a line's own wording says it moved between the company's accounts, and to which one when it names it. */
+export function ownTransfer(line: Data, banks: Data[]): { other: Data | null } | null {
+  const other = namedAccount(line, banks)
+  if (!isTransfer(line) && !(other && /\bPAYMENT\b/.test(normalize(line.description)))) return null
+  return !other && externalPayee(line, banks) && !/\bINTERNAL\b/.test(normalize(line.description)) ? null : { other }
+}
 const freeLine = (l: Data) => guard(`EXISTS (SELECT 1 FROM pt_bank_lines WHERE id = ? AND posted_date = ? AND amount_cents = ? AND description = ? AND class_name=? AND location_name=? AND project_name=? AND removed_at IS NULL AND excluded_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM pt_reconciliations r JOIN pt_statements s ON s.id = r.statement_id WHERE r.bank_account_id = ? AND ? BETWEEN s.start_date AND s.end_date)`, l.id, l.posted_date, l.amount_cents, l.description,...dimensionValues(l), l.bank_account_id, l.posted_date)
 

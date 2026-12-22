@@ -3,6 +3,7 @@ import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { closeStops, stopCount } from './close-stops'
+import { notCoveredNotice } from './costs'
 import { id, month, readTool, reason, schema, writeTool, type Dispatch } from './tools'
 
 const routineScopes = (granted: readonly string[]) =>
@@ -12,7 +13,7 @@ export function closingTools(dispatch: Dispatch) {
   return [
     readTool({
       name: 'close.inspect', scope: 'close:read', clause: 'PAN-13', title: 'Inspect a month',
-      description: 'Read the close checks and task revisions for YYYY-MM. stops lists each open item, who can clear it and how. The payouts check names card payout lines still waiting for pantry.payout.resolve; they do not stop the month. Amounts are minor units and need journals:read, statements:read or bank-lines:read. Review pending proposals affecting this month, earlier balances or unknown periods before locking.',
+      description: 'Read the close checks and task revisions for YYYY-MM. stops lists each open item, who can clear it and how. The payouts check names card payout lines still waiting for pantry.payout.resolve; they do not stop the month. notCovered appears only when costs or statements are known to be missing from the month’s profit; it stops nothing by itself. Amounts are minor units and need journals:read, statements:read or bank-lines:read. Review pending proposals affecting this month, earlier balances or unknown periods before locking.',
       input: schema({ period: month }),
     }, async (b, { db, scopes }) => {
       const s = await closeState(db, b.period)
@@ -27,7 +28,7 @@ export function closingTools(dispatch: Dispatch) {
       }))
       const citations = tasks.reduce((n: number, t: Data) => n + (t.routine ? t.routine.entries.length + t.routine.priorEntries.length : 0), 0)
       const stops = await closeStops(db, s, scopes)
-      return { result: { status: s.status, ready: s.ready, stops, checks, tasks }, count: checks.length + tasks.length + citations + stopCount(stops) }
+      return { result: { status: s.status, ready: s.ready, stops, checks, tasks, ...await notCoveredNotice(db, s.start, s.end) }, count: checks.length + tasks.length + citations + stopCount(stops) }
     }),
     writeTool(dispatch, {
       name: 'close.prepare', scope: 'close:prepare', clause: 'PAN-13', title: 'Prepare a month checklist',
