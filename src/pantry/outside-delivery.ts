@@ -1,0 +1,48 @@
+// An invoice the customer got another way: by hand, by post or from another
+// mailbox. Pantry chases an invoice only once it knows the customer has it, so
+// this dated record is what lets its reminders start, by the same rules as for
+// an invoice Pantry emailed. Until then every reading says there are none.
+import { authority, who } from './access'
+import type { Command } from './context'
+import { date, requireThat, text, type Data } from './core'
+import { all, audit, changed, one, q, run } from './db'
+import { businessDay, sendingSettings } from './delivery'
+import { linkInvoice } from './invoice-links'
+import { invoice } from './invoices'
+import { toolInvoices } from './sales-ledger/links'
+
+const UNSENT = 'No payment reminder goes out until this invoice is sent. Email it with pantry.invoice.send. If the customer already has it another way, record the day with pantry.invoice.delivered.'
+const STATES = {
+  not_sent: UNSENT,
+  on: 'Reminders follow the company’s schedule until the invoice is paid.',
+  billing_tool: 'The billing tool that made this invoice sends it and chases payment. Pantry sends no reminder for it. Do not send it a second time.',
+  stopped: 'Someone stopped the reminders for this invoice or this customer. Only a person can start them again.',
+  off: 'The company has payment reminders switched off. The owner can switch them on in Settings.',
+}
+
+/** Whether Pantry reminds the customer about an issued invoice, and what to do when it does not. */
+export async function remindersOf(db: D1Database, inv: Data) {
+  const quiet = inv.reminders_paused || await one(db, "SELECT 1 FROM pt_contacts WHERE id = ? AND reminder_days = '[]'", inv.customer_id)
+  const state: keyof typeof STATES = !(await sendingSettings(db)).reminders_on ? 'off' : quiet ? 'stopped' : inv.sent_at ? 'on' : (await toolInvoices(db, [inv.id])).size ? 'billing_tool' : 'not_sent'
+  return { state, next: STATES[state] }
+}
+
+/** The open invoices that get no reminder because Pantry does not know the customer has them. */
+export async function unsentInvoices(db: D1Database, ids: string[]) {
+  if (!(await sendingSettings(db)).reminders_on) return { on: false, notSent: [], next: STATES.off }
+  const theirs = await toolInvoices(db, ids)
+  const notSent = (await all(db, 'SELECT id FROM pt_invoices WHERE id IN (SELECT value FROM json_each(?)) AND sent_at IS NULL AND reminders_paused = 0 AND customer_id NOT IN (SELECT id FROM pt_contacts WHERE reminder_days = \'[]\') ORDER BY due_date, id', JSON.stringify(ids))).map(r => r.id as string).filter(id => !theirs.has(id))
+  return { on: true, notSent, next: notSent.length ? 'Pantry sends no reminders for the invoices in notSent. Email each with pantry.invoice.send. For one already handed over another way, record the day with pantry.invoice.delivered.' : null }
+}
+
+export const invoiceDelivered: Command = { need: 'record', async run(c, b) {
+  const inv = await invoice(c.db, text(b.id, 'Invoice')), day = date(b.date, 'The day the customer got it'), how = text(b.how, 'How the customer got it', 200)
+  requireThat(inv.kind === 'invoice' && inv.status === 'issued' && !inv.void_date, 'Issue the invoice before recording that the customer has it', 409)
+  requireThat(inv.open_cents > 0, 'This invoice is paid; there is nothing to remind about', 409)
+  requireThat(!inv.sent_at, `This invoice already counts as sent on ${String(inv.sent_at).slice(0, 10)}`, 409)
+  requireThat(day >= inv.issue_date && day <= businessDay((await sendingSettings(c.db)).time_zone), 'Give a day from the invoice date to today')
+  await run(c.db, [authority(c.actor, 'record'), linkInvoice(inv.id),
+    q('UPDATE pt_invoices SET sent_at = ? WHERE id = ? AND sent_at IS NULL', day + 'T12:00:00.000Z', inv.id), changed(),
+    audit(who(c.actor), 'invoice.delivered-outside', 'invoice', inv.id, { date: day, how })])
+  return invoice(c.db, inv.id)
+} }

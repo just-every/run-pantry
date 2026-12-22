@@ -16,7 +16,7 @@ import { day, id, month, readTool, schema } from './tools'
 export const investigationTools = [
   readTool({
     name: 'investigation.inspect', scope: 'investigations:read', clause: 'PAN-18', title: 'Investigate open items',
-    description: 'Run the native discrepancy checks as of a date. List masked findings, and by grant the month’s issued invoices and credits (invoices:read) and posted bills with open balances and missing documents (bills:record). No contact, changes or model calls.',
+    description: 'Run the native discrepancy checks as of a date. List masked findings, and by grant the month’s issued invoices and credits (invoices:read) and posted bills with open balances and missing documents (bills:record). An invoice with sent false gets no payment reminders; pantry://invoice/ID says what to do. No contact, changes or model calls.',
     input: schema({ period: month, asOf: day }),
   }, async (b, { db, scopes: granted }) => {
     const { start, end } = monthBounds(b.period)

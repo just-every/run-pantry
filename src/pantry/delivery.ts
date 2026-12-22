@@ -67,6 +67,7 @@ const STILL_OWED = `${reminderEligible} AND EXISTS (SELECT 1 FROM pt_invoices WH
 export async function agentSendable(db: D1Database, inv: Data) {
   sendable(inv)
   requireThat(!inv.reminders_paused, 'Reminders for this invoice are stopped; a person decides whether to send it', 409)
+  requireThat(!inv.sent_at || await one(db, "SELECT 1 FROM pt_deliveries WHERE invoice_id = ? AND kind = 'invoice' AND status = 'accepted' LIMIT 1", inv.id), 'The customer already has this invoice another way', 409)
   requireThat(await one(db, `SELECT 1 WHERE ${STILL_OWED}`, inv.id, inv.id), 'This invoice is being paid, is disputed or is no longer pursued', 409)
 }
 

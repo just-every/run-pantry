@@ -6,7 +6,11 @@ import { moveInWeek } from './move-in-week.mjs'
 import { taxCorrections } from './tax-corrections.mjs'
 import { everydayRepeats } from './everyday-repeats.mjs'
 import { australianQuarter, invoiceSending, irishQuarter, newZealandQuarter } from './vat-quarter.mjs'
-import { projectionBills, projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
+import { givenByHand } from './given-by-hand.mjs'
+import { coursePayoutMonth, shopPayoutMonth } from './payout-months.mjs'
+import { twoToolsMonth } from './two-tools-month.mjs'
+import { bookedOnce, ownConnectionOnce } from './booked-once.mjs'
+import { projectionBills,projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
 import { projectionScope, projectionDecisions, projectionErasure } from './mcp-projection-authority.mjs'
 import { projectionJourney, projectionReversals, projectionCoverage } from './mcp-cash-projection.mjs'
 import { allocationDates, concurrentApplications, legacyOverlap, mixedApplications, openingDates } from './mcp-allocation-dates.mjs'
@@ -456,6 +460,12 @@ export const bookkeepingJourneys = [
   ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
   ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
   ['PAN-12 a New Zealand 15% GST code needs no state and reaches a bill, an invoice and the return figures', newZealandQuarter],
+  ['PAN-08 a signed bookkeeper explains a month of a Stall shop’s card payouts with GST and locks it', shopPayoutMonth],
+  ['PAN-08 a signed bookkeeper explains a month of a course seller’s card payouts with VAT and locks it', coursePayoutMonth],
+  ['PAN-08 / API-001 one payout over a billing tool, a shop and a sale by hand books each once, in any order and across a lock', twoToolsMonth],
+  ['PAN-08 / API-001 money that a billing tool, a payout and a person can each bring is booked once', bookedOnce],
+  ['PAN-08 / API-001 Pantry’s own Stripe connection, a billing tool and a payout book a payment, its fee and its refund once', ownConnectionOnce],
+  ['INVOICE-004 / PAN-04 an unsent invoice says it gets no reminders, and a recorded hand-over starts them', givenByHand],
   ['PAN-18 / PAN-10 weekly equal payments raise no question, a possible double payment does, and two equal purchases both record once', everydayRepeats],
   ['PAN-04 / PAN-12 a card refund, a void and credits after the period lower the tax once on both bases, and no void, paid or stopped invoice is emailed', taxCorrections],
   ['PAN-04 a signed bookkeeper emails each invoice at most once and learns why one was refused', invoiceSending],

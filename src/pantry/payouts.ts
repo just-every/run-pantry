@@ -25,6 +25,8 @@ const configure: Command = { need: 'owner', async run(c, b) {
   const sales = await one(c.db, 'SELECT * FROM pt_accounts WHERE id = ?', text(b.salesAccountId, 'Sales account'))
   requireThat(sales && sales.active && sales.type === 'income', 'Choose an income account for sales through Stripe')
   const from = date(b.from, 'Book payouts arriving from')
+  const recorded = await one(c.db, "SELECT MAX(p.arrival_date) AS day FROM pt_stripe_payouts p WHERE p.id IN (SELECT payout_id FROM pt_stripe_clearing_items WHERE account_id = 'payouts:stripe')")
+  requireThat(!recorded?.day || from > recorded.day, `Your agent already recorded Stripe payouts up to ${recorded?.day}. Start the day after, so none is booked twice.`, 409)
   const statements: Sql[] = [authority(c.actor, 'owner')]
   let refunds = s.refunds_account_id
   if (!refunds) {

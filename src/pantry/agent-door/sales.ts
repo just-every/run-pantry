@@ -8,6 +8,7 @@ import { agentSendable, invoiceStanding, mailUnavailable, sendInvoiceOnce } from
 import { prepareInvoice } from '../integrations/postings'
 import { invoice, parseInvoice } from '../invoices'
 import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
+import { invoiceDelivered, remindersOf } from '../outside-delivery'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
@@ -42,8 +43,9 @@ export function salesTools(dispatch: Dispatch) {
   const receipt = (row: Record<string, any>) => ({ id: row.id, number: row.number, total: row.total_cents })
   return [
     writeTool(dispatch, {
-      ...sale, receipt, name: 'invoice.issue', scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
-      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number and total in minor units. Does not send the invoice: use pantry.invoice.send.',
+      ...sale, receipt: row => ({ ...receipt(row), reminders: row.reminders }), name: 'invoice.issue',
+      command: { need: 'post', async run(c, b) { const row = await issueSale.run(c, b); return { ...row, reminders: await remindersOf(c.db, row) } } }, scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
+      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way.',
       input: schema({ customerId: id, issueDate: day, dueDate: day, memo: { type: 'string', maxLength: 1000 }, lines: saleLines }, ['customerId', 'issueDate', 'lines']),
       async inspect(db, b) {
         const p = await parseInvoice(db, b)
@@ -79,6 +81,18 @@ export function salesTools(dispatch: Dispatch) {
         return { count: 1, body: { id: current.id }, recipients: { count: ready.length, known: ready.every(s => s.known) },
           source: [current.revision, current.open_cents, customer.revision, standing.map(s => s.state)],
           description: 'Email invoice ' + current.number + ' to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's') + ' of ' + customer.name }
+      },
+    }),
+    writeTool(dispatch, {
+      name: 'invoice.delivered', scope: 'invoices:delivered', clause: 'INVOICE-004', title: 'Record that the customer already has an invoice',
+      description: 'Record the day a customer got an issued, unpaid invoice outside Pantry: by hand, by post or from another mailbox. Pantry sends nothing now. From then on its payment reminders follow the same rules as for an invoice Pantry emailed, so an overdue one can get its latest reminder the same day. Give only a day you have evidence for, and say how in how. To stop the reminders use pantry.reminders.stop. When the customer does not have it yet, use pantry.invoice.send.',
+      input: schema({ invoiceId: id, date: { ...day, description: 'The day the customer got it' }, how: { type: 'string', minLength: 1, maxLength: 200, description: 'Such as handed over at the visit' } }),
+      command: invoiceDelivered, resource: { kind: 'invoice', scope: 'invoices:read' },
+      receipt: row => ({ id: row.id, number: row.number, countsAsSentOn: String(row.sent_at).slice(0, 10) }),
+      async inspect(db, b) {
+        const current = await invoice(db, b.invoiceId), reminders = await remindersOf(db, { ...current, sent_at: b.date })
+        return { count: 1, body: { id: current.id, date: b.date, how: b.how }, source: [current.revision, current.sent_at, reminders.state],
+          description: 'Invoice ' + current.number + ' reached ' + current.customer_name + ' on ' + b.date + ' · ' + b.how + ' · ' + reminders.next }
       },
     }),
     writeTool(dispatch, {

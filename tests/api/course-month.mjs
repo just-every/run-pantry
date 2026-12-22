@@ -226,6 +226,18 @@ export async function courseMonth(t) {
     assert.deepEqual([...stripe.sessions.values()].filter(s => s.status === 'open'), [], 'no page can still take money')
     assert.doesNotMatch(JSON.stringify(trace), /@example\.test/)
 
+    // One payout holds Ada's and Bram's payments and refunds, which Pantry's own connection already booked with their fees.
+    const at = Math.floor(Date.now() / 1000), txn = (id, type, amount, fee, source) => ({ id: 'txn_out_' + id, object: 'balance_transaction', type, reporting_category: type, created: at, currency: 'usd', amount, fee, net: amount - fee, source,
+      fee_details: fee ? [{ type: 'stripe_fee', amount: fee, currency: 'usd' }] : [] })
+    const paid = [ada, bram].map(s => txn(s.number, 'charge', s.total, s.total * 3 / 100, { id: 'ch_' + s.number, object: 'charge', currency: 'usd', payment_intent: stripe.sessions.get(s.page).payment_intent.id, metadata: { pantry_number: s.number } }))
+    const returned = [...stripe.refunds.values()].slice(0, 2).map(r => txn(r.id, 'refund', -r.amount, 0, { id: r.id, object: 'refund', charge: r.charge, payment_intent: r.payment_intent }))
+    const payout = await write('payout.record', { bankAccountId: checking.id, stripe: { payout: { id: 'po_course', object: 'payout', amount: 27900, currency: 'usd', arrival_date: at, status: 'paid', livemode: true }, transactions: [...paid, ...returned] } })
+    assert.deepEqual([payout.state, payout.waiting], ['booked', 0], JSON.stringify(payout))
+    const moved = Object.fromEntries((await view('reports/trial-balance?to=' + daysAgo(0))).rows.map(r => [r.name, r.net]))
+    const settled = { ...expected, 'Operating checking': 92000 + 27900, 'Stripe balance': 114450 - 27900 }
+    for (const [name, cents] of Object.entries(settled)) assert.equal(moved[name], cents, name)
+    assert.ok(!moved['Stripe payouts'], 'nothing is left in clearing')
+
     // After Stop nothing is accepted.
     await pair(true)
     assert.equal((await mcp('tools/call', { name: 'pantry.refund.send', arguments: { ...part, idempotency_key: 'stopped' } })).status, 401)

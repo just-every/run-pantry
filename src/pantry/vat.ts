@@ -11,7 +11,7 @@ export const TAX_NAMES = ['VAT', 'GST'] as const
 export const TREATMENTS = ['standard', 'reduced', 'zero', 'exempt', 'reverse-charge'] as const
 const UNTAXED = ['zero', 'exempt']
 /** Printed supplier tax can be rounded on the whole invoice instead of each line. */
-const ROUNDING = 5
+export const ROUNDING = 5
 
 export function rateMilli(value: unknown) {
   const rate = text(String(value ?? ''), 'Rate')
@@ -64,8 +64,9 @@ export type BillLine = ReturnType<typeof dimensionTags> & {
   taxCode: string | null; tax: number; taxRole: TaxRole; taxAccountId: string | null
 }
 
-/** The tax on one purchase line. `amount` excludes tax. `printed` is the supplier's own figure, when it was read. */
-export function purchaseTax(codes: Map<string, Data>, l: Data, amount: number, label: string): Pick<BillLine, 'taxCode' | 'tax' | 'taxRole' | 'taxAccountId'> {
+/** The tax on one purchase line. `amount` excludes tax. `tax` is the supplier's own figure, when it was read.
+ *  `rounding` is wider only where one line adds up many charges the supplier rounded one by one. */
+export function purchaseTax(codes: Map<string, Data>, l: Data, amount: number, label: string, rounding = ROUNDING): Pick<BillLine, 'taxCode' | 'tax' | 'taxRole' | 'taxAccountId'> {
   const has = (v: unknown) => v !== undefined && v !== null && v !== ''
   if (!has(l.taxCode)) {
     requireThat(!has(l.tax), `${label}: choose the VAT or GST code for its tax`)
@@ -76,7 +77,7 @@ export function purchaseTax(codes: Map<string, Data>, l: Data, amount: number, l
   const reverse = code.treatment === 'reverse-charge'
   const computed = scale(amount, reverse ? code.reverse_rate_milli_percent : code.rate_milli_percent, 100000)
   const tax = has(l.tax) ? cents(l.tax, `${label} tax`, { zero: true }) : computed
-  requireThat(Math.abs(tax - computed) <= ROUNDING && (computed > 0 || tax === 0), `${label}: the tax does not match its code's rate`)
+  requireThat(Math.abs(tax - computed) <= rounding && (computed > 0 || tax === 0), `${label}: the tax does not match its code's rate`)
   return { taxCode: code.id, tax, taxRole: reverse ? 'reverse' : 'net', taxAccountId: code.account_id }
 }
 

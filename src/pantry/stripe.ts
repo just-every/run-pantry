@@ -1,6 +1,7 @@
 import { isAutopayPayment, syncAutopayPayment } from './autopay'
 import { notifyPayment } from './payment-notices'
 import { STRIPE_PAYMENT_EVENTS } from './stripe-events'
+import { intoStripeBalance } from './stripe-balance'
 import { methodDetail } from './stripe-events/provider'
 import { processorDimensions } from './dimensions/processor'
 // Card and ACH payment from the invoice link, through the business's own Stripe
@@ -217,25 +218,32 @@ export async function recordSucceeded(env: Bindings, db: D1Database, row: Data, 
   const inv = await invoice(db, row.invoice_id), day = bt?.created ? new Date(Number(bt.created) * 1000).toISOString().slice(0, 10) : businessDay((await sendingSettings(db)).time_zone)
   const dimensions = await processorDimensions(db)
   const statements: Sql[] = []
+  let receipt: string | null = row.payment_id
   if (row.status !== 'succeeded') {
     const imported = await one(db, "SELECT id FROM pt_stripe_clearing_items WHERE payment_intent = ? AND status IN ('posted', 'legacy-covered') AND entry_id IS NOT NULL", pi.id)
     requireThat(!imported, `Stripe charge ${imported?.id} was already imported; review its sales entry before recording this invoice receipt`, 409)
-    const amount = Number(pi.amount_received)
-    const p = await paymentStatements(db, pantry('stripe'), {
+    const amount = Number(pi.amount_received), sent = "SELECT id, amount_cents, bank_account_id FROM pt_payments WHERE direction = 'received' AND reversal_id IS NULL AND contact_id = ? AND reference = ?"
+    // A billing tool may have sent this very payment first. Its receipt stands for the money, and only the fee is new.
+    const told = await one(db, sent, inv.customer_id, pi.id)
+    requireThat(!told || told.amount_cents === amount, `The books hold a receipt for Stripe payment ${pi.id} with another amount. Reverse it before Pantry records its own`, 409)
+    const p = told ? { id: told.id as string, statements: await intoStripeBalance(db, s, told.bank_account_id, { cents: amount, day, id: pi.id }) } : await paymentStatements(db, pantry('stripe'), {
       direction: 'received', contactId: inv.customer_id, date: day, amount: dollars(amount), bankAccountId: s.bank_account_id, reference: pi.id,
       memo: `Paid ${row.method === 'card' ? 'by card' : 'by ACH bank debit'} through the invoice link`,
       allocations: inv.open_cents > 0 ? [{ targetId: inv.id, amount: dollars(Math.min(amount, inv.open_cents)) }] : [],
     }, { sessionCounts: !!row.early_window_end, bankCoding:dimensions.coding('clearing'), controlCoding:dimensions.coding('receivable') })
-    statements.push(guard("NOT EXISTS (SELECT 1 FROM pt_stripe_clearing_items WHERE payment_intent = ? AND status IN ('posted', 'legacy-covered') AND entry_id IS NOT NULL)", pi.id), ...p.statements, q("UPDATE pt_stripe_payments SET status = 'succeeded', payment_intent = ?, payment_id = ?, updated_at = ? WHERE id = ? AND status <> 'succeeded'", pi.id, p.id, now(), row.id), changed())
+    receipt = told ? p.id : null
+    statements.push(guard("NOT EXISTS (SELECT 1 FROM pt_stripe_clearing_items WHERE payment_intent = ? AND status IN ('posted', 'legacy-covered') AND entry_id IS NOT NULL)", pi.id), guard(`${told ? '' : 'NOT '}EXISTS (${sent})`, inv.customer_id, pi.id), ...p.statements, q("UPDATE pt_stripe_payments SET status = 'succeeded', payment_intent = ?, payment_id = ?, updated_at = ? WHERE id = ? AND status <> 'succeeded'", pi.id, p.id, now(), row.id), changed())
   }
   // Pantry keeps USD books. An account that settles in another currency reports its fee in that
   // currency; the fee is booked in dollars at Stripe's own conversion rate for the charge.
   const usdFee = !bt || !(Number(bt.fee) > 0) ? 0 : bt.currency === 'usd' ? Number(bt.fee) : bt.exchange_rate ? Math.round(Number(bt.fee) / Number(bt.exchange_rate)) : 0
   if (usdFee > 0 && !row.fee_entry_id) {
     const feeEntry = uid(), fee = usdFee
+    // The fee comes out of the account that holds the receipt.
+    const holding = (await one(db, 'SELECT account_id FROM pt_bank_accounts WHERE id = COALESCE((SELECT bank_account_id FROM pt_payments WHERE id = ?), ?)', s.payout_bank_account_id ? null : receipt, s.bank_account_id))!.account_id
     const converted = bt.currency === 'usd' ? '' : `, ${String(bt.currency).toUpperCase()} ${(Number(bt.fee) / 100).toFixed(2)} at Stripe's rate ${bt.exchange_rate}`
     statements.push(...entryStatements({ id: feeEntry, date: day, memo: `Stripe fee on invoice ${inv.number} (${moneyText(fee)}${converted})`, sourceKind: 'bank', sourceId: row.id, preparedBy: pantry('stripe').email, preparedKind: 'import', lines: [
-      { ...dimensions.coding('fees'), accountId: s.fee_account_id, debit: fee, credit: 0, memo: `Stripe fee ${pi.id}` }, { ...dimensions.coding('clearing'), accountId: (await one(db, 'SELECT account_id FROM pt_bank_accounts WHERE id = ?', s.bank_account_id))!.account_id, debit: 0, credit: fee, memo: `Stripe fee ${pi.id}` }] }, pantry('stripe').email),
+      { ...dimensions.coding('fees'), accountId: s.fee_account_id, debit: fee, credit: 0, memo: `Stripe fee ${pi.id}` }, { ...dimensions.coding('clearing'), accountId: holding, debit: 0, credit: fee, memo: `Stripe fee ${pi.id}` }] }, pantry('stripe').email),
       q('UPDATE pt_stripe_payments SET fee_cents = ?, fee_entry_id = ?, updated_at = ? WHERE id = ? AND fee_entry_id IS NULL', fee, feeEntry, now(), row.id), changed())
   }
   if (!statements.length) return

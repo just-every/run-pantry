@@ -7,6 +7,7 @@ import { type Basis } from './basis'
 import { entity } from './settings'
 import { missingReceipts } from './receipts/attachments'
 import { feedHealth } from './feeds/health'
+import { clearingLedgers } from './processor-payouts/accounts'
 import { clearingState } from './stripe-clearing'
 
 /** Each active bank or card account's latest bank-reported balance; cash totals the asset accounts that report one. */
@@ -16,7 +17,7 @@ export async function cashAcrossAccounts(db: D1Database) {
     FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
     LEFT JOIN pt_feed_accounts f ON f.bank_account_id = b.id
     LEFT JOIN pt_feed_items i ON i.id = f.item_id AND i.status <> 'disconnected'
-    WHERE a.active = 1 ORDER BY b.name`)
+    WHERE a.active = 1 AND b.account_id NOT IN (${clearingLedgers}) ORDER BY b.name`)
   // A disconnected connection is never a current bank balance. Each bank
   // account contributes at most once even if multiple connections were mapped.
   const cashAccounts: Data[] = [], seen = new Set<string>()
@@ -65,7 +66,7 @@ export async function billsToApprove(db: D1Database) {
 export async function booksCurrent(db: D1Database, asOf: string) {
   const latestLocked = (await one(db, "SELECT MAX(end_date) AS through FROM pt_periods WHERE status = 'locked' AND end_date <= ?", asOf))?.through ?? null
   const reconciled = await all(db, `SELECT b.id, (SELECT MAX(end_date) FROM pt_reconciliations r WHERE r.bank_account_id = b.id AND end_date <= ?) AS through
-    FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.active = 1 AND b.opening_date < ?`, asOf, asOf)
+    FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.active = 1 AND b.opening_date < ? AND b.account_id NOT IN (${clearingLedgers})`, asOf, asOf)
   const fullyReconciled = reconciled.length && reconciled.every(r => r.through) ? reconciled.map(r => r.through as string).sort()[0] : null
   const currentThrough = [latestLocked, fullyReconciled].filter(Boolean).sort().at(-1) ?? null
   return { currentThrough, currentSource: currentThrough ? (currentThrough === latestLocked ? 'locked' : 'fully-reconciled') : null }

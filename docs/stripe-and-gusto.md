@@ -15,7 +15,7 @@ Prior payout entries stay immutable and their constituent provider IDs are assoc
 
 When an invoice is paid another way, credited or voided while a customer still has its Stripe page open, Pantry ends that page. If Stripe cannot be reached, Pantry tries again on its next check. When Stripe’s answer to a refund is lost, the refund stays pending and Pantry looks for it at Stripe on each check. It never asks for the refund again by itself.
 
-Payouts are read every few hours and when you choose **Read payouts now**. Manual, unsupported and non-USD movements remain named items for review. Stripe in Pantry is US-dollar only: it connects only to books kept in USD.
+Payouts are read every few hours and when you choose **Read payouts now**. Manual, unsupported and non-USD movements remain named items for review. Stripe in Pantry is US-dollar only: it connects only to books kept in USD. For books in another currency, or another card processor, a signed agent can [explain each payout](/docs/agent-work#explain-card-payouts) from the processor's own lines.
 
 ## Gusto payroll
 

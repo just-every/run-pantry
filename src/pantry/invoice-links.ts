@@ -7,10 +7,16 @@ import type { Command } from './context'
 
 export const LINK_TOKEN = /^[A-Za-z0-9_-]{32}$/
 
-export async function ensureLink(db: D1Database, invoiceId: string) {
+/** Gives an invoice its customer page, unless it has one. */
+export function linkInvoice(invoiceId: string) {
   const bytes = crypto.getRandomValues(new Uint8Array(24))
   const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-  await db.prepare('UPDATE pt_invoices SET link_token = ? WHERE id = ? AND link_token IS NULL').bind(token, invoiceId).run()
+  return q('UPDATE pt_invoices SET link_token = ? WHERE id = ? AND link_token IS NULL', token, invoiceId)
+}
+
+export async function ensureLink(db: D1Database, invoiceId: string) {
+  const link = linkInvoice(invoiceId)
+  await db.prepare(link.sql).bind(...link.params).run()
   return (await one<{ link_token: string }>(db, 'SELECT link_token FROM pt_invoices WHERE id = ?', invoiceId))!.link_token
 }
 

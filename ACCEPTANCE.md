@@ -120,15 +120,17 @@ Core · published · **done** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person (or an agent action decided by the company’s policy for standard and commitment) matches statement lines to ledger postings: one-to-one, one deposit split across several receipts, a fee or bank income the books lack, a transfer between accounts, a vendor payment, or a partial customer settlement. A payment already recorded is cleared by its bank line without being posted again. A match that does not balance is refused; a line or posting is matched once.
+**Requirement.** A person (or an agent action decided by the company’s policy for standard and commitment) matches statement lines to ledger postings: one-to-one, one deposit split across several receipts, a fee or bank income the books lack, a transfer between accounts, a vendor payment, or a partial customer settlement. A payment already recorded is cleared by its bank line without being posted again. A match that does not balance is refused; a line or posting is matched once. A signed bookkeeper with the payout grant gives a card payout with the lines inside it, and each line is matched by its references to the invoice, credit or bill it belongs to, or waits in clearing with what is missing. Fees are booked as the processor's bill with their tax. A waiting line holds up neither the payout nor the close.
 
 **Acceptance.**
 1. Match statement lines to postings one-to-one, split a deposit across receipts, add a missing fee or bank income, and match transfers, vendor payments and partial customer settlements.
 2. Clear an already recorded payment without posting it again.
 3. Refuse an unbalanced match and a second match of a line or posting.
+4. Keep a month of card payouts for a shop with GST and a course seller with VAT through the signed tools, against hand-made ledgers: a payout over two months, a refund larger than the day's sales, a dispute won and one lost, and a sale paid in another currency. A line without its sale waits by name while the bank reconciles and the month locks. A repeated payout books nothing twice, and a test payout, one in another currency or one that does not add up is refused by name.
+5. Keep a month that bills through the sales ledger, sells through a shop and once by hand, with one payout over all three. Each sale, fee, refund and dispute lands once in its own month, whether the payment or the payout arrives first and after the month is locked.
 
-**Evidence.** `src/pantry/matching.ts`, `tests/api/bank.test.mjs`
-**Gap.** Asserted: Split deposit across two receipts; Fee amount. Unasserted: Bank-income and each vendor-payment outcome are not all independently read by the named matching assertion. Unasserted: Second line/posting match refusal asserting helper is outside the cited Evidence set.
+**Evidence.** `src/pantry/matching.ts`, `src/pantry/processor-payouts/record.ts`, `src/pantry/processor-payouts/held.ts`, `tests/api/bank.test.mjs`, `tests/api/payout-months.mjs`, `tests/api/two-tools-month.mjs`
+**Gap.** Asserted: Split deposit across two receipts; Fee amount. Asserted: Two months of signed card payouts to hand-made ledgers. Unasserted: Payout lines read from a live Stripe account. Unasserted: Bank-income and each vendor-payment outcome are not all independently read by the named matching assertion. Unasserted: Second line/posting match refusal asserting helper is outside the cited Evidence set.
 
 #### PAN-09 — Reconciliation
 
@@ -723,8 +725,9 @@ Core · target · **done** · Cites BASE-MAIL-001 · Rules D-1, D-2, D-4, D-5, D
 1. Advance the clock across the schedule on three invoices: one paid on day 5 after the due date, one paused and one left open.
 2. See reminders only where due, none after payment or during the pause, and every send on the invoice's history.
 3. After an INVOICE-014 early-payment window a shortfall stays open and reminders continue; a discount that settles the invoice stops them like any payment.
+4. An issued invoice nobody sent gets no reminder, and the answer to issuing it, its reading and the open-invoice list tell a signed agent so and name the next step. Record the day the customer got it another way and see the same schedule hold.
 
-**Evidence.** Covering journeys: “INVOICE-002 / INVOICE-003 / INVOICE-004 an issued invoice is emailed with its PDF and customer link; the first customer view is recorded; reminders follow the schedule once and stop when paid” (tests/api/invoices-out.test.mjs). Evidence: `tests/api/invoices-out.test.mjs`, `tests/api/reminders-journey.mjs`, `tests/api/customer-delivery.test.mjs`, `tests/app/customer-record.test.mjs`, `tests/app/reminders-journey.mjs`, `tests/providers/invoice-reminder.mjs`, `tests/api/void-journey.mjs`, `tests/app/refunds-journey.mjs`
+**Evidence.** Covering journeys: “INVOICE-002 / INVOICE-003 / INVOICE-004 an issued invoice is emailed with its PDF and customer link; the first customer view is recorded; reminders follow the schedule once and stop when paid” (tests/api/invoices-out.test.mjs). Evidence: `src/pantry/outside-delivery.ts`, `tests/api/given-by-hand.mjs`, `tests/api/invoices-out.test.mjs`, `tests/api/reminders-journey.mjs`, `tests/api/customer-delivery.test.mjs`, `tests/app/customer-record.test.mjs`, `tests/app/reminders-journey.mjs`, `tests/providers/invoice-reminder.mjs`, `tests/api/void-journey.mjs`, `tests/app/refunds-journey.mjs`
 **Gap.** None.
 
 #### INVOICE-005 — Recurring invoices

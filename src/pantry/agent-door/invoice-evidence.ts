@@ -7,6 +7,7 @@ import { Fault, period, type Data } from '../core'
 import { all, one } from '../db'
 import { entry } from '../journal'
 import { invoice } from '../invoices'
+import { remindersOf } from '../outside-delivery'
 import { paymentsView } from '../payables'
 import { reconciliationForBankLine, reconciliationRecord, reconciliationState } from '../reconcile'
 
@@ -23,7 +24,7 @@ export const scopes = {
 }
 type Kind = keyof typeof scopes
 type Link = { rel: Kind; uri: string }
-type Evidence = { record: Data; links: Link[] }
+type Evidence = { record: Data; links: Link[]; reminders?: Data }
 
 export function isInstallationOwner(person: Person | null): person is Person {
   return person?.active === true && person.role === 'owner'
@@ -72,7 +73,7 @@ function evidenceResource(
         const evidence = await readRecord(id, ctx)
         if (!evidence) return null
         const record = Object.fromEntries(fields.map(field => [field, evidence.record[field]]))
-        return { json: { record, links: evidence.links }, untrusted: true }
+        return { json: { record, links: evidence.links, ...(evidence.reminders ? { reminders: evidence.reminders } : {}) }, untrusted: true }
       } catch (error) {
         if (error instanceof URIError || error instanceof Fault && [400, 404].includes(error.status)) return null
         throw error
@@ -108,14 +109,15 @@ export const invoiceEvidenceResources = [
       const record = await statementEvidence(db, id, granted)
       return { record, links: record.lines.map((l: Data) => link('bank-line', l.id)) }
     }),
-  evidenceResource('invoice', 'Invoice', 'Find an invoice by ID or number and follow applied payments and refunded credits.',
-    ['id', 'number', 'issue_date', 'due_date', 'status', 'total_cents', 'open_cents', 'revision'],
+  evidenceResource('invoice', 'Invoice', 'Find an invoice by ID or number and follow applied payments and refunded credits. While money is owed, reminders says whether payment reminders go out and what to do when they do not.',
+    ['id', 'number', 'issue_date', 'due_date', 'status', 'total_cents', 'open_cents', 'revision', 'sent_at'],
     async (key, { db, scopes: granted }) => {
       const found = await one<{ id: string }>(db, `
         SELECT id FROM pt_invoices WHERE kind = 'invoice' AND (id = ? OR number = ?)
         ORDER BY id <> ? LIMIT 1`, key, key, key)
       if (!found) return null
       const record = await invoice(db, found.id)
+      const owed = record.status === 'issued' && !record.void_date && record.open_cents > 0
       const payments = granted.includes(scopes.payment) ? await all(db, `
         SELECT p.id, SUM(a.amount_cents) AS applied_cents
         FROM pt_allocations a JOIN pt_payments p ON p.id = a.source_id
@@ -123,7 +125,7 @@ export const invoiceEvidenceResources = [
           AND a.voided_by IS NULL AND p.reversal_id IS NULL
         GROUP BY p.id ORDER BY p.payment_date, p.id`, record.id) : []
       const refunds = granted.includes(scopes.refund) ? await creditRefunds(db, 'invoice_id', record.id) : []
-      return { record, links: [
+      return { record, ...(owed ? { reminders: await remindersOf(db, record) } : {}), links: [
         ...payments.map(p => ({ ...link('payment', p.id), applied_cents: p.applied_cents })),
         ...refunds.map(r => ({ ...link('refund', r.id), credit_id: r.credit_id, credit_number: r.credit_number })),
       ] }

@@ -20,7 +20,7 @@ const ACTIONS: Record<string, string> = {
   'gusto.connect': 'Connected Gusto', 'gusto.settings': 'Changed Gusto payroll settings', 'gusto.payroll': 'Booked a Gusto payroll', 'gusto.disconnect': 'Disconnected Gusto',
   'invoice.draft': 'Drafted an invoice', 'invoice.edit': 'Changed an invoice draft', 'invoice.approve': 'Approved an invoice', 'invoice.issue': 'Issued an invoice',
   'invoice.void': 'Voided an invoice', 'customer-refund.prepare': 'Drafted a customer refund', 'customer-refund.approve': 'Approved a customer refund', 'customer-refund.send': 'Sent a refund to Stripe', 'customer-refund.outcome': 'Recorded a refund outcome', 'customer-refund.cancel': 'Canceled a customer refund',
-  'invoice.send': 'Sent an invoice', 'invoice.remind': 'Sent a payment reminder', 'invoice.viewed': 'Opened the invoice link', 'invoice.reminders-paused': "Paused an invoice's reminders", 'invoice.reminders-resumed': "Resumed an invoice's reminders",
+  'invoice.send': 'Sent an invoice', 'invoice.delivered-outside': 'Recorded that a customer already had an invoice', 'invoice.remind': 'Sent a payment reminder', 'invoice.viewed': 'Opened the invoice link', 'invoice.reminders-paused': "Paused an invoice's reminders", 'invoice.reminders-resumed': "Resumed an invoice's reminders",
   'recurring.create': 'Set up a recurring invoice', 'recurring.edit': 'Changed a recurring invoice', 'recurring.approve': 'Approved a recurring invoice', 'recurring.run': 'Created a recurring invoice', 'recurring.failed': 'A recurring invoice could not be created',
   'recurring.pause': 'Paused a recurring invoice', 'recurring.resume': 'Resumed a recurring invoice', 'recurring.end': 'Ended a recurring invoice',
   'sending.update': 'Changed invoice sending and reminders',

@@ -1,11 +1,12 @@
 import { authority, who } from '../access'
-import { cents, date, requireThat, text, uid, now, type Data } from '../core'
-import { assertOpen, audit, changed, one, q, run } from '../db'
+import { cents, date, requireThat, text, uid, type Data } from '../core'
+import { assertOpen, audit, one, run } from '../db'
 import { invoice } from '../invoices'
 import { balanced, entry, entryStatements, journalCommands, parseLines } from '../journal'
 import { payableCommands } from '../payables'
 import { newJournal, newPayment, newRefund, newReversal } from '../repeats'
-import { refundJournal } from '../refunds/posting'
+import { payoutEntry } from '../processor-payouts/accounts'
+import { recordedRefund } from '../refunds/recorded'
 import { refundSource } from '../refunds/store'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { evidence, source, sourced, sourceStatements } from './source-document'
@@ -64,18 +65,10 @@ export function recordingTools(dispatch: Dispatch) {
             bank_account_id: b.bankAccountId, reason: text(b.reason, 'Reason') } }
       },
       command: { need: 'post', async run({ actor, db }, b) {
-        const id = uid(), journalId = uid()
-        // The update fires the native availability and credit cash cap triggers.
-        // No approval is manufactured or consumed. There is no provider branch.
-        await run(db, [authority(actor, 'post'),
-          q(`INSERT INTO pt_customer_refunds (id,source_kind,source_id,customer_id,invoice_id,amount_cents,
-            refund_date,bank_account_id,method,reason,status,revision,prepared_by,created_at,updated_at)
-            VALUES (?,'credit',?,?,?,?,?,?,'recorded',?,'draft',?,?,?,?)`,
-          id, b.credit.id, b.customer_id, b.credit.credit_for, b.amount_cents, b.refund_date, b.bank_account_id, b.reason, uid(), actor.email, now(), now()),
-          ...await refundJournal(db, { ...b, id }, journalId, actor.email, 'agent'),
-          q("UPDATE pt_customer_refunds SET status='succeeded',journal_id=?,revision=? WHERE id=? AND status='draft'", journalId, uid(), id),
-          changed(), audit(who(actor), 'customer-refund.outcome', 'customer-refund', id, { status: 'succeeded', journalId, method: 'recorded' })])
-        return { id }
+        const refund = await recordedRefund(db, actor, { source: { kind: 'credit', id: b.credit.id }, customerId: b.customer_id, invoiceId: b.credit.credit_for,
+          amount: b.amount_cents, date: b.refund_date, bankAccountId: b.bank_account_id, reason: b.reason })
+        await run(db, [authority(actor, 'post'), ...refund.statements])
+        return { id: refund.id }
       } },
     }),
     writeTool(dispatch, {
@@ -107,12 +100,12 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'journal.reverse', scope: 'journals:reverse', clause: 'PAN-11', title: 'Reverse a manual posting',
-      description: 'Correct a posted manual journal by linking a dated reversal. Never edits the original.',
+      description: 'Correct a posted manual journal, or the entry pantry.payout.record made for a payout, an open dispute or a line settled to an account, by linking a dated reversal. Never edits the original. A payout line then waits again.',
       input: schema({ id, date: day, memo: reason }), financial: true, command: journalCommands['journal.reverse'],
       resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
         const original = await entry(db, b.id)
-        requireThat(original.source_kind === 'manual' && original.status === 'posted', 'Manual posting required', 409)
+        requireThat(original.status === 'posted' && (original.source_kind === 'manual' || original.source_kind === 'bank' && await payoutEntry(db, b.id)),'Manual posting required', 409)
         newReversal(original.reversed_by_id)
         return { count: original.lines.length, value: original.lines.reduce((n: number, l: { debit_cents: number }) => n + l.debit_cents, 0),
           source: original.revision, description: 'Reverse entry ' + original.number + ' on ' + b.date + ' · ' + b.memo }

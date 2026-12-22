@@ -12,11 +12,13 @@ export function closingTools(dispatch: Dispatch) {
   return [
     readTool({
       name: 'close.inspect', scope: 'close:read', clause: 'PAN-13', title: 'Inspect a month',
-      description: 'Read the close checks and task revisions for YYYY-MM. stops lists each open item, who can clear it and how. Amounts are minor units and need journals:read, statements:read or bank-lines:read. Review pending proposals affecting this month, earlier balances or unknown periods before locking.',
+      description: 'Read the close checks and task revisions for YYYY-MM. stops lists each open item, who can clear it and how. The payouts check names card payout lines still waiting for pantry.payout.resolve; they do not stop the month. Amounts are minor units and need journals:read, statements:read or bank-lines:read. Review pending proposals affecting this month, earlier balances or unknown periods before locking.',
       input: schema({ period: month }),
     }, async (b, { db, scopes }) => {
       const s = await closeState(db, b.period)
-      const checks = s.checks.map(({ key, title, ok }: Data) => ({ key, title, ok }))
+      const checks = s.checks.map(({ key, title, ok, items }: Data) => ({ key, title, ok,
+        // Waiting payout lines hold up nothing, so they are named here and not among the stops.
+        ...(key === 'payouts' && items.length ? { waiting: items.map((i: Data) => ({ id: i.id, ...(scopes.includes('journals:read') ? { date: i.date, amount: i.amount_cents } : {}) })) } : {}) }))
       const tasks = s.tasks.map(({ id, title, status, revision, judgment_kind, routine, evidenceChanged }: Data) => ({
         id, title, status, revision, judgment_kind,
         ...(evidenceChanged ? { evidenceChanged } : {}),

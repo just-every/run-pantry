@@ -11,7 +11,7 @@ const sequence = ['contract:check', 'build', 'typecheck', 'test:pantry', 'test:r
 // and the source job keep their original build-first sequence.
 const prebuilt = process.env.CI === 'true' && process.env.VERIFY_PREBUILT === 'true'
 const browserPlan = test => prebuilt ? [test] : [pnpm('build'), test]
-export const shards = ['source', 'api-1', 'api-2', 'api-3', 'api-4', 'api-5', 'api-6', 'api-7', 'app-1', 'app-2', 'app-3', 'app-4', 'app-5', 'app-6', 'app-7', 'app-8', 'restore-1', 'restore-2']
+export const shards = ['source', 'api-1', 'api-2', 'api-3', 'api-4', 'api-5', 'api-6', 'api-7', 'app-1', 'app-2', 'app-3', 'app-4', 'app-5', 'app-6', 'app-7', 'app-8', 'app-9', 'restore-1', 'restore-2']
 const testFiles = group => readdirSync(resolve(root, 'tests', group)).filter(name => name.endsWith('.test.mjs')).sort()
 
 export function verificationPlan(shard = process.env.VERIFY_SHARD ?? 'all') {
@@ -26,7 +26,7 @@ export function verificationPlan(shard = process.env.VERIFY_SHARD ?? 'all') {
     if (!files.length) throw new Error(`Verification shard ${shard} has no test files`)
     return [[process.execPath, ['--test', '--test-concurrency=1', ...files.map(name => `tests/restore/${name}`)]]]
   }
-  const match = /^(api|app)-([1-8])$/.exec(shard)
+  const match = /^(api|app)-([1-9])$/.exec(shard)
   if (!match) throw new Error(`Unknown VERIFY_SHARD ${JSON.stringify(shard)}; choose ${shards.join(', ')}, or all`)
   const [, group, index] = match
   const part = Number(index)
@@ -60,12 +60,16 @@ export function verificationPlan(shard = process.env.VERIFY_SHARD ?? 'all') {
   }
   // app-8 took 868s of a 900s job before setup and cleanup. Shift about
   // 170s to app-6 and 54s to app-7 (which shares a runner with app-1).
+  // app-6 then took 862s of the same limit, so app-9 runs half of that work.
   // Keep these files in the rotation so later positions stay unchanged.
   const browserParts = new Map([
     ['budgets.test.mjs', 6],
     ['nexus.test.mjs', 6],
+    ['notifications.test.mjs', 9],
+    ['report-library.test.mjs', 9],
     ['sales-receipts.test.mjs', 7],
-    ['transfers.test.mjs', 6],
+    ['transfers.test.mjs', 9],
+    ['year-end.test.mjs', 9],
   ])
   const files = testFiles(group)
     .filter(name => group === 'app' ? name !== 'app.test.mjs' : !dedicatedApi.includes(name))

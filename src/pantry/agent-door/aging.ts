@@ -1,6 +1,7 @@
 import { defineTool, preparedRead, ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
 import { date, requireThat, sha256, type Data } from '../core'
 import { one } from '../db'
+import { unsentInvoices } from '../outside-delivery'
 import { BUCKETS } from '../reports'
 import { isInstallationOwner } from './invoice-evidence'
 import { payables } from './payables'
@@ -43,7 +44,7 @@ function agingTool(kind: 'receivables' | 'payables', title: string, description:
     booksStart: day, predatesBooks: flag,
     ...(kind === 'payables'
       ? { bills: { type: 'array', items: bill }, valuation: amount, authorizesPayment: { const: false } }
-      : { invoices: { type: 'array', items: invoice } }),
+      : { invoices: { type: 'array', items: invoice }, reminders: schema({ on: flag, notSent: { type: 'array', items: id }, next: { type: ['string', 'null'] } }) }),
     buckets: { type: 'array', items: schema({ bucket: { enum: BUCKETS }, count, open: amount }) },
     current: amount, overdue: amount, unaged: amount, openTotal: amount,
     unappliedPayments: amount, unappliedCredits: amount, subledger: amount,
@@ -70,13 +71,15 @@ function agingTool(kind: 'receivables' | 'payables', title: string, description:
         if (original?.digest !== await evidence(ctx, answer.result))
           throw new ToolRefusal('approval_evidence_changed', 'Request a fresh decision for this report.')
       }
-      return answer
+      // Sending an invoice changes no balance, so this stays outside the approved evidence.
+      const report = answer.result as Data
+      return kind === 'payables' ? answer : { ...answer, result: { ...report, reminders: await unsentInvoices(ctx.db, report.invoices.filter((i: Data) => i.open > 0).map((i: Data) => i.invoiceId)) } }
     },
   })
 }
 
 export const receivablesAging = agingTool('receivables', 'Age open customer invoices',
-  'Read accrual receivables through asOf in book currency minor units. Due today is current. Report unapplied credits, missing evidence and any control difference separately. Invoice IDs require invoices:read for verification.')
+  'Read accrual receivables through asOf in book currency minor units. Due today is current. Report unapplied credits, missing evidence and any control difference separately. reminders names the open invoices that get no payment reminder because they were never sent, and what to do. Invoice IDs require invoices:read for verification.')
 
 export const payablesAging = agingTool('payables', 'Age open supplier bills',
   'Read accrual payables through asOf in book currency minor units. Due today is current. Separate unapplied payments and credits, closing valuation, missing evidence and any control difference. This report never authorizes payment.')

@@ -80,6 +80,37 @@ changes it later. \`pantry.books.inspect\` returns it with the company's
    \`withoutCode\` and \`restsOn\`. It is not a tax return. Never call it
    correct, complete or filed.
 
+## Explain a card payout
+
+A payout is one bank line made of sales, refunds, disputes and fees. Pantry
+books each of them. Never write a journal for one.
+
+1. Get the sales in first. For a shop, pass each page its tool returns to
+   \`pantry.sales.record\` unchanged, such as the answer of
+   \`stall.sales.export\`. Read \`refused\` and settle each reason. While
+   \`remaining\` is above 0, send the page again with a new key. For invoices
+   issued here, use the invoice number or keep the payment ID in the memo.
+2. Give the payout and its lines to \`pantry.payout.record\`: Stripe's own
+   objects as \`stripe\`, its itemised reconciliation report as \`file\`, or
+   \`lines\` for any other processor. Name the processor as the supplier in
+   \`fees\`, with the tax code of its fees where they carry VAT or GST.
+3. Read \`state\`. \`booked\` means every line is matched. For
+   \`unfinished\`, send the same payout again with a new key. For
+   \`booked-with-lines-waiting\`, each waiting line says what is missing and
+   \`sameAmount\` names records to look at. They are not a match.
+4. Issue the missing invoice or credit and send the payout again, or settle
+   the line with \`pantry.payout.resolve\`. When the line names a receipt or
+   refund someone typed in, give its ID there as \`receiptId\` or \`refundId\`.
+   Ask the owner what a line is when nothing names it. A waiting line holds up
+   neither the payout nor the month.
+5. An open dispute sits in its own account. If it is won, the money returns in
+   a later payout. If it is lost, issue the credit and give its ID to
+   \`pantry.payout.resolve\`.
+
+Refused by name, with nothing recorded: \`other_currency\`,
+\`payout_does_not_add_up\`, \`test_payout\`, \`payout_not_paid\` and
+\`file_not_read\`.
+
 ## Send an invoice
 
 Call \`pantry.invoice.send\` with the ID of an issued, unpaid invoice. Pantry
@@ -94,6 +125,16 @@ reminders someone stopped. Ask the owner about those.
 - \`unknown\` means it may have arrived. Never send it again. Ask the owner.
 - After a lost answer, repeat the call with the same key. Pantry returns the
   first result and sends nothing more.
+
+Payment reminders start only once Pantry knows the customer has the invoice.
+The answer to \`pantry.invoice.issue\`, \`pantry://invoice/ID\` and
+\`pantry.receivables.aging\` each say when an open invoice gets none. Email it
+with \`pantry.invoice.send\`. If the customer already got it by hand, by post or
+from another mailbox, call \`pantry.invoice.delivered\` with the day and how.
+That sends nothing itself. Reminders then follow the company's schedule as for
+an emailed invoice, so one already overdue can get its latest reminder the same
+day. Record only a day you have evidence for. A bill Nectar or Glove made is
+sent and chased there, so Pantry sends no reminder for it.
 
 ## Put an invoice right
 
@@ -177,6 +218,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    Customers, invoices, credits and receipts from another billing tool enter
    through a scoped [integration credential](/docs/integrations#bring-in-a-month-of-sales),
    which the owner creates. That guide gives the order for a whole month.
+   Nectar and Glove [send theirs and compare a month](/docs/sales-ledger)
+   when an agent asks them to, so never copy their records by hand.
    \`pantry.receipt.reverse\` also corrects receipts recorded that way.
    \`already_recorded\` means the books hold the same payment, journal or
    reversal, and \`bill_exists\` the same supplier reference. Read the

@@ -2,6 +2,7 @@ import { runJourneys } from '../related-journeys.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { books, harness } from './harness.mjs'
+import { salesLedgerJourney } from './sales-ledger-journey.mjs'
 
 const financialReports = ['trial-balance', 'general-ledger', 'profit-and-loss', 'balance-sheet', 'sales-by-customer', 'expenses-by-vendor', 'sales-by-item', 'cash-flow', 'sales-tax', 'receivables', 'payables', 'receivables-summary', 'payables-summary', 'open-invoices', 'unpaid-bills', 'customer-balances', 'vendor-balances', 'transactions', 'journal', 'deposits', 'check-detail', 'reconciliations', 'contractor-summary']
 
@@ -413,6 +414,7 @@ test('API-001 / REPORT-002 scoped financial reports read native nonzero books, b
 
 test("API-001 scoped invoice issuance preserves native tax, discount and delivery decisions", t => runJourneys(t, [
   ['API-001 / INVOICE-010 / INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-016 scoped issuance counts the deposit toward the frozen early-payment offer and settles once like native invoices', apiInvoiceInvoiceInvoiceInvoiceInvoiceScopedIssuance],
+  ['API-001 / PAN-06 a billing tool sends its month once with its tax, late and foreign entries are named, and one check finds every difference', salesLedgerJourney],
   ['API-001 scoped drafts and issued invoices retain the same destination and certificate snapshot as native invoices', apiScopedDraftsAndIssuedInvoicesRetainThe],
   ['API-001 / INVOICE-010 / INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-016 scoped discount, delivery, deposit and early-term refusals match native doors without reserving failed keys', apiInvoiceInvoiceInvoiceInvoiceInvoiceScopedDiscount],
 ]))

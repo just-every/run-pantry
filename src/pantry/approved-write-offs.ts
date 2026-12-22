@@ -8,7 +8,7 @@ import { contact } from './contacts'
 import { selectedTemplate, customValues } from './invoice-templates'
 import { documentSelectionStatements } from './invoice-documents'
 import { invoice, nextNumber } from './invoices'
-import type { Command } from './context'
+import type { Command, Context } from './context'
 
 export async function writeOffChecks(db: D1Database, credit: Data): Promise<Sql[]> {
   if (!credit.write_off) return []
@@ -27,8 +27,8 @@ export async function writeOffChecks(db: D1Database, credit: Data): Promise<Sql[
   return statements
 }
 
-const prepare: Command = { need: 'record', async run(c, b) {
-  requireThat(c.actor.kind === 'person' && ['owner','accountant','bookkeeper'].includes(c.actor.role), 'A financial team member prepares a write-off', 403)
+/** A draft for the whole open balance. It waits for the ordinary credit approval. */
+export async function writeOffDraft(c: Pick<Context, 'db' | 'actor'>, b: Data) {
   const target = await invoice(c.db, text(b.invoiceId, 'Invoice'))
   requireThat(target.kind === 'invoice' && target.status === 'issued' && target.open_cents > 0, 'Choose an issued invoice with an open balance', 409)
   const day = date(b.date, 'Write-off date'), accountId = text(b.accountId, 'Bad-debt account'), reason = text(b.reason, 'Write-off reason', 500)
@@ -40,11 +40,17 @@ const prepare: Command = { need: 'record', async run(c, b) {
   const memo = `Bad-debt write-off of ${target.number}: ${reason}`
   const credit = { kind: 'credit', write_off: 1, early_discount: 0, credit_for: target.id, customer_id: target.customer_id, total_cents: target.open_cents, tax_cents: 0, issue_date: day,
     lines: [{ ...tags, account_id: accountId, tax_code: 'exempt' }] }
-  await run(c.db, [authority(c.actor, 'record'), periodOpen(day), ...await writeOffChecks(c.db, credit),
+  return { id, statements: [authority(c.actor, 'record'), periodOpen(day), ...await writeOffChecks(c.db, credit),
     q("INSERT INTO pt_invoices(id,kind,number,customer_id,destination_state,issue_date,due_date,status,memo,credit_for,subtotal_cents,tax_cents,total_cents,opening,prepared_by,revision,created_at,write_off) VALUES (?,'credit',?,?,?,?,?,'draft',?,?,?,0,?,0,?,?,?,1)", id, number, target.customer_id, target.destination_state, day, day, memo, target.id, target.open_cents, target.open_cents, c.actor.email, revision, now()),
     q("INSERT INTO pt_invoice_lines(id,invoice_id,line_no,description,quantity_milli,unit_cents,amount_cents,account_id,tax_code,tax_cents,chosen_tax_code,class_name,location_name,project_name) VALUES (?,?,1,?,1000,?,?,?,'exempt',0,'exempt',?,?,?)", uid(), id, memo, target.open_cents, target.open_cents, accountId, ...dimensionValues(tags)),
     ...documentSelectionStatements(id, { documentTemplate: template, documentValues: customValues(template, {}) }),
-    audit(who(c.actor), 'write-off.prepare', 'credit', id, { invoiceId: target.id, balance: target.open_cents, accountId, reason, date: day, revision })])
-  return invoice(c.db, id)
+    audit(who(c.actor), 'write-off.prepare', 'credit', id, { invoiceId: target.id, balance: target.open_cents, accountId, reason, date: day, revision })] }
+}
+
+const prepare: Command = { need: 'record', async run(c, b) {
+  requireThat(c.actor.kind === 'person' && ['owner','accountant','bookkeeper'].includes(c.actor.role), 'A financial team member prepares a write-off', 403)
+  const draft = await writeOffDraft(c, b)
+  await run(c.db, draft.statements)
+  return invoice(c.db, draft.id)
 } }
 export const approvedWriteOffCommands = { 'write-off.prepare': prepare }

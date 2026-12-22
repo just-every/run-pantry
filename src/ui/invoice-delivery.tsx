@@ -48,6 +48,12 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
     {i.open_cents > 0 && state.actor.can.record && <Form label={i.sent_at ? 'Send again' : 'Send invoice'} submit={b => command('invoice.send', { id: i.id, ...(b.to === defaultTo ? {} : { to: b.to }) })} onDone={onChange}>
       <Field label="Send to" name="to" type="email" multiple defaultValue={defaultTo} required hint="The PDF is attached and the email links to the customer page. Separate several addresses with commas." />
     </Form>}
+    {i.open_cents > 0 && !i.sent_at && state.actor.can.record && <details><summary>The customer already has it</summary>
+      <Form label="Record the day" submit={b => command('invoice.delivered', { id: i.id, date: b.date, how: b.how })} onDone={onChange}>
+        <Field label="Day the customer got it" name="date" type="date" min={i.issue_date} required />
+        <Field label="How" name="how" maxLength={200} required hint="Pantry sends nothing now. Its payment reminders then follow your schedule, and an overdue invoice can get its latest one today." />
+      </Form>
+    </details>}
     {i.open_cents > 0 && state.actor.can.record && <Action run={async () => { await command('invoice.reminders', { id: i.id, paused: !i.reminders_paused }); await onChange() }}>{i.reminders_paused ? 'Resume reminders' : 'Pause reminders'}</Action>}
     {i.open_cents > 0 && <LateFeeCharge invoice={i} onChange={onChange} />}
     {online.length > 0 && <><h3>Paid online</h3><ul className="send-log">

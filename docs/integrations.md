@@ -1,5 +1,7 @@
 Give a sibling book such as Pier, Cabin or Coffer its own credential to read and write selected records in Pantry. Requests go to `/api/pantry/integration/v1/` on your Pantry installation.
 
+A billing tool that sends whole months of bills, credits, payments and refunds uses one shared shape instead. See [Bills and payments from a billing tool](/docs/sales-ledger).
+
 ## Create a credential
 
 The owner opens **Settings → API and webhooks**, under **Integration credentials**, names the connection and ticks the scopes it needs. Use a separate credential for each connection so you can stop one without stopping the others.
@@ -226,6 +228,8 @@ Give the connection `payments:write` and `post`, along with the contact and invo
 The response includes the allocation. Read the invoice again to confirm its `open_cents` is zero. Stripe fees and payout reconciliation are separate accounting records; this receipt records the gross invoice payment.
 
 ## Bring in a month of sales
+
+Nectar and Glove do this themselves in [one shared shape](/docs/sales-ledger). A signed agent can carry a shop's sales and any card payouts in fewer calls with [`pantry.sales.record` and `pantry.payout.record`](/docs/agent-work#explain-card-payouts), which need no credential. Use the steps below only for what neither covers, and book each payout one way: steps 6 and 7 or `pantry.payout.record`, never both.
 
 Use this order to carry invoices, receipts, card fees, refunds and credits from any billing tool. Carry the records yourself; the two tools do not need a connection. Build each idempotency key from the source record's own ID, such as `sales:payment:<id>`, so a later session sends the same key.
 

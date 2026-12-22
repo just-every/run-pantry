@@ -5,6 +5,7 @@ import { recognitionCloseGuards, recognitionTies } from './recognition'
 import { feedCloseExceptions } from './feeds/health'
 import { clearingState } from './stripe-clearing'
 import { clearingCloseGuards } from './stripe-clearing-close'
+import { clearingLedgers, payoutsCheck } from './processor-payouts/accounts'
 // Period close: calculated checks plus reviewed tasks, then a lock that both
 // people and agents' approved work must respect. Reopening is a separate
 // request approved by someone holding the reopen grant.
@@ -38,7 +39,8 @@ async function evaluateClose(db: D1Database, id: string) {
   const checks: { key: string; title: string; ok: boolean; detail: string; items?: Data[] }[] = []
 
   // The count is part of the reviewed evidence, so count only banks checked here.
-  const banks = await all(db, 'SELECT * FROM pt_bank_accounts WHERE opening_date < ? ORDER BY name', end)
+  // A processor's clearing account has no statement; its own check shows what it holds.
+  const banks = await all(db, `SELECT * FROM pt_bank_accounts WHERE opening_date < ? AND account_id NOT IN (${clearingLedgers}) ORDER BY name`, end)
   const unreconciled = []
   for (const bank of banks) {
     const r = await one(db, 'SELECT MAX(end_date) AS through FROM pt_reconciliations WHERE bank_account_id = ?', bank.id)
@@ -73,9 +75,12 @@ async function evaluateClose(db: D1Database, id: string) {
   // reads as owed and the cash-basis profit misses it. A prepayment with nothing open is fine.
   const applied = (target: string) => `COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a LEFT JOIN pt_payments ap ON a.source_kind = 'payment' AND ap.id = a.source_id
     WHERE a.target_kind = '${target}' AND a.target_id = t.id AND (a.source_kind = 'credit' OR ap.reversal_id IS NULL) AND a.voided_by IS NULL), 0)`
-  const unapplied = await all(db, `SELECT p.id, p.direction, c.name, p.amount_cents - COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a WHERE a.source_kind = 'payment' AND a.source_id = p.id), 0) AS left_cents
+  // Money already sent back to the customer is not waiting to be applied.
+  const used = `COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a WHERE a.source_kind = 'payment' AND a.source_id = p.id), 0)
+    + COALESCE((SELECT SUM(r.amount_cents) FROM pt_customer_refunds r WHERE r.source_kind = 'payment' AND r.source_id = p.id AND r.status = 'succeeded'), 0)`
+  const unapplied = await all(db, `SELECT p.id, p.direction, c.name, p.amount_cents - (${used}) AS left_cents
     FROM pt_payments p JOIN pt_contacts c ON c.id = p.contact_id WHERE p.reversal_id IS NULL AND p.payment_date <= ?
-      AND p.amount_cents > COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a WHERE a.source_kind = 'payment' AND a.source_id = p.id), 0)
+      AND p.amount_cents > ${used}
       AND CASE p.direction WHEN 'paid' THEN EXISTS (SELECT 1 FROM pt_bills t WHERE t.vendor_id = p.contact_id AND (t.status = 'posted' OR t.opening = 1) AND t.status <> 'void' AND t.bill_date <= ? AND t.total_cents > ${applied('bill')})
         ELSE EXISTS (SELECT 1 FROM pt_invoices t WHERE t.customer_id = p.contact_id AND t.kind = 'invoice' AND t.status = 'issued' AND t.issue_date <= ? AND t.total_cents > ${applied('invoice')}) END
     ORDER BY p.payment_date, p.id`, end, end, end)
@@ -93,6 +98,9 @@ async function evaluateClose(db: D1Database, id: string) {
   if (clearing) checks.push({ key: 'stripe-clearing', title: 'Stripe clearing agrees to the provider', ok: clearing.ok,
     detail: `Latest provider comparison${clearing.observedAt ? ' at ' + clearing.observedAt : ''}: ledger ${moneyText(clearing.ledgerCents)}, Stripe ${clearing.providerCents === null ? 'not observed' : moneyText(clearing.providerCents)}, difference ${clearing.differenceCents === null ? 'not compared' : moneyText(clearing.differenceCents)}. ${clearing.reason || ''} ${clearing.items.filter((i: Data) => !['posted', 'adopted', 'legacy-covered', 'covered'].includes(i.status)).map((i: Data) => `${i.id} (${i.type}): ${i.reason}`).join('; ')}`,
     items: clearing.items.filter((i: Data) => !['posted', 'adopted', 'legacy-covered', 'covered'].includes(i.status)).map((i: Data) => ({ kind: 'stripe-clearing', id: i.id, label: `${i.id} · ${i.type} · ${i.reason}` })) })
+
+  const payouts = await payoutsCheck(db, end, moneyText)
+  if (payouts) checks.push(payouts)
 
   const tb = await trialBalance(db, end)
   checks.push({ key: 'trial-balance', title: 'Trial balance balances', ok: tb.balanced, detail: `Debits ${moneyText(tb.debit)}, credits ${moneyText(tb.credit)}` })
