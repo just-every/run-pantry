@@ -1,37 +1,13 @@
 import { pantry } from '../access'
 import { now, requireThat, uid, type Data } from '../core'
 import { all, audit, changed, guard, one, q, run, type Sql } from '../db'
-import { reverseEarlyDiscounts } from '../early-payment'
+import { releaseAllocations } from '../refunds/release'
 import { refundOutcome } from '../refunds/posting'
 import { stripeCall } from '../stripe-api'
 import { accountFence, amount, objectId, providerDay, safe, type EventContext } from './provider'
 import type { CompleteEvent } from './returns'
 
 const journalOf = '(SELECT journal_id FROM pt_customer_refunds WHERE id=?)'
-
-/** Release only the part Stripe actually refunded, consuming unapplied money first. */
-async function releaseAllocations(c: EventContext, row: Data, refund: Data) {
-  const allocations = await all(c.db, "SELECT * FROM pt_allocations WHERE source_kind='payment' AND source_id=? AND voided_by IS NULL ORDER BY created_at DESC,id DESC", row.payment_id)
-  const payment = await one(c.db, 'SELECT * FROM pt_payments WHERE id=?', row.payment_id)
-  requireThat(payment && !payment.reversal_id, 'Refund source payment was reversed; reconcile this provider refund', 409)
-  const reserved = Number((await one(c.db, "SELECT COALESCE(SUM(amount_cents),0) AS n FROM pt_customer_refunds WHERE source_kind='payment' AND source_id=? AND id<>? AND status IN ('approved','pending','succeeded')", row.payment_id, refund.id))?.n ?? 0)
-  const used = allocations.reduce((n, a) => n + Number(a.amount_cents), 0)
-  let remove = Math.max(0, refund.amount_cents - (payment.amount_cents - reserved - used))
-  requireThat(remove <= used, 'Stripe refunds exceed the original receipt; reconcile this payment', 409)
-  const removed = new Map<string, number>(), writes: Sql[] = [], day = refund.refund_date, by = pantry('stripe')
-  for (const allocation of allocations) {
-    if (!remove) break
-    requireThat(allocation.target_kind === 'invoice', 'Customer refund source contains a non-invoice allocation', 409)
-    const cents = Math.min(remove, allocation.amount_cents), left = allocation.amount_cents - cents
-    if (allocation.early_counted) removed.set(allocation.target_id, (removed.get(allocation.target_id) ?? 0) + cents)
-    // The new refund journal is inserted by refundOutcome before these statements.
-    writes.push(q(`UPDATE pt_allocations SET voided_on=?,voided_by=(SELECT id FROM pt_journal_entries WHERE source_kind='bank' AND source_id=? AND status='posted') WHERE id=? AND voided_by IS NULL`, day, refund.id, allocation.id), changed())
-    if (left) writes.push(q(`INSERT INTO pt_allocations(id,source_kind,source_id,target_kind,target_id,amount_cents,allocation_date,created_by,created_at,early_counted) VALUES(?,'payment',?,'invoice',?,?,?,?,?,?)`, uid(), row.payment_id, allocation.target_id, left, day, by.email, now(), allocation.early_counted))
-    remove -= cents
-  }
-  return [guard('EXISTS(SELECT 1 FROM pt_payments WHERE id=? AND reversal_id IS NULL)', row.payment_id),
-    ...await reverseEarlyDiscounts(c.db, by, row.payment_id, day, `Stripe refund ${refund.provider_id} removed a counted payment`, removed), ...writes]
-}
 
 async function ownership(c: EventContext, outcome: Data, refund: Data): Promise<Sql[]> {
   if (outcome.status !== 'succeeded') return []
@@ -74,7 +50,7 @@ export async function recordRefund(c: EventContext, row: Data | null, charge: Da
     await finish([accountFence(c), ...await ownership(c, outcome, refund), ...statusWrites], row?.id)
     return
   }
-  const release = outcome.status === 'succeeded' && refund.source_kind === 'payment' && row ? await releaseAllocations(c, row, refund) : []
+  const release = outcome.status === 'succeeded' && refund.source_kind === 'payment' && row ? await releaseAllocations(c.db, pantry('stripe'), row.payment_id, refund, `Stripe refund ${refund.provider_id} removed a counted payment`) : []
   // refundOutcome commits the journal first, these release/ownership/event statements,
   // then its status update. A retry can never expose a refund without its correction.
   const posted = await refundOutcome(c.db, refund.id, outcome, [accountFence(c), ...release, ...await ownership(c, outcome, refund), ...statusWrites, ...completeStatements(row?.id)])

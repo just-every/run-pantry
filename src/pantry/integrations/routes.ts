@@ -15,6 +15,7 @@ import { reportBasis } from '../basis'
 import { identify } from './credentials'
 import { integrationOpenApi } from './openapi'
 import { registerRecordReads } from './resources'
+import { registerSalesLedger } from './sales-ledger'
 import { integrationContact as contact, nativeRecord } from './resources/native'
 import { integrationBudget } from './rate-limit'
 import { idempotent, type Prepared } from './idempotency'
@@ -60,6 +61,7 @@ integrations.use('*', async (c, next) => {
 // Keep schema discovery behind the transport's existing credential and audit middleware.
 integrations.get('/openapi.json', c => c.json(integrationOpenApi))
 registerRecordReads(integrations)
+registerSalesLedger(integrations)
 integrations.get('/search',async c=>{
  const credential=c.get('integration'), scope=credential.scopes.find(s=>searchScopes().includes(s)||['invoices:write','bills:write','journals:write','documents:write'].includes(s))
  requireThat(scope,'A searchable record scope is required',403)
@@ -170,7 +172,7 @@ const document = (db: D1Database, id: string) => one(db, 'SELECT id,name,media_t
 for (const spec of [
   { path: '/contacts', scope: 'contacts:write', prepare: prepareContact, read: contact },
   { path: '/bills', scope: 'bills:write', prepare: prepareBill, read: bill },
-  { path: '/invoices', scope: 'invoices:write', prepare: prepareInvoice, read: invoice },
+  { path: '/invoices', scope: 'invoices:write', prepare: (ctx: Context, b: Data) => prepareInvoice(ctx, b), read: invoice },
   { path: '/journals', scope: 'journals:write', prepare: prepareJournal, read: entry },
   { path: '/documents', scope: 'documents:write', prepare: prepareDocument, read: document },
   { path: '/payments', scope: 'payments:write', prepare: preparePayment, read: payment },

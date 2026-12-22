@@ -55,9 +55,10 @@ export async function preparePaymentAllocation(c: Context, b: Data): Promise<Pre
   return { id, kind: 'payment', statements }
 }
 
-export async function prepareInvoice(c: Context, b: Data): Promise<Prepared> {
-  const time = await invoiceTime(c.db, b)
-  const p = await parseInvoice(c.db, time.body), kind = b.kind === 'credit' ? 'credit' : 'invoice'
+export async function prepareInvoice(c: Context, b: Data, statedTax?: number[]): Promise<Prepared> {
+  // A bill issued in another tool is complete as it is. It never takes hours waiting here.
+  const time = statedTax ? { body: b, claims: () => [] } : await invoiceTime(c.db, b)
+  const p = await parseInvoice(c.db, time.body, { statedTax }), kind = b.kind === 'credit' ? 'credit' : 'invoice'
   await assertOpen(c.db, p.issueDate)
   const id = uid(), revision = uid(), number = b.number ? text(b.number, 'Number', 40) : await nextNumber(c.db, kind)
   const held = await one(c.db, 'SELECT id,kind,status FROM pt_invoices WHERE number = ?', number)

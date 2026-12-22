@@ -136,6 +136,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    Customers, invoices, credits and receipts from another billing tool enter
    through a scoped [integration credential](/docs/integrations#bring-in-a-month-of-sales),
    which the owner creates. That guide gives the order for a whole month.
+   Nectar and Glove [send theirs and compare a month](/docs/sales-ledger)
+   when an agent asks them to, so never copy their records by hand.
    \`pantry.receipt.reverse\` also corrects receipts recorded that way.
    \`already_recorded\` means the books hold the same payment, journal or
    reversal, and \`bill_exists\` the same supplier reference. Read the

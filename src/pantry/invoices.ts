@@ -74,7 +74,8 @@ export async function openBalance(db: D1Database, kind: 'invoice' | 'bill', id: 
   return total - Number(r?.applied ?? 0)
 }
 
-export async function parseInvoice(db: D1Database, b: Data, options: { estimate?: boolean } = {}) {
+/** `statedTax` is the tax a billing tool already charged on each line. The caller has checked it against the rate. */
+export async function parseInvoice(db: D1Database, b: Data, options: { estimate?: boolean; statedTax?: number[] } = {}) {
   const customer = await contact(db, text(b.customerId, 'Customer'), 'customer')
   requireThat(customer.active, 'Customer is inactive')
   const issueDate = date(b.issueDate, 'Issue date')
@@ -123,13 +124,15 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
     const description = item && !given(l.description) ? item.description || item.name : text(l.description, `${label} description`, 500)
     return { ...dimensionTags(l), description, qty, unit, amount, kind, discount: 0, accountId: account.id, taxCode: code, chosenTaxCode: chosenCode, tax: 0, itemId: item ? item.id as string : null }
   })
+  const stated = options.statedTax
+  requireThat(!stated || stated.length === priced.length && !exemption, 'This customer holds an exemption certificate, so the tax already charged needs review', 409)
   // Before-tax discounts reduce the taxable line amount. Round each jurisdiction half up before adding them.
   const { discounts, afterTax } = applyDiscounts(b.discounts, priced, credit)
-  const lines = priced.map(l => {
+  const lines = priced.map((l, i) => {
     const code = l.taxCode ? taxCodes.get(l.taxCode) : null
     const net = l.amount - l.discount
     const jurisdictions = code?.jurisdictions ? jurisdictionAmounts(net, parsed<Jurisdiction[]>(code.jurisdictions, [])) : null
-    const tax = jurisdictions ? jurisdictions.reduce((sum, part) => sum + part.taxCents, 0)
+    const tax = stated && !jurisdictions ? stated[i] : jurisdictions ? jurisdictions.reduce((sum, part) => sum + part.taxCents, 0)
       : code ? scale(net, code.rate_milli_percent, 100000) : 0
     return { ...l, tax, jurisdictions }
   })

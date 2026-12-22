@@ -122,6 +122,12 @@
           "summary": "Give a sibling book a scoped credential, send records once, mark bills ready and read their payments."
         },
         {
+          "slug": "sales-ledger",
+          "title": "Bills and payments from a billing tool",
+          "file": "sales-ledger.md",
+          "summary": "Bring what Nectar, Glove or another tool billed, credited, received and refunded into the books once, and check that both agree."
+        },
+        {
           "slug": "hosting",
           "title": "Put Pantry online",
           "file": "hosting.md",

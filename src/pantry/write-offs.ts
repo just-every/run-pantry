@@ -10,7 +10,7 @@ import { allocationRoom, requireRoom } from './allocation-dates'
 import { dimensionTags, dimensionValues, dimensionRefusal } from './dimensions'
 import { authority, who } from './access'
 import { cents, date, list, now, requireThat, text, uid, type Data } from './core'
-import { all, approval, assertOpen, audit, guard, one, periodOpen, q, run, type Sql } from './db'
+import { all, approval, assertOpen, audit, guard, one, periodOpen, q, run, type AuditActor, type Sql } from './db'
 import { controlAccount } from './accounts'
 import { entryStatements } from './journal'
 import { issueStatements, nextNumber, openBalance } from './invoices'
@@ -24,6 +24,26 @@ export async function writeOffLimit(db: D1Database) {
 }
 const standing = (kind: 'invoice' | 'bill') => `(SELECT total_cents FROM ${kind === 'invoice' ? 'pt_invoices' : 'pt_bills'} WHERE id = ?) - COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a
   LEFT JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id WHERE a.target_kind = '${kind}' AND a.target_id = ? AND (a.source_kind = 'credit' OR p.reversal_id IS NULL) AND a.voided_by IS NULL), 0)`
+
+export type WriteOff = { kind: 'credit' | 'invoice'; number: string; item: Data; amount: number; day: string; memo: string; accountId: string; tags: ReturnType<typeof dimensionTags> }
+
+/** Issue one marked bad debt on an invoice (`credit`), or bring back a recovered part of one (`invoice`).
+ *  Neither is a sale or a sales return. The caller has checked the owner's limit and the balance. */
+export async function issuedWriteOff(db: D1Database, actor: AuditActor, w: WriteOff) {
+  const id = uid(), revision = uid(), creditFor = w.kind === 'credit' ? w.item.id as string : null
+  const issued = await issueStatements(db, { id, kind: w.kind, number: w.number, customer_id: w.item.contact_id, customer_name: w.item.name, issue_date: w.day, total_cents: w.amount, credit_for: creditFor, revision,
+    lines: [{ ...w.tags, account_id: w.accountId, amount_cents: w.amount, description: w.memo, tax_code: 'exempt', tax_cents: 0 }] }, actor)
+  return { id, statements: [
+    q("INSERT INTO pt_invoices (id, kind, number, customer_id, destination_state, issue_date, due_date, status, memo, credit_for, subtotal_cents, tax_cents, total_cents, opening, prepared_by, approved_by, approved_revision, revision, created_at, write_off) VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, 1)",
+      id, w.kind, w.number, w.item.contact_id, w.item.destination_state ?? '', w.day, w.day, w.memo, creditFor, w.amount, w.amount, actor.email, actor.email, revision, revision, now()),
+    q("INSERT INTO pt_invoice_lines (id, invoice_id, line_no, description, quantity_milli, unit_cents, amount_cents, account_id, tax_code, tax_cents, chosen_tax_code,class_name,location_name,project_name) VALUES (?, ?, 1, ?, 1000, ?, ?, ?, 'exempt', 0, 'exempt',?,?,?)",
+      uid(), id, w.memo, w.amount, w.amount, w.accountId, ...dimensionValues(w.tags)),
+    approval(actor, w.kind, id, revision, 'write-off', 'approved'), ...issued.statements,
+    // Bad debt must settle its exact amount. A general credit can leave a
+    // remainder on account, a write-off cannot.
+    ...(creditFor ? [guard(`EXISTS (SELECT 1 FROM pt_allocations
+      WHERE source_kind='credit' AND source_id=? AND target_kind='invoice' AND target_id=? AND amount_cents=?)`, id, creditFor, w.amount)] : [])] }
+}
 
 /** Open invoices or bills whose balance is above zero and at most `ceiling`. */
 export async function smallBalances(db: D1Database, kind: 'invoice' | 'bill', ceiling: number) {
@@ -65,20 +85,7 @@ const writeOff: Command = { need: 'post', async run(c, b) {
     statements.push(guard(`${standing(kind)} = ?`, item.id, item.id, item.open))
     const memo = `Write-off of ${item.reference} small balance — ${item.name}`
     if (kind === 'invoice') {
-      const id = uid(), revision = uid(), number = prefix + String(first + n).padStart(4, '0')
-      statements.push(
-        q("INSERT INTO pt_invoices (id, kind, number, customer_id, destination_state, issue_date, due_date, status, memo, credit_for, subtotal_cents, tax_cents, total_cents, opening, prepared_by, approved_by, approved_revision, revision, created_at, write_off) VALUES (?, 'credit', ?, ?, ?, ?, ?, 'approved', ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, 1)",
-          id, number, item.contact_id, item.destination_state ?? '', day, day, memo, item.id, item.open, item.open, c.actor.email, c.actor.email, revision, revision, now()),
-        q("INSERT INTO pt_invoice_lines (id, invoice_id, line_no, description, quantity_milli, unit_cents, amount_cents, account_id, tax_code, tax_cents, chosen_tax_code,class_name,location_name,project_name) VALUES (?, ?, 1, ?, 1000, ?, ?, ?, 'exempt', 0, 'exempt',?,?,?)",
-          uid(), id, memo, item.open, item.open, account.id,...dimensionValues(tags)),
-        approval(who(c.actor), 'credit', id, revision, 'write-off', 'approved'))
-      const issued = await issueStatements(c.db, { id, kind: 'credit', number, customer_id: item.contact_id, customer_name: item.name, issue_date: day, total_cents: item.open, credit_for: item.id, revision,
-        lines: [{ ...tags,account_id: account.id, amount_cents: item.open, description: memo, tax_code: 'exempt', tax_cents: 0 }] }, who(c.actor))
-      // Bulk bad debt must settle the exact selected balance. A general
-      // credit can leave a remainder on account, a write-off cannot.
-      statements.push(...issued.statements, guard(`EXISTS (SELECT 1 FROM pt_allocations
-        WHERE source_kind='credit' AND source_id=? AND target_kind='invoice' AND target_id=? AND amount_cents=?)`,
-        id, item.id, item.open))
+      statements.push(...(await issuedWriteOff(c.db, who(c.actor), { kind: 'credit', number: prefix + String(first + n).padStart(4, '0'), item, amount: item.open, day, memo, accountId: account.id, tags })).statements)
     } else {
       const room = await allocationRoom(c.db, 'bill', item, day)
       requireRoom(room.available, item.open)
