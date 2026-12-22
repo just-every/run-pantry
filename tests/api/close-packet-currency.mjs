@@ -85,8 +85,8 @@ async function coldReview(t) {
   refused(await retry(await accessToken(company, { scope: 'close:packet' })), 'invalid_arguments')
   refused(await retry(broad), 'insufficient_scope')
   const other = await accessToken(company, { act, scope: 'close:packet', consent: 'separate-consent' })
-  // A different grant can request its own review, never collect this one.
-  refused(await retry(other), 'approval_authority_lost')
+  // A later bearer carries a consent of its own. It collects this review, and can also request its own.
+  assert.deepEqual(result(await retry(other)), expected)
   const separate = await read({}, other)
   refused(separate, 'approval_required')
   assert.notEqual(error(separate).approval.id, error(pending).approval.id)
@@ -94,8 +94,9 @@ async function coldReview(t) {
   assert.deepEqual(result(await retry(grant)), expected)
   const waiting = await read()
   await adopt(approvalPolicy())
-  assert.equal((await decide(h, waiting, 'approve')).code, 'approval_evidence_changed')
-  for (const bearer of [grant, other]) refused(await retry(bearer), 'approval_authority_lost')
+  // The same rules adopted again keep a waiting review. The review approved earlier is not handed out again: it asks.
+  assert.equal((await decide(h, waiting, 'approve')).state, 'executed')
+  for (const bearer of [grant, other]) refused(await retry(bearer), 'approval_required')
   assert.deepEqual(await audit(), [])
 
   const args = check(expected.findings.find(f => f.kind === 'materiality'))

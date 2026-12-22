@@ -1,4 +1,4 @@
-import { changedConsent, incompleteFacts, noticed, replacedPolicy, revokedApproval } from './agent-outcomes.mjs'
+import { incompleteFacts, noticed, revokedApproval } from './agent-outcomes.mjs'
 import { measured, revocable } from './agent-evidence.mjs'
 import { withheld } from './agent-wire.mjs'
 import assert from 'node:assert/strict'
@@ -132,7 +132,9 @@ export async function projectionDecisions(t) {
   refused(await replay(approved, await accessToken(company, { scope })), 'invalid_arguments')
   refused(await replay(approved, grant, { asOf: '2027-03-02' }), 'invalid_arguments')
   refused(await replay(approved, await accessToken(company, { act, scope: 'cash-flow:read' })), 'insufficient_scope')
-  refused(await replay(approved, await accessToken(company, { act, scope, consent: 'other' })), changedConsent)
+  // A later bearer carries a consent of its own and collects the same approved read.
+  assert.deepEqual((await replay(approved, await accessToken(company, { act, scope, consent: 'later' }))).value.result.structuredContent,
+    collected.value.result.structuredContent)
   await schedule('2027-03-19')
   assert.deepEqual(await closes(), earlier)
   refused(await replay(approved), 'approval_evidence_changed')
@@ -148,8 +150,8 @@ export async function projectionDecisions(t) {
   const pending = await hold()
   const before = await activity(h)
   await adopt({ ...autonomousPolicy(), rules: [{ id: 'block', class: '*', do: 'blocked' }] })
-  assert.equal((await decide(h, pending, 'approve')).code, 'approval_evidence_changed')
-  refused(await replay(approved), replacedPolicy)
+  assert.equal((await decide(h, pending, 'approve')).code, 'policy_blocked')
+  refused(await replay(approved), 'policy_blocked')
   await adopt(approvalPolicy())
   const waiting = await hold()
   const revoked = { agents: [], consents: [company.consent] }

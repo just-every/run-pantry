@@ -1,5 +1,6 @@
-// The original token bounds even an approved read. Keep executions for
-// reconciliation and leave the separate replay window and denials untouched.
+// The request's saved deadline, the policy rule's wait, bounds even an approved
+// read. Keep executions for reconciliation and leave the separate replay window
+// and denials untouched.
 export async function expireBusinessApprovals(db: D1Database) {
   const overdue = `json_extract(saved,'$.businessAuthority') IS NOT NULL
     AND json_extract(saved,'$.tombstone') IS NULL

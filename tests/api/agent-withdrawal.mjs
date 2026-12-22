@@ -121,10 +121,11 @@ export async function packetWithdrawal(t) {
   assert.equal(await h.db.prepare('SELECT revoked FROM agent_door_agents WHERE id=?').bind(act.sub).first('revoked'), 0)
   withheld(await write(check(first), 'zero'), 'conflict')
 
+  // The request waits as long as the rule says, past the bearer that asked.
   const exp = seconds() + 10
   const short = await accessToken(company, { scope, act, exp })
   const expires = await hold('deadline', short)
-  assert.equal(Date.parse((await approval(h, expires)).expires_at), exp * 1000)
+  assert.ok(Date.parse((await approval(h, expires)).expires_at) > (exp + 3000) * 1000, 'the rule waits an hour')
   const allowed = await read({}, short)
   withheld(allowed, 'approval_required')
   assert.equal((await decide(h, allowed, 'approve')).state, 'executed')
@@ -133,6 +134,15 @@ export async function packetWithdrawal(t) {
   assert.equal(kept.businessAuthority.exp, exp)
   delete kept.businessAuthority
   await delay(Math.max(0, exp * 1000 - Date.now() + 100))
+  await expireBusinessApprovals(h.db)
+  assert.equal((await saved(expires)).state, 'pending', 'an expired bearer expires no request')
+  assert.deepEqual(await saved(allowed), completedRead)
+  // The built Worker has no test clock: bring both saved deadlines up to now.
+  for (const id of [(await saved(expires)).id, completedRead.id])
+    await h.db.prepare("UPDATE agent_door_approvals SET saved=json_set(saved,'$.expires_at',?) WHERE id=?")
+      .bind(new Date().toISOString(), id).run()
+  completedRead.saved = (await saved(allowed)).saved
+  kept.expires_at = JSON.parse(completedRead.saved).expires_at
   await expireBusinessApprovals(h.db)
   const forgotten = await saved(allowed)
   assert.deepEqual(JSON.parse(forgotten.saved), kept)
