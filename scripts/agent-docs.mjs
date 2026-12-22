@@ -171,7 +171,10 @@ writes to the customer.
 
 Stripe sales that did not start from a Pantry invoice, such as payment links,
 are booked by Pantry itself once the owner has chosen accounts and a start
-date. Never type them in as journals.
+date. Never type them in as journals. Where a receipt carries the sale\u2019s Stripe
+payment ID, or an invoice keeps it in its memo, Pantry takes that record and books
+the sale once. Keep the ID there: \`reference\` on a receipt, the payment reference
+in a shop\u2019s export.
 
 1. \`pantry.books.inspect\` and \`pantry.setup.status\` show
    \`cardSalesNotInBooks\` while any are missing: how many sales, refunds and

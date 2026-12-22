@@ -8,7 +8,7 @@ import { discoverLearning } from '../learning'
 import type { Bindings } from '../../auth.server'
 import { longDay, now, uid, type Data } from '../core'
 import { all, one, q, run, type Sql } from '../db'
-import { categoryEffect, findIssues, NetIncome, type Choice, type Issue } from './checks'
+import { categoryEffect, findIssues, NetIncome, RECORDED, type Choice, type Issue } from './checks'
 import { attemptedToday, emailCardholder, emailQuestion, mailState, waitingForCardholders, waitingForEmail } from './mail'
 import { modelState, suggestCategory } from './model'
 import { AGENT, agentSettings, newRef, OPEN, parse, say, type Question } from './store'
@@ -16,6 +16,10 @@ import { journalReceiptOutstanding } from '../receipts/attachments'
 import { followUpOnBankQuestions } from './follow-up'
 
 const HOURLY = 55 * 60 * 1000
+
+/** Whether the books now hold, or no longer hold, the money a stored bank-line question asks about. */
+const outdated = (was: Question, issue: Issue) => issue.subjectKind === 'bank-line' &&
+  (was.facts[RECORDED] !== issue.facts[RECORDED] || !!issue.facts[RECORDED] && !was.choices.some(c => c.id === issue.choices[0].id))
 
 /** Why a question no longer needs an answer, in the owner's words. */
 async function settledBy(db: D1Database, qn: Question): Promise<string> {
@@ -86,6 +90,15 @@ export async function runAgent(env: Bindings, { scheduled = false } = {}): Promi
         issue.title, issue.question, issue.why, JSON.stringify(issue.facts), JSON.stringify(choices), newRef(), at, uid()),
         say(id, AGENT.email, 'agent', `${issue.question} ${issue.why}`))
       asked++
+    } else if (['open', 'resolved'].includes(existing.status) && outdated(existing, issue)) {
+      // A payment recorded or reversed since Pantry asked changes what is true. A question
+      // already mailed keeps its answers' numbers, so a reply still means what it showed.
+      const mailed = !['', 'failed'].includes(existing.email_status)
+      const choices = mailed ? [...existing.choices, ...issue.choices.filter(c => !existing.choices.some(x => x.id === c.id))] : issue.choices
+      writes.push(q("UPDATE pt_questions SET status = 'open', question = ?, why = ?, facts = ?, choices = ?, revision = ? WHERE id = ? AND revision = ? AND status IN ('open', 'resolved')",
+        issue.question, issue.why, JSON.stringify(issue.facts), JSON.stringify(choices), uid(), existing.id, existing.revision),
+        say(existing.id, AGENT.email, 'agent', `${issue.question} ${issue.why}`))
+      if (existing.status === 'resolved') reopened++
     } else if (existing.status === 'resolved') {
       // It came back (a filing undone, a receipt removed): the same question opens again.
       writes.push(q("UPDATE pt_questions SET status = 'open', facts = ?, revision = ? WHERE id = ? AND status = 'resolved'", JSON.stringify(issue.facts), uid(), existing.id),

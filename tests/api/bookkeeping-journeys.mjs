@@ -1,5 +1,9 @@
 import { courseMonth } from './course-month.mjs'
 import { paymentLinkMonth } from './payment-link-month.mjs'
+import { heldCardSales } from './held-card-sales.mjs'
+import { cardSaleOnceMonth } from './card-sale-once-month.mjs'
+import { cardSaleOnceRecorded } from './card-sale-once-recorded.mjs'
+import { cardSaleOnceFaults } from './card-sale-once-faults.mjs'
 import stripe from './conformance-stripe.mjs'
 import { monthEndWeek } from './month-end-week.mjs'
 import { moveInExports, moveInHolds } from './move-in-guards.mjs'
@@ -456,7 +460,14 @@ export const bookkeepingJourneys = [
   ['PAN-13 signed bookkeeper keeps the last week of a month, names what stops the close and locks it once answered', monthEndWeek],
   ['PAN-04 / PAN-06 a signed bookkeeper refunds, voids and quiets a course business’s invoices, and the books match a hand-kept ledger', courseMonth],
   ...[['start', 'from the start'], ['late', 'late'], ['never', 'never']].map(([mode, when]) =>
-    ['PAN-06 a company selling by payment links finds every card sale booked once or listed, with payouts switched on ' + when, t => paymentLinkMonth(t, mode)]),
+    ['PAN-06 a company selling by payment links finds every card sale booked once or listed, with payouts switched on ' + when, async t => {
+      await paymentLinkMonth(t, mode)
+      // Switched on late, the choice and an answer can also wait weeks for the owner.
+      if (mode === 'late') await heldCardSales({ after: cleanup => t.after(cleanup) })
+    }]),
+  ['PAN-06 / API-001 a month of card sales that Pantry, a billing tool, a shop and a person each bring is booked once, before and after the switch and the lock', cardSaleOnceMonth],
+  ['PAN-06 / PAN-08 a Stripe payout the bookkeeper recorded before the switch is not booked again by Pantry', cardSaleOnceRecorded],
+  ['PAN-06 / API-001 an equal cost, a typed fee, a second half by check and a long shop page each leave a card sale booked once', cardSaleOnceFaults],
   ['PAN-16 signed bookkeeper moves a company out of QuickBooks Online and keeps its first week, each item once', moveInWeek],
   ['PAN-16 a move refuses exports of another day, a second import and a bank balance that would be dropped', moveInExports],
   ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],

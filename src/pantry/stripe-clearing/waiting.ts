@@ -22,6 +22,12 @@ const UNRECORDED = `FROM pt_stripe_clearing_items i JOIN pt_stripe s ON s.id=1 A
   AND (i.payment_intent IS NULL OR i.type IN ${CASE_TYPES} OR NOT EXISTS (SELECT 1 FROM pt_stripe_payments x WHERE x.payment_intent=i.payment_intent)
     AND NOT EXISTS (SELECT 1 FROM pt_terminal_payments t WHERE t.payment_intent=i.payment_intent))`
 const SALES = `AND i.currency='usd' AND ${KIND} IN ('sale','refund','dispute')`
+// An invoice or receipt that carries the payment's ID already has the sale. With booking off it is not listed as
+// missing; booking, once on, takes that record.
+const NAMED = `(EXISTS (SELECT 1 FROM pt_payments p WHERE p.direction='received' AND p.reversal_id IS NULL AND p.amount_cents=i.amount_cents AND p.reference IN (i.payment_intent,i.id,i.source_id))
+  OR EXISTS (SELECT 1 FROM pt_invoices v WHERE v.status='issued' AND v.void_date IS NULL AND v.total_cents=abs(i.amount_cents) AND v.kind=CASE WHEN i.amount_cents>0 THEN 'invoice' ELSE 'credit' END
+    AND instr(' ' || v.memo || ' ', ' ' || i.payment_intent || ' ')>0))`
+const MISSING = `${UNRECORDED} AND (s.payout_bank_account_id IS NOT NULL OR NOT ${NAMED})`
 
 /** The first day of a waiting sale, refund or dispute that can still be booked. */
 export async function waitingSince(db: D1Database): Promise<string | null> {
@@ -30,7 +36,7 @@ export async function waitingSince(db: D1Database): Promise<string | null> {
 
 /** For the batch that locks a month: no sale arrived after its checks. With booking on, the clearing guard says so. */
 export const noneWaiting = (start: string, end: string) =>
-  guard(`NOT EXISTS (SELECT 1 ${UNRECORDED} ${SALES} AND s.payout_bank_account_id IS NULL AND i.event_date BETWEEN ? AND ?)`, start, end)
+  guard(`NOT EXISTS (SELECT 1 ${MISSING} ${SALES} AND s.payout_bank_account_id IS NULL AND i.event_date BETWEEN ? AND ?)`, start, end)
 
 const total = (rows: Data[], kind: string) => {
   const own = rows.filter(r => r.kind === kind)
@@ -39,7 +45,7 @@ const total = (rows: Data[], kind: string) => {
 
 /** What waits, or null when no card sale does. `period` keeps one month. */
 export async function waitingSales(db: D1Database, period?: { start: string; end: string }): Promise<Data | null> {
-  const rows = await all(db, `SELECT i.*, ${KIND} AS kind, ${LOCKED} AS locked ${UNRECORDED} ORDER BY i.event_date, i.id`)
+  const rows = await all(db, `SELECT i.*, ${KIND} AS kind, ${LOCKED} AS locked ${MISSING} ORDER BY i.event_date, i.id`)
   const dated = period ? rows.filter(r => r.event_date >= period.start && r.event_date <= period.end) : rows
   const selling = dated.filter(r => ['sale', 'refund', 'dispute'].includes(r.kind)), usd = selling.filter(r => r.currency === 'usd')
   const s = await one(db, 'SELECT payout_bank_account_id, payouts_from, payouts_synced_at, payouts_error FROM pt_stripe WHERE id=1')

@@ -17,13 +17,16 @@ import { ownFees, ownFeesKnown } from './held'
 import { Books, type Outcome } from './match'
 import { calendar, clearingEntry, lineRow, postTarget, undoDifference } from './post'
 import { readPayout } from './read'
-import { checkPayout, net, plain, references, sum, type Payout } from './shape'
+import { lookalikes, named } from '../stripe-clearing/lookalikes'
+import { checkPayout, net, plain, references, sum, type Payout, type PayoutLine } from './shape'
 import { payoutView } from './view'
 
 /** How many lines one call books: about 800 of the 1,000 statements D1 runs for one request.
  *  A longer payout is finished by sending the same call again with a new key. */
 export const LINES_PER_CALL = 25
 const ORDER = { sale: 0, other: 1, dispute: 2, dispute_won: 3, refund: 4, fee: 5 }
+/** An item Pantry's Stripe connection saw and booked nowhere. */
+const ONLY_READ = "(i.entry_id IS NULL AND i.account_id NOT LIKE 'payouts:%')"
 
 /** The payout as sent, checked against the books, with the lines still to settle. */
 export async function planPayout(db: D1Database, b: Data) {
@@ -34,8 +37,9 @@ export async function planPayout(db: D1Database, b: Data) {
   requireThat(bank, 'Choose an active bank account')
   const booked = await one(db, 'SELECT p.*, e.reversed_by_id FROM pt_stripe_payouts p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.id = ?', payout.id)
   requireThat(!booked || booked.amount_cents === payout.amount && booked.currency === payout.currency.toLowerCase(), 'This payout is already in the books with another amount or currency', 409)
+  // What Pantry's own connection only read, and never booked, is no line of a payout: this one takes its place.
   const rows = await all(db, `SELECT i.id, i.account_id, i.payout_id, i.type, i.amount_cents, i.fee_cents, i.status, i.reason, i.entry_id, i.fee_entry_id, e.reversed_by_id, undo.entry_date AS reversed_on FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
-    LEFT JOIN pt_journal_entries undo ON undo.id = e.reversed_by_id WHERE i.payout_id = ?1 OR i.id IN (SELECT value FROM json_each(?2))`, payout.id, JSON.stringify(payout.lines.map(l => l.id)))
+    LEFT JOIN pt_journal_entries undo ON undo.id = e.reversed_by_id WHERE (i.payout_id = ?1 OR i.id IN (SELECT value FROM json_each(?2))) AND NOT ${ONLY_READ}`, payout.id, JSON.stringify(payout.lines.map(l => l.id)))
   const held = new Map(rows.map(r => [r.id, r])), sent = new Map(payout.lines.map(l => [l.id, l]))
   for (const row of rows) {
     const line = sent.get(row.id)
@@ -59,8 +63,14 @@ export async function planPayout(db: D1Database, b: Data) {
 }
 export type Plan = Awaited<ReturnType<typeof planPayout>>
 
+/** A sale somebody may already have typed, named beside the line that waits for its sale. */
+async function typedAlready(db: D1Database, l: PayoutLine) {
+  const typed = await lookalikes(db, { payout_bank_account_id: null }, { id: l.id, type: 'charge', event_date: l.date, amount_cents: l.gross, net_cents: net(l) })
+  return typed.length ? ` Already in the books for the same amount: ${named(typed)}. If that is this sale, reverse it before this line is settled.` : ''
+}
+
 /** What this call settles or newly names. `post` returns what each match became, so later lines see it. */
-async function* outcomes(plan: Plan, books: Books, post: (o: Extract<Outcome, { target: unknown }>) => Promise<{ day: string; paymentId?: string }>): AsyncGenerator<Outcome> {
+async function* outcomes(db: D1Database, plan: Plan, books: Books, post: (o: Extract<Outcome, { target: unknown }>) => Promise<{ day: string; paymentId?: string }>): AsyncGenerator<Outcome> {
   let posted = 0
   for (const line of plan.lines) {
     if (posted === LINES_PER_CALL && plan.waited.has(line.id)) return
@@ -76,6 +86,7 @@ async function* outcomes(plan: Plan, books: Books, post: (o: Extract<Outcome, { 
         outcome = { line, waits: error.message }
       }
     }
+    if ('waits' in outcome && line.type === 'sale' && outcome.waits.startsWith('Missing: its sale')) outcome = { line, waits: outcome.waits + await typedAlready(db, line) }
     if (!('waits' in outcome) || plan.waited.get(line.id) !== outcome.waits) yield outcome
   }
 }
@@ -109,14 +120,16 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
   const first = [payout.arrivalDate, ...payout.lines.map(l => l.date)].sort()[0]
   const { statements: opened, ...clearing } = await clearingAccounts(db, c.actor, payout.provider, first)
   const statements: Sql[] = [authority(c.actor, 'post'), ...opened], books = await Books.read(db, key, references(plan.lines))
-  const place = { payoutId: payout.id, clearing, days }, blank = statements.length
+  const place = { payoutId: payout.id, clearing, days }
+  statements.push(q(`DELETE FROM pt_stripe_clearing_items AS i WHERE i.id IN (SELECT value FROM json_each(?)) AND ${ONLY_READ}`, JSON.stringify(payout.lines.map(l => l.id))))
+  const blank = statements.length
   const post = async ({ line, target }: Extract<Outcome, { target: unknown }>) => {
     const posted = await postTarget(reading, place, line, target), undone = await undoDifference(reading, plan.held.get(line.id), posted.day)
     statements.push(...undone, ...posted.statements, ...lineRow(key, payout.id, line, payout.currency, posted, ''))
     return posted
   }
   let waiting = 0
-  for await (const outcome of outcomes(plan, books, post)) if ('waits' in outcome) { waiting++; statements.push(...lineRow(key, payout.id, outcome.line, payout.currency, null, outcome.waits)) }
+  for await (const outcome of outcomes(db, plan, books, post)) if ('waits' in outcome) { waiting++; statements.push(...lineRow(key, payout.id, outcome.line, payout.currency, null, outcome.waits)) }
   const answer = plan.fees.length ? await feeAnswer(db, b.fees) : null
   for (const group of plan.fees) {
     const posted = await postFees(reading, clearing, payout, group, answer)
@@ -136,7 +149,7 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
 export async function describePayout(db: D1Database, b: Data) {
   const reads = planningReads(db), plan = await planPayout(reads, b), books = await Books.read(reads, plan.key, references(plan.lines))
   const found: Outcome[] = []
-  for await (const o of outcomes(plan, books, async ({ line }) => ({ day: line.date, paymentId: line.id }))) found.push(o)
+  for await (const o of outcomes(reads, plan, books, async ({ line }) => ({ day: line.date, paymentId: line.id }))) found.push(o)
   const matched = found.filter(o => 'target' in o), p: Payout = plan.payout, total = (...types: string[]) => plain(sum(p.lines.filter(l => types.includes(l.type)), l => l.gross))
   const moved = sum(matched, o => Math.abs(o.line.gross)) + sum(plan.fees, g => Math.abs(g.gross))
   return { count: Math.max(1, found.length + plan.fees.length), value: plan.done ? 0 : Math.max(moved, plan.transfer ? Math.abs(p.amount) : 0),

@@ -45,7 +45,7 @@ function fileLines(content: string, payoutId: string) {
 
 const strings = (value: unknown): string[] => typeof value === 'string' ? [value] : []
 /** The IDs on a Stripe object that can name a sale, wherever Stripe keeps them. */
-function stripeRefs(source: unknown): string[] {
+export function stripeRefs(source: unknown): string[] {
   if (typeof source === 'string') return [source]
   if (!source || typeof source !== 'object') return []
   const s = source as Data

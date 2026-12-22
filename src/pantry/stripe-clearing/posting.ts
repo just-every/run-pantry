@@ -8,6 +8,7 @@ import { entryStatements, type Line } from '../journal'
 import { syncCheckout } from '../stripe'
 import { lookalikes, named, saleAnswer } from './lookalikes'
 import { categoryOf, intentOf, isPayout, sourceOf } from './provider'
+import { FOLLOWS, recordedAs, takeRecorded } from './recorded'
 import { followSale } from './stand-for'
 import { hold } from './store'
 
@@ -25,8 +26,9 @@ export async function confirmInvoices(env: Bindings, db: D1Database) {
 }
 
 /** `decided` carries somebody's answer that no typed entry records this item. It commits with the posting or not at all. */
-export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger: string, bankLedger: string, invoiceErrors: string[], decided: Sql[] = []) {
-  const item = await one(db, 'SELECT * FROM pt_stripe_clearing_items WHERE id = ?', bt.id)
+export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger: string, bankLedger: string, invoiceErrors: string[], decided: Sql[] = [], records = { left: FOLLOWS }) {
+  // A line a payout recorded under this ID is that payout's, not this connection's.
+  const item = await one(db, 'SELECT * FROM pt_stripe_clearing_items WHERE id = ? AND account_id = ?', bt.id, s.account_id)
   if (!item || item.entry_id && !decided.length) return false
   const defer = async (reason: string) => {
     if (decided.length) throw new Fault(409, reason)
@@ -74,8 +76,21 @@ export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger:
       if (!(error instanceof Fault)) throw error
       return defer(error.message)
     }
+  }
+  // What carries the item's own references stands for it. What only looks like it is asked about.
+  const recorded = await recordedAs(db, s, item, bt)
+  if (recorded && 'target' in recorded) {
+    if (records.left-- <= 0) return defer('Pantry takes the record that has this on its next Stripe read.')
+    try { await takeRecorded(db, s, item, recorded, decided); return true } catch (error) {
+      if (!(error instanceof Fault)) throw error
+      return defer(error.message)
+    }
+  }
+  if (!decided.length) {
+    const answer = await saleAnswer(db, item)
     const typed = (await lookalikes(db, s, item)).filter(e => !answer?.others.has(e.id))
     if (typed.length) return defer(`May already be recorded as ${named(typed)}. Say whether it is the same or separate; until then it is not booked.`)
+    if (recorded) return defer(recorded.waits)
   }
   let lines: Line[]
   const memo = `Stripe ${category.replace(/_/g, ' ')} ${bt.id}`

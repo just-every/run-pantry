@@ -8,6 +8,7 @@ import { all, one } from '../db'
 import { payeeKey } from '../rules'
 import { missingReceipts } from '../receipts/attachments'
 import { bankDay } from '../cutover/opening-bank'
+import { recordedEntries, type Recorded } from './recorded'
 
 export type Action =
   | { type: 'category'; accountId: string }
@@ -58,7 +59,7 @@ export async function categoryEffect(net: NetIncome, account: Data, signed: numb
   return `${to}; ${MONTH(period)} net income ${moneyText(before)} → ${moneyText(before + signed)}.`
 }
 
-type Ctx = { db: D1Database; today: string; settings: Settings; net: NetIncome; accounts: Data[]; locked: Data[]; banks: Data[] }
+type Ctx = { db: D1Database; today: string; settings: Settings; net: NetIncome; accounts: Data[]; locked: Data[]; banks: Data[]; books: (line: Data) => Recorded }
 
 const lockedOn = (c: Ctx, day: string) => c.locked.some(p => day >= p.start_date && day <= p.end_date)
 const accountById = (c: Ctx, id: string) => c.accounts.find(a => a.id === id)
@@ -104,18 +105,33 @@ async function categoryChoice(c: Ctx, line: Data, account: Data, label: string, 
 const OPEN_LINES = `SELECT l.*, b.name AS bank_name, b.account_id AS ledger_account_id FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id
   WHERE l.removed_at IS NULL AND l.excluded_at IS NULL AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = l.id AND m.active = 1)`
 
-/** Payments and entries already in the books that this line could be: same account and amount, within ten days. */
-async function recorded(c: Ctx, line: Data): Promise<Choice[]> {
-  const rows = await all(c.db, `SELECT l.id, ${bankDay} AS entry_date, CASE WHEN e.source_kind = 'opening' THEN COALESCE(NULLIF(l.memo, ''), e.memo) ELSE e.memo END AS memo FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
-    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND l.account_id = ? AND l.debit_cents - l.credit_cents = ? AND ${bankDay} BETWEEN ? AND ?
-      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) ORDER BY abs(julianday(${bankDay}) - julianday(?)) LIMIT 2`,
-    line.ledger_account_id, line.amount_cents, addDays(line.posted_date, -10), addDays(line.posted_date, 10), line.posted_date)
-  return rows.map(r => ({ id: `posting:${r.id}`, label: `${r.memo}, recorded ${shortDay(r.entry_date)}`, effect: 'Matches it to what you already recorded; nothing new is posted.', action: { type: 'posting', journalLineId: r.id } }))
-}
+const matches = (held: Recorded): Choice[] => [...(held.own ? [held.own] : []), ...held.others].slice(0, 2)
+  .map(e => ({ id: `posting:${e.id}`, label: `${e.memo}, recorded ${shortDay(e.date)}`, effect: 'Matches it to what you already recorded; nothing new is posted.', action: { type: 'posting', journalLineId: e.id } }))
 
 function lineFacts(line: Data) {
   return { Date: longDay(line.posted_date), Account: line.bank_name, 'The bank says': line.description, ...(line.payee ? { Payee: line.payee } : {}), Amount: moneyText(line.amount_cents), From: line.source === 'feed' ? 'Bank feed' : 'Imported statement' }
 }
+
+/** The fact a question carries when its money is recorded already. */
+export const RECORDED = 'Already recorded'
+
+const lineTitle = (line: Data) => `${moneyText(Math.abs(line.amount_cents))} ${line.amount_cents > 0 ? 'deposit' : line.payee ? 'to ' + title(line.payee) : 'payment'} on ${shortDay(line.posted_date)}`
+
+/** The books already hold this money, so all that is left is to match the two. */
+function toMatch(line: Data, held: Recorded, kind: 'unfiled' | 'unmatched-deposit'): Issue {
+  const amount = moneyText(Math.abs(line.amount_cents)), entry = `${held.own!.memo}, recorded ${longDay(held.own!.date)}`
+  const moved = line.amount_cents > 0 ? `${amount} that came into ${line.bank_name}` : `${amount} ${line.payee ? `paid to ${title(line.payee)}` : `that left ${line.bank_name}`}`
+  return {
+    kind, fingerprint: `${kind === 'unfiled' ? 'unfiled' : 'deposit'}:${line.id}`, subjectKind: 'bank-line', subjectId: line.id, period: line.posted_date.slice(0, 7), recordDate: line.posted_date, amount: line.amount_cents,
+    title: lineTitle(line),
+    question: `Match the ${moved} on ${longDay(line.posted_date)} to ${entry}?`,
+    why: 'It is already in your books, so it is not missing from your reports. The bank line only needs matching to that entry; do not record it again.',
+    facts: { ...lineFacts(line), [RECORDED]: entry }, choices: matches(held),
+  }
+}
+
+/** Why an entry of the same amount does not settle this line. */
+const takenNote = ({ takenBy: t }: Recorded, line: Data) => t ? ` ${t.entry.memo}, recorded ${longDay(t.entry.date)}, already accounts for another ${moneyText(Math.abs(line.amount_cents))} line, on ${longDay(t.line.posted_date)}, so not for this one.` : ''
 
 // Compute all live open amounts in one query per subledger. A truncated
 // candidate list can make a still-open investigation look resolved.
@@ -131,7 +147,9 @@ async function deposits(c: Ctx, lines: Data[]): Promise<Issue[]> {
       LEFT JOIN (${applied('invoice')}) a ON a.target_id=i.id
       WHERE i.kind='invoice' AND i.status='issued' AND i.total_cents>coalesce(a.used,0) ORDER BY i.issue_date,i.number`)
   for (const line of lines.filter(l => l.amount_cents > 0 && daysBetween(l.posted_date, c.today) >= c.settings.deposit_days)) {
-    const choices: Choice[] = await recorded(c, line)
+    const held = c.books(line)
+    if (held.own) { out.push(toMatch(line, held, 'unmatched-deposit')); continue }
+    const choices: Choice[] = matches(held)
     for (const inv of open.filter(i => i.open === line.amount_cents && i.issue_date <= line.posted_date).slice(0, 2))
       choices.push({ id: `invoice:${inv.id}`, label: `${inv.customer} paying invoice ${inv.number}`, effect: `Records ${inv.customer}'s payment of ${moneyText(line.amount_cents)} and marks invoice ${inv.number} paid; net income does not change.`, action: { type: 'invoice', invoiceId: inv.id, contactId: inv.customer_id } })
     const mirror = lines.find(o => o.bank_account_id !== line.bank_account_id && o.amount_cents === -line.amount_cents && Math.abs(daysBetween(o.posted_date, line.posted_date)) <= 3)
@@ -143,9 +161,9 @@ async function deposits(c: Ctx, lines: Data[]): Promise<Issue[]> {
     if (sales && choices.length < 4 && !choices.some(x => x.id === `account:${sales.id}`)) choices.push(await categoryChoice(c, line, sales, `A sale you did not invoice in Pantry (${sales.name})`, 'usual'))
     out.push({
       kind: 'unmatched-deposit', fingerprint: `deposit:${line.id}`, subjectKind: 'bank-line', subjectId: line.id, period: line.posted_date.slice(0, 7), recordDate: line.posted_date, amount: line.amount_cents,
-      title: `${moneyText(line.amount_cents)} deposit on ${shortDay(line.posted_date)}`,
+      title: lineTitle(line),
       question: `What was the ${moneyText(line.amount_cents)} that came into ${line.bank_name} on ${longDay(line.posted_date)}?`,
-      why: `Nothing in the books is matched to it yet, ${daysBetween(line.posted_date, c.today)} days on, so Pantry cannot tell whether it is income.`,
+      why: `Nothing in the books is matched to it yet, ${daysBetween(line.posted_date, c.today)} days on, so Pantry cannot tell whether it is income.${takenNote(held, line)}`,
       facts: lineFacts(line), choices: choices.slice(0, 4), line,
     })
   }
@@ -159,7 +177,9 @@ async function unfiled(c: Ctx, lines: Data[]): Promise<Issue[]> {
       LEFT JOIN (${applied('bill')}) a ON a.target_id=b.id
       WHERE b.status='posted' AND b.total_cents>coalesce(a.used,0) ORDER BY b.bill_date DESC,b.id`)
   for (const line of lines.filter(l => l.amount_cents < 0 && daysBetween(l.posted_date, c.today) >= c.settings.file_days)) {
-    const abs = -line.amount_cents, choices: Choice[] = await recorded(c, line)
+    const held = c.books(line)
+    if (held.own) { out.push(toMatch(line, held, 'unfiled')); continue }
+    const abs = -line.amount_cents, choices: Choice[] = matches(held)
     const bill = bills.find(b => b.bill_date <= line.posted_date && b.open === abs)
     if (!choices.length && bill) choices.push({ id: `bill:${bill.id}`, label: `Paying ${bill.vendor}'s bill ${bill.reference}`, effect: `Records the payment to ${bill.vendor} and marks bill ${bill.reference} paid; net income does not change.`, action: { type: 'bill', billId: bill.id, contactId: bill.vendor_id } })
     for (const h of (await history(c, line)).slice(0, 2)) { const x = await asBefore(c, line, h); if (x) choices.push(x) }
@@ -169,9 +189,9 @@ async function unfiled(c: Ctx, lines: Data[]): Promise<Issue[]> {
     if (owner && !choices.some(x => x.id === `account:${owner.id}`)) choices.push(await categoryChoice(c, line, owner, `A personal cost, not the business's (${owner.name})`))
     out.push({
       kind: 'unfiled', fingerprint: `unfiled:${line.id}`, subjectKind: 'bank-line', subjectId: line.id, period: line.posted_date.slice(0, 7), recordDate: line.posted_date, amount: line.amount_cents,
-      title: `${moneyText(abs)} ${line.payee ? 'to ' + title(line.payee) : 'payment'} on ${shortDay(line.posted_date)}`,
+      title: lineTitle(line),
       question: `What was the ${moneyText(abs)} ${line.payee ? `paid to ${title(line.payee)}` : `that left ${line.bank_name}`} on ${longDay(line.posted_date)} for?`,
-      why: `It has no category yet, ${daysBetween(line.posted_date, c.today)} days on, so it is missing from your reports.`,
+      why: `It has no category yet, ${daysBetween(line.posted_date, c.today)} days on, so it is missing from your reports.${takenNote(held, line)}`,
       facts: lineFacts(line), choices: choices.slice(0, 4), line,
     })
   }
@@ -300,13 +320,13 @@ async function balances(c: Ctx): Promise<Issue[]> {
 
 /** Everything that doesn't add up today, oldest first. Records in a locked month are left alone. */
 export async function findIssues(db: D1Database, settings: Settings, today: string): Promise<Issue[]> {
+  const locked = await all(db, "SELECT * FROM pt_periods WHERE status = 'locked'")
+  const lines = (await all(db, `${OPEN_LINES} ORDER BY l.posted_date, l.id`)).filter(l => !locked.some(p => l.posted_date >= p.start_date && l.posted_date <= p.end_date))
   const c: Ctx = {
-    db, today, settings, net: new NetIncome(db),
+    db, today, settings, locked, net: new NetIncome(db), books: await recordedEntries(db, lines),
     accounts: await all(db, 'SELECT * FROM pt_accounts ORDER BY code'),
-    locked: await all(db, "SELECT * FROM pt_periods WHERE status = 'locked'"),
     banks: await all(db, 'SELECT * FROM pt_bank_accounts ORDER BY name'),
   }
-  const lines = (await all(db, `${OPEN_LINES} ORDER BY l.posted_date, l.id`)).filter(l => !lockedOn(c, l.posted_date))
   const issues = [...await deposits(c, lines), ...await unfiled(c, lines), ...await receipts(c), ...await duplicates(c), ...await balances(c)]
   return issues.filter(i => !lockedOn(c, i.recordDate)).sort((a, b) => a.recordDate.localeCompare(b.recordDate) || a.fingerprint.localeCompare(b.fingerprint))
 }

@@ -43,10 +43,16 @@ async function correction(db: D1Database, s: Data, item: Data, typed: Data, clea
   return { lines: needed, moved, beforeFee: !!item.fee_cents && typedMoney === item.amount_cents, guards: dimensions.guards }
 }
 
-/** Pantry's own entry for an item, reversed on its own date because a typed one stands instead. */
-async function withdrawn(db: D1Database, by: AuditActor, item: Data): Promise<Sql[]> {
+/** An item is corrected on its own day. Once that month is locked, on the day of the record that stands for it. */
+async function correctionDay(db: D1Database, item: Data, typed: Data): Promise<string> {
+  const locked = await one(db, "SELECT 1 FROM pt_periods WHERE status='locked' AND ? BETWEEN start_date AND end_date", item.event_date)
+  return locked && typed.entry_date > item.event_date ? typed.entry_date : item.event_date
+}
+
+/** Pantry's own entry for an item, reversed because a typed one stands instead. */
+async function withdrawn(db: D1Database, by: AuditActor, item: Data, day: string): Promise<Sql[]> {
   const own = await entry(db, item.entry_id)
-  return [...(await reversalStatements(db, by, own, own.entry_date, `Stripe ${item.id} is already recorded by another entry`)).statements,
+  return [...(await reversalStatements(db, by, own, day > own.entry_date ? day : own.entry_date, `Stripe ${item.id} is already recorded by another entry`)).statements,
     q("UPDATE pt_stripe_clearing_items SET entry_id=NULL, fee_entry_id=NULL, status='held' WHERE id=? AND entry_id=? AND status='posted'", item.id, item.entry_id), changed()]
 }
 
@@ -70,14 +76,15 @@ export async function standFor(db: D1Database, s: Data, item: Data, entryId: str
   }
   const activeMatch = 'SELECT 1 FROM pt_match_postings WHERE active=1 AND journal_line_id IN (SELECT value FROM json_each(?))'
   requireThat(!await one(db, activeMatch, JSON.stringify(moved)), 'This entry is matched to a bank statement line; undo the match first', 409)
-  const before = item.entry_id && item.status === 'posted' ? await withdrawn(db, by, item) : undo
+  const day = await correctionDay(db, item, typed)
+  const before = item.entry_id && item.status === 'posted' ? await withdrawn(db, by, item, day) : undo
   const fix = lines.length ? uid() : null
-  if (fix) await assertOpen(db, item.event_date)
+  if (fix) await assertOpen(db, day)
   await run(db, [...await allow(lines.map(l => l.accountId)), ...before, ...guards,
     guard("EXISTS (SELECT 1 FROM pt_journal_entries WHERE id=? AND revision=? AND status='posted' AND reversed_by_id IS NULL)", typed.id, typed.revision),
     guard('NOT EXISTS (SELECT 1 FROM pt_stripe_clearing_items WHERE entry_id=? OR fee_entry_id=?)', typed.id, typed.id),
     guard(`NOT EXISTS (${activeMatch})`, JSON.stringify(moved)),
-    ...(fix ? entryStatements({ id: fix, date: item.event_date, memo: `Stripe ${item.type.replace(/_/g, ' ')} ${item.id}: completes entry ${typed.number}`, sourceKind: 'bank', sourceId: item.id,
+    ...(fix ? entryStatements({ id: fix, date: day, memo: `Stripe ${item.type.replace(/_/g, ' ')} ${item.id}: completes entry ${typed.number}`, sourceKind: 'bank', sourceId: item.id,
       preparedBy: by.email, preparedKind: by.kind === 'agent' ? 'agent' : by.kind === 'person' ? 'person' : 'import', lines }, by.email) : []),
     q("UPDATE pt_stripe_clearing_items SET status='adopted', reason='', entry_id=?, fee_entry_id=? WHERE id=? AND entry_id IS NULL", typed.id, fix, item.id), changed(),
     audit(who(by), 'stripe.item-same', 'stripe-item', item.id, { entryId: typed.id, correctionId: fix, feeIsSeparate, ...(follows ? { follows } : {}) })])
@@ -93,16 +100,4 @@ export async function followSale(db: D1Database, s: Data, item: Data): Promise<b
   if (recorded.length !== 1) return false
   await standFor(db, s, item, recorded[0].id, { by: pantry('stripe'), allow: async () => [], follows: answer.sale.id })
   return true
-}
-
-/** Refunds Pantry booked before somebody recorded them, or before their sale was answered. */
-export async function followBooked(db: D1Database) {
-  const s = await one(db, 'SELECT * FROM pt_stripe WHERE id=1')
-  if (!s) return
-  for (const item of await all(db, `SELECT i.* FROM pt_stripe_clearing_items i WHERE i.account_id=? AND i.status='posted' AND i.type IN ('refund','payment_refund')
-    AND EXISTS (SELECT 1 FROM pt_stripe_clearing_items c JOIN pt_audit d ON d.action='stripe.item-same' AND d.subject_kind='stripe-item' AND d.subject_id=c.id
-      WHERE c.account_id=i.account_id AND c.payment_intent=i.payment_intent AND c.type IN ('charge','payment'))`, s.account_id)) {
-    // A refund that cannot follow, such as one in a locked month, stays listed as booked twice.
-    try { await followSale(db, s, item) } catch (error) { if (!(error instanceof Fault)) throw error }
-  }
 }

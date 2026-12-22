@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { at, books, fixture, harness } from './harness.mjs'
 import { importStatements, matchSeptember, september } from './scenario.mjs'
+import { recordedPaymentsAreAskedToBeMatched } from './recorded-payment-questions.mjs'
 
 /** A reply as a mail client writes it: the owner's words above the quoted question. */
 const reply = (from, to, subject, words) => [`From: Olivia Owner <${from}>`, `To: ${to}`, `Subject: Re: ${subject}`, `Message-ID: <${crypto.randomUUID()}@mail.example.test>`, `Date: ${new Date().toUTCString()}`,
@@ -200,6 +201,7 @@ async function captureOverlappingChecksShareTheMailLimitFailed(t) {
 test("AGENT-002 keeps bank questions and follow-up emails bound to the recorded answer", t => runJourneys(t, [
   ['AGENT-002 scheduled bank question reminders and owner escalations happen once and stop after an answer', agentScheduledBankQuestionRemindersAndOwnerEscalations],
   ['BOOKS-AGENT the agent asks the owner what does not add up, by email first; the answer files it and the agent learns the rule only when told', booksAgentTheAgentAsksTheOwnerWhat],
+  ['BOOKS-AGENT a bank line whose payment is already recorded is asked to be matched, never called missing', recordedPaymentsAreAskedToBeMatched],
 ]))
 
 async function agentScheduledBankQuestionRemindersAndOwnerEscalations(t) {

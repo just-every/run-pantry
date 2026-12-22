@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.3.26 — 2026-12-22
+
+Card sales made without a Pantry invoice, such as payment links, now reach the books once. Pantry names them until the owner switches booking on and then books each with its fee. This ends the first known money fault in the 0.3.25 notes. The three new tools are pantry.card_sales.inspect, pantry.card_sales.propose and pantry.card_sales.decide. They need three new grants: card-sales:read, card-sales:propose and card-sales:decide. No existing grant gains any of them. Ask each client to list tools again.
+
+BOOKING: the owner chooses the bank account Stripe pays into, the income account and the start date, and that choice starts the booking. An agent can prepare the three, never confirm them. A start date that would leave out listed sales is refused unless the owner wants them left out. A payout your agent already recorded with pantry.payout.record is not booked again.
+
+ONE SALE, ONE ENTRY: a sale can come from Pantry's Stripe connection, a billing tool, a shop's export, a recorded payout or a person, in any order, also after a month is locked. A receipt that carries the sale's Stripe payment ID, or an invoice that keeps the ID in its memo, is taken without asking. When Pantry booked the sale first, it takes back its own entry, on a date in an open month if the sale's month is locked. Without the ID Pantry never decides: it names single entries within five days for the amount before or after the fee, and waits for the owner or a granted agent to say whether it is the same money.
+
+TAX: the tax in a payment link sale is unknown. Check it before you file.
+
+QUESTIONS: a bank line whose payment is already in the books is now asked to be matched with that entry. Before, the owner was mailed that the cost was missing from the reports.
+
+All of this was tested with invented Stripe objects, never a real Stripe account.
+
+### Known money faults
+
+- **A sale recorded by hand without its Stripe payment ID, where Pantry cannot see the likeness.** One journal for several sales, a part of a sale, or an entry dated more than five days from the Stripe date is booked beside Pantry's own. Record the receipt with the `pi_…` ID, or reverse the typed entry, and compare the income account with Stripe each month.
+- **A bank debit Stripe returns after its payout was booked.** When Pantry's own Stripe connection took the payment, the invoice opens again but the return waits as a line in a later payout. Settle that line to any income, expense or other account with pantry.payout.resolve, then move the amount from that account to **Stripe balance** with a journal.
+- **A card page left open.** After an invoice is settled another way, its page can take a payment until Stripe confirms the page has ended. The money stays unapplied. Refund it.
+- **A part payment a billing tool sends without its Stripe payment ID.** When its date is more than five days from the payout line, it can be booked twice. Have the tool send the ID, and compare part-paid invoices with the tool each month.
+- **A journal sent through the integration API** that repeats a Stripe sale is listed as booked twice, not refused. Answer it under **Settings → Online payments (Stripe)**.
+- **A failed read of Stripe** is shown on the payments page but does not by itself hold a month open. Check that the last read succeeded before you lock.
+
+### Before you update or undo
+
+Update from signed v0.3.25. Back up the database, documents, identity, configuration, keys and erasure journal together. Keep rer 0.2.262 and migrations through 0136. No new migration. Existing grants gain nothing. The owner grants card-sales:read, card-sales:propose and card-sales:decide in the Business when wanted. Ask each client to list tools again. Keep imports of real books paused.
+
+To undo, first answer every card sale that waits for an answer and settle every Stripe payout line that waits. Otherwise 0.3.25 books a waiting sale a second time, and books a waiting line again with its fee counted twice. Lock the months that are ready. Withdraw the new grants or press Stop, pause jobs, decide every held call on this version, drain requests, freeze writers and back up again. Then run the signed previous release, v0.3.25, on the same stores. While it runs, do not record shop or billing-tool sales or refunds for card payments, because it can count them twice beside what Pantry booked. It lacks the three card-sales tools, and a waiting card-sales approval answered there ends as refused and has to be proposed again. This was tried there and back once on one local store, not a hosted one, with booked payment link sales and answered lookalikes: the balances were the same until its first Stripe read, booked sales and answers stayed as they were, and on return this version removed the doubles made there by shop records. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
+
 ## 0.3.25 — 2026-12-22
 
 Sales made in other tools now reach the books once, and a card payout finds them. Nectar and Glove can send what they billed, credited, received, refunded and wrote off through one shared shape and check a month against Pantry. A signed agent can record a shop's sales and refunds, explain a card payout line by line, settle a line that waits, and record that a customer already has an invoice. The four new tools are pantry.sales.record, pantry.payout.record, pantry.payout.resolve and pantry.invoice.delivered. They need three new grants: sales:record, payouts:record and invoices:delivered. No existing grant gains any of them. The billing tools use an integration credential instead: one that already holds contacts, invoices, payments and posting can use the new sales ledger calls. Revoke any credential that should not.

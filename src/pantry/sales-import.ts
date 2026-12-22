@@ -10,6 +10,7 @@ import { prepareInvoice } from './integrations/postings'
 import { planningReads } from './planning-reads'
 import { plain, sum } from './processor-payouts/shape'
 import { requireEntity } from './settings'
+import { followBooked, FOLLOWS } from './stripe-clearing/recorded'
 import { rateMilli } from './vat'
 
 export const SALES_FORMAT = 'rer-sales/1'
@@ -17,6 +18,7 @@ export const SALES_FORMAT = 'rer-sales/1'
 export const RECORDS_PER_CALL = 25
 /** D1 runs at most 1,000 statements for one request. A page of long orders stops here and goes on in the next call. */
 const STATEMENTS_PER_CALL = 440
+const FOLLOW_STATEMENTS = 110
 
 type Codes = { rates: Data[]; given: Map<number, string>; other: Data | 'exempt' | null }
 async function taxCodes(db: D1Database, b: Data): Promise<Codes> {
@@ -90,10 +92,12 @@ async function planSales(c: Context, b: Data) {
     else left.set(r.number, r.total)
     recorded.push({ kind: r.kind, number: r.number, id: prepared.id, total: r.total, tax: sum(taxed as Data[], l => l.tax) })
   }
-  let remaining = 0
+  // A sale Pantry already booked from its card payment is followed in the same call, which costs statements too.
+  const paid = new Set((await all(c.db, "SELECT payment_intent FROM pt_stripe_clearing_items WHERE status = 'posted' AND payment_intent IN (SELECT value FROM json_each(?))", JSON.stringify(records.map(r => r.payment?.reference).filter(Boolean)))).map(r => r.payment_intent))
+  let remaining = 0, follows = 0
   for (const r of records) {
-    if (statements.length >= STATEMENTS_PER_CALL) { remaining++; continue }
-    try { await one(r) } catch (error) {
+    if (statements.length + follows * FOLLOW_STATEMENTS >= STATEMENTS_PER_CALL || follows >= FOLLOWS) { remaining++; continue }
+    try { await one(r); if (paid.has(r.payment?.reference)) follows++ } catch (error) {
       if (!(error instanceof Fault)) throw error
       refused.push({ kind: r.kind, number: r.number, reason: error.message })
     }
@@ -104,6 +108,8 @@ async function planSales(c: Context, b: Data) {
 export const recordSales: Command = { need: 'post', async run(c, b) {
   const { statements, ...result } = await planSales({ ...c, db: planningReads(c.db) }, b)
   if (statements.length) await run(c.db, [authority(c.actor, 'post'), ...statements])
+  // A sale Pantry already booked from its card payment gives way to the invoice that names it.
+  await followBooked(c.db)
   return { unit: 'minor', ...result, total: { sales: sum(result.recorded.filter(r => r.kind === 'sale'), r => r.total), refunds: sum(result.recorded.filter(r => r.kind === 'refund'), r => r.total) } }
 } }
 

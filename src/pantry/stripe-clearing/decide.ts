@@ -12,7 +12,8 @@ import { stripeCall, unseal } from '../stripe-api'
 import { lookalikes, named } from './lookalikes'
 import { postItem } from './posting'
 import { isPayout } from './provider'
-import { followBooked, standFor } from './stand-for'
+import { followBooked } from './recorded'
+import { standFor } from './stand-for'
 
 const mustLook = (found: Data[], id: string) =>
   requireThat(found.some(e => e.id === id), 'That entry does not look like this Stripe item; choose one Pantry named', 409)

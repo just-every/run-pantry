@@ -2,6 +2,7 @@ import { authority, who, type Integration } from '../access'
 import type { Context } from '../context'
 import { date, Fault, requireThat, type Data } from '../core'
 import { assertOpen, guard, one, periodOpen, run, type Sql } from '../db'
+import { followBooked } from '../stripe-clearing/recorded'
 import { books, type Books } from './books'
 import { claim, linkOf, type Link } from './links'
 import { prepare } from './prepare'
@@ -33,6 +34,8 @@ export async function recordEntries(c: C, b: Data) {
       results.push({ id, status: 'refused', ...(error instanceof Refusal ? { code: error.code, message: error.message, next: error.next } : fromFault(error)) })
     }
   }
+  // What Pantry already booked from a card payment gives way to the record that names it.
+  await followBooked(c.db)
   return { results }
 }
 

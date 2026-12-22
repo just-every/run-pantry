@@ -4,6 +4,7 @@
 import { pantry } from '../access'
 import type { Data } from '../core'
 import { all, one, type Sql } from '../db'
+import { clearingLedgers } from '../processor-payouts/accounts'
 import { isPayout } from './provider'
 
 const DAYS = 5
@@ -17,7 +18,8 @@ const TYPED = `e.status='posted' AND e.reversed_by_id IS NULL AND e.reverses_id 
   AND NOT EXISTS (SELECT 1 FROM pt_stripe_payments x LEFT JOIN pt_payments p ON p.id=x.payment_id WHERE x.fee_entry_id=e.id OR p.journal_id=e.id)
   AND NOT EXISTS (SELECT 1 FROM pt_stripe_event_movements m WHERE m.entry_id=e.id)
   AND NOT EXISTS (SELECT 1 FROM pt_terminal_payments t WHERE t.journal_id=e.id)
-  AND NOT EXISTS (SELECT 1 FROM pt_customer_refunds r WHERE r.journal_id=e.id AND r.method='stripe')`
+  AND NOT EXISTS (SELECT 1 FROM pt_customer_refunds r WHERE r.journal_id=e.id AND r.method='stripe')
+  AND NOT EXISTS (SELECT 1 FROM pt_journal_lines z WHERE z.entry_id=e.id AND z.account_id IN (${clearingLedgers}))`
 /** A sale may have been typed to any asset. A payout reaches one bank account. */
 const money = (bankLedger: string | null): Sql => bankLedger ? { sql: 'a.id=?', params: [bankLedger] } : { sql: "a.type='asset' AND a.subtype<>'receivable'", params: [] }
 

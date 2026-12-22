@@ -4,31 +4,36 @@ import { all, one, q, run } from '../db'
 import { splitPayout } from '../payout-split'
 import { stripeCall } from '../stripe-api'
 import { payoutRow } from '../payouts'
+import { processorKey } from '../processor-payouts/accounts'
 import { balanceCents, isPayout, listAll, objectId } from './provider'
 import { confirmInvoices, postItem } from './posting'
-import { followBooked } from './stand-for'
+import { followBooked, FOLLOWS } from './recorded'
 import { hold, observe, snapshot } from './store'
 
-/** Reconcile prior payout recognition without altering any immutable journal entries. */
-async function coverLegacy(db: D1Database, s: Data, key: string, scan: string, globalIds: Set<string>) {
+/** Payouts already in the books another way, read by an earlier Pantry or recorded by an agent. Their items are covered,
+ *  and no immutable entry changes. */
+async function coverBooked(db: D1Database, s: Data, key: string, scan: string, globalIds: Set<string>) {
   const reasons: string[] = []
-  for (const payout of await all(db, "SELECT * FROM pt_stripe_payouts WHERE status = 'booked' AND clearing_mode = 'legacy'")) {
+  // An agent's payout is one Stripe can list: its ID is Stripe's and its lines are filed under payouts.
+  for (const payout of await all(db, `SELECT * FROM pt_stripe_payouts p WHERE p.status = 'booked' AND (p.clearing_mode = 'legacy'
+      OR p.id GLOB 'po_*' AND p.arrival_date >= ? AND EXISTS (SELECT 1 FROM pt_stripe_clearing_items i WHERE i.payout_id = p.id AND i.account_id = ?))`, s.payouts_from, processorKey('stripe'))) {
+    const status = payout.clearing_mode === 'legacy' ? 'legacy-covered' : 'adopted'
     if (!payout.entry_id || !await one(db, "SELECT id FROM pt_journal_entries WHERE id = ? AND status = 'posted'", payout.entry_id)) {
-      reasons.push(`Legacy payout ${payout.id} has no posted journal entry; review its coverage before importing new sales.`)
+      reasons.push(`Payout ${payout.id}, already booked, has no posted journal entry; review its coverage before importing new sales.`)
       continue
     }
     const list = await listAll(key, '/balance_transactions', { payout: payout.id, expand: ['data.source'] })
     const constituents = list.items.filter(bt => !isPayout(bt))
     if (!list.complete || constituents.reduce((sum, bt) => sum + Number(bt.net), 0) !== payout.amount_cents || constituents.some(bt => bt.currency !== payout.currency)) {
-      reasons.push(`Legacy payout ${payout.id} has no complete matching constituent inventory; no new sales will be posted until its coverage is known.`)
+      reasons.push(`Payout ${payout.id}, already booked, has no complete matching constituent inventory; no new sales will be posted until its coverage is known.`)
       continue
     }
     for (const bt of list.items) {
       await observe(db, s.account_id, bt, globalIds.has(bt.id) ? scan : `payout-only:${scan}`, payout.id)
-      await run(db, [q("UPDATE pt_stripe_clearing_items SET status = 'legacy-covered', entry_id = ?, reason = '' WHERE id = ? AND entry_id IS NULL", payout.entry_id, bt.id)])
+      await run(db, [q("UPDATE pt_stripe_clearing_items SET status = ?, entry_id = ?, reason = '' WHERE id = ? AND account_id = ? AND entry_id IS NULL", status, payout.entry_id, bt.id, s.account_id)])
     }
     // Some Stripe responses omit the payout debit from the filtered itemization.
-    await run(db, [q("UPDATE pt_stripe_clearing_items SET status = 'legacy-covered', entry_id = ?, reason = '' WHERE payout_id = ? AND account_id = ? AND entry_id IS NULL", payout.entry_id, payout.id, s.account_id)])
+    await run(db, [q("UPDATE pt_stripe_clearing_items SET status = ?, entry_id = ?, reason = '' WHERE payout_id = ? AND account_id = ? AND entry_id IS NULL", status, payout.entry_id, payout.id, s.account_id)])
   }
   return reasons
 }
@@ -41,15 +46,16 @@ export async function syncClearing(env: Bindings, db: D1Database, s: Data, key: 
     const ids = new Set(inventory.items.map(bt => String(bt.id)))
     for (const bt of inventory.items) await observe(db, s.account_id, bt, scan)
     if (!inventory.complete) reasons.push(inventory.reason)
-    const legacyReasons = await coverLegacy(db, s, key, scan, ids)
+    const legacyReasons = await coverBooked(db, s, key, scan, ids)
     reasons.push(...legacyReasons)
     const invoiceErrors = await confirmInvoices(env, db)
     if (invoiceErrors.length) reasons.push(`Checkout sessions ${invoiceErrors.join(', ')} could not be confirmed; review their invoice receipts.`)
     const balance = (await one(db, 'SELECT account_id FROM pt_bank_accounts WHERE id = ?', s.bank_account_id))!
     const bank = (await one(db, 'SELECT account_id FROM pt_bank_accounts WHERE id = ?', s.payout_bank_account_id))!
-    if (legacyReasons.length) for (const bt of inventory.items) await hold(db, bt.id, `Waiting for legacy payout coverage: ${legacyReasons.join(' ')}`)
+    if (legacyReasons.length) for (const bt of inventory.items) await hold(db, bt.id, `Waiting to cover payouts already booked: ${legacyReasons.join(' ')}`)
+    const records = { left: FOLLOWS }
     if (!legacyReasons.length) for (const bt of [...inventory.items].sort((a, b) => Number(a.created) - Number(b.created))) {
-      await postItem(db, s, bt, balance.account_id, bank.account_id, invoiceErrors)
+      await postItem(db, s, bt, balance.account_id, bank.account_id, invoiceErrors, [], records)
     }
     await followBooked(db)
     const payouts = await listAll(key, '/payouts', { status: 'paid', arrival_date: { gte: Math.floor(Date.parse(s.payouts_from + 'T00:00:00Z') / 1000) } })

@@ -19,7 +19,9 @@ Connecting Stripe is not enough to book these. Until you choose **Book Stripe pa
 
 An agent with `card-sales:propose` can prepare the accounts and the date. You confirm them on the same page, or in **Agents** when your policy asks first.
 
-If somebody already recorded a sale by hand, as a journal or as a receipt on an invoice, Pantry names the entry that looks the same and waits. Say whether they are the same money. If they are, the entry you recorded stays and Pantry adds only what it lacks, such as the fee. If they are not, both stay. A refund follows the answer given for its sale. The same question appears when Pantry booked the sale first and somebody recorded it afterwards. To take back a "same" answer, reverse the entry Pantry added.
+A sale reaches the books once, whichever way it comes first. Where a receipt carries the sale's Stripe payment ID, or an issued invoice keeps that ID in its memo, as one from a shop's export does, Pantry takes that record without asking and adds only what it lacks. If Pantry booked the sale before the record arrived, it takes back its own entry, on a date in an open month once the sale's month is locked. A payout your agent recorded before you switched booking on is not booked again.
+
+If somebody recorded a sale without that ID, as a journal or as a receipt on an invoice, Pantry names the entry that looks the same and waits. Say whether they are the same money. If they are, the entry you recorded stays and Pantry adds only what it lacks, such as the fee. If they are not, both stay. A refund follows the answer given for its sale. The same question appears when Pantry booked the sale first and somebody recorded it afterwards. To take back a "same" answer, reverse the entry Pantry added.
 
 Pantry compares single entries within five days of the Stripe date, for the full amount or the amount after the fee. It does not recognize one journal that covers several sales. Reverse such a journal and let Pantry book the sales. Pantry does not know the tax in a payment link sale, so check it before you file.
 

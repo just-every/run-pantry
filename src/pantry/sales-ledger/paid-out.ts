@@ -1,18 +1,21 @@
-// A card payout can book a receipt or refund before the selling tool sends it.
+// A card payout, or Pantry's own Stripe connection, can book a receipt or refund before the selling tool sends it.
 // The tool's entry then stands for that record, and the money is booked once.
 import type { Data } from '../core'
 import { one } from '../db'
 import type { Of } from './shape'
 
-const booked = (type: 'sale' | 'refund', record: string) => `JOIN pt_stripe_clearing_items i ON i.entry_id = ${record}.journal_id AND i.account_id LIKE 'payouts:%' AND i.type = '${type}'`
+// Both ways Pantry holds processor money: a recorded payout's lines, and its own Stripe connection's items.
+const TYPES = { sale: "'sale','charge','payment'", refund: "'refund','payment_refund'" }
+const booked = (type: keyof typeof TYPES, record: string) => `JOIN pt_stripe_clearing_items i ON i.entry_id = ${record}.journal_id AND i.type IN (${TYPES[type]})`
 const free = (record: string) => `NOT EXISTS (SELECT 1 FROM pt_audit WHERE action = 'sales-ledger.record' AND json_extract(detail, '$.recordId') = ${record}.id)`
 /** A tool and a processor can date one payment a few days apart. */
 const near = (day: string) => `julianday(i.event_date) BETWEEN julianday(${day}) - 5 AND julianday(${day}) + 5`
 
-/** The receipt a payout booked for the same processor ID, or for the same amount of the one invoice this entry pays. */
+/** The receipt booked for the same processor ID, or, by a payout, for the same amount of the one invoice this entry pays.
+ *  A part-paid invoice can take the same amount twice, so Pantry's own connection is matched by ID alone. */
 export const payoutReceipt = (db: D1Database, contactId: string, e: Of<'payment'>, invoiceId: string | null) => one<Data & { id: string; day: string }>(db, `SELECT p.id, p.payment_date AS day FROM pt_payments p ${booked('sale', 'p')}
   WHERE p.direction = 'received' AND p.reversal_id IS NULL AND p.contact_id = ?1 AND p.amount_cents = ?2 AND ${free('p')}
-    AND (i.payment_intent = ?3 OR i.id = ?3 OR (${near('?4')} AND EXISTS (SELECT 1 FROM pt_invoices v WHERE v.id = ?5
+    AND (i.payment_intent = ?3 OR i.id = ?3 OR (i.account_id LIKE 'payouts:%' AND ${near('?4')} AND EXISTS (SELECT 1 FROM pt_invoices v WHERE v.id = ?5
       AND (p.memo LIKE '% for ' || v.number OR EXISTS (SELECT 1 FROM pt_allocations a WHERE a.source_kind = 'payment' AND a.source_id = p.id AND a.target_id = v.id AND a.voided_by IS NULL)))))
   ORDER BY i.payment_intent = ?3 DESC, abs(julianday(i.event_date) - julianday(?4)), p.id LIMIT 1`, contactId, e.amount, e.reference, e.date, invoiceId)
 

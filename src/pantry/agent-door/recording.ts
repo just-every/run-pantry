@@ -9,7 +9,7 @@ import { payoutEntry } from '../processor-payouts/accounts'
 import { recordedRefund } from '../refunds/recorded'
 import { refundSource } from '../refunds/store'
 import { bookedLike, bookedTwice } from '../stripe-clearing/lookalikes'
-import { followBooked } from '../stripe-clearing/stand-for'
+import { followBooked } from '../stripe-clearing/recorded'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { evidence, source, sourced, sourceStatements } from './source-document'
 import { amount, day, id, reason, schema, writeTool, type Dispatch } from './tools'
@@ -39,7 +39,9 @@ export function recordingTools(dispatch: Dispatch) {
       financial: true, resource: { kind: 'payment', scope: 'payments:read' }, receipt: answered,
       command: { need: payableCommands['payment.record'].need, async run(c, b) {
         const { id } = await payableCommands['payment.record'].run(c, b)
-        return { id, ...await repeatsCardSale(c.db, (await one(c.db, 'SELECT journal_id FROM pt_payments WHERE id=?', id))!.journal_id) }
+        // A receipt that carries a card payment's ID is that payment, also when Pantry booked it first.
+        await followBooked(c.db)
+        return { id,...await repeatsCardSale(c.db, (await one(c.db, 'SELECT journal_id FROM pt_payments WHERE id=?', id))!.journal_id) }
       } },
       async inspect(db, b) {
         const sale = await invoice(db, b.invoiceId)

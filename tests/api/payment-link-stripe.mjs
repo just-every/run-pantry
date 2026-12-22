@@ -1,7 +1,8 @@
-// Stripe's edge for an invented course business that sells by payment links:
-// sixteen card sales, three refunds, one dispute, one invoice paid on Pantry's
-// card page, one paid by payment link and partly returned, and two payouts in
-// the last full month. Only the network edge is faked.
+// Stripe's edge for invented businesses that sell by payment links. A story says
+// what happens at Stripe in the last full month. Only the network edge is faked.
+// The course business's story: sixteen card sales, three refunds, one dispute,
+// one invoice paid on Pantry's card page, one paid by payment link and partly
+// returned, and two payouts.
 import assert from 'node:assert/strict'
 
 const today = new Date()
@@ -18,7 +19,25 @@ const refunds = [[8, 5, 85], [15, 13, 60], [22, 16, 75]]
 const disputes = [[21, 11, 150]]
 export const sale = day => 'txn_link_' + day
 
-export function paymentLinkStripe() {
+function courseStory({ charge, refund, dispute, payOut, event }) {
+  for (const [day, dollars] of links) {
+    charge('link_' + day, day, dollars * 100)
+    event('checkout.session.completed', 'cs_link_' + day, day)
+  }
+  for (const [day, of, dollars] of refunds) refund('refund_' + day, 'link_' + of, day, dollars * 100)
+  for (const [day, of, dollars] of disputes) dispute('dispute_' + day, 'link_' + of, day, dollars * 100)
+  // A client settles a Pantry invoice through a payment link of the company's own, and gets part of it back.
+  charge('client', 18, 64000)
+  event('checkout.session.completed', 'cs_client', 18)
+  refund('client_refund', 'client', 25, 10000, 're_client')
+  return () => {
+    payOut(12, 10)
+    payOut(26, 24)
+  }
+}
+
+/** `story` puts the month's activity at Stripe and returns what Stripe pays out when it is released. */
+export function paymentLinkStripe(story = courseStory) {
   const items = [], events = [], sessions = new Map(), charges = new Map(), sources = new Map(), payouts = [], reads = []
   let released = false, failing = false
   const object = (kind, value) => { sources.set(value.id, value); return { object: kind, ...value } }
@@ -37,30 +56,20 @@ export function paymentLinkStripe() {
     event('payment_intent.succeeded', made.payment_intent, day)
     return made
   }
-  for (const [day, dollars] of links) {
-    charge('link_' + day, day, dollars * 100)
-    event('checkout.session.completed', 'cs_link_' + day, day)
-  }
-  for (const [day, of, dollars] of refunds) {
-    const id = 'refund_' + day, back = object('refund', { id: 're_' + id, charge: 'ch_link_' + of, payment_intent: 'pi_link_' + of, amount: dollars * 100, currency: 'usd', status: 'succeeded', created: epoch(day), balance_transaction: 'txn_' + id })
-    move('txn_' + id, 'refund', day, -dollars * 100, 0, back)
+  /** Money returned to the buyer of charge `of`. */
+  function refund(id, of, day, cents, refundId = 're_' + id) {
+    const back = object('refund', { id: refundId, charge: 'ch_' + of, payment_intent: 'pi_' + of, amount: cents, currency: 'usd', status: 'succeeded', created: epoch(day), balance_transaction: 'txn_' + id })
+    move('txn_' + id, 'refund', day, -cents, 0, back)
     event('refund.created', back.id, day)
-    event('charge.refunded', 'ch_link_' + of, day)
+    event('charge.refunded', 'ch_' + of, day)
   }
-  for (const [day, of, dollars] of disputes) {
-    const id = 'dispute_' + day, lost = object('dispute', { id: 'dp_' + id, charge: 'ch_link_' + of, payment_intent: 'pi_link_' + of, amount: dollars * 100, currency: 'usd', status: 'needs_response', created: epoch(day) })
-    const { source: _, ...bt } = move('txn_' + id, 'adjustment', day, -dollars * 100, 1500, lost)
+  function dispute(id, of, day, cents) {
+    const lost = object('dispute', { id: 'dp_' + id, charge: 'ch_' + of, payment_intent: 'pi_' + of, amount: cents, currency: 'usd', status: 'needs_response', created: epoch(day) })
+    const { source: _, ...bt } = move('txn_' + id, 'adjustment', day, -cents, 1500, lost)
     lost.balance_transactions = [bt]
     event('charge.dispute.created', lost.id, day)
     event('charge.dispute.funds_withdrawn', lost.id, day)
   }
-  // A client settles a Pantry invoice through a payment link of the company's own, and gets part of it back.
-  charge('client', 18, 64000)
-  event('checkout.session.completed', 'cs_client', 18)
-  const returned = object('refund', { id: 're_client', charge: 'ch_client', payment_intent: 'pi_client', amount: 10000, currency: 'usd', status: 'succeeded', created: epoch(25), balance_transaction: 'txn_client_refund' })
-  move('txn_client_refund', 'refund', 25, -10000, 0, returned)
-  event('refund.created', returned.id, 25)
-  event('charge.refunded', 'ch_client', 25)
   /** Stripe pays out everything since the last payout. */
   function payOut(day, through) {
     const id = 'po_link_' + day, paid = items.filter(i => !i.payout && i.type !== 'payout' && i.created <= epoch(through))
@@ -70,6 +79,7 @@ export function paymentLinkStripe() {
     move('txn_' + id, 'payout', day, -amount, 0, made).payout = id
     payouts.push(made)
   }
+  const payOuts = story({ charge, refund, dispute, payOut, event })
   const seen = () => released ? items : []
   const page = data => Response.json({ object: 'list', data, has_more: false })
   return {
@@ -83,8 +93,7 @@ export function paymentLinkStripe() {
         paid.payment_intent = { id: made.payment_intent, status: 'succeeded', currency: 'usd', amount_received: paid.amount, latest_charge: made }
         event('checkout.session.completed', session, 10)
       }
-      payOut(12, 10)
-      payOut(26, 24)
+      payOuts()
       released = true
     },
     async outbound(request) {
