@@ -1,5 +1,6 @@
 import type { Data } from '../core'
 import { all } from '../db'
+import { cardSalesNotice } from './card-sales'
 import { statementEvidence } from './invoice-evidence'
 
 // Who can clear each check, in the words of the screens and tools they use.
@@ -13,6 +14,9 @@ const clears: Record<string, [who: string, how: string]> = {
   feeds: ['owner', 'Reconnect or sync the bank feed under Connections.'],
   'trial-balance': ['accountant', 'Find and correct the unbalanced posting.'],
   'routine-evidence': ['owner or accountant', 'Reopen each task marked with changed evidence in Close and review it again.'],
+  'card-sales': ['owner', 'Approve where payouts land, the income account and the start date under Online payments. Propose them first with pantry.card_sales.propose. Pantry then books each sale once with its fee.'],
+  'card-sales-twice': ['bookkeeper', 'Pantry booked each item from Stripe and somebody recorded it too. Compare them in bookedTwice of pantry.card_sales.inspect, then answer with pantry.card_sales.decide.'],
+  'stripe-clearing': ['bookkeeper', 'Read each item’s reason with pantry.card_sales.inspect. Answer the ones with lookalikes with pantry.card_sales.decide. The owner reviews anything else under Online payments.'],
   proposals: ['owner or accountant', 'Decide each proposal in Agent work.'],
   questions: ['owner or the person asked', 'Answer each question in Questions from Pantry.'],
 }
@@ -28,6 +32,7 @@ export async function closeStops(db: D1Database, state: Data, granted: readonly 
     for (const item of check.items ?? []) {
       if (check.key !== 'bank') {
         if (item.kind && item.id) items.push({ kind: item.kind, id: item.id,
+          ...(item.kind === 'card-sale' && granted.includes('card-sales:read') ? { date: item.date, amount: item.amount_cents } : {}),
           ...(item.kind === 'journal' && granted.includes('journals:read') && Number.isSafeInteger(item.amount_cents) ? { date: item.date, amount: item.amount_cents } : {}) })
         continue
       }
@@ -40,7 +45,7 @@ export async function closeStops(db: D1Database, state: Data, granted: readonly 
           .map(({ id, posted_date, amount_cents }: Data) => ({ id, date: posted_date, amount: amount_cents })) }
       })) })
     }
-    stops.push({ check: check.key, title: check.title, items, who, how })
+    stops.push({ check: check.key, title: check.title, items, who, how, ...(check.key === 'card-sales' ? await cardSalesNotice(db, granted.includes('card-sales:read'), { start: state.start, end: state.end }) : {}) })
   }
   const open = state.tasks.filter((t: Data) => t.status !== 'done')
   const judgment = open.filter((t: Data) => t.judgment_kind), ordinary = open.filter((t: Data) => !t.judgment_kind)

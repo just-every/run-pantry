@@ -2,6 +2,7 @@
 // deposit, and Gusto payrolls posted as one entry against their debits. Each
 // card is completed on its section page and says plainly what this install can do.
 import { ClearingStatus } from './stripe-clearing'
+import { BookedTwice, BookingProposal, WaitingSales } from './card-sales'
 import { Help } from './help'
 import { SetupSteps } from './provider-guides'
 import { ago } from './bank-feeds'
@@ -26,10 +27,11 @@ function PayoutSettings({ v, onDone }: { v: D; onDone: () => Promise<void> }) {
   const { state } = useShared(), s = v.settings
   const banks = state.bankAccounts.filter((b: D) => b.institution !== 'Stripe').map((b: D) => ({ value: b.id, label: `${b.name} (…${b.number_last4})` }))
   const income = state.accounts.filter((a: D) => a.active && a.type === 'income').map((a: D) => ({ value: a.id, label: `${a.code} · ${a.name}` }))
-  return <Form label={s.bank ? 'Save payout settings' : 'Book Stripe payouts'} submit={b => command('stripe.payouts', b)} onDone={onDone} className="grid-form">
+  return <Form label={s.bank ? 'Save payout settings' : 'Book Stripe payouts'} submit={({ leaveOutEarlier, ...b }) => command('stripe.payouts', { ...b, leaveOutEarlier: leaveOutEarlier === 'on' })} onDone={onDone} className="grid-form">
     <Field label="Payouts land in" name="bankAccountId" required defaultValue={s.bank?.id ?? (banks.length === 1 ? banks[0].value : '')} options={banks} hint="The bank account Stripe pays out to" />
     <Field label="Sales go to" name="salesAccountId" required defaultValue={s.sales?.id ?? income[0]?.value} options={income} hint="For charges Pantry did not invoice; invoice payments are already in the books" />
-    <Field label="Activity start date" name="from" type="date" required defaultValue={s.from ?? today().slice(0, 8) + '01'} hint="Earlier unowned activity stays in historical review; no opening adjustment is invented." />
+    <Field label="Activity start date" name="from" type="date" required defaultValue={s.from ?? v.waiting?.since ?? today().slice(0, 8) + '01'} hint="Earlier unowned activity stays in historical review; no opening adjustment is invented." />
+    {v.waiting?.sales && <label className="check"><input type="checkbox" name="leaveOutEarlier" /> Leave out card sales before this date. They stay listed, and no month can close until they are settled.</label>}
   </Form>
 }
 
@@ -38,6 +40,9 @@ function Payouts({ v, clearing, onDone }: { v: D; clearing: D | null; onDone: ()
   if (!v.available) return <Card title="Stripe payouts"><ClearingStatus value={clearing} /><p className="hint">{v.reason}</p></Card>
   return <Card title="Stripe payouts" actions={s.bank && can && <Action run={async () => { await command('stripe.payouts-sync', {}); await onDone() }}>Read payouts now</Action>}>
     <ClearingStatus value={clearing} />
+    <WaitingSales value={v.waiting} onDone={onDone} />
+    <BookedTwice items={v.twice} onDone={onDone} />
+    <BookingProposal value={v.proposal} onDone={onDone} />
     {s.bank ? <dl className="facts">
       <div><dt>Lands in</dt><dd>{s.bank.name} (…{s.bank.number_last4})</dd></div>
       <div><dt>Posted to</dt><dd>{s.sales.code} {s.sales.name} · {s.fees.code} {s.fees.name} · {s.refunds.code} {s.refunds.name}</dd></div>

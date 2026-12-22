@@ -25,7 +25,7 @@ const ACTIONS: Record<string, string> = {
   'recurring.pause': 'Paused a recurring invoice', 'recurring.resume': 'Resumed a recurring invoice', 'recurring.end': 'Ended a recurring invoice',
   'sending.update': 'Changed invoice sending and reminders',
   'stripe.connect': 'Connected Stripe', 'stripe.methods': 'Changed online payment methods', 'stripe.disconnect': 'Disconnected Stripe', 'stripe.checkout': 'Started an online payment', 'stripe.payment': 'Recorded an online payment',
-  'stripe.payouts': 'Changed where Stripe payouts go', 'stripe.payout': 'Booked a Stripe payout',
+  'stripe.payouts': 'Changed where Stripe payouts go', 'stripe.payout': 'Booked a Stripe payout', 'stripe.payouts-proposed': 'Proposed where Stripe payouts go', 'stripe.item-same': 'Said which entry records a Stripe item', 'stripe.item-separate': 'Said a Stripe item is separate from typed entries',
   'journal.draft': 'Drafted a journal entry', 'journal.edit': 'Changed a journal draft', 'journal.discard': 'Discarded a journal draft', 'journal.post': 'Posted a journal entry', 'journal.reverse': 'Reversed a journal entry',
   'match.approve': 'Approved a match', 'match.automatic': 'Matched a deposit automatically', 'match.undo': 'Undid a match',
   'member.invite': 'Invited a person', 'member.save': "Changed a person's role", 'owner.save': 'Changed the owner\'s name or email',

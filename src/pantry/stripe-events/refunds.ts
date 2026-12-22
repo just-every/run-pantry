@@ -30,8 +30,8 @@ const toldRefund = (db: D1Database, row: Data, cents: number, day: string) => on
     AND (EXISTS(SELECT 1 FROM pt_audit WHERE action='sales-ledger.record' AND json_extract(detail,'$.recordId')=r.id) OR EXISTS(SELECT 1 FROM pt_stripe_clearing_items i WHERE i.entry_id=r.journal_id AND i.account_id LIKE 'payouts:%'))
   ORDER BY r.source_kind='payment' DESC,abs(julianday(r.refund_date)-julianday(?4)),r.id LIMIT 1`, cents, row.payment_id, row.invoice_id, day)
 
-/** Provider-side refunds are recorded facts. This path never asks Stripe to move money. */
-export async function recordRefund(c: EventContext, row: Data | null, charge: Data, outcome: Data, completeStatements: (sessionId?: string) => Sql[], finish: CompleteEvent) {
+/** Provider-side refunds are recorded facts. This path never asks Stripe to move money. False when no Pantry record explains the refund. */
+export async function recordRefund(c: EventContext, row: Data | null, charge: Data, outcome: Data, completeStatements: (sessionId?: string) => Sql[], finish: CompleteEvent): Promise<boolean> {
   const cents = amount(outcome.amount), intent = objectId(charge.payment_intent)
   requireThat(outcome.currency === 'usd' && objectId(outcome.charge) === charge.id && (!outcome.payment_intent || objectId(outcome.payment_intent) === intent), 'Stripe refund does not match its charge', 409)
   const metadataId = outcome.metadata?.pantry_refund
@@ -41,7 +41,7 @@ export async function recordRefund(c: EventContext, row: Data | null, charge: Da
     requireThat(refund.method === 'stripe' && refund.provider_account === c.settings.account_id && refund.payment_intent === intent && (!refund.provider_id || refund.provider_id === outcome.id) && refund.amount_cents === cents, 'Stripe refund differs from its retained Pantry instruction', 409)
     if (row) requireThat(refund.payment_id === row.payment_id, 'Stripe refund belongs to a different original receipt', 409)
   } else {
-    if (!row) { await finish(); return }
+    if (!row) return false
     requireThat(row.payment_id && row.status !== 'returned', 'Stripe refund is waiting for its successful invoice receipt', 409)
     const payment = await one(c.db, 'SELECT * FROM pt_payments WHERE id=?', row.payment_id)
     requireThat(payment && !payment.reversal_id && cents <= payment.amount_cents, 'Stripe refund source is no longer an unreversed customer payment', 409)
@@ -62,7 +62,7 @@ export async function recordRefund(c: EventContext, row: Data | null, charge: Da
   if (['succeeded','failed','canceled'].includes(refund.status)) {
     requireThat(refund.status === outcome.status, 'Stripe changed a terminal refund outcome; reconcile the refund and its retained journal', 409)
     await finish([accountFence(c), ...await ownership(c, outcome, refund), ...statusWrites], row?.id)
-    return
+    return true
   }
   const release = outcome.status === 'succeeded' && refund.source_kind === 'payment' && row ? await releaseAllocations(c.db, pantry('stripe'), row.payment_id, refund, `Stripe refund ${refund.provider_id} removed a counted payment`) : []
   // refundOutcome commits the journal first, these release/ownership/event statements,
@@ -76,4 +76,5 @@ export async function recordRefund(c: EventContext, row: Data | null, charge: Da
     requireThat(posted.status === outcome.status, 'Stripe refund changed while its outcome was being recorded; reconcile its retained journal', 409)
     await finish([accountFence(c), ...await ownership(c, outcome, posted), ...(row ? [q("UPDATE pt_stripe_payments SET refunded_cents=(SELECT COALESCE(SUM(amount_cents),0) FROM pt_customer_refunds WHERE payment_id=? AND status='succeeded') WHERE id=?", row.payment_id, row.id), q("UPDATE pt_stripe_payments SET status='refunded' WHERE id=? AND refunded_cents>=amount_cents AND status NOT IN ('returned','disputed')", row.id)] : [])], row?.id)
   }
+  return true
 }

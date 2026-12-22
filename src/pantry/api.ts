@@ -103,6 +103,7 @@ import { recurringCommands, recurringView } from './recurring'
 import { stripeCommands, stripeView } from './stripe'
 import { clearingState } from './stripe-clearing'
 import { payoutCommands, payoutsView } from './payouts'
+import { cardSaleCommands } from './stripe-clearing/decide'
 import { gustoCommands, gustoRoutes, gustoView } from './gusto/commands'
 import { depositNotes, depositProposals } from './automatch'
 import { depositCommands } from './deposit-confirm'
@@ -163,7 +164,7 @@ const commands: Record<string, Command> = {
   'stripe.events-compare': { need:'owner', async run(c) { await run(c.db,[authority(c.actor,'owner')]); return compareStripeEvents(c.env,c.db,true) } }, ...paymentNoticeCommands, ...invoiceVoidCommands, ...refundCommands, ...customerCreditCommands, ...lateDiscountCommands, ...approvedWriteOffCommands, ...lateFeeCommands, ...estimateCommands, ...customerDepositCommands, ...accessPolicyCommands, ...timeCommands, ...webhookCommands, ...erasureCommands, ...issuingLimitCommands, ...invoiceDocumentCommands, ...discountCommands, ...earlyPaymentCommands, ...billLifecycleCommands, ...recurringBillCommands, ...customReportCommands, ...itemCommands, ...salesReceiptCommands, ...checkCommands, ...budgetCommands, ...recognitionCommands, ...recurringJournalCommands, ...transferCommands, ...billApprovalCommands, ...exemptionCommands, ...nexusCommands, ...reviewCommands, ...writeOffCommands, ...settingsCommands, ...accountCommands, ...cashFlowCommands, ...contactCommands, ...journalCommands, ...invoiceCommands, ...billableExpenseCommands, ...payableCommands, ...vendorCreditCommands,
   ...monthCloseCommands, ...continuousCheckCommands, ...yearEndCommands, ...bankCommands, ...matchCommands, ...queueCommands, ...depositCommands, ...reconcileCommands, ...closeCommands, ...proposalCommands, ...moveInCommands, ...contractorCommands,
   ...reportDeliveryCommands, ...ruleCommands, ...feedCommands,
-  ...terminalCommands, ...receiptCommands, ...deliveryCommands, 'invoice.delivered': invoiceDelivered, ...recurringCommands, ...stripeCommands, ...questionCommands, ...payoutCommands, ...gustoCommands, ...integrationCommands,
+  ...terminalCommands, ...receiptCommands, ...deliveryCommands, 'invoice.delivered': invoiceDelivered, ...recurringCommands, ...stripeCommands, ...questionCommands, ...payoutCommands, ...cardSaleCommands, ...gustoCommands, ...integrationCommands,
 }
 
 type C = HonoContext<{ Bindings: Bindings }>

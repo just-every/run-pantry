@@ -6,6 +6,7 @@ import { stripeCall } from '../stripe-api'
 import { payoutRow } from '../payouts'
 import { balanceCents, isPayout, listAll, objectId } from './provider'
 import { confirmInvoices, postItem } from './posting'
+import { followBooked } from './stand-for'
 import { hold, observe, snapshot } from './store'
 
 /** Reconcile prior payout recognition without altering any immutable journal entries. */
@@ -50,6 +51,7 @@ export async function syncClearing(env: Bindings, db: D1Database, s: Data, key: 
     if (!legacyReasons.length) for (const bt of [...inventory.items].sort((a, b) => Number(a.created) - Number(b.created))) {
       await postItem(db, s, bt, balance.account_id, bank.account_id, invoiceErrors)
     }
+    await followBooked(db)
     const payouts = await listAll(key, '/payouts', { status: 'paid', arrival_date: { gte: Math.floor(Date.parse(s.payouts_from + 'T00:00:00Z') / 1000) } })
     if (!payouts.complete) reasons.push(payouts.reason)
     const recorded = new Set<string>((await all(db, "SELECT payment_intent FROM pt_stripe_payments WHERE status = 'succeeded'")).map(p => p.payment_intent))
@@ -66,7 +68,7 @@ export async function syncClearing(env: Bindings, db: D1Database, s: Data, key: 
       const split = splitPayout(payout, items.items, recorded)
       const payoutBt = inventory.items.find(bt => bt.id === objectId(payout.balance_transaction)) ?? inventory.items.find(bt => isPayout(bt) && objectId(bt.source) === payout.id && bt.type === 'payout')
       const posted = payoutBt ? await one(db, 'SELECT * FROM pt_stripe_clearing_items WHERE id = ?', payoutBt.id) : null
-      const reason = !items.complete ? items.reason : split.currency !== 'usd' ? `This payout is in ${split.currency.toUpperCase()}; Pantry keeps US-dollar books.` : !split.ok ? split.reason : !posted ? `Stripe payout balance transaction ${objectId(payout.balance_transaction) ?? payout.id} is missing from the provider inventory.` : !['posted', 'legacy-covered'].includes(posted.status) ? posted.reason || 'The payout transfer is not posted.' : ''
+      const reason = !items.complete ? items.reason : split.currency !== 'usd' ? `This payout is in ${split.currency.toUpperCase()}; Pantry keeps US-dollar books.` : !split.ok ? split.reason : !posted ? `Stripe payout balance transaction ${objectId(payout.balance_transaction) ?? payout.id} is missing from the provider inventory.` : !['posted', 'adopted', 'legacy-covered'].includes(posted.status) ? posted.reason || 'The payout transfer is not posted.' : ''
       await run(db, [payoutRow(payout, split, reason ? split.currency === 'usd' ? 'held' : 'other-currency' : 'booked', reason, posted?.entry_id ?? null)])
       if (reason) counts.held++; else counts.booked++
     }

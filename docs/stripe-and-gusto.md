@@ -13,6 +13,18 @@ Pantry reads Stripe’s balance transactions independently of paid payouts. Each
 
 Prior payout entries stay immutable and their constituent provider IDs are associated with those entries before new recognition. Native invoice receipts are adopted once. The configured activity start date keeps otherwise-unowned earlier activity in a named historical review queue; use the accountant’s existing correction/opening-entry process to resolve a historical difference. Locked event dates remain held until an approved reopening permits their posting.
 
+### Payment link sales and other sales without an invoice
+
+Connecting Stripe is not enough to book these. Until you choose **Book Stripe payouts**, Pantry lists every sale, refund and dispute that has no Pantry invoice under **Settings → Online payments (Stripe)** and in the month's close, with the count, the amount and the first date. Choosing the accounts and the start date then books each one once, on its own date, with its fee. A start date that would leave out listed sales is refused unless you say that you want them left out.
+
+An agent with `card-sales:propose` can prepare the accounts and the date. You confirm them on the same page, or in **Agents** when your policy asks first.
+
+If somebody already recorded a sale by hand, as a journal or as a receipt on an invoice, Pantry names the entry that looks the same and waits. Say whether they are the same money. If they are, the entry you recorded stays and Pantry adds only what it lacks, such as the fee. If they are not, both stay. A refund follows the answer given for its sale. The same question appears when Pantry booked the sale first and somebody recorded it afterwards. To take back a "same" answer, reverse the entry Pantry added.
+
+Pantry compares single entries within five days of the Stripe date, for the full amount or the amount after the fee. It does not recognize one journal that covers several sales. Reverse such a journal and let Pantry book the sales. Pantry does not know the tax in a payment link sale, so check it before you file.
+
+### Changes and corrections
+
 When an invoice is paid another way, credited or voided while a customer still has its Stripe page open, Pantry ends that page. If Stripe cannot be reached, Pantry tries again on its next check. When Stripe’s answer to a refund is lost, the refund stays pending and Pantry looks for it at Stripe on each check. It never asks for the refund again by itself.
 
 Payouts are read every few hours and when you choose **Read payouts now**. Manual, unsupported and non-USD movements remain named items for review. Stripe in Pantry is US-dollar only: it connects only to books kept in USD. For books in another currency, or another card processor, a signed agent can [explain each payout](/docs/agent-work#explain-card-payouts) from the processor's own lines.

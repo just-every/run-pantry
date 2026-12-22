@@ -6,6 +6,8 @@ import { feedCloseExceptions } from './feeds/health'
 import { clearingState } from './stripe-clearing'
 import { clearingCloseGuards } from './stripe-clearing-close'
 import { clearingLedgers, payoutsCheck } from './processor-payouts/accounts'
+import { bookedTwice, named } from './stripe-clearing/lookalikes'
+import { noneWaiting, waitingSales, waitingText } from './stripe-clearing/waiting'
 // Period close: calculated checks plus reviewed tasks, then a lock that both
 // people and agents' approved work must respect. Reopening is a separate
 // request approved by someone holding the reopen grant.
@@ -101,6 +103,17 @@ async function evaluateClose(db: D1Database, id: string) {
 
   const payouts = await payoutsCheck(db, end, moneyText)
   if (payouts) checks.push(payouts)
+
+  // While booking is off no clearing check speaks for these sales.
+  const cardSales = clearing ? null : await waitingSales(db, { start, end }), unbooked = cardSales?.items.filter((i: Data) => ['sale', 'refund', 'dispute'].includes(i.kind)) ?? []
+  if (cardSales && unbooked.length) checks.push({ key: 'card-sales', title: 'Stripe card sales are in the books', ok: false,
+    items: unbooked.map((i: Data) => ({ kind: 'card-sale', id: i.id, label: `${moneyText(i.amount_cents)} ${i.kind} on ${longDay(i.event_date)}`, date: i.event_date, amount_cents: i.amount_cents })),
+    detail: `${waitingText(cardSales, moneyText)} Switch on Stripe payouts under Online payments to book each one with its fee. Pantry does not know the tax in them.` })
+
+  const twice = await bookedTwice(db, { start, end })
+  if (twice.length) checks.push({ key: 'card-sales-twice', title: 'No Stripe sale is in the books twice', ok: false,
+    items: twice.map(i => ({ kind: 'card-sale', id: i.id, label: `${moneyText(i.amount)} on ${longDay(i.date)}, booked as entry ${i.entryNumber}, looks like ${named(i.lookalikes)}`, date: i.date, amount_cents: i.amount })),
+    detail: 'Pantry booked these from Stripe, and somebody recorded entries that look the same. Say under Online payments which are the same money.' })
 
   const tb = await trialBalance(db, end)
   checks.push({ key: 'trial-balance', title: 'Trial balance balances', ok: tb.balanced, detail: `Debits ${moneyText(tb.debit)}, credits ${moneyText(tb.credit)}` })
@@ -244,6 +257,7 @@ export async function lockPlan(db: D1Database, actor: Actor, id: string, note: s
     ...await Promise.all(payrollPeriods.filter(isQuarterEnd).map(period => payrollCloseGuard(db, period))),
     ...await recognitionCloseGuards(db, state.end),
     ...await clearingCloseGuards(db),
+    noneWaiting(state.start, state.end),
     // Proposal filing, decisions and source changes are audited. Fence even
     // ordinary locks against changes after the checklist was read.
     guard('(SELECT coalesce(max(rowid),0) FROM pt_audit) = ?', watermark),

@@ -247,6 +247,8 @@ A bill payment counts as the same when the supplier, account, date, amount and r
 
 Two equal costs on one day can both be real, such as two postage labels. Pantry refuses the second journal with `already_recorded` and names the first. If it is a separate purchase, send the same call with a new `idempotency_key` and `separateFrom` set to that journal ID. The memo can stay the same. Sending that call again names an older entry, so it is refused and nothing posts twice.
 
+A journal that repeats a sale, refund or fee Pantry booked from Stripe is refused the same way. Grant `card-sales:read`, `card-sales:propose` and `card-sales:decide` to let the agent see [card sales without an invoice](/docs/stripe-and-gusto), prepare how they are booked and say which recorded entry is which sale.
+
 To withdraw this access, revoke the grants in the Business. Recorded bills stay in the books.
 
 ## Explain card payouts

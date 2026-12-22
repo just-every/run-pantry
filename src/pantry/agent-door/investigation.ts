@@ -11,6 +11,7 @@ import { agentSettings } from '../questions/store'
 import { creditRefunds, depositFees } from '../deposit-evidence'
 import { link, scopes, statementEvidence } from './invoice-evidence'
 import { payablesAging, receivablesAging } from './aging'
+import { cardSalesNotice } from './card-sales'
 import { day, id, month, readTool, schema } from './tools'
 
 export const investigationTools = [
@@ -49,7 +50,7 @@ export const investigationTools = [
   }),
   readTool({
     name: 'books.inspect', scope: 'books:inspect', clause: 'PAN-15', title: 'Find accounting records',
-    description: 'List the chart, sales tax, VAT and GST codes, masked bank accounts and statement IDs for investigation. today is the date in the company’s own timeZone, which due and overdue follow. No routing numbers or customer data.',
+    description: 'List the chart, sales tax, VAT and GST codes, masked bank accounts and statement IDs for investigation. today is the date in the company’s own timeZone, which due and overdue follow. cardSalesNotInBooks appears only when Stripe sales, refunds or disputes wait to be booked: amounts are minor units, and next says what to do. cardSalesBookedTwice appears only when a recorded entry repeats one Pantry booked from Stripe. No routing numbers or customer data.',
     input: schema({}),
   }, async (_, { db }) => {
     const accounts = await all(db, 'SELECT id,code,name,type,subtype FROM pt_accounts WHERE active=1 ORDER BY code')
@@ -57,7 +58,7 @@ export const investigationTools = [
     const statements = await all(db, 'SELECT id,bank_account_id,start_date,end_date FROM pt_statements ORDER BY end_date,id')
     const taxCodes = await all(db, 'SELECT id,name,state,rate_milli_percent,country,tax_name,treatment,reverse_rate_milli_percent FROM pt_tax_codes WHERE active=1 ORDER BY name,id')
     const timeZone = await savedZone(db)
-    return { result: { timeZone, today: businessDay(timeZone), accounts, banks, statements, taxCodes }, count: accounts.length + banks.length + statements.length + taxCodes.length }
+    return { result: { timeZone, today: businessDay(timeZone), accounts, banks, statements, taxCodes, ...await cardSalesNotice(db) }, count: accounts.length + banks.length + statements.length + taxCodes.length }
   }),
   readTool({
     name: 'cash_flow.inspect', scope: 'cash-flow:read', clause: 'REPORT-003', title: 'Explain the change in cash',
