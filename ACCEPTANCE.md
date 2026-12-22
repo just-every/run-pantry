@@ -77,7 +77,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person records a bill or expense with lines and posts it to payables, attaches its source document, and sees its payable status. A posted bill without a document is a close exception until a document is attached or someone with the post grant records why there is none.
+**Requirement.** A person records a bill or expense with lines and posts it to payables, attaches its source document, and sees its payable status. A posted bill without a document is a close exception until a document is attached or someone with the post grant records why there is none. A signed bookkeeper with the bill grant may enter a bill from an active vendor, with its source document or without one. Pantry posts it under company policy, or leaves it submitted for the owner when an approval rule applies, and refuses a reference already entered for that vendor.
 
 **Acceptance.**
 1. Record a bill or expense with lines, post it to payables, attach its source document and read its payable status.
@@ -90,7 +90,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person records a payment received or made outside Pantry (check, wire, Zelle, cash, a provider Pantry is not connected to) against a bank account and allocates it, wholly or partly, to open invoices or bills; unapplied money stays visible as a credit. Recording moves no funds. Reversing a payment reopens what it paid. Provider-backed collection and bill pay are PAY-001 and BILLPAY-001. Paying bills from a credit card or line of credit is BILL-003. A signed bookkeeper with the corresponding grant may record an outside receipt, reverse a signed receipt or record a completed outside refund of an issued credit. These operations move no funds and approve no provider request.
+**Requirement.** A person records a payment received or made outside Pantry (check, wire, Zelle, cash, a provider Pantry is not connected to) against a bank account and allocates it, wholly or partly, to open invoices or bills; unapplied money stays visible as a credit. Recording moves no funds. Reversing a payment reopens what it paid. Provider-backed collection and bill pay are PAY-001 and BILLPAY-001. Paying bills from a credit card or line of credit is BILL-003. A signed bookkeeper with the corresponding grant may record an outside receipt, reverse a signed receipt, record a completed outside refund of an issued credit or record a completed outside payment of a posted bill. These operations move no funds and approve no provider request.
 
 **Acceptance.**
 1. Record outside payments in both directions against a bank account and allocate them wholly or partly to open invoices and bills.
@@ -147,7 +147,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
-**Requirement.** A person prepares a balanced manual entry, optionally citing a document; someone else with the post grant posts the exact revision they reviewed. Preparer, poster and approval are kept. Control accounts post only through invoices, bills and payments. A separate signed posting grant permits a new balanced entry under company policy. The native audit records the agent, sponsor, operation and any actual approvers. This route cannot approve an existing draft.
+**Requirement.** A person prepares a balanced manual entry, optionally citing a document; someone else with the post grant posts the exact revision they reviewed. Preparer, poster and approval are kept. Control accounts post only through invoices, bills and payments. A separate signed posting grant permits a new balanced entry under company policy. The native audit records the agent, sponsor, operation and any actual approvers. This route may attach the entry's source document. It cannot approve an existing draft.
 
 **Acceptance.**
 1. Prepare a balanced manual journal, optionally citing a document, and have another post-grant holder post the exact reviewed revision.
@@ -190,7 +190,7 @@ Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8
 
 Core · published · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8 · Register R-4
 
-**Requirement.** A period's checklist calculates whether every bank account is reconciled through month end, nothing is left unposted, bills have evidence, subledgers agree with control accounts, the trial balance balances, no agent proposal with a possible effect on the month waits and every question Pantry asked about the month is answered (PAN-18); ordinary review tasks identify the person or authorized Business agent who completed them. Requested accountant judgments keep their own review. A separate lock grant and a ready checklist are required to lock the month. A reopening is requested with a reason and approved by a different person holding the reopen grant.
+**Requirement.** A period's checklist calculates whether every bank account is reconciled through month end, nothing is left unposted, bills have evidence, subledgers agree with control accounts, the trial balance balances, no agent proposal with a possible effect on the month waits and every question Pantry asked about the month is answered (PAN-18); ordinary review tasks identify the person or authorized Business agent who completed them. Requested accountant judgments keep their own review. A signed bookkeeper can read each item that stops the close, who can clear it and how. A separate lock grant and a ready checklist are required to lock the month. A reopening is requested with a reason and approved by a different person holding the reopen grant.
 
 **Acceptance.**
 1. Read a close checklist covering every bank reconciliation through month end, unposted work, bill evidence, subledger/control ties, balanced trial balance, unanswered proposals and questions, and named review tasks. Keep cross-month and unknown effects blocking while allowing an unrelated variance note to remain pending.

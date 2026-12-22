@@ -5,10 +5,9 @@ import { matchCommands } from '../matching'
 import { reconcileCommands, reconciliationFingerprint, reconciliationState } from '../reconcile'
 import { reconciliationUndoPreview } from '../reconciliation-undo'
 import { parseCsvStatement, parseOfxStatement } from '../statement-files'
-import { amount, day, id, reason, schema, writeTool, type Dispatch } from './tools'
+import { amount, balance, day, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 const ids = { type: 'array', items: id, uniqueItems: true }
-const balance = { type: 'string', pattern: '^-?[0-9]+(\\.[0-9]{1,2})?$' }
 const gross = (rows: Data[]) => rows.reduce((sum, r) => sum + Math.abs(r.amount_cents), 0)
 
 export function bankingTools(dispatch: Dispatch) {

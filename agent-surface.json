@@ -26,6 +26,90 @@
       "clauses": ["PAN-18"]
     },
     {
+      "name": "pantry.company.record",
+      "scope": "company:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-01"]
+    },
+    {
+      "name": "pantry.chart.start",
+      "scope": "chart:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-02"]
+    },
+    {
+      "name": "pantry.account.record",
+      "scope": "chart:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-02"]
+    },
+    {
+      "name": "pantry.bank_account.record",
+      "scope": "bank-accounts:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-07"]
+    },
+    {
+      "name": "pantry.contact.record",
+      "scope": "contacts:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-03"]
+    },
+    {
+      "name": "pantry.invoice.issue",
+      "scope": "invoices:issue",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.credit.issue",
+      "scope": "credits:issue",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.bill.record",
+      "scope": "bills:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-05"]
+    },
+    {
+      "name": "pantry.bill.document",
+      "scope": "bills:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-05"]
+    },
+    {
+      "name": "pantry.bill.no_document",
+      "scope": "bills:waive-document",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-05"]
+    },
+    {
+      "name": "pantry.bill.payment.record",
+      "scope": "bill-payments:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-06"]
+    },
+    {
+      "name": "pantry.payable.reverse",
+      "scope": "payables:reverse",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-11"]
+    },
+    {
       "name": "pantry.receipt.record",
       "scope": "receipts:record",
       "readOnly": false,
@@ -225,6 +309,223 @@
       "tool": "pantry.investigation.inspect",
       "args": {"period": "2026-10", "asOf": "2026-10-31"},
       "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "company-record",
+      "tool": "pantry.company.record",
+      "args": {
+        "legalName": "Fixture LLC",
+        "entityType": "single-member-llc",
+        "state": "NY",
+        "currency": "USD",
+        "fiscalYearStart": 1,
+        "taxMethod": "cash",
+        "booksStart": "2024-01-01"
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 0, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "chart-start",
+      "tool": "pantry.chart.start",
+      "args": {},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "account-record",
+      "tool": "pantry.account.record",
+      "args": {
+        "code": {"$fixture": "books", "pointer": "/newCode"},
+        "name": "Agent savings",
+        "type": "asset",
+        "subtype": "bank"
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "bank-account-record",
+      "tool": "pantry.bank_account.record",
+      "args": {
+        "name": {"$fixture": "books", "pointer": "/newBank"},
+        "institution": "Test Bank",
+        "accountId": {"$from": "account-record", "pointer": "/id"},
+        "numberLast4": "5678",
+        "openingDate": "2026-08-31",
+        "openingBalance": "0"
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 0, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "contact-record",
+      "tool": "pantry.contact.record",
+      "args": {"kind": "vendor", "name": "Fixture vendor"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "invoice-issue",
+      "tool": "pantry.invoice.issue",
+      "args": {
+        "customerId": {"$fixture": "books", "pointer": "/customer"},
+        "issueDate": "2026-10-02",
+        "lines": [
+          {
+            "description": "Design",
+            "rate": "25",
+            "accountId": {"$fixture": "books", "pointer": "/income"},
+            "taxCode": "exempt"
+          }
+        ]
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 2500, "currency": "USD", "counterparty": "internal"}
+        }
+      ],
+      "resource": {
+        "uriTemplate": "pantry://invoice/{id}",
+        "state": {
+          "record": {
+            "id": {"$from": "invoice-issue", "pointer": "/id"},
+            "total_cents": 2500,
+            "status": "issued"
+          }
+        }
+      }
+    },
+    {
+      "id": "credit-issue",
+      "tool": "pantry.credit.issue",
+      "args": {
+        "invoiceId": {"$from": "invoice-issue", "pointer": "/id"},
+        "date": "2026-10-03",
+        "lines": [
+          {
+            "description": "Design",
+            "rate": "5",
+            "accountId": {"$fixture": "books", "pointer": "/income"},
+            "taxCode": "exempt"
+          }
+        ],
+        "reason": "Dropped page"
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 500, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "bill-record",
+      "tool": "pantry.bill.record",
+      "args": {
+        "supplier": {"$from": "contact-record", "pointer": "/id"},
+        "reference": {"$fixture": "books", "pointer": "/billReference"},
+        "billDate": "2026-10-04",
+        "lines": [
+          {
+            "description": "Hosting",
+            "accountId": {"$fixture": "books", "pointer": "/expense"},
+            "amount": "8"
+          }
+        ]
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 800, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "bill-document",
+      "tool": "pantry.bill.document",
+      "args": {
+        "billId": {"$from": "bill-record", "pointer": "/id"},
+        "fileName": "bill.txt",
+        "mediaType": "text/plain",
+        "base64": {"$fixture": "books", "pointer": "/billFile"}
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "bill-no-document",
+      "tool": "pantry.bill.no_document",
+      "args": {"billId": {"$from": "bill-record", "pointer": "/id"}, "reason": "Vendor cannot resend it"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "bill-payment-record",
+      "tool": "pantry.bill.payment.record",
+      "args": {
+        "billId": {"$from": "bill-record", "pointer": "/id"},
+        "bankAccountId": {"$fixture": "books", "pointer": "/bank"},
+        "date": "2026-10-05",
+        "amount": "8",
+        "reference": "Outside payment"
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 800, "currency": "USD", "counterparty": "internal"}
+        }
+      ],
+      "resource": {
+        "uriTemplate": "pantry://payment/{id}",
+        "state": {
+          "record": {"id": {"$from": "bill-payment-record", "pointer": "/id"}, "amount_cents": 800, "direction": "paid"}
+        }
+      }
+    },
+    {
+      "id": "payable-reverse",
+      "tool": "pantry.payable.reverse",
+      "args": {
+        "kind": "payment",
+        "id": {"$from": "bill-payment-record", "pointer": "/id"},
+        "date": "2026-10-06",
+        "reason": "Wrong account"
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 800, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "bill-reverse",
+      "tool": "pantry.payable.reverse",
+      "args": {
+        "kind": "bill",
+        "id": {"$from": "bill-record", "pointer": "/id"},
+        "date": "2026-10-06",
+        "reason": "Wrong vendor"
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 800, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
     },
     {
       "id": "receipt-record",

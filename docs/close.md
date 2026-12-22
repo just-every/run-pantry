@@ -14,7 +14,7 @@ Pantry calculates each check from your books; nobody ticks them by hand.
 - **No pending proposals affecting this month.**
 - **Pantry's questions answered**: every question Pantry asked about the month is answered, or settled by the books (see [Questions from Pantry](/docs/questions)).
 
-A check that fails shows **Not yet** with a link to the screen where you fix it.
+A check that fails shows **Not yet** with a link to the screen where you fix it. A signed bookkeeper gets [the same list](/docs/agent-work#keep-supplier-bills-and-close-the-month) with who can clear each item.
 
 The checklist counts proposals that need review for this month. Open **Agent work** to review them in the full queue. A December variance note can cite November entries and stay pending while you close November. A December bank deposit matched to a November posting needs review for both months. Earlier corrections can change balances carried into the month. If Pantry cannot determine what a proposal affects, review it before locking.
 

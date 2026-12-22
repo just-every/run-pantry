@@ -1,0 +1,54 @@
+// An agent that restarts, or a replacement connection, has none of its earlier
+// idempotency keys. The books themselves say whether money is already recorded.
+import { cents, date, optionalText, requireThat, type Data } from './core'
+import { all, guard, one, type Sql } from './db'
+import { dimensionTags } from './dimensions'
+import type { Line } from './journal'
+
+/** Refuses an outside payment the books already hold, and fences a concurrent copy. */
+export async function newPayment(db: D1Database, b: Data): Promise<Sql[]> {
+  const reference = optionalText(b.reference, 'Reference', 80)
+  if (!reference) return []
+  const same = `FROM pt_payments WHERE direction = ? AND contact_id = ? AND bank_account_id = ? AND payment_date = ? AND amount_cents = ?
+    AND lower(reference) = lower(?) AND reversal_id IS NULL`
+  const facts = [String(b.direction ?? ''), String(b.contactId ?? ''), String(b.bankAccountId ?? ''), date(b.date, 'Payment date'), cents(b.amount, 'Amount'), reference]
+  const targets = new Set((Array.isArray(b.allocations) ? b.allocations : []).map((a: Data) => a?.targetId))
+  const held = await all(db, `SELECT id, (SELECT json_group_array(target_id) FROM pt_allocations a
+    WHERE a.source_kind = 'payment' AND a.source_id = pt_payments.id AND a.voided_by IS NULL) AS targets ${same} ORDER BY id`, ...facts)
+  for (const payment of held) {
+    const applied: string[] = JSON.parse(payment.targets)
+    // Equal parts of one transfer may be recorded separately for different invoices.
+    const otherPart = targets.size > 0 && applied.length > 0 && !applied.some(id => targets.has(id))
+    requireThat(otherPart, `Payment ${payment.id} already records this money: same contact, account, date, amount and reference. Read it before deciding. Give separate money its own reference.`, 409)
+  }
+  return [guard(`(SELECT COUNT(*) ${same}) = ?`, ...facts, held.length)]
+}
+
+/** Refuses a manual entry the books already hold, and fences a concurrent copy. */
+export async function newJournal(db: D1Database, day: string, memo: string, lines: Line[]): Promise<Sql[]> {
+  const same = "FROM pt_journal_entries WHERE entry_date = ? AND memo = ? AND source_kind = 'manual' AND reversed_by_id IS NULL"
+  const shape = (rows: (string | number)[][]) => JSON.stringify(rows.map(row => JSON.stringify(row)).sort())
+  const wanted = shape(lines.map(l => {
+    const tags = dimensionTags(l)
+    return [l.accountId, l.debit, l.credit, l.contactId ?? '', tags.className, tags.locationName, tags.projectName]
+  }))
+  const held = await all(db, `SELECT id, status ${same} ORDER BY id`, day, memo)
+  for (const entry of held) {
+    const rows = await all(db, 'SELECT account_id, debit_cents, credit_cents, contact_id, class_name, location_name, project_name FROM pt_journal_lines WHERE entry_id = ?', entry.id)
+    requireThat(shape(rows.map(r => [r.account_id, r.debit_cents, r.credit_cents, r.contact_id ?? '', r.class_name, r.location_name, r.project_name])) !== wanted,
+      `Journal ${entry.id} (${entry.status}) already records this entry: same date, memo and lines. Read it before deciding. Give a separate entry its own memo.`, 409)
+  }
+  return [guard(`(SELECT COUNT(*) ${same}) = ?`, day, memo, held.length)]
+}
+
+/** Says which bill already holds a supplier's reference, whatever its capitals. A reversed bill keeps its own. */
+export async function heldBill(db: D1Database, vendorId: string, reference: string): Promise<string | null> {
+  const held = await one(db, "SELECT id, status FROM pt_bills WHERE vendor_id = ? AND lower(reference) = lower(?) ORDER BY status = 'void' LIMIT 1", vendorId, reference)
+  if (!held) return null
+  return held.status === 'void' ? `Bill ${held.id} was reversed and keeps this reference. Record the corrected bill with a suffix on the reference, such as -2.`
+    : `Bill ${held.id} already records this reference. Do not enter the same bill again under another reference.`
+}
+
+/** Refuses a second reversal and names the entry that already holds the first. */
+export const newReversal = (journalId: string | null) =>
+  requireThat(!journalId, `Journal ${journalId} already records this reversal.`, 409)

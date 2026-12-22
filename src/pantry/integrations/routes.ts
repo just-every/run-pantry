@@ -19,7 +19,7 @@ import { integrationContact as contact, nativeRecord } from './resources/native'
 import { integrationBudget } from './rate-limit'
 import { idempotent, type Prepared } from './idempotency'
 import { payment } from './payments'
-import { prepareBill, prepareContact, prepareDocument, prepareInvoice, prepareJournal, preparePayment, prepareReadiness } from './postings'
+import { prepareBill, prepareContact, prepareDocument, prepareInvoice, prepareJournal, preparePayment, preparePaymentAllocation, prepareReadiness } from './postings'
 
 type Env = { Bindings: Bindings; Variables: { integration: Integration & { scopes: string[] } } }
 type C = HonoContext<Env>
@@ -174,6 +174,7 @@ for (const spec of [
   { path: '/journals', scope: 'journals:write', prepare: prepareJournal, read: entry },
   { path: '/documents', scope: 'documents:write', prepare: prepareDocument, read: document },
   { path: '/payments', scope: 'payments:write', prepare: preparePayment, read: payment },
+  { path: '/payments/:id/allocations', scope: 'payments:write', prepare: (ctx: Context, b: Data, c: C) => preparePaymentAllocation(ctx, { ...b, paymentId: c.req.param('id')! }), read: payment },
   { path: '/vendor-credits', scope: 'vendor-credits:write', prepare: prepareVendorCredit, read: vendorCredit },
   { path: '/vendor-credits/:id/allocations', scope: 'vendor-credits:write', prepare: (ctx: Context, b: Data, c: C) => prepareVendorCreditAllocation(ctx, { ...b, creditId: c.req.param('id')! }), read: vendorCredit },
   { path: '/bills/:id/readiness', scope: 'bills:write', prepare: (ctx: Context, b: Data, c: C) => prepareReadiness(ctx, b, c.req.param('id')!), read: bill },

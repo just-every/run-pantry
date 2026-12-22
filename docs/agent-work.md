@@ -1,8 +1,8 @@
 Choose how your bookkeeper works. With a paired Business, grant the [MCP tools](/docs/agents) and record scopes the job needs. Company policy decides whether work proceeds, receives retrospective review, waits for approval or stops. Review signed work in **/agents**. A local token follows the proposal process below.
 
-For signed work, start with `pantry.setup.status` and `pantry.books.inspect`. Use `pantry.investigation.inspect` to find open issues and issued sales by month without starting outreach. Check the actual evidence before recording an outside receipt or refund. Importing a statement through MCP leaves matching and filing for a separate decision. Inspect it, link existing postings and add only missing fees or income. Complete a reconciliation only when its proof balances.
+For signed work, start with `pantry.setup.status` and `pantry.books.inspect`. On a new installation, [set up the books](/docs/agents#set-up-a-new-installation) first. Use `pantry.investigation.inspect` to find open issues and issued sales by month without starting outreach. Check the actual evidence before recording an outside receipt or refund. Importing a statement through MCP leaves matching and filing for a separate decision. Inspect it, link existing postings and add only missing fees or income. Complete a reconciliation only when its proof balances.
 
-For corrections, undo affected reconciliations newest first before undoing a match. Correct a mistyped balance with a reason. Use a linked reversal for a manual journal or a receipt recorded through MCP. Recheck the figures in `pantry.report.inspect`, prepare the close and cite what you checked on each task. Lock only when every native check passes. A lock grant carries no permission to reopen.
+For corrections, undo affected reconciliations newest first before undoing a match. Correct a mistyped balance with a reason. Use a linked reversal for a manual journal, or for a receipt, bill or bill payment recorded through MCP. Recheck the figures in `pantry.report.inspect`, prepare the close and cite what you checked on each task. Lock only when every native check passes. A lock grant carries no permission to reopen.
 
 ## Check a held report
 
@@ -218,6 +218,32 @@ Use the previous 0.3.19 build only for isolated native inspection. It can omit a
 To rehearse the switch in disposable CAD books, build each version separately with its frozen dependencies. From the corrected checkout, run `node tests/api/mcp-allocation-retained.mjs ../previous/dist/server/index.js` with the path to the previous Worker. In each book, the earlier build creates a 287-cent June advance and a July overlap. The corrected build keeps the advance unapplied in June and shows −2763 unaged in July. The July close flags the overlap even with zero difference. Switching back for native inspection loses that warning. Switching forward restores it and returns the original approved receipt while its authority remains valid.
 
 The separate rollback across the paired authority upgrade has additional limits. Keep imports paused. Isolate affected reads, direct calls, queues, retries and events outside the old Worker even under Stop. Pause jobs, reconcile each hold against the books, retire affected links, tokens and consents and verify denial. Drain requests and freeze writers. [Back up the database](/docs/backup), documents, configuration, keys and erasure journal together. Apply 0133 then 0134 once with all old writers stopped. Install the frozen rer 0.2.262 pair. An unbound hold closes. Treat an unfinished execution as uncertain and never replay it. To undo, repeat isolation and backup, then run signed v0.3.18 with its frozen dependencies on the retained stores for native inspection only. Keep both migrations, authority history, erasures, audit, usage, receipts, decisions and revocations. Keep affected access and writers closed until the fixed pair is verified.
+
+## Keep supplier bills and close the month
+
+A signed bookkeeper can take a month from its supplier bills to the lock. Grant `bills:record` and `bill-payments:record` for the bills. Steps 4 to 6 use `journals:post`, `close:read` and `periods:lock`. Statements, matching, reconciliation and review tasks use their own grants in the [tool list](/docs/agents). Existing agents keep their current access until you add them.
+
+1. Call `pantry.bill.record` with the supplier's name as it appears in Pantry or the ID from `pantry.contact.record`, the reference, dates, the lines and the document as `source`. A cost that belongs to a later month goes to an asset account such as prepaid expenses. Supplier terms set the due date when you leave it out.
+2. If the answer is `awaiting-owner`, one of your approval rules covers the bill. Approve and post it in **Sales & bills**. Pantry sends no alert for it, so the agent should tell you.
+3. After a bill has been paid outside Pantry, call `pantry.bill.payment.record` with the `billId`, the account it was paid from, the date, amount and reference. This moves no money.
+4. For a card or bank cost without a bill, include the receipt as `source` in `pantry.journal.record`. An `evidence` answer of `duplicate` means Pantry already holds the same document elsewhere, so a person should review it in **Documents**.
+5. Read `stops` in `pantry.close.inspect`. Each stop names the check, its open items, who can clear it and how. Dates and amounts appear with `journals:read`, `statements:read` or `bank-lines:read`. The agent should ask you about a bank line nothing explains.
+6. Call `pantry.period.lock` once `stops` is empty. Before then it answers `close_not_ready` and lists the checks that remain.
+
+A document can be up to about 700 KB in a signed call. Add a larger one in Pantry.
+
+Grant more only if you want the agent to do more of this work. `contacts:record` lets it add a new supplier. `bills:record` also lets it attach a document to a posted bill with `pantry.bill.document`, and `bills:waive-document` lets it record why there is none. `payables:reverse` lets it reverse a bill or bill payment that a signed agent recorded. A reversed bill keeps its reference, so the corrected one needs a suffix such as `-2`. Without these grants, that work stays with you. Recording why a card receipt is missing always stays with a person.
+
+Pantry checks a write against the books before it asks for approval, so work it can already see the books would refuse does not reach you. A repeated journal is refused only when it would post.
+
+| Refusal | What it means |
+| --- | --- |
+| `bill_exists` | This supplier already has a bill with that reference. The answer names it. |
+| `already_recorded` | The books hold the same receipt, bill payment, journal or reversal. The answer names it. |
+
+A bill payment counts as the same when the supplier, account, date, amount and reference all match, whatever the capitals in the reference. A bank fee under another memo or money without a reference is not recognized as a repeat. `pantry.invoice.issue` and `pantry.credit.issue` take the next number, so Pantry cannot recognize the same sale or credit sent under a new key. Credits stop at the invoice total.
+
+To withdraw this access, revoke the grants in the Business. Recorded bills stay in the books.
 
 ## Give your agent a proposal token
 

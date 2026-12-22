@@ -3,6 +3,7 @@ import { cashFlow } from '../cash-flow'
 import { booksCurrent } from '../dashboard'
 import { all } from '../db'
 import { figureDetail } from '../drilldown'
+import { openBalance } from '../invoices'
 import { requireEntity } from '../settings'
 import { findIssues } from '../questions/checks'
 import { agentSettings } from '../questions/store'
@@ -14,7 +15,7 @@ import { day, id, month, readTool, schema } from './tools'
 export const investigationTools = [
   readTool({
     name: 'investigation.inspect', scope: 'investigations:read', clause: 'PAN-18', title: 'Investigate open items',
-    description: 'Run the native discrepancy checks as of a date. List masked findings and issued invoices and credits in a month by grant. No contact, changes or model calls.',
+    description: 'Run the native discrepancy checks as of a date. List masked findings, and by grant the month’s issued invoices and credits (invoices:read) and posted bills with open balances and missing documents (bills:record). No contact, changes or model calls.',
     input: schema({ period: month, asOf: day }),
   }, async (b, { db, scopes: granted }) => {
     const { start, end } = monthBounds(b.period)
@@ -27,7 +28,14 @@ export const investigationTools = [
     const sales = granted.includes(scopes.invoice) ? await all(db, `SELECT id,kind,number,issue_date,total_cents,credit_for
       FROM pt_invoices WHERE status='issued' AND issue_date BETWEEN ? AND ? AND early_reversal_id IS NULL
       ORDER BY issue_date,number`, start, end < b.asOf ? end : b.asOf) : []
-    return { result: { issues, sales }, count: issues.length + sales.length }
+    const bills = granted.includes('bills:record') ? await all(db, `SELECT b.id,b.bill_date,b.due_date,b.total_cents,
+      (b.evidence_waived IS NOT NULL OR EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind='bill' AND d.linked_id=b.id)) AS documented
+      FROM pt_bills b WHERE b.status='posted' AND b.bill_date BETWEEN ? AND ? ORDER BY b.bill_date,b.id`, start, end < b.asOf ? end : b.asOf) : []
+    for (const row of bills) {
+      row.documented = row.documented === 1
+      row.open_cents = await openBalance(db, 'bill', row.id, row.total_cents, b.asOf)
+    }
+    return { result: { issues, sales, ...(granted.includes('bills:record') ? { bills } : {}) }, count: issues.length + sales.length + bills.length }
   }),
   readTool({
     name: 'statement.inspect', scope: 'statements:read', clause: 'PAN-09', title: 'Inspect reconciliation evidence',
@@ -39,13 +47,14 @@ export const investigationTools = [
   }),
   readTool({
     name: 'books.inspect', scope: 'books:inspect', clause: 'PAN-15', title: 'Find accounting records',
-    description: 'List the chart, masked bank accounts and statement IDs for investigation. No routing numbers or customer data.',
+    description: 'List the chart, sales tax codes, masked bank accounts and statement IDs for investigation. No routing numbers or customer data.',
     input: schema({}),
   }, async (_, { db }) => {
     const accounts = await all(db, 'SELECT id,code,name,type,subtype FROM pt_accounts WHERE active=1 ORDER BY code')
     const banks = await all(db, 'SELECT id,account_id,name,number_last4 FROM pt_bank_accounts ORDER BY name,id')
     const statements = await all(db, 'SELECT id,bank_account_id,start_date,end_date FROM pt_statements ORDER BY end_date,id')
-    return { result: { accounts, banks, statements }, count: accounts.length + banks.length + statements.length }
+    const taxCodes = await all(db, 'SELECT id,name,state,rate_milli_percent FROM pt_tax_codes WHERE active=1 ORDER BY name,id')
+    return { result: { accounts, banks, statements, taxCodes }, count: accounts.length + banks.length + statements.length + taxCodes.length }
   }),
   readTool({
     name: 'cash_flow.inspect', scope: 'cash-flow:read', clause: 'REPORT-003', title: 'Explain the change in cash',

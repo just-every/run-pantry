@@ -1,0 +1,124 @@
+// Supplier bills and the payments already made for them. Each tool records
+// what the company received or paid. None of them pays a supplier.
+import { authority, who } from '../access'
+import type { Command } from '../context'
+import { documentStatements } from '../contacts'
+import { cents, date, requireThat, type Data } from '../core'
+import { all, assertOpen, audit, changed, one, periodOpen, q, run } from '../db'
+import { journalCommands } from '../journal'
+import { bill, billStatements, parseBill, payableCommands } from '../payables'
+import { requiresOwner } from '../receipts/draft-approval'
+import { heldBill, newPayment, newReversal } from '../repeats'
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { evidence, file, source, sourced, sourceStatements } from './source-document'
+import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
+
+const recordBill: Command = { need: 'record', async run(c, { source: sent, ownerRequired, supplierName, total, ...b }) {
+  const { id: billId, statements } = await billStatements(c, { ...b, post: !ownerRequired })
+  await run(c.db, [...statements,
+    ...(ownerRequired ? [q("UPDATE pt_bills SET submitted_revision=revision WHERE id=? AND status='draft'", billId), changed(), audit(who(c.actor), 'bill.submit', 'bill', billId)] : []),
+    ...await sourceStatements(c, sent, 'bill', billId, { vendor: supplierName, invoiceNumber: b.reference, date: b.billDate, total })])
+  return { id: billId, status: ownerRequired ? 'awaiting-owner' : 'posted', total, evidence: await evidence(c.db, 'bill', billId, !!sent) }
+} }
+const attachDocument: Command = { need: 'record', async run(c, b) {
+  const prepared = await documentStatements(c, b)
+  await run(c.db, [...prepared.statements, periodOpen(b.day)])
+  return (await one(c.db, 'SELECT id,linked_id FROM pt_documents WHERE id=?', prepared.id))!
+} }
+
+/** The one active supplier with this ID or this name, whatever its capitals. */
+async function supplierId(db: D1Database, supplier: string) {
+  const found = await all(db, `SELECT id FROM pt_contacts WHERE kind='vendor' AND active=1 AND erased_at IS NULL
+    AND (id=? OR lower(name)=lower(?))`, supplier.trim(), supplier.trim())
+  if (found.length === 1) return found[0].id
+  throw new ToolRefusal('supplier_unavailable', found.length ? 'More than one active supplier has this name.' : 'No active supplier has this name or ID.',
+    { next: found.length ? 'Use the ID pantry.contact.record returned, or ask the owner to rename one under Sales & bills.'
+      : 'Add a new supplier with pantry.contact.record and use its ID. Without that grant, ask the owner to add it under Sales & bills.' })
+}
+
+async function postedBill(db: D1Database, billId: string) {
+  const current = await bill(db, billId)
+  requireThat(current.status === 'posted', 'Posted bill required', 409)
+  await assertOpen(db, current.bill_date)
+  return current
+}
+
+export function billTools(dispatch: Dispatch) {
+  return [
+    writeTool(dispatch, {
+      name: 'bill.record', scope: 'bills:record', clause: 'PAN-05', title: 'Record a supplier bill',
+      description: 'Enter a bill received from a supplier, with its reference, dates and expense or asset lines. Use an asset account such as prepaid expenses for a cost that belongs to a later month. Include the document as source, or add it later with pantry.bill.document, or the close will ask for it. Returns posted, or awaiting-owner when the company requires owner approval. Never pays.',
+      input: schema({ supplier: { ...id, description: 'Supplier name in Pantry, or the ID from pantry.contact.record' },
+        reference: { ...reason, maxLength: 80, description: 'The supplier’s own invoice number' }, billDate: day, dueDate: { ...day, description: 'Supplier terms apply when left out' },
+        memo: { type: 'string', maxLength: 1000 },
+        lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ accountId: id, amount, description }) }, source },
+      ['supplier', 'reference', 'billDate', 'lines']),
+      financial: true, command: recordBill, receipt: row => row,
+      async inspect(db, { supplier, ...b }) {
+        const body = { ...b, vendorId: await supplierId(db, supplier) }
+        const p = await parseBill(db, body)
+        await assertOpen(db, p.billDate)
+        const held = await heldBill(db, p.vendor.id, p.reference)
+        if (held) throw new ToolRefusal('bill_exists', 'This supplier reference is already in the books.', { next: held })
+        const ownerRequired = await requiresOwner(db, { ...p, vendorId: p.vendor.id })
+        return { count: p.lines.length, value: p.total, source: [p.vendor.revision, ownerRequired],
+          body: { ...body, reference: p.reference, ownerRequired, supplierName: p.vendor.name, total: p.total },
+          description: 'Bill ' + p.reference + ' from ' + p.vendor.name + ' dated ' + p.billDate + ' due ' + p.dueDate + ' · '
+            + JSON.stringify(b.lines) + sourced(b) + (ownerRequired ? ' · waits for owner approval in Sales & bills' : '') }
+      },
+    }),
+    writeTool(dispatch, {
+      name: 'bill.document', scope: 'bills:record', clause: 'PAN-05', title: 'Attach the source document to a bill',
+      description: 'Keep the exact file a supplier sent as evidence for a posted bill. evidence is duplicate when the file looks like one already kept and a person must decide.',
+      input: schema({ billId: id, ...file }),
+      command: attachDocument, receipt: row => ({ id: row.id, evidence: row.linked_id === null ? 'duplicate' : 'attached' }),
+      async inspect(db, b) {
+        const current = await postedBill(db, b.billId)
+        return { count: 1, source: current.revision, description: 'Attach ' + b.fileName + ' to bill ' + current.reference + ' from ' + current.vendor_name,
+          body: { name: b.fileName, mediaType: b.mediaType, base64: b.base64, linkedKind: 'bill', linkedId: current.id, day: current.bill_date } }
+      },
+    }),
+    writeTool(dispatch, {
+      name: 'bill.no_document', scope: 'bills:waive-document', clause: 'PAN-05', title: 'Record why a bill has no document',
+      description: 'Record the reason a posted bill’s source document cannot be obtained. The close then accepts the bill, and the reason stays on it. Attach the document instead whenever there is one.',
+      input: schema({ billId: id, reason }), command: payableCommands['bill.waive-evidence'],
+      async inspect(db, b) {
+        const current = await postedBill(db, b.billId)
+        return { count: 1, source: current.revision, body: { id: current.id, revision: current.revision, reason: b.reason },
+          description: 'No document for bill ' + current.reference + ' · ' + b.reason }
+      },
+    }),
+    writeTool(dispatch, {
+      name: 'bill.payment.record', scope: 'bill-payments:record', clause: 'PAN-06', title: 'Record an outside bill payment',
+      description: 'Apply money already paid to one posted bill. Take the billId from pantry.bill.record or pantry.payables.aging. Supply the bank or card account, date, decimal amount and evidence reference. Never sends money.',
+      input: schema({ billId: id, bankAccountId: id, date: day, amount, reference: { ...reason, maxLength: 80 } }),
+      financial: true, command: payableCommands['payment.record'], resource: { kind: 'payment', scope: 'payments:read' },
+      async inspect(db, b) {
+        const due = await bill(db, b.billId), value = cents(b.amount, 'Payment')
+        const body = { ...b, direction: 'paid', contactId: due.vendor_id, allocations: [{ targetId: due.id, amount: b.amount }] }
+        requireThat(due.status === 'posted' || due.opening, 'Posted bill required', 409)
+        await newPayment(db, body)
+        requireThat(due.open_cents >= value, 'The payment is more than the bill has open', 409)
+        return { count: 1, value, source: [due.revision, due.open_cents], body,
+          description: 'Payment of bill ' + due.reference + ' on ' + b.date + ' from ' + b.bankAccountId + ' · ' + b.reference }
+      },
+    }),
+    writeTool(dispatch, {
+      name: 'payable.reverse', scope: 'payables:reverse', clause: 'PAN-11', title: 'Correct a signed bill or bill payment',
+      description: 'Reverse a bill or an unmatched bill payment recorded through this door. Reverse the payments before their bill. A reversed bill keeps its reference, so add a suffix such as -2 to the corrected one. Keeps both entries. No funds move.',
+      input: schema({ kind: { enum: ['bill', 'payment'] }, id, date: day, reason }), financial: true, command: journalCommands['journal.reverse'],
+      resource: { kind: 'journal', scope: 'journals:read' },
+      async inspect(db, b) {
+        const row: Data | null = await one(db, `SELECT r.*, a.id AS signed, j.reversed_by_id FROM (SELECT 'bill' AS kind,id,journal_id,total_cents AS amount FROM pt_bills
+            UNION ALL SELECT 'payment',id,journal_id,amount_cents FROM pt_payments WHERE direction='paid') r
+          JOIN pt_journal_entries j ON j.id=r.journal_id AND j.status='posted'
+          JOIN pt_audit a ON a.subject_kind=r.kind AND a.subject_id=r.id AND a.action=r.kind || '.record' AND a.actor_kind='agent'
+            AND json_extract(a.detail,'$.business.operation') IS NOT NULL WHERE r.kind=? AND r.id=?`, b.kind, b.id)
+        requireThat(row, 'Signed payable unavailable', 409)
+        newReversal(row.reversed_by_id)
+        return { count: 1, value: row.amount, source: row, body: { id: row.journal_id, date: date(b.date), memo: b.reason },
+          description: 'Reverse ' + b.kind + ' ' + b.id + ' on ' + b.date + ' · ' + b.reason }
+      },
+    }),
+  ]
+}

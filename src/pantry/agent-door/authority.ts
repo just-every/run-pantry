@@ -18,13 +18,25 @@ export function requireDelegation(ctx: ToolContext, need: Need) {
     'Active Business delegation required', 403)
 }
 
+const delegate = (ctx: ToolContext, seq = -1): Bookkeeper => ({
+  kind: 'agent', delegated: true, name: ctx.agent.name, id: ctx.agent.id, email: 'agent:' + ctx.agent.id,
+  business: { operation: ctx.operationId, sponsor: ctx.person.id, policySequence: seq, approvers: ctx.approvers.map(p => p.id) },
+})
+
+/** Run a command's own checks and planning. Its first write ends the rehearsal, and nothing is kept. */
+export async function rehearse(ctx: ToolContext, need: Need, work: (db: D1Database, actor: Bookkeeper) => Promise<unknown>) {
+  const end = new Error('Rehearsal ends before the write')
+  const stop = async () => { throw end }
+  const actor = delegate(ctx)
+  delegation.set(actor, { need, condition: { sql: '0', params: [], delegatedBatch: stop } })
+  const db = { prepare: (sql: string) => ctx.db.prepare(sql), batch: stop } as unknown as D1Database
+  try { await work(db, actor) } catch (error) { if (error !== end) throw error }
+}
+
 // Only the run context carries the door's live approval capability.
 export function bookkeeper(ctx: ToolContext, need: Need, seq: number, watermark: number): Bookkeeper {
   requireDelegation(ctx, need)
-  const actor: Bookkeeper = {
-    kind: 'agent', delegated: true, name: ctx.agent.name, id: ctx.agent.id, email: 'agent:' + ctx.agent.id,
-    business: { operation: ctx.operationId, sponsor: ctx.person.id, policySequence: seq, approvers: ctx.approvers.map(p => p.id) },
-  }
+  const actor = delegate(ctx, seq)
   // Pin the signed policy observed before admission, and the books observed
   // before classification. A change in flight invalidates this batch.
   delegation.set(actor, { need, condition: {

@@ -287,7 +287,7 @@ export async function issueStatements(db: D1Database, current: Issuable, actor: 
   const documents = await issuedDocumentStatements(db, current, issuedRevision, parsed)
   const journalId = uid(), statements: Sql[] = [
     ...certificateGuards,
-    ...entryStatements({ id: journalId, date: current.issue_date, memo: `${credit ? 'Credit' : 'Invoice'} ${current.number} — ${current.customer_name}`, sourceKind: current.kind, sourceId: current.id, preparedBy, preparedKind: 'person', lines }, actor.email),
+    ...entryStatements({ id: journalId, date: current.issue_date, memo: `${credit ? 'Credit' : 'Invoice'} ${current.number} — ${current.customer_name}`, sourceKind: current.kind, sourceId: current.id, preparedBy, preparedKind: actor.kind === 'agent' ? 'agent' : 'person', lines }, actor.email),
     q("UPDATE pt_invoices SET status = 'issued', journal_id = ?, issued_by = ?, revision = ?, early_discount = ? WHERE id = ? AND revision = ? AND status = 'approved'", journalId, actor.email, issuedRevision, lateHonor || current.early_for_number || current.early_discount ? 1 : 0, current.id, current.revision), changed(), ...documents]
   if (current.deposit) {
     // The deposit received at issue is a payment applied to this invoice from its issue date.

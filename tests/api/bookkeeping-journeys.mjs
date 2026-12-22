@@ -1,3 +1,4 @@
+import { monthEndWeek } from './month-end-week.mjs'
 import { projectionBills, projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
 import { projectionScope, projectionDecisions, projectionErasure } from './mcp-projection-authority.mjs'
 import { projectionJourney, projectionReversals, projectionCoverage } from './mcp-cash-projection.mjs'
@@ -20,6 +21,7 @@ import { businessInstallation } from './business-installation.mjs'
 import prepare from './bookkeeping-fixtures.mjs'
 import { standingScenario } from './standing-journey.mjs'
 import { books } from './harness.mjs'
+import { firstMonth } from './first-month.mjs'
 import { routineJourneys } from './close-routine.mjs'
 import { packetJourneys } from './close-packet.mjs'
 import { currencyJourneys } from './close-packet-currency.mjs'
@@ -325,9 +327,76 @@ async function volume(t) {
   assert.equal(await count('pt_match_created_entries'), 21)
 }
 
+/** A month of sales carried from another tool, then carried again by a session with no earlier keys. */
+async function repeatedMonth(t) {
+  const { h, call } = await connect(t, autonomousPolicy())
+  await h.command('notification.preferences', { billApproval: false, paymentReceived: false })
+  const { acct } = await books(h)
+  const bank = async (name, accountId, numberLast4) => (await h.command('bank-account.save', { name, institution: 'Test Bank', accountId,
+    numberLast4, openingDate: '2026-10-31', openingBalance: '0' })).id
+  const clearingAccount = await h.command('account.save', { code: '1050', name: 'Card clearing', type: 'asset', subtype: 'bank' })
+  const checking = await bank('Checking', acct['1000'], '1234'), clearing = await bank('Card clearing', clearingAccount.id, '0000')
+  const connection = async name => (await h.command('integration.create', { name,
+    scopes: ['contacts:write', 'invoices:write', 'bills:write', 'payments:write', 'journals:write', 'post'] })).token
+  const first = await connection('Billing'), replacement = await connection('Billing replacement')
+  const send = async (token, path, body, key, status = 200) => {
+    const r = await h.send('/api/pantry/integration/v1/' + path, body, { headers: { authorization: 'Bearer ' + token, ...(key ? { 'idempotency-key': key } : {}) } })
+    assert.equal(r.status, status, path + ' ' + JSON.stringify(r.value))
+    return r.value
+  }
+  const customer = await send(first, 'contacts', { kind: 'customer', name: 'Private client', externalId: 'c-1' }, 'contact')
+  const sale = (number, rate = '1000') => ({ number, customerId: customer.id, issueDate: '2026-11-02', post: true,
+    lines: [{ description: 'Work', quantity: '1', rate, accountId: acct['4000'], taxCode: 'exempt' }] })
+  const invoice = await send(first, 'invoices', sale('S-1', '2000'), 'invoice'), other = await send(first, 'invoices', sale('S-2'), 'other')
+  const money = (bankAccountId, reference, amount, ...targets) => ({ direction: 'received', contactId: customer.id, date: '2026-11-05', amount,
+    bankAccountId, reference, allocations: targets.map(targetId => ({ targetId, amount })) })
+  const partial = money(checking, 'ACH-1', '400', invoice.id), card = money(clearing, 'pi_1', '600', invoice.id), advance = money(checking, 'ACH-2', '250')
+  const fee = { date: '2026-11-05', memo: 'Card fee txn_1', post: true,
+    lines: [{ accountId: acct['6400'], debit: '17.70' }, { accountId: clearingAccount.id, credit: '17.70' }] }
+  const work = [['invoices', sale('S-1', '2000')], ['payments', partial], ['payments', card], ['payments', advance], ['journals', fee]]
+  const ids = [invoice.id]
+  for (const [i, [path, body]] of work.entries()) if (i) ids.push((await send(first, path, body, 'first-' + i)).id)
+  const totals = () => h.db.prepare(`SELECT a.code, sum(l.debit_cents - l.credit_cents) cents FROM pt_journal_lines l
+    JOIN pt_accounts a ON a.id = l.account_id GROUP BY a.code ORDER BY a.code`).all().then(r => r.results)
+  const before = await totals()
+  for (const [i, [path, body]] of work.entries())
+    assert.match((await send(replacement, path, body, 'again-' + i, 409)).error, new RegExp(ids[i]), path + ' names the existing record')
+  await send(replacement, 'payments', { ...partial, allocations: [] }, 'again-unapplied', 409)
+  // Other capitals make neither a payment nor a supplier's bill new.
+  assert.match((await send(replacement, 'payments', { ...partial, reference: 'ach-1' }, 'again-capitals', 409)).error, new RegExp(ids[1]))
+  const vendor = await send(first, 'contacts', { kind: 'vendor', name: 'Print shop', externalId: 'v-1' }, 'vendor')
+  const bill = reference => ({ vendorId: vendor.id, reference, billDate: '2026-11-04', post: false, lines: [{ description: 'Cards', accountId: acct['6200'], amount: '90' }] })
+  const { id: billId } = await send(first, 'bills', bill('INV-7'), 'bill')
+  assert.match((await send(replacement, 'bills', bill('inv-7'), 'again-bill', 409)).error, new RegExp(billId))
+  const again = await call('pantry.receipt.record', { invoiceId: invoice.id, date: '2026-11-05', amount: '400', bankAccountId: checking,
+    reference: 'ACH-1', idempotency_key: 'again-door' })
+  assert.equal(error(again).code, 'already_recorded')
+  assert.match(JSON.stringify(error(again)), new RegExp('pantry://payment/' + ids[1]))
+  const feeAgain = await call('pantry.journal.record', { ...fee, post: undefined, idempotency_key: 'fee-door' })
+  assert.match(JSON.stringify(error(feeAgain)), new RegExp('already_recorded.*pantry://journal/' + ids[4]))
+  assert.deepEqual(await totals(), before)
+
+  // The other equal half of a transfer, and separate money under its own reference, still post.
+  await send(first, 'payments', money(checking, 'ACH-1', '400', other.id), 'other-half')
+  await send(first, 'payments', money(checking, 'ACH-3', '100', other.id), 'separate')
+  const later = { date: '2026-11-06', allocations: [{ targetId: other.id, amount: '250' }] }
+  const applied = await send(first, 'payments/' + ids[3] + '/allocations', later, 'apply')
+  assert.deepEqual(applied.allocations.map(a => a.amount_cents), [25000])
+  await send(first, 'payments/' + ids[3] + '/allocations', later, 'apply-more', 400)
+  const open = async id => (await send(first, 'invoices?id=' + id)).invoices[0].open_cents
+  assert.equal(await open(other.id), 25000)
+
+  // A returned payment reopens its invoice, and the later retry pays it.
+  check(await call('pantry.receipt.reverse', { paymentId: ids[2], date: '2026-11-08', reason: 'Returned', idempotency_key: 'returned' }), 'returned')
+  assert.equal(await open(invoice.id), 160000)
+  await send(first, 'payments', { ...card, date: '2026-11-09' }, 'retried-card')
+  assert.equal(await open(invoice.id), 100000)
+}
+
 // The API shard exercises the native test entry. Run this file directly
 // after building to exercise the same scenarios against the emitted Worker.
 export const bookkeepingJourneys = [
+  ['API-001 / PAN-06 a month carried again without its keys names the existing records and moves no balance', repeatedMonth],
   ['CASH-001 signed projection matches native weeks and moves the first shortfall', projectionJourney],
   ['CASH-001 signed projection separates intraday lows from weekly closes and private scenarios', projectionCloses],
   ['CASH-001 signed projection applies bill advances from the target through the day before reversal', projectionBills],
@@ -361,8 +430,10 @@ export const bookkeepingJourneys = [
   ...currencyJourneys,
   ['PAN-15 owner reads signed USD commitments across review, restart and period lock', t => commitmentDisplay(t, 'USD')],
   ['PAN-15 owner reads CAD commitments and unverifiable history before deciding', t => commitmentDisplay(t, 'CAD')],
+  ['PAN-13 signed bookkeeper keeps the last week of a month, names what stops the close and locks it once answered', monthEndWeek],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
+  ['PAN-01 a signed agent takes a new installation to its first locked month', firstMonth],
   ['PAN-15 missing permission, narrowed grants, changed policy, revocation and Stop refuse signed work', restricted],
   ['PAN-15 pinned permission and signed matches keep all eligible lines and splits', volume],
 ]

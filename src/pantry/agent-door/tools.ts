@@ -8,12 +8,14 @@ import type { Command } from '../context'
 import { Fault, sha256, type Data } from '../core'
 import { one } from '../db'
 import { requireEntity } from '../settings'
-import { bookkeeper, requireDelegation } from './authority'
+import { bookkeeper, rehearse, requireDelegation } from './authority'
 
 export const id = { type: 'string', minLength: 1, maxLength: 200 }
 export const day = { type: 'string', format: 'date' }
 export const month = { type: 'string', pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
 export const amount = { type: 'string', pattern: '^[0-9]+(\\.[0-9]{1,2})?$' }
+export const balance = { type: 'string', pattern: '^-?[0-9]+(\\.[0-9]{1,2})?$' }
+export const description = { type: 'string', minLength: 1, maxLength: 500 }
 export const reason = { type: 'string', minLength: 1, maxLength: 300 }
 export const schema = (properties: Data, required = Object.keys(properties)): JsonSchemaObject =>
   ({ type: 'object', properties, required, additionalProperties: false })
@@ -23,18 +25,43 @@ const refusals = {
   native_denied: ['Pantry denied this operation.', 'Check the current role and account permissions.'],
   record_unavailable: ['The requested record is unavailable.', 'Check the record ID and read grant.'],
   period_locked: ['The accounting period is locked.', 'Ask the accountant how to record the correction in an open period.'],
+  already_recorded: ['The books already hold this record.', 'Read the existing record before deciding. Record separate money or work under its own reference or memo.'],
   books_conflict: ['The operation conflicts with the current books.', 'Read the latest balances and reconciliation evidence before proceeding.'],
   invalid_record: ['Pantry could not validate this record.', 'Check the dates, amounts and source references.'],
 }
+
+// Say what to do about a native refusal without repeating its amounts or names.
+const nextSteps: [RegExp, string][] = [
+  [/^Set up the business/, 'The company has no business details yet. Record them with pantry.company.record, or ask the owner to enter them.'],
+  [/^The business is already set up/, 'The company is set up. Ask the owner to change business details in Settings.'],
+  [/^Entry does not balance/, 'Total debits must equal total credits. Correct the line amounts.'],
+  [/needs either a debit or a credit$/, 'Give each line either a debit or a credit.'],
+  [/is a control account/, 'Receivables and payables change only through invoices, bills and their payments. Bring open items from earlier books through move-in.'],
+  [/account not found or inactive|choose an active (income|expense)|^Choose an active bank account|^Wrong account type/, 'Use an active account ID of the right type from pantry.books.inspect: income for sales and bank income, expense for fees, expense or asset for bills, subtype bank for a bank account.'],
+  [/unknown or retired sales tax code|^Every invoice line needs a tax code/, 'Use a tax code ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. Ask the owner to add a missing rate.'],
+  [/^Match does not balance/, 'The postings and new items must total the bank lines. Compare them with pantry.statement.inspect, then add the missing fee or income or choose other postings.'],
+  [/is already matched/, 'A chosen line or posting is already matched. Read its match with pantry.statement.inspect.'],
+  [/matched to a bank statement line/, 'Undo the bank match with pantry.match.undo first.'],
+  [/^(Reconcile the statement|Statement (opening|lines total)|The books show|Cleared books|Correct the opening|Bank balance)|statement lines? not matched|removed by the bank/, 'Read the blockers and the difference with pantry.statement.inspect and settle each one.'],
+  [/^The payment is more than|has [\d.]+ open$/, 'The amount is more than the item has open. Check what is already applied to it.'],
+  [/^The credit is more than/, 'Credits for a sale cannot add up to more than its invoice. Read the credits already issued with pantry.investigation.inspect.'],
+  [/payments or vendor credits allocated/, 'Reverse the bill’s payments first, then the bill on or after those dates.'],
+  [/^That record already exists/, 'A record with this name, code or reference already exists. Use that record. Do not add another.'],
+  [/^This contact is inactive|(Customer|Vendor) is inactive/, 'Ask the owner to reactivate this contact.'],
+]
 
 export async function checked<T>(work: () => Promise<T>) {
   try { return await work() } catch (error) {
     if (!(error instanceof Fault)) throw error
     const code = error.status === 403 ? 'native_denied' : error.status === 404 ? 'record_unavailable'
       : /locked/i.test(error.message) ? 'period_locked'
+      : /already records/.test(error.message) ? 'already_recorded'
       : error.status === 409 ? 'books_conflict' : 'invalid_record'
     const [message, next] = refusals[code]
-    throw new ToolRefusal(code, message, { next })
+    const held = code === 'already_recorded' && /^(Payment|Journal) ([\w-]+)/.exec(error.message)
+    const step = held ? `${next} It is pantry://${held[1].toLowerCase()}/${held[2]}.`
+      : nextSteps.find(([pattern]) => pattern.test(error.message))?.[1] ?? next
+    throw new ToolRefusal(code, message, { next: step })
   }
 }
 
@@ -60,13 +87,15 @@ export function readTool(def: Definition, read: (b: Data, ctx: ToolContext) => P
 
 export type Dispatch = { env: Bindings; request: Request; seq: number }
 type Effect = {
-  count: number; value?: number; source?: unknown; description: string
+  count: number; value?: number; currency?: string; source?: unknown; description: string
   body?: Data
 }
 type Write = Definition & {
   command: Command; financial?: boolean; statement?: boolean
   inspect(db: D1Database, args: Data, ctx: ToolContext): Promise<Effect>
   authorized?(scopes: readonly string[]): boolean
+  /** Refuses a copy of work the books already hold, once policy allows the write. */
+  repeats?(db: D1Database, body: Data): Promise<unknown>
   receipt?(row: Data): Data
   resource?: { scope: string; kind: string }
 }
@@ -78,15 +107,19 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     const watermark = (await one(db, 'SELECT coalesce(max(rowid),0) AS n FROM pt_audit'))!.n
     requireDelegation(ctx, command.need)
     const effect = await def.inspect(db, b, ctx)
-    const currency = (await requireEntity(db)).book_currency
+    // Only recording the company itself precedes its book currency.
+    const currency = effect.currency ?? (await requireEntity(db)).book_currency
     const facts: ClassAndFacts[] = [{ class: 'standard', facts: { measure: effect.count } }]
     if (def.financial) {
       if (!Number.isSafeInteger(effect.value)) throw new ToolRefusal('invalid_amount', 'The amount is outside the supported range.', { next: 'Check the amounts and currency.' })
       facts.push({ class: 'commitment', facts: { measure: effect.value!, currency, counterparty: 'internal' } })
     }
     if (def.statement) facts.push({ class: 'sensitive', facts: { measure: effect.count, kind: 'statement' } })
+    // What the books can already refuse is refused here, before a person is asked to approve it.
+    const body = effect.body ?? b
+    await rehearse(ctx, command.need, (db, actor) => command.run({ db, actor, env: dispatch.env, request: dispatch.request }, body))
     const digest = await sha256(JSON.stringify([b, effect.source]))
-    return { watermark, facts, body: effect.body ?? b, summary: {
+    return { watermark, facts, body, summary: {
       items: [effect.description, 'Evidence ' + digest],
       // Decision facts use cents. The owner summary formats currency units.
       ...(def.financial ? { amount: { value: effect.value! / 100, currency } } : {}),
@@ -124,7 +157,10 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
       const { body, watermark } = plan
       const actor = bookkeeper(ctx, command.need, dispatch.seq, watermark)
       must(actor, command.need)
-      const row = await checked(() => command.run({ db: ctx.db, actor, env: dispatch.env, request: dispatch.request }, body))
+      const row = await checked(async () => {
+        await def.repeats?.(ctx.db, body)
+        return command.run({ db: ctx.db, actor, env: dispatch.env, request: dispatch.request }, body)
+      })
       const result = def.receipt ? def.receipt(row) : { id: row.id }
       const resource = def.resource
       const resources = resource && ctx.scopes.includes(resource.scope)

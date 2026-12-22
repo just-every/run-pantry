@@ -29,7 +29,7 @@ const execute: Command = {need:'owner',async run(c,b) {
   const history = await historyStatements(c.db,values,id,at,member?{email:p.id,label}:undefined)
   const copies = await eraseCopies(c.db,{id:p.id,member:member||person,memberEmail:member?p.id:undefined,posted:p.posted,values,marker:label,erasureId:id,at})
   const cancelled=await cancelErased(c.db,p.id,copies.affectedRecordIds)
-  const counts: Record<string,Data> = {pt_webhook_deliveries:{attemptsCancelled:cancelled.count},pt_audit:{valuesReplaced:history.counts.pt_audit},pt_approvals:{valuesReplaced:history.counts.pt_approvals}}
+  const counts: Record<string,Data> = {pt_webhook_deliveries:{attemptsCancelled:cancelled.count},...Object.fromEntries(Object.entries(history.counts).map(([table,n])=>[table,{valuesReplaced:n}]))}
   const immutable = await immutableCopies(c.db,{values,marker:label,member,erasureId:id})
   // A table can have both ordinary personal copies and immutable identity
   // copies. Keep both contributions in the owner's receipt.

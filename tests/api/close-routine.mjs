@@ -92,6 +92,8 @@ async function clean(t) {
   const first = check(estimates, 'Checked the posted rent and the empty recognition schedule list.')
   const legacy = await accessToken(company, { scope: 'close:read close:task journals:read' })
   const noJournals = await accessToken(company, { scope: 'close:read close:task close:routine' })
+  const stops = (await inspect(noJournals)).stops
+  assert.deepEqual(stops.map(s => [s.check, s.who, s.items.length]), [['judgments', 'owner or accountant', 4]])
   for (const token of [legacy, noJournals]) assert.ok((await inspect(token)).tasks.every(task => !task.routine))
   assert.equal((await record(first, legacy)).status, 403)
   assert.equal(error(await record(first, noJournals)).code, 'native_denied')

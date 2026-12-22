@@ -1,11 +1,14 @@
 import { authority, who } from '../access'
-import { cents, date, requireThat, text, uid, now } from '../core'
+import { cents, date, requireThat, text, uid, now, type Data } from '../core'
 import { assertOpen, audit, changed, one, q, run } from '../db'
 import { invoice } from '../invoices'
 import { balanced, entry, entryStatements, journalCommands, parseLines } from '../journal'
 import { payableCommands } from '../payables'
+import { newJournal, newPayment, newReversal } from '../repeats'
 import { refundJournal } from '../refunds/posting'
 import { refundSource } from '../refunds/store'
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { evidence, source, sourced, sourceStatements } from './source-document'
 import { amount, day, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 export function recordingTools(dispatch: Dispatch) {
@@ -18,23 +21,25 @@ export function recordingTools(dispatch: Dispatch) {
       async inspect(db, b) {
         const sale = await invoice(db, b.invoiceId)
         const value = cents(b.amount, 'Receipt')
+        const body = { ...b, direction: 'received', contactId: sale.customer_id, allocations: [{ targetId: sale.id, amount: b.amount }] }
+        await newPayment(db, body)
         requireThat(sale.kind === 'invoice' && sale.status === 'issued' && sale.open_cents >= value, 'Invoice unavailable', 409)
-        return { count: 1, value, source: [sale.revision, sale.open_cents],
-          description: 'Receipt for ' + sale.number + ' on ' + b.date + ' into ' + b.bankAccountId + ' · ' + b.reference,
-          body: { ...b, direction: 'received', contactId: sale.customer_id, allocations: [{ targetId: sale.id, amount: b.amount }] } }
+        return { count: 1, value, source: [sale.revision, sale.open_cents], body,
+          description: 'Receipt for ' + sale.number + ' on ' + b.date + ' into ' + b.bankAccountId + ' · ' + b.reference }
       },
     }),
     writeTool(dispatch, {
-      name: 'receipt.reverse', scope: 'receipts:reverse', clause: 'PAN-06', title: 'Correct a signed outside receipt',
-      description: 'Reverse an unmatched receipt recorded through this door by payment ID. Reopens the invoice and retains both entries. No funds move.',
+      name: 'receipt.reverse', scope: 'receipts:reverse', clause: 'PAN-06', title: 'Correct an outside receipt',
+      description: 'Reverse an unmatched receipt recorded through this door or an integration credential by payment ID, such as a returned payment. Reopens the invoice and retains both entries. No funds move.',
       input: schema({ paymentId: id, date: day, reason }), financial: true, command: journalCommands['journal.reverse'],
       resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
-        const payment = await one(db, `SELECT p.journal_id,p.payment_date,p.amount_cents FROM pt_payments p
+        const payment = await one(db, `SELECT p.journal_id,p.payment_date,p.amount_cents,p.reversal_id FROM pt_payments p
           JOIN pt_audit a ON a.subject_kind='payment' AND a.subject_id=p.id AND a.action='payment.record'
-          WHERE p.id=? AND p.reversal_id IS NULL AND p.direction='received' AND a.actor_kind='agent'
-            AND json_extract(a.detail,'$.business.operation') IS NOT NULL`, b.paymentId)
-        requireThat(payment, 'Signed receipt unavailable', 409)
+          WHERE p.id=? AND p.direction='received'
+            AND (a.actor_kind='integration' OR a.actor_kind='agent' AND json_extract(a.detail,'$.business.operation') IS NOT NULL)`, b.paymentId)
+        requireThat(payment, 'Outside receipt unavailable', 409)
+        newReversal(payment.reversal_id)
         return { count: 1, value: payment.amount_cents, source: payment,
           body: { id: payment.journal_id, date: b.date, memo: b.reason },
           description: 'Reverse receipt ' + b.paymentId + ' on ' + b.date + ' · ' + b.reason }
@@ -74,22 +79,28 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'journal.record', scope: 'journals:post', clause: 'PAN-10', title: 'Post a supported journal',
-      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Control accounts require their own workflows.',
+      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Include the receipt or invoice as source for a cost paid by bank or card. Receivables and payables take bills, receipts and payments instead.',
       input: schema({ date: day, memo: reason, lines: { type: 'array', minItems: 2,
-        items: schema({ accountId: id, debit: amount, credit: amount }, ['accountId']) } }),
-      financial: true, resource: { kind: 'journal', scope: 'journals:read' },
+        items: schema({ accountId: id, debit: amount, credit: amount }, ['accountId']) }, source }, ['date', 'memo', 'lines']),
+      financial: true, receipt: row => row, resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
         await assertOpen(db, date(b.date))
+        if (await one(db, "SELECT 1 FROM pt_accounts WHERE subtype IN ('receivable','payable') AND id IN (SELECT value FROM json_each(?))", JSON.stringify(b.lines.map((l: Data) => l.accountId))))
+          throw new ToolRefusal('control_account', 'Receivables and payables take no direct journal lines.',
+            { next: 'Use pantry.bill.record for a supplier bill, pantry.bill.payment.record for its payment, pantry.invoice.issue for a sale and pantry.receipt.record for a customer receipt.' })
         const lines = await parseLines(db, b.lines)
-        return { count: lines.length, value: balanced(lines).debit, body: { date: b.date, memo: text(b.memo, 'Memo'), lines },
-          description: b.date + ' · ' + b.memo + ' · ' + JSON.stringify(b.lines) }
+        return { count: lines.length, value: balanced(lines).debit, body: { date: b.date, memo: text(b.memo, 'Memo'), lines, source: b.source },
+          description: b.date + ' · ' + b.memo + ' · ' + JSON.stringify(b.lines) + (b.source ? sourced(b) : '') }
       },
-      command: { need: 'post', async run({ db, actor }, b) {
-        const id = uid()
+      // The rehearsal runs before policy, so look for a copy only when posting.
+      repeats: (db, b) => newJournal(db, b.date, b.memo, b.lines),
+      command: { need: 'post', async run(c, b) {
+        const { db, actor } = c, id = uid()
         await run(db, [authority(actor, 'post'), ...entryStatements({ id, date: b.date, memo: b.memo,
           sourceKind: 'manual', preparedBy: actor.email, preparedKind: 'agent', lines: b.lines }, actor.email),
-          audit(who(actor), 'journal.post', 'journal', id, { memo: b.memo })])
-        return { id }
+          audit(who(actor), 'journal.post', 'journal', id, { memo: b.memo }),
+          ...await sourceStatements(c, b.source, 'journal', id, { vendor: null, invoiceNumber: null, date: b.date, total: balanced(b.lines).debit })])
+        return { id, ...(b.source ? { evidence: await evidence(db, 'journal', id, true) } : {}) }
       } },
     }),
     writeTool(dispatch, {
@@ -100,6 +111,7 @@ export function recordingTools(dispatch: Dispatch) {
       async inspect(db, b) {
         const original = await entry(db, b.id)
         requireThat(original.source_kind === 'manual' && original.status === 'posted', 'Manual posting required', 409)
+        newReversal(original.reversed_by_id)
         return { count: original.lines.length, value: original.lines.reduce((n: number, l: { debit_cents: number }) => n + l.debit_cents, 0),
           source: original.revision, description: 'Reverse entry ' + original.number + ' on ' + b.date + ' · ' + b.memo }
       },
