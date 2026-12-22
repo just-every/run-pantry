@@ -47,6 +47,9 @@ company may block sensitive and still allow masked investigation.
 | `pantry.receipt.record` | `receipts:record` | Write | standard + commitment | PAN-06 |
 | `pantry.receipt.reverse` | `receipts:reverse` | Write | standard + commitment | PAN-06 |
 | `pantry.refund.record` | `refunds:record` | Write | standard + commitment | PAN-06 |
+| `pantry.card_sales.inspect` | `card-sales:read` | Read only | standard | PAN-19 |
+| `pantry.card_sales.propose` | `card-sales:propose` | Write | standard | PAN-19 |
+| `pantry.card_sales.decide` | `card-sales:decide` | Write | standard + commitment | PAN-19 |
 | `pantry.journal.record` | `journals:post` | Write | standard + commitment | PAN-10 |
 | `pantry.journal.reverse` | `journals:reverse` | Write | standard + commitment | PAN-11 |
 | `pantry.statement.import` | `statements:import` | Write | standard + sensitive | PAN-07 |
@@ -169,6 +172,33 @@ failures: send nothing more and read `pantry://refund/ID`, which Pantry
 updates when Stripe answers. A lost reply is safe to repeat with the same
 `idempotency_key` and arguments, and only with those. None of these tools
 writes to the customer.
+
+## Get card sales into the books
+
+Stripe sales that did not start from a Pantry invoice, such as payment links,
+are booked by Pantry itself once the owner has chosen accounts and a start
+date. Never type them in as journals.
+
+1. `pantry.books.inspect` and `pantry.setup.status` show
+   `cardSalesNotInBooks` while any are missing: how many sales, refunds and
+   disputes, for how much and since when. Read each one with
+   `pantry.card_sales.inspect`. A company without such sales sees nothing.
+2. If `booking` is `off`, call `pantry.card_sales.propose` with the bank
+   account, the income account and the date in `since`. The owner confirms it.
+   Nothing is booked before that. Each item then posts once, on its own Stripe
+   date, with its fee. A later date is refused unless the owner wants the
+   earlier sales left out.
+3. An item with `lookalikes` waits, because a journal, invoice receipt or
+   refund already shows the same money near that date. Compare them, then call
+   `pantry.card_sales.decide`: `sameAs` names the entry that is this sale,
+   `separateFrom` lists the entries that are other money. A refund follows
+   the answer given for its sale. Ask the owner when you cannot tell.
+4. `cardSalesBookedTwice` means Pantry had booked an item and somebody then
+   recorded it again. Answer it the same way. With `sameAs`, Pantry takes
+   back its own entry and the recorded one stays.
+
+Pantry does not know the tax in a payment link sale. Tell the owner it is
+unknown. Never report it as none.
 
 ## Move a company in
 

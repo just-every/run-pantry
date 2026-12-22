@@ -1,4 +1,5 @@
 import { courseMonth } from './course-month.mjs'
+import { paymentLinkMonth } from './payment-link-month.mjs'
 import stripe from './conformance-stripe.mjs'
 import { monthEndWeek } from './month-end-week.mjs'
 import { moveInExports, moveInHolds } from './move-in-guards.mjs'
@@ -450,6 +451,8 @@ export const bookkeepingJourneys = [
   ['PAN-15 owner reads CAD commitments and unverifiable history before deciding', t => commitmentDisplay(t, 'CAD')],
   ['PAN-13 signed bookkeeper keeps the last week of a month, names what stops the close and locks it once answered', monthEndWeek],
   ['PAN-04 / PAN-06 a signed bookkeeper refunds, voids and quiets a course business’s invoices, and the books match a hand-kept ledger', courseMonth],
+  ...[['start', 'from the start'], ['late', 'late'], ['never', 'never']].map(([mode, when]) =>
+    ['PAN-06 a company selling by payment links finds every card sale booked once or listed, with payouts switched on ' + when, t => paymentLinkMonth(t, mode)]),
   ['PAN-16 signed bookkeeper moves a company out of QuickBooks Online and keeps its first week, each item once', moveInWeek],
   ['PAN-16 a move refuses exports of another day, a second import and a bank balance that would be dropped', moveInExports],
   ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],

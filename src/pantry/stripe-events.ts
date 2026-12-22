@@ -10,6 +10,7 @@ import { stripeSettings, syncCheckout } from './stripe'
 import { accountFence, methodDetail, objectId, paymentForIntent, readCharge, type EventContext } from './stripe-events/provider'
 import { recordDispute, returnPayment, type CompleteEvent } from './stripe-events/returns'
 import { recordRefund } from './stripe-events/refunds'
+import { noteUnbooked } from './stripe-clearing/waiting'
 
 export { compareStripeEvents, stripeEventsView } from './stripe-events/comparison'
 export { adoptStripeEventMovement } from './stripe-events/clearing'
@@ -41,12 +42,16 @@ export async function processStripeEvent(env: Bindings, db: D1Database, received
   requireThat(typeof event.livemode === 'boolean' && Number(event.livemode) === settings.livemode && (!event.account || event.account === settings.account_id), 'Stripe event belongs to a different account or mode', 409)
   const c: EventContext = { env, db, settings, key, event }
   await run(db, [accountFence(c), q(`INSERT INTO pt_stripe_events(account_id,id,type,provider_created,object_id,status,first_seen_at) VALUES(?,?,?,?,?,'pending',?) ON CONFLICT(account_id,id) DO NOTHING`, settings.account_id, id, event.type, event.created, event.data.object.id, now())])
-  const completed = (sessionId?: string, notice?: 'processing' | 'receipt' | 'returned', ignored = false): Sql[] => [accountFence(c),
-    q("UPDATE pt_stripe_events SET status=?,session_id=?,notice_kind=?,reason='',processed_at=? WHERE account_id=? AND id=? AND status IN ('pending','held')", ignored ? 'ignored' : 'processed', sessionId ?? null, notice ?? null, now(), settings.account_id, id), changed()]
+  const completed = (sessionId?: string, notice?: 'processing' | 'receipt' | 'returned', ignored = false, reason = ''): Sql[] => [accountFence(c),
+    q("UPDATE pt_stripe_events SET status=?,session_id=?,notice_kind=?,reason=?,processed_at=? WHERE account_id=? AND id=? AND status IN ('pending','held')", ignored ? 'ignored' : 'processed', sessionId ?? null, notice ?? null, reason, now(), settings.account_id, id), changed()]
   const finish: CompleteEvent = async (statements = [], sessionId, notice) => { await run(db, [...statements, ...completed(sessionId, notice)]) }
   try {
     if (!STRIPE_PAYMENT_EVENTS.includes(event.type)) await run(db, completed(undefined, undefined, true))
-    else await dispatch(c, completed, finish)
+    else await dispatch(c, completed, finish, async (balances = []) => {
+      // While booking is off nothing else reads these, so keep what the event shows.
+      if (!settings.payout_bank_account_id) await noteUnbooked(db, settings.account_id, balances)
+      await run(db, completed(undefined, undefined, true, NO_INVOICE))
+    })
   } catch (error) {
     saved = await one(db, 'SELECT * FROM pt_stripe_events WHERE account_id=? AND id=?', settings.account_id, id)
     // A concurrent delivery committed its linked movements and event marker first.
@@ -61,11 +66,20 @@ export async function processStripeEvent(env: Bindings, db: D1Database, received
   return saved
 }
 
-async function dispatch(c: EventContext, completed: (sessionId?: string) => Sql[], finish: CompleteEvent) {
+/** The money a refund moved, or none while it is still pending. */
+async function refundBalance(c: EventContext, outcome: Data): Promise<Data[]> {
+  const id = objectId(outcome.balance_transaction)
+  return id && !c.settings.payout_bank_account_id ? [{ ...await stripeCall(c.key, 'GET', `/balance_transactions/${encodeURIComponent(id)}`), source: outcome }] : []
+}
+
+const NO_INVOICE = 'No Pantry invoice. Any money it moved is booked from Stripe’s balance record once Stripe payouts are switched on.'
+
+/** `unmatched` ends an event no invoice explains. It never says the money was dealt with. */
+async function dispatch(c: EventContext, completed: (sessionId?: string) => Sql[], finish: CompleteEvent, unmatched: (balances?: Data[]) => Promise<void>) {
   const { event, db, env } = c, type = event.type as string, object = event.data.object
   if (type.startsWith('checkout.session.')) {
     const row = await syncCheckout(env, db, object.id)
-    if (!row) { await finish(); return }
+    if (!row) return unmatched()
     // syncCheckout reads the current expanded intent and persists payer details itself.
     await finish([], row.id, row.status === 'processing' ? 'processing' : row.status === 'succeeded' ? 'receipt' : undefined)
     return
@@ -73,7 +87,7 @@ async function dispatch(c: EventContext, completed: (sessionId?: string) => Sql[
   if (type.startsWith('payment_intent.')) {
     const pi = await stripeCall(c.key, 'GET', `/payment_intents/${encodeURIComponent(object.id)}`, { expand: ['latest_charge'] })
     let row = await paymentForIntent(c, pi.id)
-    if (!row) { await finish(); return }
+    if (!row) return unmatched()
     if (type === 'payment_intent.payment_failed' && row.method === 'us_bank_account' && row.payment_id) {
       const charge = await readCharge(c, pi.latest_charge ?? pi.last_payment_error?.charge)
       requireThat(pi.status !== 'succeeded' || charge.status === 'failed', 'Stripe has not confirmed this late payment failure', 409)
@@ -86,13 +100,14 @@ async function dispatch(c: EventContext, completed: (sessionId?: string) => Sql[
   }
   if (type.startsWith('refund.')) {
     const outcome = await stripeCall(c.key, 'GET', `/refunds/${encodeURIComponent(object.id)}`), charge = await readCharge(c, outcome.charge)
-    await recordRefund(c, await paymentForIntent(c, objectId(charge.payment_intent)), charge, outcome, completed, finish)
+    const recorded = await recordRefund(c, await paymentForIntent(c, objectId(charge.payment_intent)), charge, outcome, completed, finish)
+    if (!recorded) await unmatched(await refundBalance(c, outcome))
     return
   }
   if (type.startsWith('charge.dispute.')) {
     const dispute = await stripeCall(c.key, 'GET', `/disputes/${encodeURIComponent(object.id)}`, { expand: ['balance_transactions'] }), charge = await readCharge(c, dispute.charge)
     const row = await paymentForIntent(c, objectId(charge.payment_intent))
-    if (!row) { await finish(); return }
+    if (!row) return unmatched((dispute.balance_transactions ?? []).map((bt: Data) => ({ ...bt, source: dispute })))
     requireThat(row.payment_id, 'Stripe dispute is waiting for its original invoice receipt', 409)
     await recordDispute(c, row, charge, dispute, finish)
     return
@@ -103,13 +118,15 @@ async function dispatch(c: EventContext, completed: (sessionId?: string) => Sql[
     // Commit the event marker only after every page has been read and reconciled.
     let cursor: string | undefined
     const seen = new Set<string>()
-    let complete = false
+    const unbooked: Data[] = []
+    let complete = false, matched = !!row
     for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
       const page = await stripeCall(c.key, 'GET', '/refunds', { charge: charge.id, limit: 100, ...(cursor ? { starting_after: cursor } : {}) })
       requireThat(Array.isArray(page.data) && typeof page.has_more === 'boolean', 'Stripe refund inventory is incomplete', 409)
       for (const refund of page.data) {
         const outcome = await stripeCall(c.key, 'GET', `/refunds/${encodeURIComponent(refund.id)}`)
-        await recordRefund(c, row, charge, outcome, () => [], async statements => { if (statements?.length) await run(db, statements) })
+        if (await recordRefund(c, row, charge, outcome, () => [], async statements => { if (statements?.length) await run(db, statements) })) matched = true
+        else unbooked.push(...await refundBalance(c, outcome))
       }
       if (!page.has_more) { complete = true; break }
       const next = objectId(page.data.at(-1))
@@ -117,10 +134,11 @@ async function dispatch(c: EventContext, completed: (sessionId?: string) => Sql[
       seen.add(next); cursor = next
     }
     requireThat(complete, 'Stripe refund inventory exceeded the bounded scan; reconcile its retained refund identities', 409)
-    await finish([], row?.id)
+    if (matched) await finish([], row?.id)
+    else await unmatched(unbooked)
     return
   }
-  if (!row) { await finish(); return }
+  if (!row) return unmatched(charge.balance_transaction?.id ? [{ ...charge.balance_transaction, source: charge }] : [])
   if (type === 'charge.failed' && row.method === 'us_bank_account' && row.payment_id) {
     requireThat(charge.status === 'failed', 'Stripe charge has not confirmed this failure', 409)
     await returnPayment(c, row, charge, finish)

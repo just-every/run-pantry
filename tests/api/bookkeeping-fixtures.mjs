@@ -81,8 +81,20 @@ export default async function prepare({ request, cookie, origin }) {
   }
   const credit = await pay(bank.id), cardCredit = await pay(stripe.id, invoice => 'pi_fixture_1000_' + invoice)
   const sale = await issue(), mistake = await issue(), spare = { credit: (await pay(bank.id)).id, sale: (await issue()).id }
+  // A payment link sale no invoice started, and the journal somebody typed for it.
+  const seen = async () => (await api('connected')).payouts.waiting?.items.map(i => i.id) ?? []
+  const before = await seen()
+  let found
+  while (!found) {
+    await command('stripe.events-compare', {})
+    found = (await seen()).find(id => !before.includes(id))
+    if (!found) await new Promise(done => setTimeout(done, 300))
+  }
+  const typed = await command('journal.save-draft', { date: '2026-10-05', memo: 'Card sale ' + index, lines: [{ accountId: stripe.account_id, debit: '7' }, { accountId: acct['4000'], credit: '7' }] })
+  await command('journal.post', { id: typed.id, revision: typed.revision })
+  const cardSale = { item: found, journal: typed.id }
   const period = new Date(Date.UTC(2024, month(phase), 1)).toISOString().slice(0, 7)
   return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], customer: customer.id,
     newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
-    billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, cardCredit: cardCredit.id, mistake: mistake.id, spare, period, routinePeriod, packetId: packet.id } } }
+    billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, cardCredit: cardCredit.id, cardSale, mistake: mistake.id, spare, period, routinePeriod, packetId: packet.id } } }
 }

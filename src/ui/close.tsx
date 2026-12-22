@@ -37,7 +37,7 @@ function ReceiptsCard({ s, onChange }: { s: D; onChange: () => Promise<void> }) 
   </Card></div>
 }
 
-const LINK: Record<string, string> = { 'stripe-clearing': '/app/settings/stripe', bank: '/app/bank', feeds: '/app/bank', drafts: '/app/books', evidence: '/app/sales', subledgers: '/app/reports', 'trial-balance': '/app/reports', proposals: '/app/agents', 'year-end-1099': '/app/reports?report=contractors', 'year-end-payroll': '/app/settings/payroll', questions: '/app/questions' }
+const LINK: Record<string, string> = { 'stripe-clearing': '/app/settings/stripe', 'card-sales': '/app/settings/stripe', 'card-sales-twice': '/app/settings/stripe', bank: '/app/bank', feeds: '/app/bank', drafts: '/app/books', evidence: '/app/sales', subledgers: '/app/reports', 'trial-balance': '/app/reports', proposals: '/app/agents', 'year-end-1099': '/app/reports?report=contractors', 'year-end-payroll': '/app/settings/payroll', questions: '/app/questions' }
 const CLOSE_ANCHORS: Record<string, string> = { 'routine-evidence': '#review-tasks', recognition: '#recognition', 'card-receipts': '#close-receipts', 'payroll-tie-out': '#payroll-tie-out', 'year-end-payroll-tie-out': '#fiscal-year-end' }
 
 export function Close() {

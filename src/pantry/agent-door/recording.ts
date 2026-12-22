@@ -7,17 +7,40 @@ import { payableCommands } from '../payables'
 import { newJournal, newPayment, newRefund, newReversal } from '../repeats'
 import { refundJournal } from '../refunds/posting'
 import { refundSource } from '../refunds/store'
+import { stripeSettings } from '../stripe'
+import { bookedLike, bookedTwice } from '../stripe-clearing/lookalikes'
+import { followBooked } from '../stripe-clearing/stand-for'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { evidence, source, sourced, sourceStatements } from './source-document'
 import { amount, day, id, reason, schema, writeTool, type Dispatch } from './tools'
+
+/** A receipt or refund is right to record even when Pantry booked its card payment already. Say so in the answer, so one of them gives way. */
+async function repeatsCardSale(db: D1Database, journalId: string) {
+  const twice = (await bookedTwice(db)).filter(i => i.lookalikes.some((e: Data) => e.id === journalId))
+  return twice.length ? { looksBookedFromStripe: { items: twice.map(i => ({ id: i.id, date: i.date, amount: i.amount })), journalId,
+    next: 'Recorded. Pantry already booked a Stripe item that looks like this money. If they are one, say so with pantry.card_sales.decide: itemId, and sameAs with this journalId. If not, use separateFrom. Without that tool, ask the owner to answer under Online payments.' } } : {}
+}
+const answered = ({ id, looksBookedFromStripe }: Data) => ({ id, ...(looksBookedFromStripe ? { looksBookedFromStripe } : {}) })
+
+/** Refuses once to type in what Pantry booked from Stripe. `separateFrom` says it is other money. */
+async function newFromStripe(db: D1Database, b: Data) {
+  const booked = await bookedLike(db, b.date, b.lines), told = booked.some(i => i.entry_id === b.separateFrom)
+  if (booked.length && !b.separateFrom) throw new ToolRefusal('already_recorded', 'The books already hold this record.', {
+    next: `Pantry booked this from Stripe: ${booked.map(i => `${i.type} ${i.id} of ${i.date} is pantry://journal/${i.entry_id}`).join(', ')}. If it is the same money, do not post it. If it is other money, call again with the same arguments, a new idempotency_key and separateFrom set to ${booked[0].entry_id}.` })
+  await newJournal(db, b.date, b.memo, b.lines, told ? undefined : b.separateFrom)
+}
 
 export function recordingTools(dispatch: Dispatch) {
   return [
     writeTool(dispatch, {
       name: 'receipt.record', scope: 'receipts:record', clause: 'PAN-06', title: 'Record an outside receipt',
-      description: 'Apply money already received to one issued invoice. Supply the bank account, date, decimal amount and evidence reference. No collection or send.',
+      description: 'Apply money already received to one issued invoice. Supply the bank account, date, decimal amount and evidence reference. No collection or send. looksBookedFromStripe in the answer names a card payment Pantry already booked for the same amount: say with pantry.card_sales.decide whether it is this one.',
       input: schema({ invoiceId: id, bankAccountId: id, date: day, amount, reference: { ...reason, maxLength: 80 } }),
-      financial: true, command: payableCommands['payment.record'], resource: { kind: 'payment', scope: 'payments:read' },
+      financial: true, resource: { kind: 'payment', scope: 'payments:read' }, receipt: answered,
+      command: { need: payableCommands['payment.record'].need, async run(c, b) {
+        const { id } = await payableCommands['payment.record'].run(c, b)
+        return { id, ...await repeatsCardSale(c.db, (await one(c.db, 'SELECT journal_id FROM pt_payments WHERE id=?', id))!.journal_id) }
+      } },
       async inspect(db, b) {
         const sale = await invoice(db, b.invoiceId)
         const value = cents(b.amount, 'Receipt')
@@ -49,7 +72,7 @@ export function recordingTools(dispatch: Dispatch) {
       name: 'refund.record', scope: 'refunds:record', clause: 'PAN-06', title: 'Record an outside credit refund',
       description: 'Record a refund someone already paid outside Pantry against an issued credit. Moves no money. To return a card payment use pantry.refund.send instead, never both.',
       input: schema({ creditId: id, bankAccountId: id, amount, date: day, reason }),
-      financial: true, resource: { kind: 'refund', scope: 'refunds:read' },
+      financial: true, resource: { kind: 'refund', scope: 'refunds:read' }, receipt: answered,
       async inspect(db, b) {
         const { row, available } = await refundSource(db, 'credit', b.creditId)
         const value = cents(b.amount, 'Refund'), when = date(b.date)
@@ -75,15 +98,18 @@ export function recordingTools(dispatch: Dispatch) {
           ...await refundJournal(db, { ...b, id }, journalId, actor.email, 'agent'),
           q("UPDATE pt_customer_refunds SET status='succeeded',journal_id=?,revision=? WHERE id=? AND status='draft'", journalId, uid(), id),
           changed(), audit(who(actor), 'customer-refund.outcome', 'customer-refund', id, { status: 'succeeded', journalId, method: 'recorded' })])
-        return { id }
+        // Where the card payment is known to be this invoice's receipt, its refund is this one.
+        const s = await stripeSettings(db)
+        if (s) await followBooked(db, s)
+        return { id, ...await repeatsCardSale(db, journalId) }
       } },
     }),
     writeTool(dispatch, {
       name: 'journal.record', scope: 'journals:post', clause: 'PAN-10', title: 'Post a supported journal',
-      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Include the receipt or invoice as source for a cost paid by bank or card. Receivables and payables take bills, receipts and payments instead. An entry with the same date, memo and lines as one in the books is refused once, in case it is a repeat.',
+      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Include the receipt or invoice as source for a cost paid by bank or card. Receivables and payables take bills, receipts and payments instead. Never type in a Stripe card sale, fee, refund or payout: see pantry.card_sales.inspect. An entry with the same date, memo and lines as one in the books is refused once, in case it is a repeat. So is one that looks like a sale, refund or payout Pantry booked from Stripe.',
       input: schema({ date: day, memo: reason, lines: { type: 'array', minItems: 2,
         items: schema({ accountId: id, debit: amount, credit: amount }, ['accountId']) }, source,
-        separateFrom: { ...id, description: 'Only for a second, equal purchase: the ID of the journal the refusal named. The memo can stay the same.' } }, ['date', 'memo', 'lines']),
+        separateFrom: { ...id, description: 'Only for separate money of the same amount: the ID of the journal the refusal named. The memo can stay the same.' } }, ['date', 'memo', 'lines']),
       financial: true, receipt: row => row, resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
         await assertOpen(db, date(b.date))
@@ -95,7 +121,7 @@ export function recordingTools(dispatch: Dispatch) {
           description: b.date + ' · ' + b.memo + ' · ' + JSON.stringify(b.lines) + (b.separateFrom ? ' · a separate purchase, equal to journal ' + b.separateFrom : '') + (b.source ? sourced(b) : '') }
       },
       // The rehearsal runs before policy, so look for a copy only when posting.
-      repeats: (db, b) => newJournal(db, b.date, b.memo, b.lines, b.separateFrom),
+      repeats: newFromStripe,
       command: { need: 'post', async run(c, b) {
         const { db, actor } = c, id = uid()
         await run(db, [authority(actor, 'post'), ...entryStatements({ id, date: b.date, memo: b.memo,

@@ -215,6 +215,27 @@
       "clauses": ["PAN-06"]
     },
     {
+      "name": "pantry.card_sales.inspect",
+      "scope": "card-sales:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-19"]
+    },
+    {
+      "name": "pantry.card_sales.propose",
+      "scope": "card-sales:propose",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-19"]
+    },
+    {
+      "name": "pantry.card_sales.decide",
+      "scope": "card-sales:decide",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["PAN-19"]
+    },
+    {
       "name": "pantry.journal.record",
       "scope": "journals:post",
       "readOnly": false,
@@ -798,6 +819,34 @@
           "class": "commitment",
           "facts": {"measure": 1000, "currency": "USD", "counterparty": "internal"}
         }
+      ]
+    },
+    {
+      "id": "card-sales-inspect",
+      "tool": "pantry.card_sales.inspect",
+      "args": {"period": "2026-10"},
+      "expect": [{"class": "standard"}]
+    },
+    {
+      "id": "card-sales-propose",
+      "tool": "pantry.card_sales.propose",
+      "args": {
+        "bankAccountId": {"$fixture": "books", "pointer": "/bank"},
+        "salesAccountId": {"$fixture": "books", "pointer": "/income"},
+        "from": "2026-10-01"
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "card-sales-decide",
+      "tool": "pantry.card_sales.decide",
+      "args": {
+        "itemId": {"$fixture": "books", "pointer": "/cardSale/item"},
+        "sameAs": {"$fixture": "books", "pointer": "/cardSale/journal"}
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {"class": "commitment", "facts": {"measure": 700, "currency": "USD", "counterparty": "internal"}}
       ]
     },
     {

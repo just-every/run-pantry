@@ -6,7 +6,9 @@ import { Fault, now, uid, type Data } from '../core'
 import { all, audit, changed, guard, one, q, run, type Sql } from '../db'
 import { entryStatements, type Line } from '../journal'
 import { syncCheckout } from '../stripe'
+import { lookalikes, named, saleAnswer } from './lookalikes'
 import { categoryOf, intentOf, isPayout, sourceOf } from './provider'
+import { followSale } from './stand-for'
 import { hold } from './store'
 
 const REFUNDS = new Set(['refund', 'refund_failure', 'payment_refund', 'payment_failure_refund', 'dispute', 'dispute_reversal', 'partial_capture_reversal'])
@@ -22,16 +24,20 @@ export async function confirmInvoices(env: Bindings, db: D1Database) {
   return errors
 }
 
-export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger: string, bankLedger: string, invoiceErrors: string[]) {
+/** `decided` carries somebody's answer that no typed entry records this item. It commits with the posting or not at all. */
+export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger: string, bankLedger: string, invoiceErrors: string[], decided: Sql[] = []) {
   const item = await one(db, 'SELECT * FROM pt_stripe_clearing_items WHERE id = ?', bt.id)
-  if (!item || item.entry_id) return false
-  const defer = async (reason: string) => { await hold(db, bt.id, reason); return false }
+  if (!item || item.entry_id && !decided.length) return false
+  const defer = async (reason: string) => {
+    if (decided.length) throw new Fault(409, reason)
+    await hold(db, bt.id, reason); return false
+  }
   if (item.currency !== 'usd') return defer(`Stripe item is in ${item.currency.toUpperCase()}; Pantry keeps US-dollar books.`)
   if (!item.event_date) return defer('Stripe item has no event creation time.')
   if (item.amount_cents - item.fee_cents !== item.net_cents) return defer('Stripe amount less fees does not equal its net amount.')
   const owned=await adoptStripeEventMovement(db,s,item,balanceLedger)
   if(owned!==null)return owned
-  if(item.reason)return false
+  if(item.reason && !decided.length)return false
   const dimensions = await processorDimensions(db)
   const category = categoryOf(bt), source = sourceOf(bt), intent = intentOf(bt)
   const isCharge = category === 'charge' || bt.type === 'charge' || bt.type === 'payment'
@@ -60,6 +66,17 @@ export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger:
     if (intent && invoiceErrors.length) return defer(`Invoice overlap cannot be checked until Checkout sessions ${invoiceErrors.join(', ')} can be confirmed.`)
   }
   if (item.event_date < s.payouts_from) return defer(`Stripe item predates the configured activity start ${s.payouts_from}; review historical activity without an automatic opening adjustment.`)
+  if (!decided.length) {
+    // A refund follows what was said about its sale.
+    const answer = await saleAnswer(db, item)
+    if (answer && !answer.sale.entry_id && (await lookalikes(db, s, answer.sale)).length) return defer(`Waits for the answer about its sale ${answer.sale.id}, then follows it.`)
+    try { if (await followSale(db, s, item)) return true } catch (error) {
+      if (!(error instanceof Fault)) throw error
+      return defer(error.message)
+    }
+    const typed = (await lookalikes(db, s, item)).filter(e => !answer?.others.has(e.id))
+    if (typed.length) return defer(`May already be recorded as ${named(typed)}. Say whether it is the same or separate; until then it is not booked.`)
+  }
   let lines: Line[]
   const memo = `Stripe ${category.replace(/_/g, ' ')} ${bt.id}`
   if (isPayout(bt)) {
@@ -73,7 +90,7 @@ export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger:
   lines = lines.filter(l => l.debit || l.credit)
   if (lines.length < 2) return defer('Stripe item has no nonzero balanced movement to post.')
   const entryId = uid(), by = pantry('stripe')
-  const statements = [...dimensions.guards,guard('EXISTS (SELECT 1 FROM pt_stripe_clearing_items WHERE id = ? AND entry_id IS NULL)', bt.id),
+  const statements = [...decided,...dimensions.guards,guard('EXISTS (SELECT 1 FROM pt_stripe_clearing_items WHERE id = ? AND entry_id IS NULL)', bt.id),
     guard('NOT EXISTS(SELECT 1 FROM pt_stripe_event_movements WHERE account_id=? AND balance_transaction=?)',s.account_id,bt.id),
     guard("NOT EXISTS(SELECT 1 FROM pt_customer_refunds WHERE provider_account=? AND provider_id=? AND status='succeeded')",s.account_id,item.source_id),
     ...(isCharge && intent ? [guard('NOT EXISTS (SELECT 1 FROM pt_stripe_payments WHERE payment_intent = ?)', intent), guard('NOT EXISTS(SELECT 1 FROM pt_terminal_payments WHERE payment_intent=?)',intent)] : []),
@@ -82,6 +99,7 @@ export async function postItem(db: D1Database, s: Data, bt: Data, balanceLedger:
     audit(by, 'stripe.clearing', 'stripe-item', bt.id, { type: category, net: item.net_cents, entryId })]
   try { await run(db, statements); return true } catch (error) {
     if (!(error instanceof Fault)) throw error
+    if (decided.length) throw error
     await hold(db, bt.id, error.message); return false
   }
 }
