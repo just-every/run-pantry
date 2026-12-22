@@ -39,7 +39,7 @@ export function outcome(d: Data, index: number) {
 }
 
 export function salesTools(dispatch: Dispatch) {
-  const sale = { financial: true, command: issueSale, resource: { kind: 'invoice', scope: 'invoices:read' } }
+  const sale = { financial: true, command: issueSale, resource: { kind: 'invoice' as const, scope: 'invoices:read' } }
   const receipt = (row: Record<string, any>) => ({ id: row.id, number: row.number, total: row.total_cents })
   return [
     writeTool(dispatch, {

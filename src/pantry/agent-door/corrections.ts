@@ -55,7 +55,7 @@ export function correctionTools(dispatch: Dispatch) {
       name: 'refund.send', scope: 'refunds:send', clause: 'INVOICE-008', title: 'Return money to a customer through Stripe', money: true,
       description: 'Ask the company’s Stripe account to return money to the card or bank account that paid. This moves money. For a paid invoice issue the credit first with pantry.credit.issue and pass its creditId; for money not applied to any invoice pass its paymentId. Give both to choose among several payments of one invoice. Dated today. moneyMoved says yes, on-the-way, unknown or no: never repeat a refund because the answer was lost. Sends the customer no message.',
       input: schema({ creditId: id, paymentId: id, amount, reason }, ['amount', 'reason']),
-      steps: refundSteps, command: sendRefund, resource: { kind: 'refund', scope: 'refunds:read' },
+      steps: refundSteps, command: sendRefund, evidence: ['invoice', 'payment'], resource: { kind: 'refund', scope: 'refunds:read' },
       receipt(row) {
         const [moneyMoved, next] = sent[row.status === 'pending' && !row.provider_id ? 'unknown' : row.status === 'canceled' ? 'failed' : row.status]
         return { id: row.id, status: row.status, amount: row.amount_cents, date: row.refund_date, moneyMoved, next }

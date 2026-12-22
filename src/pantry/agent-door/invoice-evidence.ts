@@ -10,19 +10,19 @@ import { invoice } from '../invoices'
 import { remindersOf } from '../outside-delivery'
 import { paymentsView } from '../payables'
 import { reconciliationForBankLine, reconciliationRecord, reconciliationState } from '../reconcile'
+import { missingGrants, reads, type Kind } from './read-grants'
 
-export const scopes = {
-  journal: 'journals:read',
-  statement: 'statements:read',
-  invoice: 'invoices:read',
-  payment: 'payments:read',
-  refund: 'refunds:read',
-  fee: 'fees:read',
-  'bank-line': 'bank-lines:read',
-  reconciliation: 'reconciliations:read',
-  period: 'periods:read',
+export const scopes = Object.fromEntries(Object.entries(reads).map(([kind, { scope }]) => [kind, scope])) as Record<Kind, string>
+// The kinds each record links to or lists, each under its own grant.
+const leadsTo: Partial<Record<Kind, Kind[]>> = {
+  statement: ['bank-line', 'journal', 'reconciliation'],
+  invoice: ['payment', 'refund'],
+  payment: ['bank-line'],
+  refund: ['bank-line'],
+  fee: ['bank-line'],
+  'bank-line': ['fee', 'reconciliation'],
+  reconciliation: ['period'],
 }
-type Kind = keyof typeof scopes
 type Link = { rel: Kind; uri: string }
 type Evidence = { record: Data; links: Link[]; reminders?: Data }
 
@@ -49,7 +49,7 @@ function evidenceResource(
 ): ResourceDefinition {
   const classes: ResourceDefinition['classes'] = kind === 'statement' || kind === 'journal' ? ['standard'] : ['standard', 'sensitive']
   return {
-    uriTemplate: prefix(kind) + '{id}', name, description, mimeType: 'application/json', scope: scopes[kind],
+    uriTemplate: prefix(kind) + '{id}', name, description: `${description} Needs ${scopes[kind]}.`, mimeType: 'application/json', scope: scopes[kind],
     // Old credentials retain the sensitive decision. Only a new, explicit
     // investigation grant opts into routine masked reads on these records.
     classes,
@@ -73,7 +73,7 @@ function evidenceResource(
         const evidence = await readRecord(id, ctx)
         if (!evidence) return null
         const record = Object.fromEntries(fields.map(field => [field, evidence.record[field]]))
-        return { json: { record, links: evidence.links, ...(evidence.reminders ? { reminders: evidence.reminders } : {}) }, untrusted: true }
+        return { json: { record, links: evidence.links, ...(evidence.reminders ? { reminders: evidence.reminders } : {}), ...missingGrants(ctx.scopes, leadsTo[kind] ?? []) }, untrusted: true }
       } catch (error) {
         if (error instanceof URIError || error instanceof Fault && [400, 404].includes(error.status)) return null
         throw error

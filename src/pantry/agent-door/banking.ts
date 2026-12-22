@@ -17,7 +17,7 @@ export function bankingTools(dispatch: Dispatch) {
       description: 'Import CSV or OFX with the stated balances, dates and bank last four. Does not match or file. Identical content on this account returns the existing statement.',
       input: schema({ bankAccountId: id, fileName: id, content: { type: 'string', minLength: 1, maxLength: 1_400_000, description: 'The file’s text, up to 1.4 MB. Import a longer one as consecutive statements, each with its own dates and balances' }, start: day, end: day,
         opening: balance, closing: balance, confirmLast4: { type: 'string', pattern: '^[0-9]{4}$' } }),
-      statement: true, command: bankCommands['statement.import'],
+      statement: true, command: bankCommands['statement.import'], nextReads: ['statement', 'bank-line', 'journal'],
       receipt: r => ({ id: r.statement.id, duplicate: r.duplicate, added: r.added }),
       async inspect(db, b) {
         const file = /\.(ofx|qfx|qbo)$/i.test(b.fileName) || /<OFX>/i.test(b.content) ? parseOfxStatement(b.content) : parseCsvStatement(b.content)
@@ -30,7 +30,7 @@ export function bankingTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       name: 'statement.correct', scope: 'statements:correct', clause: 'PAN-07', title: 'Correct statement balances',
       description: 'Correct the opening and closing on an unreconciled statement. Retains the lines, prior balances and reason.',
-      input: schema({ id, opening: balance, closing: balance, reason }), financial: true, command: bankCommands['statement.correct-balances'],
+      input: schema({ id, opening: balance, closing: balance, reason }), financial: true, command: bankCommands['statement.correct-balances'], evidence: ['statement'],
       async inspect(db, b) {
         const source = await one(db, 'SELECT * FROM pt_statements WHERE id=?', b.id)
         requireThat(source, 'Missing statement', 404)
@@ -45,7 +45,7 @@ export function bankingTools(dispatch: Dispatch) {
       input: schema({ bankLineIds: { ...ids, minItems: 1 }, journalLineIds: ids,
         create: { type: 'array', items: schema({ type: { enum: ['fee', 'income'] }, accountId: id, amount, memo: reason }, ['type', 'accountId', 'amount']) },
       }, ['bankLineIds', 'journalLineIds']),
-      financial: true, command: matchCommands['match.approve'],
+      financial: true, command: matchCommands['match.approve'], evidence: ['statement', 'bank-line', 'journal'],
       async inspect(db, b) {
         const lines = await all(db, 'SELECT * FROM pt_bank_lines WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id', JSON.stringify(b.bankLineIds))
         const postings = await all(db, `SELECT id, debit_cents-credit_cents AS amount_cents FROM pt_journal_lines
@@ -64,7 +64,7 @@ export function bankingTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       name: 'match.undo', scope: 'matches:undo', clause: 'PAN-08', title: 'Undo a bank match',
       description: 'Unlink an unreconciled match in an open period. This reverses entries created by that match. Reversing an automatic receipt also requires receipts:reverse.',
-      input: schema({ id, reason }), financial: true, command: matchCommands['match.undo'],
+      input: schema({ id, reason }), financial: true, command: matchCommands['match.undo'], evidence: ['statement', 'bank-line'],
       async inspect(db, b, { scopes }) {
         const rows = await all(db, `SELECT m.revision, m.payment_id, x.payment_id AS created_payment, p.journal_line_id, j.debit_cents-j.credit_cents AS amount_cents,
           x.entry_id AS created FROM pt_matches m JOIN pt_match_postings p ON p.match_id=m.id AND p.active=1
@@ -82,7 +82,7 @@ export function bankingTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       name: 'reconciliation.complete', scope: 'reconciliations:complete', clause: 'PAN-09', title: 'Complete a balanced statement',
       description: 'Recalculate the matched proof. Any unresolved difference prevents completion.',
-      input: schema({ statementId: id }), financial: true, command: reconcileCommands['reconciliation.complete'],
+      input: schema({ statementId: id }), financial: true, command: reconcileCommands['reconciliation.complete'], evidence: ['statement', 'bank-line', 'journal'],
       receipt: r => ({ id: r.completed.id }),
       async inspect(db, b) {
         const state = await reconciliationState(db, b.statementId)
@@ -93,7 +93,7 @@ export function bankingTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       name: 'reconciliation.undo', scope: 'reconciliations:undo', clause: 'BANK-007', title: 'Undo reconciliations newest first',
       description: 'Supply the complete newest-first reconciliationIds list and a correction reason. Retains the proofs and refuses locked months.',
-      input: schema({ statementId: id, reconciliationIds: { ...ids, minItems: 1 }, reason }), financial: true, command: reconcileCommands['reconciliation.undo'],
+      input: schema({ statementId: id, reconciliationIds: { ...ids, minItems: 1 }, reason }), financial: true, command: reconcileCommands['reconciliation.undo'], evidence: ['statement', 'reconciliation'],
       async inspect(db, b) {
         const preview = await reconciliationUndoPreview(db, b.statementId)
         requireThat(preview, 'Missing reconciliation', 404)

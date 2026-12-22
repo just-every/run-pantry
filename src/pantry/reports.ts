@@ -40,7 +40,7 @@ export async function balances(db: D1Database, to: string, from = '0000-01-01', 
   return out.map(b => ({ ...b, net: b.debit - b.credit }))
 }
 
-function trialBalanceTotals<T extends { net: number }>(balances: T[]) {
+export function trialBalanceTotals<T extends { net: number }>(balances: T[]) {
   const rows = balances.filter(r => r.net !== 0).map(r => ({ ...r, debitBalance: Math.max(r.net, 0), creditBalance: Math.max(-r.net, 0) }))
   const debit = rows.reduce((s, r) => s + r.debitBalance, 0), credit = rows.reduce((s, r) => s + r.creditBalance, 0)
   return { rows, debit, credit, balanced: debit === credit }

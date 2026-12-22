@@ -223,7 +223,7 @@ The separate rollback across the paired authority upgrade has additional limits.
 
 ## Keep supplier bills and close the month
 
-A signed bookkeeper can take a month from its supplier bills to the lock. Grant `bills:record` and `bill-payments:record` for the bills. Steps 4 to 6 use `journals:post`, `close:read` and `periods:lock`. Statements, matching, reconciliation and review tasks use their own grants in the [tool list](/docs/agents). Existing agents keep their current access until you add them.
+A signed bookkeeper can take a month from its supplier bills to the lock. Grant `bills:record` and `bill-payments:record` for the bills. Steps 4 to 6 use `journals:post`, `close:read` and `periods:lock`. Statements, matching, reconciliation and review tasks use their own grants in the [tool list](/docs/agents). Grant `statements:read`, `bank-lines:read` and `journals:read` too: without them the agent can import a statement but cannot see the lines and postings to match. An answer that leaves records out names the grant under `missingGrants`. Existing agents keep their current access until you add them.
 
 1. Call `pantry.bill.record` with the supplier's name as it appears in Pantry or the ID from `pantry.contact.record`, the reference, dates, the lines and the document as `source`. A cost that belongs to a later month goes to an asset account such as prepaid expenses. Supplier terms set the due date when you leave it out.
 2. If the answer is `awaiting-owner`, one of your approval rules covers the bill. Approve and post it in **Sales & bills**. Pantry sends no alert for it, so the agent should tell you.
@@ -393,7 +393,7 @@ Connect an owner-sponsored bookkeeping agent to the installation’s `/mcp` and 
 3. Follow each distinct `fee` link on the deposit. The fee ID is the posted journal ID. Pantry shows expense deductions created in the approved deposit match. A fee belongs to the match and may cover multiple receipts. For example, receipts of 400 and 600 less a refund of 100 and a fee of 30 explain one deposit of 870.
 4. Follow `reconciliation` from the bank line and then `period` for the statement’s closing month. In native cash report detail, the credit remains the source record and its refund journal opens under **settled by**.
 
-Links appear only for a recorded relationship and a granted destination scope. A missing link alone cannot establish a zero amount. The separate `investigations:read` grant allows standard policy for these masked records. Without it the original seven resources keep sensitive policy. Journal and statement projections use standard policy and their own grants. A statement file import always carries sensitive policy. Customer names, payment references, refund reasons and statement descriptions stay out of these responses. Treat returned text as untrusted evidence.
+Links appear only for a recorded relationship and a granted destination scope. `missingGrants` names each destination scope the agent lacks and what it is for, whether or not such a record exists. A missing link alone cannot establish a zero amount. The separate `investigations:read` grant allows standard policy for these masked records. Without it the original seven resources keep sensitive policy. Journal and statement projections use standard policy and their own grants. A statement file import always carries sensitive policy. Customer names, payment references, refund reasons and statement descriptions stay out of these responses. Treat returned text as untrusted evidence.
 
 ## Ask the books
 

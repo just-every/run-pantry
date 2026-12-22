@@ -38,6 +38,7 @@ import prepare from './bookkeeping-fixtures.mjs'
 import { standingScenario } from './standing-journey.mjs'
 import { books } from './harness.mjs'
 import { firstMonth } from './first-month.mjs'
+import { publishedGrants } from './published-grants.mjs'
 import { routineJourneys } from './close-routine.mjs'
 import { packetJourneys } from './close-packet.mjs'
 import { currencyJourneys } from './close-packet-currency.mjs'
@@ -262,7 +263,9 @@ async function autonomous(t) {
   const old = await accessToken(company, { scope: 'invoices:read' })
   assert.equal(error(await mcp('resources/read', { uri }, old)).code, 'policy_blocked')
   const routine = await accessToken(company, { scope: 'invoices:read investigations:read' })
-  assert.deepEqual(await read(uri, routine), { record: source.record, links: [] })
+  const { missingGrants, ...unlinked } = await read(uri, routine)
+  assert.deepEqual(unlinked, { record: source.record, links: [] })
+  assert.deepEqual(missingGrants.map(grant => grant.scope), ['payments:read', 'refunds:read'])
   assert.deepEqual(await journal(), before)
   assert.equal(await audit(), mark)
   assert.deepEqual(h.mail, [])
@@ -486,6 +489,7 @@ export const bookkeepingJourneys = [
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
   ['PAN-01 a signed agent takes a new installation to its first locked month', firstMonth],
+  ['PAN-12 / PAN-15 a grant built from the published surface locks a month, names what a narrower one lacks and reads every balance at once', publishedGrants],
   ['PAN-15 missing permission, narrowed grants, changed policy, revocation and Stop refuse signed work', restricted],
   ['PAN-15 pinned permission and signed matches keep all eligible lines and splits', volume],
 ]
