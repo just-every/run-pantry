@@ -1,7 +1,7 @@
 // Intuit JSON retains provider identities, rather than matching transaction numbers.
 import { date, requireThat, text, type Data } from '../core'
 import { amount } from './report'
-import { bankRecords, collector, type Account, type Package, type Parsed, type TbRow } from './source'
+import { bankRecords, collector, leftBehind, type Account, type Package, type Parsed, type TbRow } from './source'
 import { homeCurrency } from '../../money'
 
 const TYPES: Record<string, [string, string]> = {
@@ -72,7 +72,7 @@ export function parseQboSnapshot(p: Package): Parsed {
       return { party, num: text(item.DocNumber || `Intuit ${item.Id}`, 'Transaction number', 80), date: day, due: date(item.DueDate ?? day, 'Due date'), open, original: amount(String(item.TotalAmt), 'Original total') }
     })
   }
-  bankRecords(c, p.banks, accountNames, 'QuickBooks Online')
+  bankRecords(c, p.banks, accountNames, 'QuickBooks Online', cutoverDate)
   const gl = s.GeneralLedger
   requireThat(gl?.Header?.StartPeriod === from && gl.Header.EndPeriod === cutoverDate && gl.Header.ReportBasis === 'Accrual', 'General ledger dates or basis differ from the reviewed history')
   const headers = gl.Columns?.Column ?? [], index = (name: string) => headers.findIndex((v: Data) => v.MetaData?.some((m: Data) => m.Name === 'ColKey' && m.Value === name))
@@ -86,5 +86,5 @@ export function parseQboSnapshot(p: Package): Parsed {
     add('history', `${reference ?? 'line'}:${++history}`, () => ({ account: text(r.group, 'History account', 200), date: date(day, 'History date'), type: cells[typeAt]?.value ?? '', num: cells[numberAt]?.value ?? '', name: cells[nameAt]?.value ?? '', memo: cells[memoAt]?.value ?? '', split: '', amount: money(cells[amountAt]?.value, 'History amount'), row: history }))
   }
   c.out.push({ kind: 'cutover', sourceId: cutoverDate, artifact: 'apiSnapshot', row: 0, payload: { date: cutoverDate, rows: tbRows } })
-  return { list: c.out, cutoverDate, tbRows, accountNames, extraChecks: [], notImported: [{ what: 'History as new ledger postings', count: history, why: 'History stays read-only; its financial effect is already in the opening trial balance.' }, { what: 'Attachments', count: s.Attachable.length, why: 'Original downloads and exact source placement must be completed separately in Document archives.' }] }
+  return { list: c.out, cutoverDate, tbRows, accountNames, extraChecks: [], notImported: [...leftBehind('QuickBooks', 'The records read from QuickBooks', { cutoverDate, tbRows, accountNames }), { what: 'History as new ledger postings', count: history, why: 'History stays read-only; its financial effect is already in the opening trial balance.' }, { what: 'Attachments', count: s.Attachable.length, why: 'Original downloads and exact source placement must be completed separately in Document archives.' }] }
 }

@@ -5,7 +5,7 @@
 import { date, requireThat, text, moneyText } from '../core'
 import type { Checks } from './plan'
 import { amount, asOf, exportDate, periodEnd, report as readReport, type Row } from './report'
-import { bankRecords, collector, type Account, type Left, type Package, type Parsed, type Source, type TbRow } from './source'
+import { bankRecords, collector, leftBehind, type Account, type Left, type Package, type Parsed, type Source, type TbRow } from './source'
 
 const FILES = ['accounts', 'contacts', 'trialBalance', 'invoices', 'bills', 'bankTransactions'] as const
 const LABELS: Record<string, string> = { accounts: 'Chart of accounts', contacts: 'Contacts', trialBalance: 'Trial Balance', invoices: 'Sales invoices', bills: 'Bills', bankTransactions: 'Account Transactions (bank accounts)' }
@@ -86,7 +86,8 @@ function parse(p: Package): Parsed {
   // Invoices and bills first: Xero counts a contact as a customer or supplier by the documents that name it.
   const contactRows = report(p.files.contacts.content, ['contactname'], 'Contacts')
   const known = new Set(contactRows.rows.map(r => (r.cells['contactname'] ?? '').trim().toLowerCase()))
-  const used = { customer: new Set<string>(), vendor: new Set<string>() }
+  // Someone who asked for no reminders comes in as a customer even with nothing open, or the choice would be lost.
+  const used = { customer: new Set((p.stop ?? []).map(n => String(n).trim().toLowerCase())), vendor: new Set<string>() }
   const items = (file: 'invoices' | 'bills', kind: 'invoice' | 'bill') => {
     const what = kind === 'invoice' ? 'invoices' : 'bills'
     const rep = report(p.files[file].content, ['contactname', 'invoicenumber', 'invoicedate'], LABELS[file])
@@ -135,7 +136,7 @@ function parse(p: Package): Parsed {
   }
   leave('Contacts on no invoice or bill', unused, 'Xero makes a contact a customer or supplier only once an invoice or bill names them; add them in Pantry when you first need them.')
 
-  bankRecords(c, p.banks, accountNames, 'Xero')
+  bankRecords(c, p.banks, accountNames, 'Xero', cutoverDate)
 
   // Account Transactions: per account, an opening balance, its lines, and a closing balance that must meet the trial balance.
   const at = report(p.files.bankTransactions.content, ['date', 'debit', 'credit'], 'Account Transactions')
@@ -171,6 +172,7 @@ function parse(p: Package): Parsed {
         : `Opening ${moneyText(f.opening)} + ${f.lines} ${f.lines === 1 ? 'line' : 'lines'} ${moneyText(f.moves)} = ${moneyText(reaches)}${f.closing === null ? '' : `; closing ${moneyText(f.closing)}`}; trial balance ${moneyText(book)}` })
   }
   leave('Bank transactions as ledger entries', history, 'They come in as read-only history lines for reference; the trial balance carries their effect, so posting them again would count them twice.')
+  left.push(...leftBehind('Xero', 'These six exports', { cutoverDate, tbRows, accountNames }))
   left.push({ what: 'Attachments', count: 0, why: 'Xero’s exports carry none. After importing, connect Xero to bring over the files on open invoices and bills.' })
 
   c.out.push({ kind: 'cutover', sourceId: cutoverDate, payload: { date: cutoverDate, rows: tbRows }, artifact: 'trialBalance', row: 0 })

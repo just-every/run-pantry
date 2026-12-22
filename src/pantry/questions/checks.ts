@@ -7,6 +7,7 @@ import { addDays, daysBetween, longDay, monthBounds, moneyText, type Data } from
 import { all, one } from '../db'
 import { payeeKey } from '../rules'
 import { missingReceipts } from '../receipts/attachments'
+import { bankDay } from '../cutover/opening-bank'
 
 export type Action =
   | { type: 'category'; accountId: string }
@@ -105,9 +106,9 @@ const OPEN_LINES = `SELECT l.*, b.name AS bank_name, b.account_id AS ledger_acco
 
 /** Payments and entries already in the books that this line could be: same account and amount, within ten days. */
 async function recorded(c: Ctx, line: Data): Promise<Choice[]> {
-  const rows = await all(c.db, `SELECT l.id, e.entry_date, e.memo FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
-    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND l.account_id = ? AND l.debit_cents - l.credit_cents = ? AND e.entry_date BETWEEN ? AND ?
-      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) ORDER BY abs(julianday(e.entry_date) - julianday(?)) LIMIT 2`,
+  const rows = await all(c.db, `SELECT l.id, ${bankDay} AS entry_date, CASE WHEN e.source_kind = 'opening' THEN COALESCE(NULLIF(l.memo, ''), e.memo) ELSE e.memo END AS memo FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
+    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND l.account_id = ? AND l.debit_cents - l.credit_cents = ? AND ${bankDay} BETWEEN ? AND ?
+      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) ORDER BY abs(julianday(${bankDay}) - julianday(?)) LIMIT 2`,
     line.ledger_account_id, line.amount_cents, addDays(line.posted_date, -10), addDays(line.posted_date, 10), line.posted_date)
   return rows.map(r => ({ id: `posting:${r.id}`, label: `${r.memo}, recorded ${shortDay(r.entry_date)}`, effect: 'Matches it to what you already recorded; nothing new is posted.', action: { type: 'posting', journalLineId: r.id } }))
 }
@@ -257,12 +258,12 @@ async function balances(c: Ctx): Promise<Issue[]> {
     const st = await one(c.db, 'SELECT * FROM pt_statements WHERE bank_account_id = ? ORDER BY end_date DESC, imported_at DESC LIMIT 1', bank.id)
     if (!st || lockedOn(c, st.end_date)) continue
     const opening = Number((await one(c.db, `SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS n FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
-      WHERE e.status = 'posted' AND l.account_id = ? AND e.entry_date <= ?`, bank.account_id, bank.opening_date))?.n ?? 0)
+      WHERE e.status = 'posted' AND l.account_id = ? AND ${bankDay} <= ?`, bank.account_id, bank.opening_date))?.n ?? 0)
     const moved = Number((await one(c.db, 'SELECT COALESCE(SUM(amount_cents), 0) AS n FROM pt_bank_lines WHERE bank_account_id = ? AND removed_at IS NULL AND posted_date > ? AND posted_date <= ?', bank.id, bank.opening_date, st.end_date))?.n ?? 0)
     const gap = st.closing_cents - (opening + moved)
     if (gap === 0) continue
     const books = Number((await one(c.db, `SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS n FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
-      WHERE e.status = 'posted' AND l.account_id = ? AND e.entry_date <= ?`, bank.account_id, st.end_date))?.n ?? 0)
+      WHERE e.status = 'posted' AND l.account_id = ? AND ${bankDay} <= ?`, bank.account_id, st.end_date))?.n ?? 0)
     out.push({
       kind: 'balance-mismatch', fingerprint: `balance:${bank.id}:${st.id}:${gap}`, subjectKind: 'statement', subjectId: st.id, period: st.end_date.slice(0, 7), recordDate: st.end_date, amount: gap,
       title: `${bank.name} is ${moneyText(Math.abs(gap))} ${gap > 0 ? 'over' : 'under'} the books`,

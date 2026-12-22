@@ -1,4 +1,6 @@
 import { monthEndWeek } from './month-end-week.mjs'
+import { moveInExports, moveInHolds } from './move-in-guards.mjs'
+import { moveInWeek } from './move-in-week.mjs'
 import { projectionBills, projectionCloses, projectionCutover, projectionUnsupported } from './mcp-projection-dates.mjs'
 import { projectionScope, projectionDecisions, projectionErasure } from './mcp-projection-authority.mjs'
 import { projectionJourney, projectionReversals, projectionCoverage } from './mcp-cash-projection.mjs'
@@ -130,6 +132,15 @@ async function autonomous(t) {
   }
   const invoice = await issue('1000')
   const receipt = { invoiceId: invoice.id, date: '2026-11-02', amount: '400', bankAccountId: bank.id, reference: 'Private receipt', idempotency_key: 'receipt' }
+  // Money is recorded only from a call the agent got right. Each refusal names
+  // the argument, writes nothing and leaves the key for the corrected call.
+  const untouched = await audit()
+  const invented = error(await call('pantry.receipt.record', { ...receipt, emailCustomer: true }))
+  assert.deepEqual([invented.code, invented.arguments], ['undeclared_arguments', ['emailCustomer']])
+  const nested = error(await call('pantry.journal.record', { date: '2026-11-02', memo: 'Synthetic fee', idempotency_key: 'nested',
+    lines: [{ accountId: acct['6400'], debit: 12 }, { accountId: acct['1000'], credit: '12.00' }] }))
+  assert.deepEqual([nested.code, nested.field, nested.problems.length], ['invalid_arguments', 'lines[0].debit', 1])
+  assert.equal(await audit(), untouched)
   const paid = await run('receipt.record', receipt)
   const balance = await run('receipt.record', { ...receipt, date: '2026-11-04', amount: '600', idempotency_key: 'remainder' })
   const credit = await issue('100', invoice.id)
@@ -431,6 +442,9 @@ export const bookkeepingJourneys = [
   ['PAN-15 owner reads signed USD commitments across review, restart and period lock', t => commitmentDisplay(t, 'USD')],
   ['PAN-15 owner reads CAD commitments and unverifiable history before deciding', t => commitmentDisplay(t, 'CAD')],
   ['PAN-13 signed bookkeeper keeps the last week of a month, names what stops the close and locks it once answered', monthEndWeek],
+  ['PAN-16 signed bookkeeper moves a company out of QuickBooks Online and keeps its first week, each item once', moveInWeek],
+  ['PAN-16 a move refuses exports of another day, a second import and a bank balance that would be dropped', moveInExports],
+  ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
   ['PAN-01 a signed agent takes a new installation to its first locked month', firstMonth],

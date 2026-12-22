@@ -168,7 +168,7 @@ on a hosted backup. A database-only dump leaves object storage behind.
   Keep secrets in server-only modules. Preserve posting approvals, period locks,
   payment and messaging consent, and archive credential exclusions.
 - Preserve applied migrations under `migrations/core/`. Use the signed-in
-  move-in path at `/app/import` and reconcile records before posting. Stop writes
+  move-in path at `/app/move-in` and reconcile records before posting. Stop writes
   and follow [the backup guide](docs/backup.md) before updating or restoring.
 - For recurring updates, monitoring and backups, follow [Manage on schedule](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/manage-on-schedule/SKILL.md).
   Use [Operate](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/operate/SKILL.md) to check the paired Business's access through `app.access`.

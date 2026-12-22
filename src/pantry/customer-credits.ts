@@ -9,9 +9,10 @@ import { withdrawalStatements } from './early-payment'
 import type { Command } from './context'
 
 const apply: Command = { need: 'record', async run(c, b) {
-  requireThat(c.actor.kind === 'person' && ['owner', 'accountant', 'bookkeeper'].includes(c.actor.role), 'A financial team member applies customer credits', 403)
+  requireThat(c.actor.kind === 'person' ? ['owner', 'accountant', 'bookkeeper'].includes(c.actor.role) : c.actor.kind === 'agent' && 'delegated' in c.actor, 'A financial team member applies customer credits', 403)
   const credit = await invoice(c.db, text(b.creditId, 'Customer credit'))
   requireThat(credit.kind === 'credit' && credit.status === 'issued' && !credit.early_reversal_id, 'Choose an issued credit that has not been reversed', 409)
+  requireThat(!credit.opening || await one(c.db, "SELECT 1 FROM pt_cutovers WHERE status = 'accepted'"), 'This credit opens when the move is signed off; apply it after that', 409)
   const day = date(b.date, 'Application date')
   requireThat(day >= credit.issue_date, 'Apply a credit on or after its date')
   await assertOpen(c.db, day)

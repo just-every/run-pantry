@@ -66,7 +66,13 @@ In QuickBooks Online, run each report for the cutover date, export it, and save 
 4. Trial Balance, as of the cutover date
 5. Open Invoices, as of the cutover date, grouped by customer
 6. Unpaid Bills, as of the cutover date, grouped by vendor
-7. General Ledger, for the history you want kept, grouped by account
+7. General Ledger, for the history you want kept, grouped by account. This one is optional
+
+Include inactive accounts in the Account List. A balance on an account that is not in the list is refused.
+
+Upload the files as QuickBooks wrote them. Pantry also brings in each contact's phone, address, extra emails and terms when the lists show them. Credit memos, payments not yet applied and vendor credits arrive as credits. An invoice or bill with no number, or a number used twice, comes in under a distinct number that the preview lists.
+
+Open Invoices and Unpaid Bills must be run as of the same date as the Trial Balance. A report as of another date is refused.
 
 ## From Xero: six exports
 
@@ -79,11 +85,24 @@ Export these from Xero on the cutover date, before you record anything dated lat
 5. **Bills**: Purchases → Bills → All → Export.
 6. **Account Transactions**: Reports → Account Transactions, with your bank accounts selected, from the start of the month to the cutover date.
 
-Pantry brings in the invoices and bills that were awaiting payment on the cutover date, at the amount still due. The others stay in Xero, and the preview counts each kind and says why: paid, draft, voided, dated after the cutover date, or a credit note already used. A contact becomes a customer or a vendor in Pantry the way Xero decides: by the invoices and bills that name it. A contact on neither is listed, so you can add it when you need it. The bank lines come in as read-only history. Pantry checks that each bank account's opening balance plus its lines reaches the trial balance.
+Pantry brings in the invoices and bills that were awaiting payment on the cutover date, at the amount still due. The others stay in Xero, and the preview counts each kind and says why: paid, draft, voided, dated after the cutover date, or a credit note already used. A contact becomes a customer or a vendor in Pantry the way Xero decides: by the invoices and bills that name it. A contact on neither is counted, so you can add it when you need it, unless you name it as a customer who wants no reminders. A credit note with credit left must be applied or refunded in Xero first. The bank lines come in as read-only history. Pantry checks that each bank account's opening balance plus its lines reaches the trial balance.
+
+## What stays with the old product
+
+Whichever product you leave, its exports do not carry these. The preview lists them too.
+
+- **Recurring items, reminders and automatic payments.** Turn them off in the old product before the switch, or a customer may be billed or chased twice. Set the recurring ones up again in Pantry before their next date.
+- **Who wants no reminders.** Ask before you import. Type those customers' names, one per line, and Pantry keeps automatic reminders and payment receipts off for them.
+- **Sales tax before the switch.** It arrives as one balance. File that period from the old product's sales tax report, then record the payment against the sales tax account. Pantry's own report starts the day after, and never includes tax inside the open invoices that came in.
+- **1099 totals before the switch.** Pantry counts the contractor payments recorded here. Add the earlier part of the year from the old product.
 
 ## Bank balances
 
-For each bank account on the trial balance you also need its bank, its last four digits and its reconciled statement balance at the cutover date, which must equal the trial balance.
+For each bank account on the trial balance, and any at zero with items still to clear, you also need its bank, its last four digits, and the date and balance of its last reconciled statement.
+
+If that statement ends before the cutover date, or a check has not cleared, paste the difference under **Not on that statement yet**: every payment and deposit the old books hold up to the cutover date that no reconciled statement shows. The reconciliation report lists them. The statement balance plus those items must equal the trial balance.
+
+Each item then waits in Pantry under its own date and description. Import the next bank statement from the day after the reconciled one and match its lines to those items. Nothing is posted twice.
 
 ## Preview first
 
@@ -91,7 +110,7 @@ Add the files and the bank details and choose **Preview (dry run)**. Nothing is 
 
 - how many accounts, contacts and open items come across;
 - every refused row, with its file, row and reason;
-- the **Tie-outs**: the trial balance balances, open invoices equal receivables, unpaid bills equal payables, each bank balance equals its statement, and there is one control account of each kind;
+- the **Tie-outs**: the trial balance balances, open invoices equal receivables, unpaid bills equal payables, each bank balance equals its statement plus the items not on it yet, and there is one control account of each kind;
 - **What will not come in, and why**.
 
 If receivables differ from Xero's trial balance, an invoice was probably paid after the cutover date: Xero's export shows it as paid. Export again before recording later payments, or choose a later cutover date.
@@ -100,7 +119,9 @@ If receivables differ from Xero's trial balance, an invoice was probably paid af
 
 When every tie-out shows **All match** and no row is refused, choose **Import as staged records**. Pantry needs empty books for this.
 
-The import writes the accounts, contacts, bank accounts, open items and the opening balances as a draft entry, and keeps the history read-only. Nothing posts yet. The page keeps what came in and what did not.
+The import writes the accounts, contacts, bank accounts, open items and the opening balances as a draft entry, and keeps the history read-only. Nothing posts yet. The page keeps what came in and what did not. A large import runs in steps. If it is interrupted, choose **Continue import** or undo it. No other import can start until then, and one that is part-way in or out cannot be signed off.
+
+A signed agent can preview, stage, continue, undo and inspect this import. See [Move a company in](/docs/agents#move-a-company-in). Sign-off stays with a person who did not run it.
 
 While nothing has been posted or edited, someone with the post grant can choose **Undo import** to remove staged records and attachments carried directly from Xero. Independently reviewed archive originals remain in Pantry and return to the placement queue when their transaction is removed.
 
@@ -124,6 +145,8 @@ Review a separate attachment download in **Document archive originals**. Files w
 ## Accountant sign-off
 
 Sign-off is by someone with the post grant who did not run the import, or by the owner. They choose **Accountant sign-off**. Pantry re-checks the tie-outs, records the approval and posts the opening balances, so Pantry's trial balance at the cutover date is the old system's, account by account. From then on, corrections are entries, never undo.
+
+Credits that came in can be applied after sign-off, in **Sales & bills** or by a signed agent with `pantry.credit.apply`. Applying one moves no money and cannot be taken back. Pantry's refund steps need the sale behind a credit, so a moved credit cannot be refunded there: ask your accountant for the entry.
 
 Keep your old system and its archive until your accountant accepts your first close in Pantry.
 

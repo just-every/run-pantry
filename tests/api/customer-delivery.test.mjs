@@ -22,6 +22,11 @@ test('INVOICE-009 customer payment offerings are enforced at hosted checkout; in
       sessions.set(id, { id, status: 'open', payment_intent: null, body })
       return Response.json({ id, url: `https://checkout.stripe.com/c/pay/${id}` })
     }
+    if (request.method === 'POST' && url.pathname.endsWith('/expire')) {
+      const ending = sessions.get(url.pathname.split('/').at(-2))
+      ending.status = 'expired'
+      return Response.json({ id: ending.id, status: ending.status, payment_intent: null })
+    }
     const id = url.pathname.split('/').at(-1)
     if (request.method === 'GET' && sessions.has(id)) {
       const { body, ...session } = sessions.get(id)

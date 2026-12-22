@@ -449,6 +449,13 @@ test('PAY-001 customers pay by card or ACH from the invoice link through the bus
       const s = sessions.get(session[1])
       return Response.json({ id: session[1], object: 'checkout.session', status: s.status, payment_intent: s.pi })
     }
+    const ended = url.pathname.match(/^\/v1\/checkout\/sessions\/(cs_test_\d+)\/expire$/)
+    if (request.method === 'POST' && ended) {
+      const s = sessions.get(ended[1])
+      assert.equal(s.status, 'open', 'Stripe refuses to expire a finished session')
+      s.status = 'expired'
+      return Response.json({ id: ended[1], object: 'checkout.session', status: s.status, payment_intent: null })
+    }
     throw new Error(`unexpected Stripe call ${request.method} ${url.pathname}`)
   }
   const h = await harness({ outbound, clock: '2026-10-31T12:00:00Z' }); t.after(() => h.close())
@@ -514,6 +521,18 @@ test('PAY-001 customers pay by card or ACH from the invoice link through the bus
   assert.deepEqual(alerts.map(a => [a.kind, a.reference, a.amount]).sort(), [
     ['payment-received', 'pi_ach', 90000], ['payment-received', 'pi_card', 240000],
   ])
+
+  // Pressing Pay again ends the earlier card page, so only one can take the money; once that one is paid, no other opens.
+  const twice = await issue('Cedar Studio', '2026-10-01', '2026-10-31', '240.00')
+  await h.command('invoice.send', { id: twice.id }); const twicePage = linkIn(h.mail.at(-1))
+  const press = () => h.send(twicePage + '/pay', undefined, { headers: { 'content-type': 'application/x-www-form-urlencoded' }, raw: 'method=card' })
+  const open = () => [...sessions].filter(([, s]) => s.status === 'open').map(([id]) => id)
+  assert.equal((await press()).status, 303); assert.equal((await press()).status, 303)
+  assert.deepEqual(open(), ['cs_test_4'], 'only the latest card page can still take money')
+  Object.assign(sessions.get('cs_test_4'), { status: 'complete', pi: { id: 'pi_twice', status: 'succeeded', amount_received: 24000, latest_charge: { id: 'ch_3', balance_transaction: { id: 'txn_3', amount: 24000, currency: 'usd', fee: 726, exchange_rate: null } } } })
+  const third = await press()
+  assert.equal(third.status, 409); assert.match(third.value, /already paid/)
+  assert.deepEqual([open(), (await invoiceOf(h, twice.id)).open_cents], [[], 0])
 
   // RER Managed has no route out to Stripe yet: the customer is told how to pay, and connecting is refused.
   const m = await harness({ bindings: { RER_INSTALLATION_ID: 'inst_test', RER_MANAGEMENT_ORIGIN: 'https://manage.runeditrun.example' } }); t.after(() => m.close())

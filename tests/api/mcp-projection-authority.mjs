@@ -1,4 +1,4 @@
-import { changedConsent, incompleteFacts, replacedPolicy, revokedApproval } from './agent-outcomes.mjs'
+import { changedConsent, incompleteFacts, noticed, replacedPolicy, revokedApproval } from './agent-outcomes.mjs'
 import { measured, revocable } from './agent-evidence.mjs'
 import { withheld } from './agent-wire.mjs'
 import assert from 'node:assert/strict'
@@ -61,7 +61,7 @@ export async function projectionScope(t) {
   const small = { id: 'small', class: 'standard', max: 3, do: 'autonomous' }
   const block = { id: 'block', class: '*', do: 'blocked' }
   await adopt({ ...autonomousPolicy(), rules: [block, small] })
-  const over = await call({ ...args, limit: 1, measure: 1, count: 1 })
+  const over = noticed(await call({ ...args, limit: 1, measure: 1, count: 1 }), 'limit', 'measure', 'count')
   refused(over, 'policy_blocked')
   await measured(h, over, 'block', 'blocked', 4, incompleteFacts)
   assert.equal(await usage(h), 0)
@@ -70,8 +70,9 @@ export async function projectionScope(t) {
   assert.equal(within.value.result.structuredContent.firstShortfallClosing, -5025)
   await adopt({ ...autonomousPolicy(), rules: [block, { ...small, max: 4 }] })
   const allowed = await call()
-  const full = await mcp('tools/call', { name, arguments: { ...args, threshold: '1000', includePayroll: true,
-    whatIf: [{ date: args.asOf, label: 'Private scenario', amount: '900' }], bankAccountId: bank.id, includeRows: true } })
+  const full = noticed(await mcp('tools/call', { name, arguments: { ...args, threshold: '1000', includePayroll: true,
+    whatIf: [{ date: args.asOf, label: 'Private scenario', amount: '900' }], bankAccountId: bank.id, includeRows: true } }),
+    'threshold', 'includePayroll', 'whatIf', 'bankAccountId', 'includeRows')
   assert.equal(allowed.value.result.structuredContent.firstShortfallClosing, -5025)
   assert.deepEqual(full.value.result.structuredContent, allowed.value.result.structuredContent)
   assert.equal(await usage(h), 3)
@@ -212,16 +213,16 @@ export async function projectionErasure(t) {
   const input = { ...args, whatIf: [{ date: args.asOf, label: 'Private purchase', amount: '300' }], invoiceId: invoice.id }
   const original = await call(input)
   clean(original.value)
-  const summary = original.value.result.structuredContent
+  const summary = noticed(original, 'whatIf', 'invoiceId').value.result.structuredContent
   assert.equal(summary.closing, -1999)
   await adopt(approvalPolicy())
   const approved = await call(input)
-  refused(approved, 'approval_required')
+  refused(noticed(approved, 'whatIf', 'invoiceId'), 'approval_required')
   assert.equal((await decide(h, approved, 'approve')).state, 'executed')
   const replay = () => call(args, grant, approved.value.result.requestState)
   assert.deepEqual((await replay()).value.result.structuredContent, summary)
   const pending = await call(input)
-  refused(pending, 'approval_required')
+  refused(noticed(pending, 'whatIf', 'invoiceId'), 'approval_required')
   await stored()
   await eraseBuyer(h, records)
   await h.restart()

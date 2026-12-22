@@ -48,6 +48,7 @@ export async function prepareVendorCredit(c: Context, b: Data) {
 export async function prepareVendorCreditAllocation(c: Context, b: Data) {
   const credit = await one(c.db, 'SELECT * FROM pt_vendor_credits WHERE id = ?', text(b.creditId, 'Vendor credit'))
   requireThat(credit, 'Vendor credit not found', 404)
+  requireThat(await one(c.db, "SELECT 1 FROM pt_journal_entries WHERE id = ? AND status = 'posted'", credit.journal_id), 'This credit opens when the move is signed off; apply it after that', 409)
   const day = date(b.date ?? credit.credit_date, 'Allocation date')
   requireThat(day >= credit.credit_date, 'Apply a credit on or after its date')
   await assertOpen(c.db, day)

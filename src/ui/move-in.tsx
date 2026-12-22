@@ -12,10 +12,10 @@ import { XeroAttachments } from './move-in-xero'
 import { MoveInQboRules } from './move-in-qbo-rules'
 import { Portability } from './portability'
 
-type Bank = { account: string; institution: string; last4: string; statementBalance: string }
+type Bank = { account: string; institution: string; last4: string; statementBalance: string; statementDate: string; outstanding: string }
 const moveInName = (key: string) => key === 'spreadsheet' ? 'Spreadsheet' : sourceName(key)
 const countLabel = (key: string) => key === 'items' ? 'Items' : COUNT_LABEL[key]
-const blank = (): Bank => ({ account: '', institution: '', last4: '', statementBalance: '' })
+const blank = (): Bank => ({ account: '', institution: '', last4: '', statementBalance: '', statementDate: '', outstanding: '' })
 
 /** What came in (or will), and what did not, each with why. */
 function Outcome({ counts, left }: { counts: D; left: D[] }) {
@@ -32,6 +32,7 @@ function Outcome({ counts, left }: { counts: D; left: D[] }) {
 export function MoveIn() {
   const shared = useShared(), who = useWho(), status = useView<D>('move-in'), inputs = useRef<Record<string, HTMLInputElement | null>>({})
   const [source, setSource] = useState<SourceKey | 'spreadsheet'>('quickbooks-online')
+  const [stop, setStop] = useState('')
   const [banks, setBanks] = useState<Bank[]>([blank()])
   const [preview, setPreview] = useState<D | null>(null), [pkg, setPkg] = useState<D | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => { if (status.data?.jobs.some((j: D) => j.source === 'spreadsheet' && ['queued', 'applying', 'failed', 'undoing'].includes(j.state))) setSource('spreadsheet') }, [status.data])
@@ -40,16 +41,20 @@ export function MoveIn() {
     const files: D = {}
     for (const [key, label] of kit.files) {
       const file = inputs.current[`${source}-${key}`]?.files?.[0]
+      if (!file && key === 'generalLedger') continue
       if (!file) throw new Error(`Choose the ${label} export`)
       files[key] = await uploadSpreadsheet(file)
     }
-    return { source, files, banks: banks.filter(b => b.account) }
+    return { source, files, banks: banks.filter(b => b.account), stop: stop.split('\n').map(s => s.trim()).filter(Boolean) }
   }
   const run = async (f: () => Promise<void>) => { setBusy(true); setError(''); try { await f() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
   const refresh = async () => { await status.reload(); await shared.reload() }
   const staged = status.data?.cutovers.find((c: D) => c.status === 'staged'), accepted = status.data?.cutovers.find((c: D) => c.status === 'accepted')
   const cut = accepted ?? staged
   const job = status.data?.jobs.find((j: D) => j.state === 'completed')
+  const unfinished = status.data?.jobs.find((j: D) => j.source !== 'spreadsheet' && ['queued', 'applying', 'failed', 'undoing', 'rolling_back'].includes(j.state))
+  // Each request moves about a hundred records; keep going until the import is whole.
+  const advance = async (command_: string, next: D) => { while (['queued', 'applying', 'undoing', 'rolling_back'].includes(next.state)) next = (await command(command_, { jobId: next.id })).job; await refresh() }
   const report = job && status.data?.reports.find((r: D) => r.jobId === job.id)
   const bank = (i: number, key: keyof Bank) => (e: any) => setBanks(bs => bs.map((x, j) => j === i ? { ...x, [key]: e.target.value } : x))
   return <>
@@ -60,7 +65,7 @@ export function MoveIn() {
         <p>The opening entry is a draft. Signing off checks again that open invoices equal receivables, unpaid bills equal payables and each bank balance equals its statement, then posts it.</p>
         <div className="row-actions">
           {shared.state.actor.can.post ? <Action tone="primary" run={async () => { await command('move-in.accept', { id: staged.id, revision: staged.revision }); await refresh() }}>Accountant sign-off</Action> : <span className="hint">Sign-off needs the posting grant.</span>}
-          {job && shared.state.actor.can.post && <Action tone="danger" run={async () => { let result = await command('move-in.undo', { jobId: job.id }); while (result.job.state === 'undoing') result = await command('move-in.undo', { jobId: job.id }); setPreview(null); await refresh() }}>Undo import</Action>}
+          {job && shared.state.actor.can.post && <Action tone="danger" run={async () => { await advance('move-in.undo', { id: job.id, state: 'undoing' }); setPreview(null) }}>Undo import</Action>}
         </div></>}
       <p className="hint">{status.data.history} history lines kept read-only for reference.</p>
     </Card>}
@@ -75,18 +80,28 @@ export function MoveIn() {
           <div className="grid-form">{kit.files.map(([key, label, hint]) => <div className="field" key={`${source}-${key}`}><label htmlFor={`${source}-${key}`}>{label}</label><input id={`${source}-${key}`} type="file" accept=".csv,.xlsx" ref={el => { inputs.current[`${source}-${key}`] = el }} /><small className="hint">{hint}</small></div>)}</div>
         </Card>
         <Card title="2. Bank accounts at cutover">
-          <p className="hint">For each bank account on the trial balance, enter the reconciled statement balance on the cutover date. It must equal the trial balance.</p>
+          <p className="hint">For each bank account on the trial balance, enter the balance of its last reconciled statement. If the books hold checks or deposits that statement does not show, give its date and list them from the reconciliation report. The balance plus that list must equal the trial balance.</p>
           {banks.map((b, i) => <div className="grid-form line" key={i}>
             <Field label={kit.bankName} name={`b-account-${i}`} value={b.account} onChange={bank(i, 'account')} />
             <Field label="Bank" name={`b-inst-${i}`} value={b.institution} onChange={bank(i, 'institution')} />
             <Field label="Last four digits" name={`b-last4-${i}`} value={b.last4} inputMode="numeric" onChange={bank(i, 'last4')} />
             <Field label="Reconciled statement balance" name={`b-bal-${i}`} value={b.statementBalance} inputMode="decimal" onChange={bank(i, 'statementBalance')} />
+            <Field label="Statement date" name={`b-date-${i}`} type="date" value={b.statementDate} hint="Leave empty if the statement ends on the cutover date." onChange={bank(i, 'statementDate')} />
+            <Field label="Not on that statement yet" name={`b-out-${i}`} value={b.outstanding} type="textarea" hint="One per line: date, description, amount. Money out is negative." onChange={bank(i, 'outstanding')} />
           </div>)}
           <button type="button" className="btn btn-secondary" onClick={() => setBanks(bs => [...bs, blank()])}>Add bank account</button>
+          <Field label="Customers who asked for no reminders" name="stop" value={stop} type="textarea" hint="One name per line, as in the customer list. The exports do not carry this." onChange={(e: any) => setStop(e.target.value)} />
           <div className="form-end"><button type="button" className="btn btn-primary" disabled={busy} onClick={() => run(async () => { const p = await read(); setPkg(p); setPreview(await command('move-in.preview', p)) })}>{busy ? 'Checking…' : 'Preview (dry run)'}</button>{error && !preview && <p role="alert" className="error">{error}</p>}</div>
         </Card>
       </div>
     </>}
+    {unfinished && <Card title="Import not finished" actions={<Chip tone="warn">{unfinished.checkpoint} of {unfinished.total}</Chip>}>
+      <p>{['undoing', 'rolling_back'].includes(unfinished.state) ? 'The import is partly removed.' : 'Some records are in and the rest are waiting. Nothing is posted.'}</p>
+      <div className="row-actions">
+        {!['undoing', 'rolling_back'].includes(unfinished.state) && shared.state.actor.can.record && <Action tone="primary" run={() => advance('move-in.continue', { ...unfinished, state: 'applying' })}>Continue import</Action>}
+        {shared.state.actor.can.post && <Action tone="danger" run={() => advance('move-in.undo', { ...unfinished, state: 'undoing' })}>Undo import</Action>}
+      </div>
+    </Card>}
     {preview && !cut && <>
       <Card title={`Import summary — ${moveInName(preview.source)}, cutover ${preview.cutoverDate}`}>
         <div className="counts">{Object.entries(preview.counts).map(([k, v]: [string, any]) => <div key={k} className="count"><strong>{v.accepted}</strong><span>{countLabel(k)}</span>{v.refused ? <Chip tone="bad">{v.refused} refused</Chip> : <Chip tone="good">ready</Chip>}</div>)}</div>
@@ -104,7 +119,7 @@ export function MoveIn() {
       </Card>
       <div className="callout callout-warn"><Icon name="alert" /><div><strong>Missing source documents</strong><span>{preview.missingDocuments}</span></div></div>
       <div className="row-actions">
-        <button type="button" className="btn btn-primary" disabled={busy || !preview.checks.every((c: D) => c.ok) || preview.refused.length > 0 || !shared.state.actor.can.record} onClick={() => run(async () => { await command('move-in.commit', { ...pkg, fingerprint: preview.fingerprint }); await refresh() })}>Import as staged records</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !preview.checks.every((c: D) => c.ok) || preview.refused.length > 0 || !shared.state.actor.can.record} onClick={() => run(async () => { const { job } = await command('move-in.commit', { ...pkg, fingerprint: preview.fingerprint }); setPreview(null); try { await advance('move-in.continue', job) } finally { await refresh() } })}>Import as staged records</button>
         <Details facts={{ fingerprint: preview.fingerprint, ...Object.fromEntries(Object.entries(preview.files).map(([k, f]: [string, any]) => [f.label, `${f.name}, ${f.bytes} bytes`])) }} code={['fingerprint']} />
       </div>
       {error && <p role="alert" className="error">{error}</p>}

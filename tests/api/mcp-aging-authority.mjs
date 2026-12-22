@@ -1,4 +1,4 @@
-import { incompleteFacts, revokedApproval, changedConsent, replacedPolicy } from './agent-outcomes.mjs'
+import { incompleteFacts, noticed, revokedApproval, changedConsent, replacedPolicy } from './agent-outcomes.mjs'
 import { measured } from './agent-evidence.mjs'
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
@@ -44,8 +44,8 @@ export async function agingAuthority(t) {
   const second = await issue('2026-09-14', args.asOf, '20')
   const granted = await call(args)
   assert.equal(granted.value.result.structuredContent.openTotal, 3500)
-  assert.deepEqual((await mcp('tools/call', { name, arguments: { ...args, basis: 'cash', measure: 0,
-    includeContacts: true, includeJournals: true } })).value.result.structuredContent, granted.value.result.structuredContent)
+  assert.deepEqual(noticed(await mcp('tools/call', { name, arguments: { ...args, basis: 'cash', measure: 0,
+    includeContacts: true, includeJournals: true } }), 'basis', 'measure', 'includeContacts', 'includeJournals').value.result.structuredContent, granted.value.result.structuredContent)
   await adopt({ ...autonomousPolicy(), rules: [...autonomousPolicy().rules,
     { id: 'sensitive', class: 'sensitive', do: 'blocked' }] })
   const combined = await accessToken(company, { scope: scope + ' invoices:read' })
@@ -53,7 +53,7 @@ export async function agingAuthority(t) {
   refused(await mcp('resources/read', { uri: 'pantry://invoice/' + first.id }, combined), 'policy_blocked')
   const block = { id: 'block', class: 'standard', do: 'blocked' }
   await adopt({ ...autonomousPolicy(), rules: [block, { id: 'small', class: 'standard', max: 2, do: 'autonomous' }] })
-  const over = await call({ ...args, count: 1, measure: 1 })
+  const over = noticed(await call({ ...args, count: 1, measure: 1 }), 'count', 'measure')
   refused(over, 'policy_blocked')
   await measured(h, over, 'block', 'blocked', 3, incompleteFacts)
   const within = await call({ asOf: '2026-09-13' })

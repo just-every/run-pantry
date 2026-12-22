@@ -49,7 +49,7 @@ export function closingTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       name: 'close.routine', scope: 'close:routine', clause: 'AGENT-005', title: 'Record one supported month check',
       description: 'Inspect with close:read, close:task and journals:read. Verify the routine finding, cite a current entry and include the exact evidence and revision. No judgment, approval or lock.',
-      // Keep the finding closed even though the door ignores extra envelope fields.
+      // One closed object: the finding is recorded exactly as cited.
       input: schema({ check: schema({ period: month, id, revision: id, evidence: id, entryId: id, note: reason }) }),
       command: recordRoutine, authorized: routineScopes, receipt: row => row,
       async inspect(db, b) {

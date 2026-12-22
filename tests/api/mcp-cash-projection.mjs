@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { accessToken } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { noticed } from './agent-outcomes.mjs'
 import { businessInstallation } from './business-installation.mjs'
 import { decision, error } from './mcp-receivables.mjs'
 
@@ -229,7 +230,7 @@ export async function projectionCoverage(t) {
   assert.equal(native.weeks[1].items.find(i => i.kind === 'payroll').amount, -110000)
   const count = requests, before = await activity(h)
   assert.ok(count > 0)
-  const after = await call({ ...args, includePayroll: true })
+  const after = noticed(await call({ ...args, includePayroll: true }), 'includePayroll')
   assert.equal(requests, count)
   assert.deepEqual(after.value.result.structuredContent, baseline.value.result.structuredContent)
   assert.deepEqual(decision(after).classes, decision(baseline).classes)
