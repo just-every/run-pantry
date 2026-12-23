@@ -194,5 +194,26 @@ export async function paymentEventsJourney(t, factory) {
   refund.status = 'succeeded'
   const settled = await h.command('stripe.events-compare', {})
   assert.deepEqual([settled.runs.filter(r => r.status !== 'complete'), settled.held], [[], []])
+
+  // A refund somebody recorded may be the one Stripe tells of. The owner says so, and until then the invoice stays as it is.
+  const byHand = async (item, amount) => {
+    const lines = [{ description: 'Returned design work', quantity: '1', rate: amount, accountId: acct['4000'], taxCode: 'exempt' }]
+    const draft = await h.command('invoice.save-draft', { kind: 'credit', creditFor: item.invoice.id, customerId: customer.id, issueDate: '2026-10-20', dueDate: '2026-10-20', lines })
+    await h.command('invoice.approve', { id: draft.id, revision: draft.revision }); await h.command('invoice.issue', { id: draft.id })
+    const prepared = await h.command('customer-refund.prepare', { sourceKind: 'credit', sourceId: draft.id, bankAccountId: balance.id, method: 'recorded', amount, date: '2026-10-20', reason: 'Returned in the Stripe dashboard' })
+    await h.command('customer-refund.approve', { id: prepared.id, revision: prepared.revision }); await h.command('customer-refund.post', { id: prepared.id })
+    const told = { ...refund, id: `re_events_told_${amount}`, charge: `ch_events_${item.suffix}`, payment_intent: item.session.payment_intent.id, amount: Number(amount) * 100, balance_transaction: `txn_events_told_${amount}` }
+    refunds.set(told.id, told); balances.set(told.balance_transaction, { id: told.balance_transaction, amount: -told.amount, net: -told.amount, fee: 0, currency: 'usd', created: epoch })
+    await deliver(event(`evt_events_told_${amount}`, 'refund.created', { id: told.id, object: 'refund' }), 409)
+    assert.equal(at((await h.view('stripe/events')).held, e => e.object_id === told.id).asks, true)
+    assert.equal((await invoiceRow(item.invoice.id)).open_cents, 0)
+    return told.id
+  }
+  const booked = id => h.db.prepare("SELECT COUNT(*) AS n FROM pt_customer_refunds WHERE status='succeeded' AND (invoice_id=?1 OR provider_id=?2)").bind(missed.invoice.id, id).first()
+  const same = await byHand(missed, '20'); await h.command('stripe.refund-decide', { refundId: same, same: true })
+  assert.deepEqual([(await invoiceRow(missed.invoice.id)).open_cents, (await booked(same)).n], [0, 1])
+  const another = await byHand(missed, '30'); await h.command('stripe.refund-decide', { refundId: another, same: false })
+  assert.deepEqual([(await invoiceRow(missed.invoice.id)).open_cents, (await booked(another)).n], [3000, 3])
+  assert.deepEqual((await h.view('stripe/events')).held, [])
   return { h, customer, card, ach, disputed, dropped }
 }

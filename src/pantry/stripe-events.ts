@@ -1,16 +1,17 @@
 // PAY-002: webhook, customer return and daily comparison share provider-authoritative
 // settlement paths. Event identities are retained independently of ledger identities.
 import type { Bindings } from '../auth.server'
-import { Fault, now, requireThat, type Data } from './core'
+import { Fault, now, requireThat, text, type Data } from './core'
 import { audit, changed, one, q, run, type Sql } from './db'
-import { pantry } from './access'
+import { authority, pantry, who } from './access'
 import { notifyPayment } from './payment-notices'
 import { savedZone } from './settings'
 import { managedInstall, stripeCall, unseal } from './stripe-api'
 import { stripeSettings, syncCheckout } from './stripe'
 import { accountFence, methodDetail, objectId, paymentForIntent, readCharge, type EventContext } from './stripe-events/provider'
 import { recordDispute, returnPayment, type CompleteEvent } from './stripe-events/returns'
-import { recordRefund } from './stripe-events/refunds'
+import { askedRefunds, recordRefund, type RefundAnswer } from './stripe-events/refunds'
+import type { Command } from './context'
 import { noteUnbooked } from './stripe-clearing/waiting'
 
 export { compareStripeEvents, stripeEventsView } from './stripe-events/comparison'
@@ -31,7 +32,7 @@ async function notifyRecorded(env: Bindings, db: D1Database, record: Data | null
 }
 
 /** The signature is verified by the HTTP door. Even then, read the event and object back. */
-export async function processStripeEvent(env: Bindings, db: D1Database, received: Data) {
+export async function processStripeEvent(env: Bindings, db: D1Database, received: Data, answer?: RefundAnswer) {
   const id = String(received?.id ?? '')
   requireThat(/^evt_[A-Za-z0-9_]+$/.test(id), 'Stripe event identity is invalid', 400)
   const settings = await stripeSettings(db)
@@ -41,7 +42,7 @@ export async function processStripeEvent(env: Bindings, db: D1Database, received
   const key = await unseal(env, settings.key_sealed), event = await stripeCall(key, 'GET', `/events/${encodeURIComponent(id)}`)
   requireThat(event.id === id && typeof event.type === 'string' && Number.isSafeInteger(event.created) && event.created > 0 && event.data?.object?.id, 'Stripe returned an incomplete event', 409)
   requireThat(typeof event.livemode === 'boolean' && Number(event.livemode) === settings.livemode && (!event.account || event.account === settings.account_id), 'Stripe event belongs to a different account or mode', 409)
-  const c: EventContext = { env, db, settings, key, event, timeZone: await savedZone(db) }
+  const c = { env, db, settings, key, event, timeZone: await savedZone(db), answer }
   await run(db, [accountFence(c), q(`INSERT INTO pt_stripe_events(account_id,id,type,provider_created,object_id,status,first_seen_at) VALUES(?,?,?,?,?,'pending',?) ON CONFLICT(account_id,id) DO NOTHING`, settings.account_id, id, event.type, event.created, event.data.object.id, now())])
   const completed = (sessionId?: string, notice?: 'processing' | 'receipt' | 'returned', ignored = false, reason = ''): Sql[] => [accountFence(c),
     q("UPDATE pt_stripe_events SET status=?,session_id=?,notice_kind=?,reason=?,processed_at=? WHERE account_id=? AND id=? AND status IN ('pending','held')", ignored ? 'ignored' : 'processed', sessionId ?? null, notice ?? null, reason, now(), settings.account_id, id), changed()]
@@ -67,6 +68,19 @@ export async function processStripeEvent(env: Bindings, db: D1Database, received
   return saved
 }
 
+/** The owner says whether a Stripe refund is the one somebody recorded, or another one of the same amount. */
+export const decideRefund: Command = { need: 'owner', async run(c, b) {
+  const refundId = text(b.refundId, 'Stripe refund')
+  requireThat(typeof b.same === 'boolean', 'Say whether it is the same refund')
+  const settings = await stripeSettings(c.db), asked = settings ? await askedRefunds(c.db, settings.account_id) : []
+  const event = asked.find(e => e.object_id === refundId)
+  requireThat(event, 'Nothing about this Stripe refund waits for an answer; reload', 409)
+  await processStripeEvent(c.env, c.db, { id: event.id }, { refundId, same: b.same, statements: [authority(c.actor, 'owner'), audit(who(c.actor), 'stripe.refund-decide', 'stripe', '1', { refundId, same: b.same })] })
+  // Stripe tells of one refund in several events. The books hold it now, so the others need no answer.
+  for (const other of asked) if (other !== event) await processStripeEvent(c.env, c.db, { id: other.id }).catch(() => null)
+  return { refundId, same: b.same }
+} }
+
 /** The money a refund moved, or none while it is still pending. */
 async function refundBalance(c: EventContext, outcome: Data): Promise<Data[]> {
   const id = objectId(outcome.balance_transaction)
@@ -76,7 +90,7 @@ async function refundBalance(c: EventContext, outcome: Data): Promise<Data[]> {
 const NO_INVOICE = 'No Pantry invoice. Any money it moved is booked from Stripe’s balance record once Stripe payouts are switched on.'
 
 /** `unmatched` ends an event no invoice explains. It never says the money was dealt with. */
-async function dispatch(c: EventContext, completed: (sessionId?: string) => Sql[], finish: CompleteEvent, unmatched: (balances?: Data[]) => Promise<void>) {
+async function dispatch(c: EventContext & { answer?: RefundAnswer }, completed: (sessionId?: string) => Sql[], finish: CompleteEvent, unmatched: (balances?: Data[]) => Promise<void>) {
   const { event, db, env } = c, type = event.type as string, object = event.data.object
   if (type.startsWith('checkout.session.')) {
     const row = await syncCheckout(env, db, object.id)

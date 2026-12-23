@@ -4,6 +4,7 @@ import { all, changed, guard, one, q, run } from '../db'
 import { managedInstall, stripeCall, StripeRefusal, unseal } from '../stripe-api'
 import { stripeSettings } from '../stripe'
 import { processStripeEvent, STRIPE_PAYMENT_EVENTS } from '../stripe-events'
+import { askedRefunds } from './refunds'
 
 const DAY = 86400
 const OPEN = "SELECT id FROM pt_stripe_event_comparisons WHERE account_id=? AND status<>'complete'"
@@ -78,6 +79,9 @@ export async function stripeEventsView(db: D1Database) {
     all(db, "SELECT * FROM pt_stripe_events WHERE account_id=? AND status IN ('pending','held') ORDER BY provider_created DESC,id LIMIT 100", settings.account_id),
     all(db, 'SELECT * FROM pt_stripe_disputes WHERE account_id=? ORDER BY observed_at DESC,id LIMIT 100', settings.account_id),
   ])
+  // One question for each Stripe refund, however many of its events wait.
+  const asked = await askedRefunds(db, settings.account_id)
+  for (const e of held) e.asks = e.type.startsWith('refund.') && asked.find(a => a.object_id === e.object_id)?.id === e.id
   const latest = runs[0]
   const missing = latest ? await all(db, 'SELECT x.*,e.type,e.object_id,e.session_id,e.reason FROM pt_stripe_event_comparison_items x LEFT JOIN pt_stripe_events e ON e.account_id=? AND e.id=x.event_id WHERE x.run_id=? AND x.missing=1 ORDER BY x.event_id', settings.account_id, latest.id) : []
   return { runs, held, disputes, missing }
