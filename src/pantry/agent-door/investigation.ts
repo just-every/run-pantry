@@ -61,7 +61,7 @@ export const investigationTools = [
     const accounts = await all(db, 'SELECT id,code,name,type,subtype FROM pt_accounts WHERE active=1 ORDER BY code')
     const banks = await all(db, 'SELECT id,account_id,name,number_last4 FROM pt_bank_accounts ORDER BY name,id')
     const statements = await all(db, 'SELECT id,bank_account_id,start_date,end_date FROM pt_statements ORDER BY end_date,id')
-    const taxCodes = await all(db, 'SELECT id,name,state,rate_milli_percent,country,tax_name,treatment,reverse_rate_milli_percent FROM pt_tax_codes WHERE active=1 ORDER BY name,id')
+    const taxCodes = await all(db, 'SELECT id,name,state,rate_milli_percent,country,tax_name,treatment,reverse_rate_milli_percent,account_id FROM pt_tax_codes WHERE active=1 ORDER BY name,id')
     const timeZone = await savedZone(db)
     return { result: { timeZone, today: businessDay(timeZone), accounts, banks, statements, taxCodes, ...await cardSalesNotice(db) }, count: accounts.length + banks.length + statements.length + taxCodes.length }
   }),

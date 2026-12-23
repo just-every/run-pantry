@@ -4,6 +4,7 @@ import { cents, date, optionalText, requireThat, type Data } from './core'
 import { all, guard, one, type Sql } from './db'
 import { dimensionTags } from './dimensions'
 import type { Line } from './journal'
+import { COUNT_LATER } from './journal-tax'
 
 /** Refuses an outside payment the books already hold, and fences a concurrent copy. */
 export async function newPayment(db: D1Database, b: Data): Promise<Sql[]> {
@@ -36,9 +37,12 @@ export async function newJournal(db: D1Database, day: string, memo: string, line
   const held = await all(db, `SELECT id, status ${same} ORDER BY created_at, rowid`, day, memo)
   let newest: Data | undefined
   for (const entry of held) {
-    const rows = await all(db, 'SELECT account_id, debit_cents, credit_cents, contact_id, class_name, location_name, project_name FROM pt_journal_lines WHERE entry_id = ?', entry.id)
-    if (shape(rows.map(r => [r.account_id, r.debit_cents, r.credit_cents, r.contact_id ?? '', r.class_name, r.location_name, r.project_name])) === wanted) newest = entry
+    const rows = await all(db, 'SELECT account_id, debit_cents, credit_cents, contact_id, class_name, location_name, project_name, tax_code FROM pt_journal_lines WHERE entry_id = ?', entry.id)
+    if (shape(rows.map(r => [r.account_id, r.debit_cents, r.credit_cents, r.contact_id ?? '', r.class_name, r.location_name, r.project_name])) === wanted) newest = { ...entry, coded: rows.some(r => r.tax_code) }
   }
+  // The same entry sent again with its tax code would book the money twice.
+  requireThat(!newest || newest.coded || newest.id === separateFrom || !lines.some(l => l.taxCode),
+    `Journal ${newest?.id} (${newest?.status}) already records this entry without its tax code. Do not post the money again. If the tax reports do not count its tax yet, ${COUNT_LATER}`, 409)
   requireThat(!newest || newest.id === separateFrom,
     `Journal ${newest?.id} (${newest?.status}) already records this entry: same date, memo and lines. Read it before deciding. If this is a second, separate purchase, send it again under a new idempotency key with separateFrom set to ${newest?.id}. The memo can stay the same.`, 409)
   requireThat(newest || !separateFrom, 'separateFrom names no equal entry. Leave it out unless Pantry refused this entry and named that journal.', 409)

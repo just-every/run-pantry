@@ -9,7 +9,7 @@ import { cashLines, type Basis } from '../basis'
 import { prevDay, settlementMemo } from '../reports'
 import { FIRST_DAY, reportSourceRows } from '../report-sources'
 import { attachments, bankMatches, recordLabels } from '../records'
-import { FROM_ITEM_REFUNDS, FROM_SALES, FROM_SALES_RECEIPTS, figureParts, salesTax, salesTaxContributions, writeOffCredits, writtenOff } from '../sales-tax'
+import { figureParts, fromSalesLine, salesTax, salesTaxContributions, writeOffCredits, writtenOff } from '../sales-tax'
 import { figureResult, parseLine } from './result'
 
 const METRICS: Record<string, string> = { taxable: 'taxable sales', charged: 'tax charged', collected: 'tax collected', owed: 'tax owed', kept: 'early-payment discounts, tax kept', reduced: 'early-payment discounts, tax reduced', taxReduced: 'tax reduced', exempt: 'early-payment discounts on exempt sales' }
@@ -33,11 +33,12 @@ export async function salesTaxFigure(db: D1Database, line: string, from: string,
   const labels = await recordLabels(db), docs = await attachments(db), bank = await bankMatches(db)
   const rows = (await salesTaxContributions(db, from, to, dimension)).filter(c => c.set === set && c.metric === part && wanted.has(c.key)).map(c => {
     const s = c.source, settled = s.kind === 'settled'
-    if (s.kind === 'sales-receipt') {
-      const label = `Sales receipt SR-${String(s.number).padStart(5, '0')}`
-      const record = { kind: 'entry', id: s.journal_id, label: s.reverses_id ? `Reversal of ${label}` : label }
+    if (s.kind === 'sales-receipt' || s.kind === 'journal') {
+      const receipt = `Sales receipt SR-${String(s.number).padStart(5, '0')}`
+      const label = s.kind === 'journal' ? s.number : s.reverses_id ? `Reversal of ${receipt}` : receipt
+      const record = { kind: 'entry', id: s.journal_id, label }
       return { class_name: s.class_name, location_name: s.location_name, project_name: s.project_name,
-        key: `sales-receipt:${s.journal_id}:${s.line_id}:${part}`, date: s.entry_date, account: null, amount: c.amount,
+        key: `${s.kind}:${s.journal_id}:${s.line_id}:${part}`, date: s.entry_date, account: null, amount: c.amount,
         debit: Math.max(c.amount, 0), credit: Math.max(-c.amount, 0),
         description: s.description, lineMemo: '', entry: { id: s.journal_id, number: s.journal_number },
         record, settlement: null, documents: [], bank: [] }
@@ -52,7 +53,7 @@ export async function salesTaxFigure(db: D1Database, line: string, from: string,
       record, ...(forInvoice ? { invoice: { kind: 'invoice', id: forInvoice, label: labels.label('invoice', forInvoice) } } : {}),
       documents: docs.forRecords([record as never, ...(paid ? [paid as never] : [])]), bank: paid ? bank.forPayment(paid.id) : [] }
   })
-  return figureResult({ ...base, label: `${label} · ${METRICS[metric]}`, figure, rows, scopeNote: set === 'paid' || set === 'cashEarly' ? 'Sales receipts, shares of invoice and credit lines settled in the range, and recorded item refunds.' : 'Sales receipts, invoice and credit lines, recorded item refunds and linked sale reversals in the range.' })
+  return figureResult({ ...base, label: `${label} · ${METRICS[metric]}`, figure, rows, scopeNote: set === 'paid' || set === 'cashEarly' ? 'Sales receipts, coded journal lines, shares of invoice and credit lines settled in the range, and recorded item refunds.' : 'Sales receipts, coded journal lines, invoice and credit lines, recorded item refunds and linked sale reversals in the range.' })
 }
 
 async function ledgerFigure(db: D1Database, r: Awaited<ReturnType<typeof salesTax>>, accountId: string, part: string, base: { report: string; line: string; basis: Basis; from: string; to: string }, dimension?: DimensionScope): Promise<Figure> {
@@ -68,10 +69,8 @@ async function ledgerFigure(db: D1Database, r: Awaited<ReturnType<typeof salesTa
   if (part === 'opening') return figureResult({ ...base, label, from: null, to: prevDay(base.from), figure: a.opening, rows: await sources(FIRST_DAY, prevDay(base.from)) })
   if (part === 'closing') return figureResult({ ...base, label, from: null, figure: a.closing, rows: await sources(FIRST_DAY, base.to) })
   const period = await sources(base.from, base.to)
-  const postedSources = base.basis === 'cash' ? `(${FROM_ITEM_REFUNDS} OR ${FROM_SALES_RECEIPTS})` : `(${FROM_SALES} OR ${FROM_SALES_RECEIPTS})`
-  const entries = new Set((await all(db, `SELECT e.id FROM pt_journal_entries e WHERE e.status = 'posted'
-    AND e.entry_date BETWEEN ? AND ? AND ${postedSources}`, base.from, base.to)).map(e => e.id))
-  const sales = new Set(period.filter(row => row.entry && entries.has(row.entry.id)).map(row => row.key))
+  const sales = new Set((await all(db, `SELECT l.id FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id WHERE e.status = 'posted'
+    AND l.account_id = ? AND e.entry_date BETWEEN ? AND ? AND ${fromSalesLine(base.basis)}`, accountId, base.from, base.to)).map(l => l.id as string))
   if (base.basis === 'cash') {
     const writeOffs = await writeOffCredits(db)
     for (const [i, c] of (await cashLines(db, base.from, base.to)).entries()) {

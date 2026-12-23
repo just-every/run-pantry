@@ -5,6 +5,7 @@ import { RecordHistory } from './record-history'
 import { Link, useSearch } from '@tanstack/react-router'
 import { Card, Chip, Loading, Table, day, moneyText, useView, type D } from './kit'
 import { AskAccountant } from './ask-accountant'
+import { LineTax } from './vat'
 
 export const BASIS_NAME: Record<'cash' | 'accrual', string> = { cash: 'Cash basis', accrual: 'Accrual basis' }
 
@@ -92,7 +93,7 @@ export function RecordView({ record, reportLabel }: { record: string; reportLabe
           <p>{day(e.date)} · {e.memo}</p>
           <AskAccountant subjectKind="journal" subjectId={e.id} label={`Journal entry ${e.number ?? '(draft)'} · ${e.date} · ${e.memo}`} />
           <Table heads={['Account', 'Memo', 'Debit', 'Credit']} figures={[2, 3]}>
-            {e.lines.map((l: D, i: number) => <tr key={i}><td>{l.account}</td><td>{l.memo}</td><td className="fig">{l.debit ? moneyText(l.debit) : ''}</td><td className="fig">{l.credit ? moneyText(l.credit) : ''}</td></tr>)}
+            {e.lines.map((l: D, i: number) => <tr key={i}><td>{l.account}</td><td>{l.memo}<LineTax code={l.taxCode} side={l.taxSide} net={l.taxNet} /></td><td className="fig">{l.debit ? moneyText(l.debit) : ''}</td><td className="fig">{l.credit ? moneyText(l.credit) : ''}</td></tr>)}
           </Table>
         </Card>)}
       </div>

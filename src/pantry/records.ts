@@ -94,7 +94,7 @@ export async function bankMatches(db: D1Database) {
 const entryView = async (db: D1Database, id: string | null) => {
   if (!id) return null
   const e = await entry(db, id)
-  return { id: e.id, number: e.number, date: e.entry_date, memo: e.memo, status: e.status, lines: e.lines.map((l: Data) => ({ account: `${l.account_code} · ${l.account_name}`, debit: l.debit_cents, credit: l.credit_cents, memo: l.memo })) }
+  return { id: e.id, number: e.number, date: e.entry_date, memo: e.memo, status: e.status, lines: e.lines.map((l: Data) => ({ account: `${l.account_code} · ${l.account_name}`, debit: l.debit_cents, credit: l.credit_cents, memo: l.memo, ...(l.tax_code ? { taxCode: l.tax_code, taxSide: l.tax_side, taxNet: l.tax_net_cents } : {}) })) }
 }
 
 /** One record with its lines, journal entries, linked records, documents and bank lines. */

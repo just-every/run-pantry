@@ -100,7 +100,7 @@ export const invoiceEvidenceResources = [
     async (id, { db }) => {
       const record = await entry(db, id)
       if (record.status !== 'posted') return null
-      record.lines = record.lines.map(({ id, account_id, debit_cents, credit_cents }: Data) => ({ id, account_id, debit_cents, credit_cents }))
+      record.lines = record.lines.map(({ id, account_id, debit_cents, credit_cents, tax_code, tax_side, tax_net_cents }: Data) => ({ id, account_id, debit_cents, credit_cents, ...(tax_code ? { tax_code, tax_side, tax_net_cents } : {}) }))
       return { record, links: [record.reverses_id, record.reversed_by_id].filter(Boolean).map(key => link('journal', key)) }
     }),
   evidenceResource('statement', 'Statement', 'Inspect balances and blockers. Bank-line, posting and undo details require their own read grants.',

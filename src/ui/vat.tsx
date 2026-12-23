@@ -3,11 +3,31 @@ import { Fragment, useState } from 'react'
 import { Action, Card, Chip, command, day, Field, Form, Loading, moneyText, Table, useShared, useView, accountOptions, type D } from './kit'
 
 const TREATMENT: Record<string, string> = { standard: 'Standard rate', reduced: 'Reduced rate', zero: 'Zero-rated', exempt: 'Exempt', 'reverse-charge': 'Reverse charge' }
-const RECORD: Record<string, string> = { invoice: 'Invoice', credit: 'Credit', 'sales-receipt': 'Sales receipt', refund: 'Refund', bill: 'Bill' }
+const RECORD: Record<string, string> = { invoice: 'Invoice', credit: 'Credit', 'sales-receipt': 'Sales receipt', refund: 'Refund', bill: 'Bill', journal: 'Journal' }
 const percent = (t: D) => `${(t.treatment === 'reverse-charge' ? t.reverse_rate_milli_percent : t.rate_milli_percent) / 1000}%`
 
 /** The codes a purchase can take. */
 export const purchaseTaxOptions = (codes: D[]) => codes.filter(t => t.country).map(t => ({ value: t.id as string, label: `${t.name} (${percent(t)})` }))
+
+/** The codes that can go on a journal line for this account: those that charge tax and post to it. */
+const lineTaxOptions = (codes: D[], accountId: string) => codes.filter(t => t.account_id === accountId && t.rate_milli_percent > 0).map(t => ({ value: t.id as string, label: `${t.name} (${percent(t)})` }))
+
+/** The tax a journal line books. Shown on a line to a tax account, or on one that carries a code already. */
+export function LineTaxFields({ line, index, onChange }: { line: D; index: number; onChange: (patch: D) => void }) {
+  const { state } = useShared(), options = lineTaxOptions(state.taxCodes, line.accountId), label = `Line ${index + 1}`
+  if (!options.length && !line.taxCode) return null
+  return <><Field label={`${label} tax code`} name={`line-${index}-taxCode`} value={line.taxCode ?? ''} onChange={(e: any) => onChange(e.target.value ? { taxCode: e.target.value } : { taxCode: '', taxSide: '', taxNet: '' })}
+    options={[{ value: '', label: 'Not in the tax reports' }, ...options, ...(line.taxCode && !options.some(o => o.value === line.taxCode) ? [{ value: line.taxCode, label: 'Not a code for this account' }] : [])]} />
+    {line.taxCode && <><Field label={`${label} counts as`} name={`line-${index}-taxSide`} value={line.taxSide ?? ''} onChange={(e: any) => onChange({ taxSide: e.target.value })} required empty="Choose…" options={[{ value: 'sales', label: 'Tax on sales' }, { value: 'purchases', label: 'Tax on purchases' }]} />
+      <Field label={`${label} amount before tax`} name={`line-${index}-taxNet`} inputMode="decimal" value={line.taxNet ?? ''} onChange={(e: any) => onChange({ taxNet: e.target.value })} required /></>}</>
+}
+
+/** A journal line's tax in words. */
+export function LineTax({ code, side, net }: { code?: string | null; side?: string; net?: number }) {
+  const { state } = useShared()
+  if (!code) return null
+  return <small className="sub block">{(state.taxCodes as D[]).find(t => t.id === code)?.name ?? 'Retired tax code'} · tax on {side} of {moneyText(net ?? 0)} before tax</small>
+}
 
 /** Sales tax, VAT or GST, by the codes in use. */
 export const taxName = (codes: (D | undefined)[]) => {
@@ -60,6 +80,7 @@ export function VatOwed({ from, to, basis }: { from: string; to: string; basis: 
     {(missing.sales !== 0 || missing.bills.length > 0 || missing.otherExpenses !== 0 || missing.waitingBills > 0) && <div className="callout callout-warn"><div><strong>Not in these figures</strong>
       {missing.sales !== 0 && <span>{moneyText(missing.sales)} of sales marked exempt without a code. </span>}
       {missing.bills.length > 0 && <span>{missing.bills.length} {missing.bills.length === 1 ? 'bill has' : 'bills have'} lines without a code: {missing.bills.map((b: D, i: number) => <Fragment key={b.id}>{i ? ', ' : ''}{b.number}</Fragment>)}. </span>}
+      {missing.processorFees > 0 && <span>{moneyText(missing.processorFees)} of card processor fees without a code. </span>}
       {missing.otherExpenses !== 0 && <span>{moneyText(missing.otherExpenses)} of expenses recorded without a bill. </span>}
       {missing.waitingBills > 0 && <span>{missing.waitingBills} {missing.waitingBills === 1 ? 'bill waits' : 'bills wait'} to be posted.</span>}</div></div>}
     <ul className="hint">{(r.restsOn as string[]).map(line => <li key={line}>{line}</li>)}</ul>

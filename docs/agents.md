@@ -133,7 +133,19 @@ changes it later. `pantry.books.inspect` returns it with the company's
    amount before tax. Leave the code out and enter the full amount when the
    tax cannot be reclaimed. Record a purchase as a bill first, then match its
    payment: a bank line takes no VAT or GST code.
-4. Read a period with `pantry.tax.inspect`. Report `owed` with
+4. Tax that no bill, invoice or sales receipt carries, such as in a staff
+   claim or cash takings, can be a line of `pantry.journal.record`. Give the
+   line on the tax account `taxCode`, `taxSide` (`sales` or `purchases`) and
+   `taxNet`, the amount before tax. Without them the journal posts and the
+   figures leave its tax out. `taxCountedAlready` in the answer names a record
+   that may carry the same tax: reverse the journal if it does.
+5. To count tax posted without a code, also in a locked month, never post the
+   money again. Post one journal in an open month with two lines for the tax
+   on the same tax account: one that undoes the original debit or credit,
+   without a code, and one that repeats it with `taxCode`, `taxSide` and
+   `taxNet`. The balance stays the same and the tax counts in the open month.
+   First check that no later journal did so.
+6. Read a period with `pantry.tax.inspect`. Report `owed` with
    `withoutCode` and `restsOn`. It is not a tax return. Never call it
    correct, complete or filed.
 

@@ -4,6 +4,8 @@ import { assertOpen, audit, one, run } from '../db'
 import { invoice } from '../invoices'
 import { balanced, entry, entryStatements, journalCommands, parseLines } from '../journal'
 import { currencyDocument, moneyOf, settle, settledNote, settledStatements, settlementFence, type Settled } from '../currency/foreign'
+import { TAX_SIDES } from '../journal-tax'
+import { countedAlready } from '../tax-owed'
 import { newJournal, newPayment, newRefund, newReversal } from '../repeats'
 import { payoutEntry } from '../processor-payouts/accounts'
 import { recordedRefund } from '../refunds/recorded'
@@ -111,9 +113,12 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'journal.record', scope: 'journals:post', clause: 'PAN-10', title: 'Post a supported journal',
-      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Include the receipt or invoice as source for a cost paid by bank or card. Receivables and payables take bills, receipts and payments instead. Never type in a Stripe card sale, fee, refund or payout: see pantry.card_sales.inspect. An entry with the same date, memo and lines as one in the books is refused once, in case it is a repeat. So is one that looks like a sale, refund or payout Pantry booked from Stripe.',
+      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Include the receipt or invoice as source for a cost paid by bank or card. Receivables and payables take bills, receipts and payments instead. Never type in a Stripe card sale, fee, refund or payout: see pantry.card_sales.inspect. An entry with the same date, memo and lines as one in the books is refused once, in case it is a repeat. So is one that looks like a sale, refund or payout Pantry booked from Stripe. For VAT, GST or sales tax inside the entry, put the tax on its own line on the tax account and give that line taxCode, taxSide and taxNet: the tax reports then count it on this date. Without them the line posts but the reports leave it out. Never add tax that a bill, invoice or sales receipt already carries. taxCountedAlready in the answer names a record with the same tax.',
       input: schema({ date: day, memo: reason, lines: { type: 'array', minItems: 2,
-        items: schema({ accountId: id, debit: amount, credit: amount }, ['accountId']) }, source,
+        items: schema({ accountId: id, debit: amount, credit: amount,
+          taxCode: { ...id, description: 'On the line for the tax: the ID of its tax code from pantry.books.inspect. The line is on the account of that code' },
+          taxSide: { enum: [...TAX_SIDES], description: 'sales for tax charged to customers, purchases for tax the company reclaims. A refund stays on its side' },
+          taxNet: { ...amount, description: 'The amount before tax that this tax belongs to, without any part that carries no tax' } }, ['accountId']) }, source,
         separateFrom: { ...id, description: 'Only for separate money of the same amount: the ID of the journal the refusal named. The memo can stay the same.' } }, ['date', 'memo', 'lines']),
       financial: true, receipt: row => row, resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
@@ -133,7 +138,9 @@ export function recordingTools(dispatch: Dispatch) {
           sourceKind: 'manual', preparedBy: actor.email, preparedKind: 'agent', lines: b.lines }, actor.email),
           audit(who(actor), 'journal.post', 'journal', id, { memo: b.memo, ...(b.separateFrom ? { separateFrom: b.separateFrom } : {}) }),
           ...await sourceStatements(c, b.source, 'journal', id, { vendor: null, invoiceNumber: null, date: b.date, total: balanced(b.lines).debit })])
-        return { id, ...(b.source ? { evidence: await evidence(db, 'journal', id, true) } : {}) }
+        const counted = await countedAlready(db, id)
+        return { id, ...(b.source ? { evidence: await evidence(db, 'journal', id, true) } : {}), ...(counted.length ? { taxCountedAlready: { records: counted,
+          next: 'Recorded. The books already count tax with the same code and amounts here. If it is the same tax, reverse this journal with pantry.journal.reverse. If it is another sale or purchase, nothing is left to do.' } } : {}) }
       } },
     }),
     writeTool(dispatch, {

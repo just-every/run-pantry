@@ -13,7 +13,7 @@ import { AskAccountant } from './ask-accountant'
 import { NexusWatch } from './nexus'
 import { EntryNotes, Review } from './review'
 import { AddressTaxCodes } from './address-tax-codes'
-import { VatCodes } from './vat'
+import { LineTax, VatCodes } from './vat'
 
 const TYPE: Record<string, string> = { asset: 'Asset', liability: 'Liability', equity: 'Equity', income: 'Income', expense: 'Expense' }
 const ROLE: Record<string, string> = { bank: 'Bank or card', receivable: 'Receivables control', payable: 'Payables control', tax: 'Sales tax', retained: 'Retained earnings', other: '' }
@@ -71,7 +71,7 @@ function EntryPanel({ e, onChange }: { e: D; onChange: () => Promise<void> }) {
     {e.status === 'posted' && <div className="callout callout-good"><Icon name="ok" /><div><strong>{e.reversed_by_id ? 'Posted and reversed' : 'Posted — reverse to correct'}</strong><span>{e.reverses_id ? 'This entry reverses an earlier one. ' : ''}Posted entries never change; a reversal keeps both in the history.</span></div></div>}
     <dl className="facts"><div><dt>Date</dt><dd>{day(e.entry_date)}</dd></div><div><dt>Source</dt><dd>{SOURCE[e.source_kind]}{e.adjusting && <> · <Chip tone="info">Adjusting</Chip></>}</dd></div><div><dt>Prepared by</dt><dd>{e.prepared_kind === 'agent' && <Icon name="agent" />}{who(e.prepared_by)}</dd></div><div><dt>{e.status === 'posted' ? 'Posted by' : 'Approver'}</dt><dd>{e.posted_by ? who(e.posted_by) : 'The owner, or someone else with the posting grant'}</dd></div></dl>
     <Table heads={['#', 'Account', 'Description', 'Debit', 'Credit']} figures={[3, 4]}>
-      {e.lines.map((l: D) => <tr key={l.id}><td>{l.line_no}</td><td>{l.account_code} · {l.account_name}{l.reclassified_by && <small className="sub"> · reclassified</small>}</td><td>{l.memo}</td><td className="fig">{l.debit_cents ? moneyText(l.debit_cents) : '—'}</td><td className="fig">{l.credit_cents ? moneyText(l.credit_cents) : '—'}</td></tr>)}
+      {e.lines.map((l: D) => <tr key={l.id}><td>{l.line_no}</td><td>{l.account_code} · {l.account_name}{l.reclassified_by && <small className="sub"> · reclassified</small>}</td><td>{l.memo}<LineTax code={l.tax_code} side={l.tax_side} net={l.tax_net_cents} /></td><td className="fig">{l.debit_cents ? moneyText(l.debit_cents) : '—'}</td><td className="fig">{l.credit_cents ? moneyText(l.credit_cents) : '—'}</td></tr>)}
     </Table>
     <p className={`balance-line ${debit === credit ? 'tone-good' : 'tone-bad'}`}>Debits {moneyText(debit)} {debit === credit ? '=' : '≠'} Credits {moneyText(credit)}</p>
     <EntryNotes e={e} onChange={onChange} />

@@ -107,7 +107,7 @@ Every POST below needs its own `Idempotency-Key`.
 | `contacts` | `externalId`, `kind` (`vendor` or `customer`), `name`, optional `email`, `termsDays` |
 | `bills` | `vendorId`, `reference`, `billDate`, optional `dueDate` and `memo`, `post`, `lines[{description, accountId, amount}]` |
 | `invoices` | `customerId`, optional `number`, `issueDate`, optional `dueDate`, `post`, `lines[{description, quantity, rate, accountId, taxCode}]`; for a credit add `kind: "credit"` and `creditFor` (the invoice ID). |
-| `journals` | `date`, `memo`, `post`, `lines[{accountId, debit}]` and `lines[{accountId, credit}]`, optional `separateFrom`; debits and credits must balance. |
+| `journals` | `date`, `memo`, `post`, `lines[{accountId, debit}]` and `lines[{accountId, credit}]`, optional `separateFrom`; debits and credits must balance. A line for tax also takes `taxCode`, `taxSide` (`sales` or `purchases`) and `taxNet`, the amount before tax, together: the tax reports then count it. |
 | `documents` | `name`, `mediaType`, `base64`, `linkedKind` (for example `bill`), `linkedId`, `note` |
 | `bills/:id/readiness` | `received` and `readyToPay` booleans |
 | `payments` | `direction` (`received` or `paid`), `contactId`, `date`, `amount`, `bankAccountId`, `reference`, `allocations[{targetId, amount}]`; optional `method`, `memo`, `post: true` |
