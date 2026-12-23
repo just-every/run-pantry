@@ -40,8 +40,8 @@ async function tokens(c: Context): Promise<{ tokens: Tokens; tenantId: string; c
   return { tokens: t, tenantId: l.tenant_id, calls }
 }
 
-/** The open invoices and bills a Xero move-in brought in. */
-const imported = (db: D1Database) => all(db, `SELECT i.id, 'invoice' AS kind, i.number AS number, c.name AS party FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id WHERE i.id LIKE 'xero-%'
+/** The open invoices and bills a Xero move-in brought in. Xero lists credit notes apart from its invoices. */
+const imported = (db: D1Database) => all(db, `SELECT i.id, 'invoice' AS kind, i.number AS number, c.name AS party FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id WHERE i.id LIKE 'xero-%' AND i.kind = 'invoice'
   UNION ALL SELECT b.id, 'bill', b.reference, c.name FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE b.id LIKE 'xero-%' ORDER BY 2, 3`)
 
 export async function xeroView(c: Context) {

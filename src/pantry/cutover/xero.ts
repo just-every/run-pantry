@@ -107,16 +107,14 @@ function parse(p: Package): Parsed {
       const status = STATUS[cell('status').toLowerCase()]
       requireThat(status, `Status "${cell('status')}" is not a Xero ${kind} status`)
       const day = exportDate(cell('invoicedate'), 'Date'), due = amount(cell('invoiceamountdue'), 'Amount due'), total = amount(cell('total'), 'Total')
-      if (/credit/i.test(cell('type'))) {
-        requireThat(!(status === 'open' && due > 0 && day <= cutoverDate), `Credit note ${d.num} has ${moneyText(due)} of credit left; apply or refund it in Xero before the cutover date (credits are not brought in as open items)`)
-        count.credits++; return { skip: 'credit' }
-      }
+      const credit = /credit/i.test(cell('type'))
+      if (credit && (status !== 'open' || due === 0)) { count.credits++; return { skip: 'credit' } }
       if (status !== 'open' || due === 0) { count[status === 'open' ? 'paid' : status]++; return { skip: status } }
       if (day > cutoverDate) { count.after++; return { skip: 'after' } }
       requireThat(known.has(d.party.toLowerCase()), `Contact "${d.party}" is not in the Contacts export`)
       requireThat(due > 0 && due <= total, `Amount due ${moneyText(due)} must be above zero and at most the total ${moneyText(total)}`)
       const num = text(d.num || `${day} ${moneyText(total)}`, `${kind === 'invoice' ? 'Invoice' : 'Bill'} number`, 80)
-      return { party: d.party, num, date: day, due: cell('duedate') ? exportDate(cell('duedate'), 'Due date') : day, open: due, original: total }
+      return { party: d.party, num, date: day, due: cell('duedate') ? exportDate(cell('duedate'), 'Due date') : day, open: due, original: total, ...(credit ? { credit: 'Credit note' } : {}) }
     }, () => d.key)
     leave(`Paid ${what}`, count.paid, 'Settled before you moved; their effect is in the trial balance, and they stay in Xero.')
     leave(`Draft ${what}`, count.draft, 'Never approved in Xero, so not in its books; create any you still need in Pantry.')
@@ -180,7 +178,8 @@ function parse(p: Package): Parsed {
   left.push({ what: 'Attachments', count: 0, why: 'Xero’s exports carry none. After importing, connect Xero to bring over the files on open invoices and bills.' })
 
   c.out.push({ kind: 'cutover', sourceId: cutoverDate, payload: { date: cutoverDate, rows: tbRows }, artifact: 'trialBalance', row: 0 })
-  return { list: c.out, cutoverDate, tbRows, accountNames, extraChecks, notImported: left }
+  return { list: c.out, cutoverDate, tbRows, accountNames, extraChecks, notImported: left,
+    unlisted: 'Often this is an overpayment or prepayment, which Xero keeps out of these exports. Allocate or refund it in Xero as of the cutover date, then export again' }
 }
 
 export const xero: Source = {

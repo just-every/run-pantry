@@ -19,6 +19,8 @@ export type Parsed = {
   accountNames: Map<string, Account>
   /** Source-specific tie-outs, beside the shared ones. */
   extraChecks: Checks
+  /** Why open items can come to more than their control account, where the exports leave something out. */
+  unlisted?: string
   nativeIds?: Record<string, string>
   snapshots?: Record<string, string>
   nativeValues?: Record<string, Data>
