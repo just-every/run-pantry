@@ -108,7 +108,7 @@ export async function dollarCardStatements(t) {
   const payout = await write('payout.record', { bankAccountId: bank.id, payout: { id: 'po_1', provider: 'stripe', arrivalDate: '2026-12-08', currency: 'GBP', amount: '77.00' },
     lines: [{ id: 'txn_1', type: 'sale', date: '2026-12-04', gross: '79.00', fee: '2.00', references: [second$.number] }] })
   assert.match(JSON.stringify(payout), /was sold in USD/)
-  assert.equal((await refused('payout.resolve', { lineId: 'txn_1', invoiceId: second$.id, reason: 'The card payment' })).code !== undefined, true)
+  assert.match((await refused('payout.resolve', { lineId: 'txn_1', invoiceId: second$.id, reason: 'The card payment' })).next, /pantry\.receipt\.record.*foreignAmount.*receiptId/)
   const receipt = await write('receipt.record', { invoiceId: second$.id, bankAccountId: bank.id, date: '2026-12-04', amount: '79', foreignAmount: '100', reference: 'txn_1' })
   assert.deepEqual([receipt.settled, receipt.exchangeGain], [7900, 0])
   await write('payout.resolve', { lineId: 'txn_1', receiptId: receipt.id, reason: 'The same card payment' })
