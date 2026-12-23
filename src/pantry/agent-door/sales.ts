@@ -3,12 +3,13 @@
 import { authority, who } from '../access'
 import type { Command } from '../context'
 import { bookCurrency, convertDocument, creditTerms, currencyDocument, decimal, documentCurrency, foreignCurrency, foreignResult, noteFor, settlementEvent, settlementFence, taxRounding, withNote, type Rate } from '../currency/foreign'
-import { showsWrongCurrency, writtenSale } from '../currency/own-invoice'
+import { customerMoney, showsWrongCurrency, writtenSale } from '../currency/own-invoice'
 import { requireThat, type Data } from '../core'
 import { assertOpen, one, run } from '../db'
 import { agentSendable, invoiceStanding, mailUnavailable, sendInvoiceOnce } from '../delivery'
 import { prepareInvoice } from '../integrations/postings'
 import { invoice, parseInvoice } from '../invoices'
+import { issuedDocument } from '../invoice-documents'
 import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
 import { invoiceDelivered, remindersOf } from '../outside-delivery'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
@@ -99,10 +100,12 @@ export function salesTools(dispatch: Dispatch) {
           throw new ToolRefusal('invoice_already_sent', 'The mail provider already accepted this invoice.', { next: 'Do not send it again. Ask the owner if the customer needs another copy.' })
         }
         const customer = (await one(db, 'SELECT name, revision FROM pt_contacts WHERE id = ?', current.customer_id))!
-        // The approver decides on this line alone, so it says what the customer is asked to pay.
-        const asked = (current.open_cents / 100).toFixed(2) + ' ' + await bookCurrency(db)
+        // The approver decides on this line alone, so it says what the customer is asked to pay, in the currency the mail names.
+        const { document } = await issuedDocument(db, current.id), { open } = await customerMoney(db, current, document)
+        requireThat(open !== null, 'What this invoice has open in its own currency is not known, so it cannot be sent', 409)
+        const asked = (open / 100).toFixed(2) + ' ' + (document.currency ?? await bookCurrency(db))
         return { count: 1, body: { id: current.id }, recipients: { count: ready.length, known: ready.every(s => s.known) },
-          source: [current.revision, current.open_cents, customer.revision, standing.map(s => s.state)],
+          source: [current.revision, current.open_cents, open, customer.revision, standing.map(s => s.state)],
           description: 'Email invoice ' + current.number + ', ' + asked + ' due ' + current.due_date + ', to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's') + ' of ' + customer.name }
       },
     }),

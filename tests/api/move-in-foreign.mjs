@@ -3,6 +3,8 @@
 // own pounds settle them and the difference is an exchange gain or loss.
 // Every expected figure is worked out by hand.
 import assert from 'node:assert/strict'
+import { autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { approvalPolicy, decide, error } from './close-routine.mjs'
 import { tables, tablesDoor } from './move-in-tables.mjs'
 
 const table = 'Hollis month-end table of 31 October 2026'
@@ -31,7 +33,7 @@ const heldTables = {
 }
 
 export async function moveInPaidAhead(t) {
-  const { h, read, write, refused, signOff, bring } = await tablesDoor(t)
+  const { h, ask, adopt, read, write, refused, signOff, bring } = await tablesDoor(t)
   await bring(heldTables)
   await signOff()
   const arrived = await read('move_in.inspect')
@@ -51,8 +53,14 @@ export async function moveInPaidAhead(t) {
   assert.deepEqual(open.filter(o => o.number === sale.number).map(o => [o.foreignOpen, o.bookOpen]), [[60000, 51900]])
   assert.equal(open.some(o => o.number === 'AHEAD-1'), false)
 
-  // The customer's mail names the whole sale and what is left of it, and asks only for that.
-  assert.equal((await write('invoice.send', { invoiceId: sale.id })).accepted, 1)
+  // The owner approves, and the customer's mail asks for, what is left of the sale in euros. The mail names the whole sale too.
+  await adopt(approvalPolicy())
+  const send = { invoiceId: sale.id, idempotency_key: 'approved-mail' }, held = await ask('invoice.send', send)
+  const { approval } = (await h.send('/agents/api/approvals/' + error(held).approval.id, undefined, { cookie: h.owner })).value
+  assert.match(JSON.stringify(approval.summary), new RegExp(`Email invoice ${sale.number}, 600\\.00 EUR due `))
+  assert.equal((await decide(h, held, 'approve')).state, 'executed')
+  assert.equal((await ask('invoice.send', send)).value.result.structuredContent.accepted, 1)
+  await adopt(autonomousPolicy())
   assert.match(h.mail.at(-1).subject, /€600\.00 due/)
   assert.match(h.mail.at(-1).text, /for €1,500\.00, due .+ €600\.00 of it is left to pay\./)
 
