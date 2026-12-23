@@ -114,10 +114,10 @@ export function salesTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'invoice.delivered', scope: 'invoices:delivered', clause: 'INVOICE-004', title: 'Record that the customer already has an invoice',
-      description: 'Record the day a customer got an issued, unpaid invoice outside Pantry: by hand, by post or from another mailbox. Pantry sends nothing now. From then on its payment reminders follow the same rules as for an invoice Pantry emailed, so an overdue one can get its latest reminder the same day. Give only a day you have evidence for, and say how in how. To stop the reminders use pantry.reminders.stop. When the customer does not have it yet, use pantry.invoice.send.',
+      description: 'Record the day a customer got an issued, unpaid invoice outside Pantry: by hand, by post or from another mailbox. Pantry sends nothing now. From then on its payment reminders follow the same rules as for an invoice Pantry emailed, so an overdue one can get its latest reminder the same day, unless that one was due more than 30 days ago; the answer says whether any goes. Give only a day you have evidence for, and say how in how. To stop the reminders use pantry.reminders.stop. When the customer does not have it yet, use pantry.invoice.send.',
       input: schema({ invoiceId: id, date: { ...day, description: 'The day the customer got it' }, how: { type: 'string', minLength: 1, maxLength: 200, description: 'Such as handed over at the visit' } }),
-      command: invoiceDelivered, resource: { kind: 'invoice', scope: 'invoices:read' },
-      receipt: row => ({ id: row.id, number: row.number, countsAsSentOn: String(row.sent_at).slice(0, 10) }),
+      command: { need: 'record', async run(c, b) { const row = await invoiceDelivered.run(c, b); return { ...row, reminders: await remindersOf(c.db, row) } } }, resource: { kind: 'invoice', scope: 'invoices:read' },
+      receipt: row => ({ id: row.id, number: row.number, countsAsSentOn: String(row.sent_at).slice(0, 10), reminders: row.reminders }),
       async inspect(db, b) {
         const current = await invoice(db, b.invoiceId), reminders = await remindersOf(db, { ...current, sent_at: b.date })
         return { count: 1, body: { id: current.id, date: b.date, how: b.how }, source: [current.revision, current.sent_at, reminders.state],

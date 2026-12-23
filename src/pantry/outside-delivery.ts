@@ -15,6 +15,7 @@ const UNSENT = 'No payment reminder goes out until this invoice is sent. Email i
 const STATES = {
   not_sent: UNSENT,
   on: 'Reminders follow the company’s schedule until the invoice is paid in the books. A customer whose payment is not in Pantry yet is still reminded, so load the bank’s file or record the money before a reminder day.',
+  ended: 'No reminder is left for this invoice, and none will go: each one of the schedule has gone out, or its day passed more than 30 days ago, and one that old is not sent. The money is still owed, so tell the owner to ring or write to the customer.',
   billing_tool: 'The billing tool that made this invoice sends it and chases payment. Pantry sends no reminder for it. Do not send it a second time.',
   stopped: 'Someone stopped the reminders for this invoice or this customer. Only a person can start them again.',
   off: 'The company has payment reminders switched off. The owner can switch them on in Settings.',
@@ -26,22 +27,23 @@ const abroad = async (db: D1Database, ids: string[]) => new Set((await all(db, "
 /** Whether Pantry reminds the customer about an issued invoice, and what to do when it does not. */
 export async function remindersOf(db: D1Database, inv: Data) {
   const quiet = inv.reminders_paused || await one(db, "SELECT 1 FROM pt_contacts WHERE id = ? AND reminder_days = '[]'", inv.customer_id)
-  const state: keyof typeof STATES = (await abroad(db, [inv.id])).size ? 'other_currency' : !(await sendingSettings(db)).reminders_on ? 'off' : quiet ?'stopped' : inv.sent_at ? 'on' : (await toolInvoices(db, [inv.id])).size ? 'billing_tool' : 'not_sent'
+  const state: keyof typeof STATES = (await abroad(db, [inv.id])).size ? 'other_currency' : !(await sendingSettings(db)).reminders_on ? 'off' : quiet ?'stopped' : inv.sent_at ? (await reminderPlans(db, { id: inv.id, sent_at: inv.sent_at })).ended.length ? 'ended' : 'on' : (await toolInvoices(db, [inv.id])).size ? 'billing_tool' : 'not_sent'
   return { state, next: STATES[state] }
 }
 
-/** The open invoices that get no reminder because Pantry does not know the customer has them. */
+/** The open invoices that get no reminder because Pantry does not know the customer has them, and those with none left. */
 export async function unsentInvoices(db: D1Database, ids: string[]) {
-  if (!(await sendingSettings(db)).reminders_on) return { on: false, notSent: [], next: STATES.off }
+  const plans = await reminderPlans(db), ended = ids.filter(id => plans.ended.includes(id))
+  if (!plans.on) return { on: false, notSent: [], ended, next: STATES.off }
   const theirs = new Set([...await toolInvoices(db, ids), ...await abroad(db, ids)])
   const notSent = (await all(db, 'SELECT id FROM pt_invoices WHERE id IN (SELECT value FROM json_each(?)) AND sent_at IS NULL AND reminders_paused = 0 AND customer_id NOT IN (SELECT id FROM pt_contacts WHERE reminder_days = \'[]\') ORDER BY due_date, id', JSON.stringify(ids))).map(r => r.id as string).filter(id => !theirs.has(id))
-  const next = [...(notSent.length ? ['Pantry sends no reminders for the invoices in notSent. Email each with pantry.invoice.send. For one already handed over another way, record the day with pantry.invoice.delivered.'] : []), ...await soonReminded(db, ids)]
-  return { on: true, notSent, next: next.join(' ') || null }
+  const next = [...(notSent.length ? ['Pantry sends no reminders for the invoices in notSent. Email each with pantry.invoice.send. For one already handed over another way, record the day with pantry.invoice.delivered.'] : []),
+    ...(ended.length ? ['No reminder is left for the invoices in ended: each one has gone out, or its day passed more than 30 days ago. Someone has to ring or write to those customers.'] : []), ...soonReminded(plans, ids)]
+  return { on: true, notSent, ended, next: next.join(' ') || null }
 }
 
 /** Says before a reminder goes that a customer who has paid still gets it while the money is not in the books. */
-async function soonReminded(db: D1Database, ids: string[]) {
-  const { today, plans, bank } = await reminderPlans(db)
+function soonReminded({ today, plans, bank }: Awaited<ReturnType<typeof reminderPlans>>, ids: string[]) {
   const days = ids.flatMap(id => plans[id] ?? []).filter(day => day <= addDays(today, 7)).sort()
   if (!days.length || bank?.connected) return []
   return [`Pantry emails a payment reminder for ${days.length === 1 ? 'an open invoice here' : `${days.length} open invoices here`} from ${days[0]}. ${bank?.through ? `The bank’s statements in Pantry end on ${bank.through}` : 'Pantry holds no bank statement'}, so a customer who paid ${bank?.through ? 'after that' : 'by bank'} is still reminded. Before that day load the bank’s file with pantry.statement.import and match it, or record what arrived with pantry.receipt.record.`]

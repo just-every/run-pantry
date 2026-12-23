@@ -292,17 +292,21 @@ const reminderSteps = (inv: { due_date: string; sent_at: string }, schedule: num
   return later.length && businessDay(timeZone, new Date(inv.sent_at)) === inv.due_date ? later : schedule
 }
 
-/** For the invoice screen: when each sent, open invoice's next reminder goes (today if one is due now). */
-export async function reminderPlans(db: D1Database) {
-  const settings = await sendingSettings(db), today = businessDay(settings.time_zone), plans: Record<string, string | null> = {}
-  if (!settings.reminders_on) return { today, on: false, days: settings.reminder_days, plans }
+/** When each sent, open invoice's next reminder goes (today if one is due now). `ended` has those with no step left to send.
+ * Given one invoice, only that one, as if the customer had it on its `sent_at`. */
+export async function reminderPlans(db: D1Database, only?: { id: string; sent_at: string }) {
+  const settings = await sendingSettings(db), today = businessDay(settings.time_zone), plans: Record<string, string | null> = {}, ended: string[] = []
+  if (!settings.reminders_on) return { today, on: false, days: settings.reminder_days, plans, ended }
   const sent = await all<{ invoice_id: string; step: number; recipient: string }>(db, "SELECT d.invoice_id, d.step, d.recipient FROM pt_deliveries d JOIN pt_invoices i ON i.id=d.invoice_id WHERE d.kind = 'reminder' AND d.step IS NOT NULL AND d.reminder_cycle=i.reminder_cycle")
-  for (const inv of await all<{ id: string; customer_id: string; due_date: string; sent_at: string }>(db, "SELECT id, customer_id, due_date, sent_at FROM pt_invoices WHERE kind = 'invoice' AND status = 'issued' AND void_date IS NULL AND sent_at IS NOT NULL AND reminders_paused = 0")) {
+  const invoices = await all<{ id: string; customer_id: string; due_date: string; sent_at: string }>(db, `SELECT id, customer_id, due_date, coalesce(?, sent_at) AS sent_at FROM pt_invoices
+    WHERE kind = 'invoice' AND status = 'issued' AND void_date IS NULL AND coalesce(?, sent_at) IS NOT NULL AND reminders_paused = 0 AND id = coalesce(?, id)`, only?.sent_at ?? null, only?.sent_at ?? null, only?.id ?? null)
+  for (const inv of invoices) {
     const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
     if (!await one(db, `SELECT 1 WHERE ${reminderEligible}`, inv.id)) { plans[inv.id] = null; continue }
     const batch = await one(db, 'SELECT 1 FROM pt_reminder_batches WHERE invoice_id=? AND day=?', inv.id, today)
     const schedule = reminderSteps(inv, customerReminderDays(customer, settings.reminder_days), settings.time_zone)
-    const dates = customerRecipients(customer).flatMap(recipient => {
+    const recipients = customerRecipients(customer)
+    const dates = recipients.flatMap(recipient => {
       const steps = sent.filter(r => r.invoice_id === inv.id && r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => r.step)
       const step = dueStep(inv.due_date, today, schedule, steps)
       // As in sendDueReminders, a step more than 30 days old no longer goes out.
@@ -310,8 +314,9 @@ export async function reminderPlans(db: D1Database) {
       return schedule.filter(d => !steps.some(x => x >= d)).map(d => addDays(inv.due_date, d)).filter(d => d > today)
     })
     plans[inv.id] = dates.sort()[0] ?? null
+    if (recipients.length && !dates.length) ended.push(inv.id)
   }
-  return { today, on: true, days: settings.reminder_days, plans, bank: await bankSeen(db) }
+  return { today, on: true, days: settings.reminder_days, plans, ended, bank: await bankSeen(db) }
 }
 
 /** Whether Pantry can know that a customer has paid: a bank connection that synced within the day, or else the last day its bank files cover. */

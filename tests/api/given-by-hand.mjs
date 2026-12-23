@@ -39,7 +39,8 @@ export async function givenByHand(t) {
   const given = { invoiceId: handed.id, date: daysAgo(19), how: 'Handed over at the door' }, mails = h.mail.length
   assert.equal((await ask('invoice.delivered', { ...given, idempotency_key: 'narrow' }, await accessToken(company, { scope: 'invoices:send' }))).status, 403)
   for (const date of [daysAgo(21), daysAgo(-1)]) assert.match((await refused('invoice.delivered', { ...given, date })).next, /not before its own date/)
-  assert.deepEqual(await write('invoice.delivered', given), { id: handed.id, number: handed.number, countsAsSentOn: daysAgo(19) })
+  const { reminders: follow, ...recorded } = await write('invoice.delivered', given)
+  assert.deepEqual([recorded, follow.state], [{ id: handed.id, number: handed.number, countsAsSentOn: daysAgo(19) }, 'on'])
   assert.match((await refused('invoice.delivered', given)).next, /already follow/)
   assert.match((await refused('invoice.send', { invoiceId: handed.id })).next, /Do not email it/)
   assert.equal(h.mail.length, mails)
@@ -54,6 +55,15 @@ export async function givenByHand(t) {
   await h.cron()
   assert.deepEqual(await reminded(), [handed.id])
   assert.match(h.mail.at(-1).subject, new RegExp(`Reminder: invoice ${handed.number} .*overdue`))
+
+  // Overdue for so long that no step is sent any more: nothing goes, and every reading says so.
+  const old = await write('invoice.issue', { customerId: customer, issueDate: daysAgo(90), dueDate: daysAgo(60), lines: [{ description: 'Stairs', rate: '900', taxCode: 'exempt', accountId: acct['4000'] }] })
+  assert.equal((await write('invoice.delivered', { invoiceId: old.id, date: daysAgo(89), how: 'By post' })).reminders.state, 'ended')
+  await h.cron()
+  assert.deepEqual(await reminded(), [handed.id])
+  assert.match((await evidence(old.id)).reminders.next, /none will go.*ring or write/)
+  assert.deepEqual((await aging()).ended.sort(), [handed.id, old.id].sort())
+  assert.match((await aging()).next, /No reminder is left/)
 
   // Stopping still wins, and the record says so.
   await write('reminders.stop', { invoiceId: waiting.id, reason: 'Pays on the first' })
