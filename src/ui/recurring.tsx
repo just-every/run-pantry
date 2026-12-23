@@ -7,7 +7,7 @@ import { Action, Card, Chip, command, contactOptions, Field, Table, day, today, 
 import { blank, lineTotals, ServiceLines, type Line } from './invoice-editor'
 
 const SCHEDULES: Record<string, { label: string; every: number; unit: string }> = {
-  weekly: { label: 'Every week', every: 1, unit: 'week' }, biweekly: { label: 'Every two weeks', every: 2, unit: 'week' },
+  weekly: { label: 'Every week', every: 1, unit: 'week' }, biweekly: { label: 'Every two weeks', every: 2, unit: 'week' }, triweekly: { label: 'Every three weeks', every: 3, unit: 'week' },
   monthly: { label: 'Every month', every: 1, unit: 'month' }, quarterly: { label: 'Every three months', every: 3, unit: 'month' }, yearly: { label: 'Every year', every: 1, unit: 'year' },
 }
 const scheduleKey = (t: D) => Object.entries(SCHEDULES).find(([, s]) => s.every === t.every && s.unit === t.unit)?.[0]
@@ -21,8 +21,10 @@ function Editor({ t, priceOnly = false, onDone, onCancel }: { t?: D; priceOnly?:
   const { state } = useShared(), income = state.accounts.filter((a: D) => a.type === 'income' && a.active)
   const [lines, setLines] = useState<Line[]>((priceOnly ? t?.prices.at(-1)?.lines : undefined) ?? t?.lines ?? [blank(income[0]?.id)]), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const { tax, subtotal } = lineTotals(lines, state.taxCodes)
+  // An agent can set any rhythm up to twelve weeks, months or years. Editing the rest of such a schedule keeps it.
+  const schedules: typeof SCHEDULES = t && !scheduleKey(t) ? { ...SCHEDULES, own: { label: scheduleLabel(t), every: t.every, unit: t.unit } } : SCHEDULES
   return <form className="invoice-editor" onSubmit={async e => {
-    e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget)) as D, s = SCHEDULES[f.schedule]
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget)) as D, s = schedules[f.schedule]
     setBusy(true); setError('')
     try {
       if (priceOnly) { await command('recurring.price', { ...f, id: t!.id, revision: t!.revision, lines }); onDone(t!) }
@@ -37,7 +39,7 @@ function Editor({ t, priceOnly = false, onDone, onCancel }: { t?: D; priceOnly?:
         </Card> : <Card title={t ? `Edit ${t.number}` : 'New recurring invoice'}>
           <div className="grid-form">
             <Field label="Customer" name="customerId" defaultValue={t?.customer_id} required options={contactOptions(state.contacts, 'customer')} />
-            <Field label="Repeats" name="schedule" defaultValue={t ? scheduleKey(t) : 'monthly'} required options={Object.entries(SCHEDULES).map(([value, s]) => ({ value, label: s.label }))} />
+            <Field label="Repeats" name="schedule" defaultValue={t ? scheduleKey(t) ?? 'own' : 'monthly'} required options={Object.entries(schedules).map(([value, s]) => ({ value, label: s.label }))} />
             <Field label="First invoice date" name="startDate" type="date" defaultValue={t?.start_date ?? today()} required hint="Later invoices fall on the same day of the period; a month-end date stays at month end" />
             <Field label="Last invoice date (optional)" name="endDate" type="date" defaultValue={t?.end_date ?? ''} hint="Blank repeats until you end it" />
             <Field label="Payment terms (days)" name="termsDays" type="number" min={0} max={365} defaultValue={t?.terms_days ?? ''} hint="Leave blank to use the customer’s terms or invoice template when saving this schedule." />

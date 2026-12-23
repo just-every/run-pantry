@@ -14,7 +14,7 @@ import { GuardProvider, RecordSplit, useNarrow, useTrackPrevious } from './recor
 import { Action, Card, Chip, command, contactOptions, Details, Field, Form, Loading, PageHead, Table, Tabs, accountOptions, day, today, moneyText, useShared, useView, useWho, type D } from './kit'
 import { canSelfApprove } from './issuing-limits'
 import { Bills } from './bills'
-import { InvoiceTemplates } from './invoice-templates'
+import { DraftDocument, InvoiceTemplates } from './invoice-templates'
 import { InvoiceEditor } from './invoice-editor'
 import { invoiceFields } from '../pantry/invoice-fields'
 import { Deliveries, SendPanel } from './invoice-delivery'
@@ -56,6 +56,7 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
       {l.tax_code === 'exempt' ? 'Exempt' : l.tax_code ? moneyText(l.tax_cents) : 'Needed'}
       {l.tax_jurisdictions?.map((part: JurisdictionTax) => <small className="sub" key={part.kind}>{part.name} · {(part.rateMilliPercent / 1000).toFixed(3)}% · {moneyText(part.taxCents)}</small>)}
     </td></tr>)}</Table>}
+    {['draft', 'approved'].includes(i.status) && <DraftDocument key={i.revision} invoiceId={i.id} />}
     <div className="row-actions">
       {['draft','approved'].includes(i.status) && !i.estimate_id && !i.write_off && !i.early_detail?.honoredAfterWindow && state.actor.can.record && <button type="button" className="btn btn-secondary" onClick={onEdit}>Edit</button>}
       {i.status === 'draft' && i.estimate_id && (i.early_terms || i.early_offer) && state.actor.can.record && <Action run={async () => { await command('estimate.refresh-invoice', { id: i.estimate_id, invoiceId: i.id, revision: i.revision }); await onChange() }}>Refresh early-payment treatment</Action>}

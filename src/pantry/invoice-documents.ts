@@ -104,7 +104,9 @@ export function registerInvoiceDocumentRoutes(api: Hono<{ Bindings: Bindings }>,
       return c.json({ document: saved.document, pdfBase64: bytesBase64(saved.pdf), sha256: saved.sha256, issuedRevision: saved.revision, basis: saved.basis })
     }
     const document = await buildInvoiceDocument(ctx.db, inv, undefined, template), pdf = invoicePdf(document)
-    return c.json({ document, pdfBase64: bytesBase64(pdf), sha256: await sha256(pdf), issuedRevision: null, basis: 'preview' })
+    // A draft keeps the template as it was when saved, so a later edit of the template is not on it.
+    const saved = template ? null : await one(ctx.db, 'SELECT revision FROM pt_invoice_templates WHERE id = ?', inv.document_template_id ?? '')
+    return c.json({ document, pdfBase64: bytesBase64(pdf), sha256: await sha256(pdf), issuedRevision: null, basis: 'preview', templateChanged: !!saved && !!inv.document_template && saved.revision !== inv.document_template_revision })
   })
   api.get('/api/pantry/invoice-documents/:id/pdf', async c => {
     const ctx = await reader(c), inv = await documentInvoice(ctx.db, c.req.param('id')), template = c.req.query('templateId')

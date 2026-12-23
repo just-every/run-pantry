@@ -178,6 +178,8 @@ test('INVOICE-001 owner edits branded templates and sequence, previews real invo
       await page.screenshot({ path: `/tmp/sx-pantry-r15-invoice-draft-${width}-${field === 'PO number' ? 'services' : 'projects'}.png`, fullPage: true })
       await page.getByRole('button', { name: 'Save draft', exact: true }).click()
       await page.getByRole('button', { name: 'Approve', exact: true }).waitFor()
+      // Whoever approves reads the wording of the template, such as a business number, beside the button.
+      if (field === 'PO number') await page.getByRole('region', { name: 'On the invoice' }).getByText('Thank you for supporting our studio.', { exact: true }).waitFor()
       const draft = (await view('sales')).invoices.filter(i => i.customer_id === who.id).sort((a, b) => b.number.localeCompare(a.number))[0]
       await page.getByRole('button', { name: 'Edit', exact: true }).click()
       await page.getByRole('heading', { name: 'Template preview on this invoice', exact: true }).waitFor()

@@ -78,11 +78,14 @@ export async function givenByHand(t) {
   assert.deepEqual(stop, { state: 'stopped', covers: 'this invoice', stoppedOn: today(), reason: 'Pays on the first' })
   await h.cron()
   assert.deepEqual(await reminded(), [handed.id])
+  assert.deepEqual((await aging()).stopped, [waiting.id])
 
   // A stop for the whole customer counts the same way in the list.
   const last = await issue(), { notSent } = await aging()
   assert.ok(notSent.length === 2 && notSent.includes(last.id))
   await write('reminders.stop', { customerId: customer, reason: 'Pays on the first' })
-  assert.deepEqual((await aging()).notSent, [])
+  const quiet = await aging()
+  assert.deepEqual([quiet.notSent, quiet.ended, quiet.stopped.length], [[], [], 5])
+  assert.match(quiet.next, /Someone stopped.*Only a person/)
   assert.equal((await evidence(last.id)).reminders.state, 'stopped')
 }
