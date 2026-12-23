@@ -1,11 +1,12 @@
 // Fees become the processor's own bill, one for each month they were charged in,
 // paid out of clearing. A bill keeps the tax inside a fee with its rate, so the
 // VAT or GST report counts it. A fee Pantry cannot bill waits by name.
+import { activeSupplier } from '../active-supplier'
 import { billRules } from '../bill-approval'
 import { sourceDocument } from '../contacts'
 import type { Context } from '../context'
 import { period, requireThat, scale, type Data } from '../core'
-import { all, one, type Sql } from '../db'
+import { one, type Sql } from '../db'
 import { billWrites } from '../payables'
 import { purchaseCodes, ROUNDING } from '../vat'
 import type { Clearing } from './accounts'
@@ -47,11 +48,10 @@ const evidence = (p: Payout, g: FeeGroup) => ['payout,line,date,fee,tax in fee',
 
 export async function feeAnswer(db: D1Database, fees: Data | undefined): Promise<{ supplierId: string; name: string; accountId: string; code: Data | null } | null> {
   if (!fees) return null
-  const found = await all(db, "SELECT id, name FROM pt_contacts WHERE kind = 'vendor' AND active = 1 AND erased_at IS NULL AND (id = ?1 OR lower(name) = lower(?1))", String(fees.supplier).trim())
-  requireThat(found.length === 1, 'Vendor is inactive or unknown: name the processor as an active supplier', 409)
+  const supplier = await activeSupplier(db, String(fees.supplier))
   const code = fees.taxCode ? (await purchaseCodes(db)).get(fees.taxCode) : null
   requireThat(!fees.taxCode || code, 'Fees: choose an active VAT or GST code. Purchases do not take US sales tax codes')
-  return { supplierId: found[0].id, name: found[0].name, accountId: fees.accountId, code: code ?? null }
+  return { supplierId: supplier.id, name: supplier.name, accountId: fees.accountId, code: code ?? null }
 }
 
 /** One month's fee bill, paid from clearing, or the reason it waits. */
