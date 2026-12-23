@@ -120,10 +120,11 @@ function parse(p: SpreadsheetPackage): Parsed {
     const account = knownAccount(x.account); requireThat(account.subtype === role, `${account.name} is not a ${role} control account`)
     const num = text(x.number, 'Document number', 80), day = plainDate(x.date, 'Date'), due = x.due ? plainDate(x.due, 'Due date') : day
     requireThat(day <= cutoverDate, `Dated after the cutover date ${cutoverDate}`)
-    // Below zero a customer row is money they hold with the company: paid ahead, or credited and not used yet.
-    const signed = kind === 'invoice', signedOpen = cents(x.open, 'Open balance', { signed }), signedOriginal = cents(x.original || x.open, 'Original amount', { signed })
+    // Below zero a customer row is money they hold with the company: paid ahead, paid too much, or credited and not used yet.
+    const signedOpen = cents(x.open, 'Open balance', { signed: true }), signedOriginal = cents(x.original || x.open, 'Original amount', { signed: true })
     const open = Math.abs(signedOpen), original = Math.abs(signedOriginal), held = signedOpen < 0
-    requireThat(held === signedOriginal < 0, 'open and original have different signs')
+    requireThat(!held || kind === 'invoice', 'A credit from a supplier cannot come in from a spreadsheet. Leave it out of the payables balance and use it on the supplier’s next bill.')
+    requireThat(held || signedOriginal >= 0, 'open and original have different signs')
     requireThat(open <= original, 'Open balance exceeds the original amount')
     const tax = taxDecision(x), name = kind === 'invoice' ? num : `${party}|${num}`
     return { party, num, date: day, due, open, original, account: account.name, taxDecision: tax, ...(held ? { credit: 'Credit' } : {}), ...foreignRow(x, signedOpen, cutoverDate, p.spreadsheet.currency), ...identify(key, kind, x, name, kind === 'invoice' ? ids.invoice(num) : ids.bill(party, num)) }

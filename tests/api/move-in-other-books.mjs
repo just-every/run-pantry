@@ -17,9 +17,10 @@ const files = {
   customers: csv([['name', 'email'], ...people, ['Brightside Dental', 'office@example.com']]),
   vendors: csv([['name', 'email'], ['Foldwell Albums', 'albums@example.com']]),
   openInvoices: csv([['number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'], ['1117', 'Brightside Dental', '2027-01-25', '2027-02-24', '450.00', '900.00', 'Accounts Receivable', 'non-taxable'],
+    ['1118', 'Sitter 9', '2027-03-04', '2027-03-11', '-50.00', '350.00', 'Accounts Receivable', 'non-taxable'],
     ['1119', 'Sitter 3', '2027-03-20', '2027-04-03', '480.00', '480.00', 'Accounts Receivable', 'non-taxable']]),
   unpaidBills: csv([['number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'], ['FA-2291', 'Foldwell Albums', '2027-03-27', '2027-04-10', '310.00', '310.00', 'Accounts Payable', 'non-taxable']]),
-  trialBalance: csv([['account', 'debit', 'credit'], ['Checking', '6683.95', ''], ['Studio Card', '', '623.57'], ['Accounts Receivable', '930.00', ''], ['Accounts Payable', '', '310.00'], ['Owner Investment / Drawings', '', '6680.38'], ['Sales', '', '1260.00'], ['Rent', '1260.00', '']]),
+  trialBalance: csv([['account', 'debit', 'credit'], ['Checking', '6683.95', ''], ['Studio Card', '', '623.57'], ['Accounts Receivable', '880.00', ''], ['Accounts Payable', '', '310.00'], ['Owner Investment / Drawings', '', '6630.38'], ['Sales', '', '1260.00'], ['Rent', '1260.00', '']]),
 }
 const banks = [{ account: 'Checking', institution: 'River Bank', last4: '4821', statementBalance: '6683.95' }, { account: 'Studio Card', institution: 'Cascade', last4: '7730', statementBalance: '-623.57' }]
 const move = { source: 'spreadsheet', cutoverDate: last, files, banks, stop: ['Brightside Dental'] }
@@ -60,7 +61,7 @@ export async function moveInOtherBooks(t) {
   const staged = await write('move_in.stage', { ...move, fingerprint: preview.fingerprint })
   assert.ok(await until('move_in.continue', 'completed', staged.id) <= 3)
   const arrived = await read('move_in.inspect')
-  assert.deepEqual([arrived.status, arrived.receivables.net, arrived.receivables.agrees, arrived.payables.net, arrived.payables.agrees, arrived.remindersOff], ['waiting-for-sign-off', 93000, true, 31000, true, ['Brightside Dental']])
+  assert.deepEqual([arrived.status, arrived.receivables.net, arrived.receivables.agrees, arrived.payables.net, arrived.payables.agrees, arrived.remindersOff], ['waiting-for-sign-off', 88000, true, 31000, true, ['Brightside Dental']])
   assert.deepEqual(arrived.banks.map(b => [b.last4, b.statementBalance, b.books, b.firstStatementStarts]).sort(), [['4821', 668395, 668395, '2027-04-01'], ['7730', -62357, -62357, '2027-04-01']])
   assert.match(arrived.leftOut.map(l => l.what).join('\n'), /Recurring invoices/)
 
@@ -69,5 +70,9 @@ export async function moveInOtherBooks(t) {
   await h.command('move-in.accept', { id: cut.id, revision: cut.revision })
   const { accounts } = await read('balances.inspect', { asOf: last })
   assert.equal(accounts.find(a => a.code === '1000').balance, 668395)
+
+  // Money a customer paid too much is theirs, and goes against their next invoice.
+  const credit = await h.db.prepare("SELECT kind, total_cents FROM pt_invoices WHERE number = '1118'").first()
+  assert.deepEqual([credit.kind, credit.total_cents], ['credit', 5000])
   assert.deepEqual(h.mail, [])
 }
