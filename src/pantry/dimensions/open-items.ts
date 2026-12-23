@@ -29,7 +29,8 @@ export async function dimensionOpenItems(db:D1Database,kind:'receivable'|'payabl
  const bills=await all(db,`SELECT b.* FROM pt_bills b WHERE ${billOpenAt} AND b.bill_date<=?`,asOf,asOf)
  const billLines=await all(db,'SELECT * FROM pt_bill_lines ORDER BY bill_id,line_no')
  for(const b of bills)add(b,'bill',b.total_cents,billLines.filter(l=>l.bill_id===b.id).map(l=>({...l,amount:l.amount_cents})))
- for(const v of await all(db,'SELECT * FROM pt_vendor_credits WHERE credit_date<=?',asOf))add(v,'vendor-credit',v.amount_cents,[{...v,amount:v.amount_cents}])
+ // A credit that moved in open may count on the cash basis from a later day, so its applications below reduce it instead.
+ for(const v of await all(db,"SELECT v.*,e.source_kind='opening' AS opening FROM pt_vendor_credits v JOIN pt_journal_entries e ON e.id=v.journal_id WHERE v.credit_date<=?",asOf))add(v,'vendor-credit',v.amount_cents,v.opening?[]:[{...v,amount:v.amount_cents}])
  const recognized=new Map<string,number>(),allocated=new Map<string,number>()
  for(const c of await cashLines(db,'0000-01-01',asOf)) {
   if(c.role==='control'||!inDimension(c,dimension))continue
@@ -41,8 +42,8 @@ export async function dimensionOpenItems(db:D1Database,kind:'receivable'|'payabl
  }
  // Imported opening items without source lines carry their entire balance as
  // Unassigned; their actual allocations still reduce that opening balance.
- for(const a of applied) {
-  const doc=documents.get(a.target_id)
+ for(const a of applied)for(const id of [a.target_id,...(a.source_kind==='credit'?[a.source_id]:[])]) {
+  const doc=documents.get(id)
   if(doc&&!doc.recognizable&&dimension.value==='') {
    recognized.set(doc.id,(recognized.get(doc.id)??0)+a.amount_cents)
    allocated.set(doc.id+':'+a.id,a.amount_cents)

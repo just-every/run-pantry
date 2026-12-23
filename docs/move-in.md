@@ -167,6 +167,8 @@ From then on a payment, a part payment, a credit used, a refund and a reversed p
 
 Two things stay with you: the tax on a bill under reverse charge, which Pantry does not take here, and any correction of a return already filed. Lines of an item in another currency are entered in that currency.
 
+On a cash report by class, location or project, an item takes the tag its account had on the opening trial balance. Where that account came in under several, the item is unassigned.
+
 ## Bank balances
 
 For each bank account on the trial balance, and any at zero with items still to clear, you also need its bank, its last four digits, and the date and balance of its last reconciled statement. Enter a credit card the same way, with what you owe as a negative balance, or add it under **Bank** after the move to load its statements.

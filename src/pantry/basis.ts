@@ -65,8 +65,8 @@ export type CashLine = {
 type BillTaxRole = 'net' | 'reverse' | 'tax' | 'reverse-input' | 'reverse-output'
 export type Component = { ordinal?:number; class_name?:string;location_name?:string;project_name?:string; accountId: string; sign: 1 | -1; magnitude: number; role: CashLine['role']; description: string; taxCode: string | null; itemId?: string | null; early?: string | null; taxRole?: BillTaxRole | null }
 export type Doc = { kind: CashLine['docKind']; id: string; ref: string; journalId: string; total: number; contactId: string; contactName: string; control: Component; parts: Component[]
-  /** An item that moved in open: the opening day and entry, the parts to set aside there, and the first day its payments may count. */
-  moved?: { opened: string; from: string; entry: string; aside: Component[] } }
+  /** An item that moved in open: the opening day and entry, the day that entry was reversed, the parts to set aside, and the first day its payments may count. */
+  moved?: { opened: string; reversed: string | null; from: string; entry: string; aside: Component[] } }
 type Event = { docId: string; date: string; order: string; delta: number; settlement: Settlement }
 
 /** A part on the control's own side (an invoice discount) counts against the others, so shares are signed. */
@@ -150,17 +150,25 @@ async function events(db: D1Database, docs: Map<string, Doc>): Promise<Event[]> 
   return out.sort((x, y) => by(x.date, y.date) || by(x.settlement.date, y.settlement.date) || by(x.order, y.order))
 }
 
+const tagsOf = (p: { class_name?: string; location_name?: string; project_name?: string }) => ({ class_name: p.class_name ?? '', location_name: p.location_name ?? '', project_name: p.project_name ?? '' })
+
 /** What the opening entry holds of the moved-in items, taken back off the cash basis until each is settled. */
 function setAside(docs: Map<string, Doc>, from: string, to: string): CashLine[] {
   const out: CashLine[] = []
   for (const d of docs.values()) {
-    if (!d.moved || d.moved.opened < from || d.moved.opened > to) continue
-    const common = { date: d.moved.opened, docKind: d.kind, docId: d.id, docRef: d.ref, docJournalId: d.moved.entry, docTotal: d.total, contactId: '', contactName: d.contactName, taxCode: null, settledBefore: 0, settledAfter: 0,
-      settlement: { kind: 'moved-in' as const, date: d.moved.opened, amount: d.total, paymentId: null, paymentReference: '', paymentJournalId: null, reversalJournalId: null, creditId: null, creditNumber: null, appliedToId: null, appliedToNumber: null } }
-    signed(d.moved.aside, d.control).forEach((amount, i) => {
-      out.push({ ...common, accountId: d.control.accountId, net: -d.control.sign * amount, role: 'control', description: d.control.description })
-      out.push({ ...common, accountId: d.moved!.aside[i].accountId, net: d.control.sign * amount, role: 'set-aside', description: d.moved!.aside[i].description })
-    })
+    if (!d.moved) continue
+    const { opened, reversed, entry, aside } = d.moved
+    // An opening entry that is reversed no longer holds the item, so what was set aside comes back that day.
+    for (const [date, back] of [[opened, 1], [reversed, -1]] as const) {
+      if (!date || date < from || date > to) continue
+      const common = { date, docKind: d.kind, docId: d.id, docRef: d.ref, docJournalId: entry, docTotal: d.total, contactId: '', contactName: d.contactName, taxCode: null, settledBefore: 0, settledAfter: 0,
+        settlement: { kind: 'moved-in' as const, date, amount: back * d.total, paymentId: null, paymentReference: '', paymentJournalId: null, reversalJournalId: null, creditId: null, creditNumber: null, appliedToId: null, appliedToNumber: null } }
+      signed(aside, d.control).forEach((share, i) => {
+        const amount = back * d.control.sign * share, p = aside[i]
+        out.push({ ...common, ...tagsOf(d.control), accountId: d.control.accountId, net: -amount, role: 'control', description: d.control.description })
+        out.push({ ...common, ...tagsOf(p), accountId: p.accountId, net: amount, role: 'set-aside', description: p.description })
+      })
+    }
   }
   return out
 }
@@ -190,8 +198,8 @@ export async function cashLines(db: D1Database, from: string, to: string): Promi
       const corrected=original?coding.get(original.id):undefined,tags=corrected??p
       // Split recognized controls by the original reviewed component shares.
       // Recoding an income/expense component does not silently recode its AR/AP.
-      out.push({ ...common,class_name:p.class_name??'',location_name:p.location_name??'',project_name:p.project_name??'',accountId:d.control.accountId,net:d.control.sign*share,role:'control',description:d.control.description,taxCode:null })
-      out.push({ ...common,class_name:tags.class_name??'',location_name:tags.location_name??'',project_name:tags.project_name??'', accountId: p.accountId, net: -d.control.sign * share, role: p.role, description: p.description+(corrected?` · dimension correction entry ${corrected.number}`:''), taxCode: p.taxCode, itemId: p.itemId ?? null, early: p.early ?? null, taxRole: p.taxRole ?? null })
+      out.push({ ...common,...tagsOf(d.moved?d.control:p),accountId:d.control.accountId,net:d.control.sign*share,role:'control',description:d.control.description,taxCode:null })
+      out.push({ ...common,...tagsOf(tags), accountId: p.accountId, net: -d.control.sign * share, role: p.role, description: p.description+(corrected?` · dimension correction entry ${corrected.number}`:''), taxCode: p.taxCode, itemId: p.itemId ?? null, early: p.early ?? null, taxRole: p.taxRole ?? null })
     })
   }
   return out

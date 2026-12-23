@@ -32,20 +32,26 @@ function parts(item: Data, split: Split, taxAccounts: Map<string, string>, contr
 export async function openingDocuments(db: D1Database, controls: Map<string, string>): Promise<Doc[]> {
   const counts = await counted(db)
   if (!counts.size) return []
-  const items = (await all(db, `SELECT o.*, c.name AS contact_name, ${cutover} AS cutover_date, (SELECT opening_entry_id FROM pt_cutovers WHERE status = 'accepted') AS opening_entry
+  const opening = await one(db, `SELECT e.id, r.entry_date AS reversed_on FROM pt_cutovers k JOIN pt_journal_entries e ON e.id = k.opening_entry_id LEFT JOIN pt_journal_entries r ON r.id = e.reversed_by_id WHERE k.status = 'accepted'`)
+  const items = (await all(db, `SELECT o.*, c.name AS contact_name, ${cutover} AS cutover_date
     FROM ${OPENING_ITEMS} o JOIN pt_contacts c ON c.id = o.contact_id WHERE ${cutover} IS NOT NULL ORDER BY o.kind, o.date, o.number, o.id`)).filter(o => counts.has(`${o.kind}:${o.id}`))
-  if (!items.length) return []
+  if (!opening || !items.length) return []
+  // A class, location or project follows from the opening entry only where it holds the whole account under one.
+  const only = (tag: string) => `CASE WHEN count(DISTINCT ${tag}) = 1 THEN min(${tag}) ELSE '' END AS ${tag}`
+  const tags = new Map((await all(db, `SELECT account_id, ${['class_name', 'location_name', 'project_name'].map(only)} FROM pt_journal_lines WHERE entry_id = ? GROUP BY account_id`, opening.id))
+    .map(({ account_id, ...rest }) => [account_id as string, rest as Partial<Component>]))
   const held = await splits(db), startMonth = (await one(db, 'SELECT fiscal_year_start FROM pt_entity WHERE id = 1'))!.fiscal_year_start
   const accounts = await all(db, 'SELECT id, type, subtype FROM pt_accounts ORDER BY code'), types = new Map(accounts.map(a => [a.id as string, a.type as string]))
   const retained = accounts.find(a => a.subtype === 'retained')?.id
   const taxAccounts = new Map((await all(db, 'SELECT id, account_id FROM pt_tax_codes')).map(t => [t.id as string, t.account_id as string]))
   return items.map(item => {
     const split = held.get(`${item.kind}:${item.id}`)!, control = controls.get(item.kind === 'invoice' ? 'receivable' : 'payable')!
-    const own = parts(item, split, taxAccounts, control), kind = item.document as Doc['kind']
+    const heldIn = (p: Component): string => heldInRetained(item.date, item.cutover_date, startMonth, types.get(p.accountId)!) ? retained : p.accountId
+    const own = parts(item, split, taxAccounts, control).map(p => ({ ...p, ...tags.get(heldIn(p)) })), kind = item.document as Doc['kind']
     const bill = kind === 'bill' || item.kind === 'vendor-credit'
-    return { kind, id: item.id, ref: item.number, journalId: item.journal_id ?? item.opening_entry, total: item.open, contactId: item.contact_id, contactName: item.contact_name,
-      control: { accountId: control, sign: bill === (kind === 'credit') ? 1 : -1, magnitude: item.open, role: 'control', description: bill ? `${item.contact_name} ${item.number}` : `${item.number} ${item.contact_name}`, taxCode: null }, parts: own,
-      moved: { opened: item.cutover_date, from: split.countsFrom ?? item.cutover_date, entry: item.opening_entry,
-        aside: own.filter(p => p.accountId !== control).map(p => heldInRetained(item.date, item.cutover_date, startMonth, types.get(p.accountId)!) ? { ...p, accountId: retained } : p) } }
+    return { kind, id: item.id, ref: item.number, journalId: item.journal_id ?? opening.id, total: item.open, contactId: item.contact_id, contactName: item.contact_name,
+      control: { ...tags.get(control), accountId: control, sign: bill === (kind === 'credit') ? 1 : -1, magnitude: item.open, role: 'control', description: bill ? `${item.contact_name} ${item.number}` : `${item.number} ${item.contact_name}`, taxCode: null }, parts: own,
+      moved: { opened: item.cutover_date, reversed: opening.reversed_on, from: split.countsFrom ?? item.cutover_date, entry: opening.id,
+        aside: own.filter(p => p.accountId !== control).map(p => ({ ...p, accountId: heldIn(p) })) } }
   })
 }
