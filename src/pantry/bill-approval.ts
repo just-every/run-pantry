@@ -14,7 +14,7 @@ export async function billRules(db: D1Database, p: Data) {
   const rules = await all(db, 'SELECT * FROM pt_capture_approval_rules ORDER BY id')
   return { ownerRequired: await requiresOwner(db, p, rules), guards: [guard("(SELECT COALESCE(group_concat(revision), '') FROM (SELECT revision FROM pt_capture_approval_rules ORDER BY id)) = ?", rules.map(r => r.revision).join(','))] }
 }
-export const billRulePayload = (b: Data) => ({ total: b.total_cents, vendorId: b.vendor_id, className: b.class_name, lines: b.lines.map((l: Data) => ({ accountId: l.account_id })) })
+export const billRulePayload = (b: Data) => ({ total: b.total_cents, vendorId: b.vendor_id, className: b.class_name, lines: b.lines.map((l: Data) => ({ accountId: l.account_id, className: l.class_name })) })
 
 export async function manualBillPostingApproval(db: D1Database, current: Data) {
   const rules = await billRules(db, billRulePayload(current))

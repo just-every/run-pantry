@@ -11,9 +11,10 @@ export async function captureBillApproval(db: D1Database, billId: string) {
   requireThat(d.status === 'approved' && d.approved_revision === d.revision, 'Approve the captured draft revision before posting', 409)
   return [guard("EXISTS (SELECT 1 FROM pt_capture_drafts WHERE id = ? AND revision = ? AND status = 'approved' AND approved_revision = revision)", d.id, d.revision)]
 }
+/** A rule's account or class counts when any line carries it. */
 export async function requiresOwner(db: D1Database, p: Data, rules?: Data[]) {
   rules ??= await all(db, 'SELECT * FROM pt_capture_approval_rules')
-  return rules.some(r => p.total >= r.minimum_cents && (!r.vendor_id || r.vendor_id === p.vendorId) && (!r.account_id || p.lines.some((l: Data) => l.accountId === r.account_id)) && (!r.class_name || r.class_name === p.className))
+  return rules.some(r => p.total >= r.minimum_cents && (!r.vendor_id || r.vendor_id === p.vendorId) && (!r.account_id || p.lines.some((l: Data) => l.accountId === r.account_id)) && (!r.class_name || [p, ...p.lines].some((l: Data) => l.className === r.class_name)))
 }
 const approve: Command = { need: 'post', async run(c, b) {
   const d = await one(c.db, 'SELECT * FROM pt_capture_drafts WHERE id = ?', text(b.id, 'Draft'))

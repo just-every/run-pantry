@@ -241,6 +241,15 @@ test('BILL-002 manual and integration bills obey amount/vendor/account/class rul
   await h.command('bill.save', { ...small, lines: [{ ...small.lines[0], accountId: acct['6300'] }], post: true }, bea, 409)
   await h.command('capture-approval-rule.save', { minimum: '0', className: 'Field' })
   await h.command('bill.save', { ...small, post: true }, bea, 409)
+  // One line of the class is enough, whoever enters the bill.
+  const byLine = { ...small, reference: 'LINE-CLASS', className: 'Office', lines: [small.lines[0], { ...small.lines[0], className: 'Field' }] }
+  await h.command('bill.save', { ...byLine, post: true }, bea, 409)
+  assert.equal((await h.send('/api/pantry/integration/v1/bills', { ...byLine, post: true }, { headers: { authorization: `Bearer ${credential.token}`, 'idempotency-key': 'bill-002-line-class' } })).status, 409)
+  const waiting = await h.command('bill.save', byLine, bea)
+  assert.equal(at((await h.view('sales')).bills, b => b.id === waiting.id).owner_required, true)
+  await h.command('bill.approve', { id: waiting.id, revision: waiting.revision }, ann, 403)
+  const lineClass = await h.command('bill.approve', { id: waiting.id, revision: waiting.revision })
+  await h.command('bill.record', { id: lineClass.id, revision: lineClass.revision }, bea)
   const noRule = await h.command('bill.save', { ...small, className: 'Office', post: true }, bea)
   assert.equal(noRule.status, 'posted')
 })
