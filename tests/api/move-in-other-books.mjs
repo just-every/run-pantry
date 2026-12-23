@@ -13,7 +13,7 @@ const people = Array.from({ length: 60 }, (_, i) => [`Sitter ${i + 1}`, `sitter-
 const files = {
   accounts: csv([['name', 'code', 'type', 'subtype'], ['Checking', '1000', 'asset', 'bank'], ['Studio Card', '2100', 'liability', 'bank'], ['Accounts Receivable', '1200', 'asset', 'receivable'],
     ['Accounts Payable', '2000', 'liability', 'payable'], ['Owner Investment / Drawings', '3000', 'equity', 'other'], ['Retained Earnings', '3900', 'equity', 'retained'],
-    ['Sales', '4000', 'income', 'other'], ['Rent', '6100', 'expense', 'other']]),
+    ['Sales', '4000', 'income', 'other'], ['Rent', '6100', 'expense', 'other'], ['Card fees', '6200', 'expense', 'other']]),
   customers: csv([['name', 'email'], ...people, ['Brightside Dental', 'office@example.com']]),
   vendors: csv([['name', 'email'], ['Foldwell Albums', 'albums@example.com']]),
   openInvoices: csv([['number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'], ['1117', 'Brightside Dental', '2027-01-25', '2027-02-24', '450.00', '900.00', 'Accounts Receivable', 'non-taxable'],
@@ -79,6 +79,16 @@ export async function moveInOtherBooks(t) {
   const ofx = '<OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><CURDEF>USD<CCACCTFROM><ACCTID>00007730</CCACCTFROM><BANKTRANLIST><DTSTART>20270401<DTEND>20270430<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20270403<TRNAMT>-54.99<FITID>c1<NAME>PIXELDESK</STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>-678.56<DTASOF>20270430</LEDGERBAL></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>'
   assert.equal((await h.command('statement.import', { bankAccountId: card.id, fileName: 'card.ofx', content: ofx })).added, 1)
   assert.equal(accounts.find(a => a.code === '2100').type, 'liability')
+
+  // An old invoice is paid by card through the old product, which keeps its fee. One bank line, the whole invoice settled.
+  const checking = arrived.banks.find(b => b.last4 === '4821'), old = await h.db.prepare("SELECT id FROM pt_invoices WHERE number = '1119'").first()
+  const { id: statementId } = await write('statement.import', { bankAccountId: checking.id, fileName: 'april.csv', confirmLast4: '4821', start: '2027-04-01', end: '2027-04-07', opening: '6683.95', closing: '7149.79', content: 'Date,Description,Amount\n04/05/2027,WAVE PAYMENTS,465.84\n' })
+  await write('receipt.record', { invoiceId: old.id, bankAccountId: checking.id, date: '2027-04-05', amount: '480.00', reference: 'Paid by card in the old product' })
+  const seen = await read('statement.inspect', { id: statementId })
+  const fee = accounts.find(a => a.code === '6200')
+  await write('match.record', { bankLineIds: [seen.lines[0].id], journalLineIds: [seen.postings.find(p => p.amount === 48000).id], create: [{ type: 'fee', accountId: fee.id, amount: '14.16' }] })
+  const april = (await read('balances.inspect', { asOf: '2027-04-07' })).accounts
+  assert.deepEqual(['1000', '1200', '6200'].map(code => april.find(a => a.code === code)?.balance), [714979, 40000, 1416])
 
   // Money a customer paid too much is theirs, and goes against their next invoice.
   const [credit] = arrived.credits
