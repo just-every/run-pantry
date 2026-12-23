@@ -1,7 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { Fault } from '../core'
 import { all, one } from '../db'
-import { dueStep } from '../delivery'
+import { coveredStep, dueStep } from '../delivery'
 import { customerReminderDays } from '../reminder-content'
 import { reminderEligible } from '../reminder-claims'
 import { localClock } from './policy'
@@ -21,8 +21,8 @@ export async function sendDueTexts(env:Bindings,db:D1Database,at=new Date()) {
   for(const consent of consents){
    if(!JSON.parse(consent.purposes).includes('reminder'))continue
    const day=localClock(consent.time_zone,at).day
-   const prior=await all<{reminder_step:number|null}>(db,"SELECT reminder_step FROM pt_text_messages WHERE invoice_id=? AND phone=? AND purpose='reminder' AND reminder_cycle=?",inv.id,consent.phone,inv.reminder_cycle)
-   const customerSchedule=customerReminderDays(inv,schedule).filter(d=>schedule.includes(d)),step=dueStep(inv.due_date,day,customerSchedule,prior.flatMap(p=>p.reminder_step===null?[]:[p.reminder_step]))
+   const prior=await all<{step:number|null;day:string|null}>(db,"SELECT reminder_step AS step,reminder_day AS day FROM pt_text_messages WHERE invoice_id=? AND phone=? AND purpose='reminder' AND reminder_cycle=?",inv.id,consent.phone,inv.reminder_cycle)
+   const customerSchedule=customerReminderDays(inv,schedule).filter(d=>schedule.includes(d)),step=dueStep(inv.due_date,day,customerSchedule,prior.flatMap(p=>p.step===null?[]:[coveredStep(inv.due_date,{step:p.step,day:p.day})]))
    if(step===null)continue
    if(await one(db,"SELECT 1 FROM pt_text_messages WHERE invoice_id=? AND phone=? AND purpose='reminder' AND reminder_day=?",inv.id,consent.phone,day))continue
    try{await reserveText(env,db,textActor,{id:inv.id,kind:'invoice',purpose:'reminder',phone:consent.phone,requestId:`reminder:${inv.id}:${consent.phone}:${day}`,reminderDay:day,reminderStep:step},[],at)}

@@ -286,6 +286,11 @@ export function dueStep(dueDate: string, today: string, steps: number[], sent: n
   return sent.some(s => s >= latest) ? null : latest
 }
 
+/** The latest day of a schedule one sent reminder stands for: its own step, or the day it really went if that was later.
+ * So a schedule changed afterwards never repeats what the customer has already read. */
+export const coveredStep = (dueDate: string, sent: { step: number; day: string | null }) =>
+  sent.day ? Math.max(sent.step, daysBetween(dueDate, sent.day)) : sent.step
+
 /** A customer who got the invoice on its due date has just read that it is due today. Where a later reminder follows, the due-day one would only say it twice. */
 const reminderSteps = (inv: { due_date: string; sent_at: string }, schedule: number[], timeZone: string) => {
   const later = schedule.filter(s => s > 0)
@@ -297,7 +302,7 @@ const reminderSteps = (inv: { due_date: string; sent_at: string }, schedule: num
 export async function reminderPlans(db: D1Database, only?: { id: string; sent_at: string }) {
   const settings = await sendingSettings(db), today = businessDay(settings.time_zone), plans: Record<string, string | null> = {}, ended: string[] = []
   if (!settings.reminders_on) return { today, on: false, days: settings.reminder_days, plans, ended }
-  const sent = await all<{ invoice_id: string; step: number; recipient: string }>(db, "SELECT d.invoice_id, d.step, d.recipient FROM pt_deliveries d JOIN pt_invoices i ON i.id=d.invoice_id WHERE d.kind = 'reminder' AND d.step IS NOT NULL AND d.reminder_cycle=i.reminder_cycle")
+  const sent = await all<{ invoice_id: string; step: number; day: string | null; recipient: string }>(db, "SELECT d.invoice_id, d.step, d.reminder_day AS day, d.recipient FROM pt_deliveries d JOIN pt_invoices i ON i.id=d.invoice_id WHERE d.kind = 'reminder' AND d.step IS NOT NULL AND d.reminder_cycle=i.reminder_cycle")
   const invoices = await all<{ id: string; customer_id: string; due_date: string; sent_at: string }>(db, `SELECT id, customer_id, due_date, coalesce(?, sent_at) AS sent_at FROM pt_invoices
     WHERE kind = 'invoice' AND status = 'issued' AND void_date IS NULL AND coalesce(?, sent_at) IS NOT NULL AND reminders_paused = 0 AND id = coalesce(?, id)`, only?.sent_at ?? null, only?.sent_at ?? null, only?.id ?? null)
   for (const inv of invoices) {
@@ -307,7 +312,7 @@ export async function reminderPlans(db: D1Database, only?: { id: string; sent_at
     const schedule = reminderSteps(inv, customerReminderDays(customer, settings.reminder_days), settings.time_zone)
     const recipients = customerRecipients(customer)
     const dates = recipients.flatMap(recipient => {
-      const steps = sent.filter(r => r.invoice_id === inv.id && r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => r.step)
+      const steps = sent.filter(r => r.invoice_id === inv.id && r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => coveredStep(inv.due_date, r))
       const step = dueStep(inv.due_date, today, schedule, steps)
       // As in sendDueReminders, a step more than 30 days old no longer goes out.
       if (step !== null && daysBetween(inv.due_date, today) - step <= 30) return [batch ? addDays(today, 1) : today]
@@ -341,10 +346,10 @@ export async function sendDueReminders(env: Bindings, db: D1Database, today: str
     if (inv.open_cents <= 0) continue
     const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', row.customer_id))!
     const schedule = reminderSteps(inv as { due_date: string; sent_at: string }, customerReminderDays(customer, settings.reminder_days), settings.time_zone)
-    const prior = await all<{ step: number; recipient: string }>(db, "SELECT step, recipient FROM pt_deliveries WHERE invoice_id = ? AND kind = 'reminder' AND step IS NOT NULL AND reminder_cycle=(SELECT reminder_cycle FROM pt_invoices WHERE id=?)", inv.id, inv.id)
+    const prior = await all<{ step: number; day: string | null; recipient: string }>(db, "SELECT step, reminder_day AS day, recipient FROM pt_deliveries WHERE invoice_id = ? AND kind = 'reminder' AND step IS NOT NULL AND reminder_cycle=(SELECT reminder_cycle FROM pt_invoices WHERE id=?)", inv.id, inv.id)
     const recipients = customerRecipients(customer)
     const due = recipients.map(recipient => {
-      const steps = prior.filter(r => r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => r.step)
+      const steps = prior.filter(r => r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => coveredStep(inv.due_date, r))
       const step = dueStep(inv.due_date, today, schedule, steps)
       return {recipient, step}
     }).filter(d => d.step !== null && daysBetween(inv.due_date, today) - d.step <= 30)
