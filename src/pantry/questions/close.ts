@@ -1,24 +1,33 @@
 // The month's questions at close: one thread, oldest first, and for each one
 // still open, why it is still open.
-import { longDay } from '../core'
+import { longDay, type Data } from '../core'
 import { all } from '../db'
 import { expenseReceiptOutstanding } from '../receipts/attachments'
 import { parse, withThreads, type Question } from './store'
 
-/** Close checks the live evidence, waiver and threshold before the next questions run. */
+/** What still waits for an answer. The books may have settled a question since the last questions run, so this reads the live match, evidence, waiver and threshold. */
 export const questionsOutstanding = `p.status IN ('open', 'confirm') AND NOT (
   (p.kind = 'missing-receipt' AND p.subject_kind = 'journal' AND NOT ${expenseReceiptOutstanding('p.subject_id')})
   OR (p.kind IN ('unmatched-deposit','unfiled') AND p.subject_kind='bank-line' AND EXISTS (
     SELECT 1 FROM pt_match_bank_lines mb JOIN pt_matches m ON m.id=mb.match_id AND m.status='approved'
     WHERE mb.bank_line_id=p.subject_id AND mb.active=1)))`
 
+/** A row read with `outstanding`, as it stands now rather than at the last questions run. */
+const asItStands = ({ outstanding, ...row }: Data) => parse(!outstanding && ['open', 'confirm'].includes(row.status)
+  ? { ...row, status: 'resolved', pending: null, answer: row.subject_kind === 'bank-line' ? 'The bank line is now matched.' : 'This expense no longer needs a receipt for close.' }
+  : row)
+const STANDING = `SELECT p.*, (${questionsOutstanding}) AS outstanding FROM pt_questions p`
+
 export async function periodThread(db: D1Database, period: string) {
-  const rows = await all(db, `SELECT p.*, (${questionsOutstanding}) AS outstanding FROM pt_questions p
-    WHERE p.period = ? ORDER BY p.record_date, p.asked_at, p.id`, period)
-  return withThreads(db, rows.map(({ outstanding, ...row }) => parse(
-    !outstanding && ['open', 'confirm'].includes(row.status)
-      ? { ...row, status: 'resolved', pending: null, answer: row.subject_kind === 'bank-line' ? 'The bank line is now matched.' : 'This expense no longer needs a receipt for close.' }
-      : row)))
+  return withThreads(db, (await all(db, `${STANDING} WHERE p.period = ? ORDER BY p.record_date, p.asked_at, p.id`, period)).map(asItStands))
+}
+
+/** Every question that waits, oldest first, and the last ones settled, with `focus` added when it is older than those. */
+export async function questionThreads(db: D1Database, focus?: string) {
+  const open = (await all(db, `${STANDING} WHERE ${questionsOutstanding} ORDER BY p.record_date, p.asked_at, p.id`)).map(asItStands)
+  const settled = (await all(db, `${STANDING} WHERE NOT (${questionsOutstanding}) ORDER BY COALESCE(p.answered_at, p.asked_at) DESC, p.id LIMIT 100`)).map(asItStands)
+  const extra = focus && ![...open, ...settled].some(r => r.id === focus) ? (await all(db, `${STANDING} WHERE p.id = ?`, focus)).map(asItStands) : []
+  return { open: await withThreads(db, open), settled: await withThreads(db, [...extra, ...settled]) }
 }
 
 /** "3 still open: 2 emailed with no answer yet, 1 waits for your yes." */

@@ -2,6 +2,7 @@ import { authority, who } from './access'
 import { date, optionalText, requireThat, text, uid, type Data } from './core'
 import { all, audit, changed, guard, one, q, run } from './db'
 import type { Command } from './context'
+import { questionsOutstanding } from './questions/close'
 
 // Assignment coordinates work; it does not grant access or restrict who may record completion.
 const PEOPLE = `SELECT lower(email) AS email, display_name AS name FROM oa_operators WHERE role = 'owner' AND status = 'active'
@@ -35,7 +36,7 @@ export async function closeBoard(db: D1Database, year: string) {
   const periods = await all(db, 'SELECT id, status, locked_by, locked_at FROM pt_periods WHERE id BETWEEN ? AND ?', from, to)
   const tasks = await all(db, `SELECT period, COUNT(*) AS total, SUM(status = 'done') AS done,
     MIN(CASE WHEN status <> 'done' THEN due_date END) AS next_due FROM pt_close_tasks WHERE period BETWEEN ? AND ? GROUP BY period`, from, to)
-  const questions = await all(db, "SELECT period, COUNT(*) AS waiting FROM pt_questions WHERE period BETWEEN ? AND ? AND status IN ('open', 'confirm') GROUP BY period", from, to)
+  const questions = await all(db, `SELECT p.period, COUNT(*) AS waiting FROM pt_questions p WHERE p.period BETWEEN ? AND ? AND ${questionsOutstanding} GROUP BY p.period`, from, to)
   return { year, months: Array.from({ length: 12 }, (_, i) => {
     const id = `${year}-${String(i + 1).padStart(2, '0')}`, p = periods.find(p => p.id === id), t = tasks.find(t => t.period === id)
     return { id, status: p?.status ?? 'open', lockedBy: p?.locked_by ?? null, lockedAt: p?.locked_at ?? null,

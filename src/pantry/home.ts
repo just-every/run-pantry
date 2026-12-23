@@ -4,6 +4,7 @@ import { all } from './db'
 import type { Data } from './core'
 import { entity } from './settings'
 import { feedHealth } from './feeds/health'
+import { questionsOutstanding } from './questions/close'
 import { parse, withThreads } from './questions/store'
 import { queueCounts } from './views'
 import { bankMovements, billsToApprove, booksCurrent, cashAcrossAccounts, missingSources, overdueBalances, statementCash } from './dashboard'
@@ -13,8 +14,8 @@ const ROWS = 3
 export async function home(db: D1Database, asOf: string, owner: boolean) {
   const business = await entity(db), from = asOf.slice(0, 8) + '01', counts = await queueCounts(db)
   const cash = await cashAcrossAccounts(db), movements = await bankMovements(db, from, asOf)
-  const open = await all(db, `SELECT * FROM pt_questions WHERE status IN ('open', 'confirm')
-    ORDER BY CASE WHEN ? = 1 AND status = 'open' AND escalated_at IS NOT NULL THEN 0 ELSE 1 END, record_date, asked_at, id`, owner ? 1 : 0)
+  const open = await all(db, `SELECT p.* FROM pt_questions p WHERE ${questionsOutstanding}
+    ORDER BY CASE WHEN ? = 1 AND p.status = 'open' AND p.escalated_at IS NOT NULL THEN 0 ELSE 1 END, p.record_date, p.asked_at, p.id`, owner ? 1 : 0)
   const needsOwner = (question: Data) => owner && question.status === 'open' && !!question.escalated_at
   const first = (open[0] && needsOwner(open[0]) ? open[0] : open.find(q => q.status === 'confirm')) ?? open[0]
   return {

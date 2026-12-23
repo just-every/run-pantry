@@ -11,7 +11,8 @@ import { modelState } from './model'
 import { runAgent } from './run'
 import { questionRecipients } from './recipients'
 import { accountantCommands } from './accountant'
-import { agentSettings, parse, withThreads } from './store'
+import { questionThreads } from './close'
+import { agentSettings } from './store'
 import { cardholderAssignments, saveCardholder } from './cardholders'
 
 export async function agentView(c: Context) {
@@ -32,10 +33,7 @@ export async function agentView(c: Context) {
 }
 
 export async function questionsView(c: Context, focus?: string) {
-  const open = await all(c.db, "SELECT * FROM pt_questions WHERE status IN ('open', 'confirm') ORDER BY record_date, asked_at, id")
-  const settled = await all(c.db, "SELECT * FROM pt_questions WHERE status NOT IN ('open', 'confirm') ORDER BY COALESCE(answered_at, asked_at) DESC, id LIMIT 100")
-  const extra = focus && ![...open, ...settled].some(r => r.id === focus) ? await all(c.db, 'SELECT * FROM pt_questions WHERE id = ?', focus) : []
-  return { recipients: await questionRecipients(c.db), open: await withThreads(c.db, open.map(parse)), settled: await withThreads(c.db, [...extra, ...settled].map(parse)), agent: await agentView(c) }
+  return { recipients: await questionRecipients(c.db), ...await questionThreads(c.db, focus), agent: await agentView(c) }
 }
 
 const answerCommand: Command = { need: 'record', async run(c, b) {

@@ -10,6 +10,7 @@ import { yearEndState } from './year-end'
 import { accountantPackage } from './package'
 import { profitAndLoss, generalLedger, trialBalance } from './reports'
 import { reportBasis } from './basis'
+import { questionsOutstanding } from './questions/close'
 function taxReader(c: Context) {
   requireThat(
     c.actor.kind === 'person' && ['owner', 'accountant'].includes(c.actor.role),
@@ -111,7 +112,7 @@ export async function taxYearPackage(c: Context, year: number) {
   const basis = await reportBasis(c.db, undefined)
   const questions = await all(
     c.db,
-    "SELECT id,subject_kind,subject_id,title,status,period FROM pt_questions WHERE status IN ('open','confirm') AND period BETWEEN ? AND ? ORDER BY asked_at",
+    `SELECT p.id,p.subject_kind,p.subject_id,p.title,p.status,p.period FROM pt_questions p WHERE ${questionsOutstanding} AND p.period BETWEEN ? AND ? ORDER BY p.asked_at`,
     state.start.slice(0, 7),
     state.end.slice(0, 7),
   )
