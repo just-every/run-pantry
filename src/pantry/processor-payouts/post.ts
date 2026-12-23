@@ -30,20 +30,21 @@ export function clearingEntry(c: Context, clearing: Clearing, day: string, amoun
 }
 
 export type Posted = { entryId: string; differenceId?: string; day: string; paymentId?: string; statements: Sql[] }
-type Place = { payoutId: string; clearing: Clearing; days: Calendar }
+/** `beside` names the payments written earlier in the same batch. */
+type Place = { payoutId: string; clearing: Clearing; days: Calendar; beside?: string[] }
 
 /** Money received or paid through clearing. `bill` was written earlier in the same batch. */
-export async function clearingPayment(c: Context, clearing: Clearing, p: { direction: 'received' | 'paid'; contactId: string; day: string; amount: number; reference: string; memo: string; allocations: Data[]; newBill?: string }) {
+export async function clearingPayment(c: Context, clearing: Clearing, p: { direction: 'received' | 'paid'; contactId: string; day: string; amount: number; reference: string; memo: string; allocations: Data[]; newBill?: string; beside?: string[] }) {
   const { id, journalId, statements } = await paymentStatements(c.db, who(c.actor), { direction: p.direction, contactId: p.contactId, date: p.day, amount: plain(p.amount), bankAccountId: clearing.bankAccountId, reference: p.reference.slice(0, 80), memo: p.memo.slice(0, 500), allocations: p.allocations },
-    { account: { id: clearing.bankAccountId, account_id: clearing.ledgerId } })
+    { account: { id: clearing.bankAccountId, account_id: clearing.ledgerId }, beside: p.beside })
   return { entryId: journalId, paymentId: id, day: p.day, statements: p.newBill ? [...statements, allocationInsert(who(c.actor), id, 'bill', { targetId: p.newBill, amount: p.amount }, p.day)] : statements }
 }
 
-export async function postTarget(c: Context, { payoutId, clearing, days }: Place, line: PayoutLine, target: Target): Promise<Posted> {
+export async function postTarget(c: Context, { payoutId, clearing, days, beside }: Place, line: PayoutLine, target: Target): Promise<Posted> {
   if (target.kind === 'held') return takeHeld(c, clearing, target.held, { id: line.id, signed: line.gross }, days.on(line.date, target.held.date))
   if (target.kind === 'sale') {
     return clearingPayment(c, clearing, { direction: 'received', contactId: target.sale.customerId, day: days.on(line.date), amount: target.amount, reference: line.id, memo: `Payout ${payoutId} for ${target.sale.number}`,
-      allocations: target.apply ? [{ targetId: target.sale.id, amount: plain(target.apply) }] : [] })
+      allocations: target.apply ? [{ targetId: target.sale.id, amount: plain(target.apply) }] : [], beside })
   }
   if (target.kind === 'bill') return clearingPayment(c, clearing, { direction: 'paid', contactId: target.bill.vendorId, day: days.on(line.date), amount: target.amount, reference: line.id, memo: `Payout ${payoutId} for ${target.bill.number}`, allocations: [{ targetId: target.bill.id, amount: plain(target.amount) }] })
   if (target.kind === 'refund') {

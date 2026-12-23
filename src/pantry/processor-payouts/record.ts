@@ -125,11 +125,12 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
   const first = [payout.arrivalDate, ...payout.lines.map(l => l.date)].sort()[0]
   const { statements: opened, ...clearing } = await clearingAccounts(db, c.actor, payout.provider, first)
   const statements: Sql[] = [authority(c.actor, 'post'), ...opened], books = await Books.read(db, key, references(plan.lines))
-  const place = { payoutId: payout.id, clearing, days }
+  const place = { payoutId: payout.id, clearing, days, beside: [] as string[] }
   statements.push(q(`DELETE FROM pt_stripe_clearing_items AS i WHERE i.id IN (SELECT value FROM json_each(?)) AND ${ONLY_READ}`, JSON.stringify(payout.lines.map(l => l.id))))
   const blank = statements.length
   const post = async ({ line, target }: Extract<Outcome, { target: unknown }>) => {
     const posted = await postTarget(reading, place, line, target), undone = await undoDifference(reading, plan.held.get(line.id), posted.day)
+    if (posted.paymentId) place.beside.push(posted.paymentId)
     statements.push(...undone, ...posted.statements, ...lineRow(key, payout.id, line, payout.currency, posted, ''))
     return posted
   }

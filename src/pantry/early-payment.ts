@@ -97,9 +97,10 @@ export const standingDiscount = (db: D1Database, invoiceId: string) =>
   one(db, 'SELECT * FROM pt_invoices WHERE credit_for = ? AND early_discount = 1 AND early_reversal_id IS NULL', invoiceId)
 
 /** Settlements that count toward the offer: standing payment allocations marked as counted (R4.1). */
+const COUNTED = `SELECT COALESCE(SUM(a.amount_cents), 0) AS n FROM pt_allocations a JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id
+    WHERE a.target_kind = 'invoice' AND a.target_id = ? AND a.early_counted = 1 AND a.voided_by IS NULL AND p.reversal_id IS NULL`
 export async function countedSettlements(db: D1Database, invoiceId: string) {
-  return Number((await one(db, `SELECT COALESCE(SUM(a.amount_cents), 0) AS n FROM pt_allocations a JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id
-    WHERE a.target_kind = 'invoice' AND a.target_id = ? AND a.early_counted = 1 AND a.voided_by IS NULL AND p.reversal_id IS NULL`, invoiceId))?.n ?? 0)
+  return Number((await one(db, COUNTED, invoiceId))?.n ?? 0)
 }
 
 /** Where an offer stands for a business day: live with the amount still due for it, taken, withdrawn or ended. */
@@ -119,9 +120,10 @@ export type Incoming = { targetId: string; amount: number }
  * R4/R5 inside the payment's own batch: for each allocation to an invoice with an offer, whether it counts
  * (dated on or before the window end, or from a Checkout session created in the window for the early-pay
  * amount), and when it first brings counted settlements to the amount to settle, the discount credit, posted
- * and allocated before the payment's allocation, which is capped at what then remains.
+ * and allocated before the payment's allocation, which is capped at what then remains. A part payment holds only
+ * while no other settlement brings the invoice to that amount. `beside` names the payments written earlier in the same batch.
  */
-export async function takeEarlyDiscounts(db: D1Database, actor: AuditActor, list: Incoming[], day: string, opts: { sessionCounts?: boolean; payments?: string; issuing?: Data; qualifyingDate?: string } = {}) {
+export async function takeEarlyDiscounts(db: D1Database, actor: AuditActor, list: Incoming[], day: string, opts: { sessionCounts?: boolean; payments?: string; issuing?: Data; qualifyingDate?: string; beside?: string[] } = {}) {
   const before: Sql[] = [], after: Sql[] = []
   const out: (Incoming & { counted: boolean })[] = []
   for (const a of list) {
@@ -130,7 +132,10 @@ export async function takeEarlyDiscounts(db: D1Database, actor: AuditActor, list
     const counted = !!offer && inv!.status === 'issued' && ((opts.qualifyingDate ?? day) <= offer.windowEnd || !!opts.sessionCounts)
     if (!counted || inv!.early_withdrawn_by || await standingDiscount(db, inv!.id)) { out.push({ ...a, counted }); continue }
     const settled = await countedSettlements(db, inv!.id)
-    if (settled + a.amount < offer!.settle) { out.push({ ...a, counted }); continue }
+    if (settled + a.amount < offer!.settle) {
+      if (!opts.issuing) before.push(guard(`(${COUNTED} AND p.id NOT IN (SELECT value FROM json_each(?))) + ? < ?`, inv!.id, JSON.stringify(opts.beside ?? []), a.amount, offer!.settle))
+      out.push({ ...a, counted }); continue
+    }
     const full = opts.issuing?.id===a.targetId ? opts.issuing : await invoice(db, inv!.id)
     const credited = offer!.discount + offer!.reduction
     const capped = Math.min(a.amount, (full.open_cents ?? full.total_cents) - credited)
@@ -156,8 +161,7 @@ export async function takeEarlyDiscounts(db: D1Database, actor: AuditActor, list
     const issued = await issueStatements(db, { id, kind: 'credit', number, customer_id: full.customer_id, customer_name: full.customer_name, issue_date: day, total_cents: credited, credit_for: full.id, revision,
       destination_state: full.destination_state, early_for_number: full.number, lines }, actor)
     before.push(...issued.statements, audit(actor, 'invoice.early-discount', 'invoice', full.id, { credit: number, ...detail }))
-    after.push(guard(`(SELECT COALESCE(SUM(a.amount_cents), 0) FROM pt_allocations a JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id
-      WHERE a.target_kind = 'invoice' AND a.target_id = ? AND a.early_counted = 1 AND a.voided_by IS NULL AND p.reversal_id IS NULL) + ? >= ?`, full.id, a.amount - capped, offer!.settle))
+    after.push(guard(`(${COUNTED}) + ? >= ?`, full.id, a.amount - capped, offer!.settle))
     out.push({ targetId: a.targetId, amount: capped, counted })
   }
   return { allocations: out, before, after }
@@ -170,6 +174,8 @@ export async function reverseEarlyDiscounts(db: D1Database, actor: AuditActor, p
   for (const t of targets) {
     if (removedByInvoice && !(removedByInvoice.get(t.target_id) ?? 0)) continue
     const credit = await standingDiscount(db, t.target_id)
+    // A discount taken since this was read must be reversed too.
+    if (!credit) statements.push(guard('NOT EXISTS (SELECT 1 FROM pt_invoices WHERE credit_for = ? AND early_discount = 1 AND early_reversal_id IS NULL)', t.target_id))
     if (!credit || JSON.parse(credit.early_detail ?? '{}').honoredAfterWindow) continue
     const inv = (await one(db, 'SELECT number, early_offer FROM pt_invoices WHERE id = ?', t.target_id))!, offer = parse<Offer>(inv.early_offer)!
     if (await countedSettlements(db, t.target_id) - (removedByInvoice ? removedByInvoice.get(t.target_id)! : Number(t.n)) >= offer.settle) continue

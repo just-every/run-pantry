@@ -815,6 +815,17 @@ test('INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-015 / INVOICE-016 early-
   const a5late = await issue(await draft(d12, [svc('1000.00', caB.id)], { earlyPayment: term }))
   await pay(a5late, addDays(d12, 5), '500.00'); await pay(a5late, day, '560.85')
   assert.deepEqual([(await discountOf(a5late.id)).length, (await invoiceOf(h, a5late.id)).open_cents], [0, 2165])
+  // Two people record the two parts at the same moment: whoever is second reloads, and the discount is taken once.
+  // The trigger is the first part arriving between the second one's read and its write.
+  const a5both = await issue(await draft(d0, [svc('1000.00', caB.id)], { earlyPayment: term }))
+  await pay(a5both, day, '500.00')
+  const counts = n => `UPDATE pt_allocations SET early_counted=${n} WHERE target_id='${a5both.id}'`
+  await h.db.prepare(counts(0)).run()
+  await h.db.prepare(`CREATE TRIGGER other_part AFTER INSERT ON pt_guard BEGIN ${counts(1)}; END`).run()
+  await h.command('payment.record', { direction: 'received', contactId: customer, date: day, amount: '560.85', bankAccountId: bank.id, allocations: [{ targetId: a5both.id, amount: '560.85' }] }, ann, 409)
+  await h.db.prepare('DROP TRIGGER other_part').run(); await h.db.prepare(counts(1)).run()
+  await pay(a5both, day, '560.85')
+  assert.deepEqual([(await discountOf(a5both.id)).length, (await invoiceOf(h, a5both.id)).open_cents], [1, 0])
   // A6: an overpayment in the window is capped after the discount; the rest stays unapplied.
   const a6 = await issue(await draft(d0, [svc('1000.00', caB.id)], { earlyPayment: term }))
   const a6Pay = await pay(a6, day, '1082.50')

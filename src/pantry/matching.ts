@@ -82,7 +82,7 @@ export async function matchPlan(db: D1Database, actor: AuditActor, input: MatchI
     const itemCoding=dimensionTags({className:item.className??item.class_name??sourceCoding.className,locationName:item.locationName??item.location_name??sourceCoding.locationName,projectName:item.projectName??item.project_name??sourceCoding.projectName})
     const bankLines:Line[]=contributions[contributionIndex++].map(({amount:share,...tags})=>({...tags,accountId:bank.account_id,debit:Math.max(share,0),credit:Math.max(-share,0),memo}))
     if (type === 'receipt' || type === 'payment') {
-      const p = await paymentStatements(db, actor, { ...itemCoding,direction: type === 'receipt' ? 'received' : 'paid', contactId: item.contactId, date: item.date ?? day, amount: item.amount, bankAccountId: bank.id, reference: item.reference ?? lines[0].reference, memo, allocations: item.allocations }, { bankLines })
+      const p = await paymentStatements(db, actor, { ...itemCoding,direction: type === 'receipt' ? 'received' : 'paid', contactId: item.contactId, date: item.date ?? day, amount: item.amount, bankAccountId: bank.id, reference: item.reference ?? lines[0].reference, memo, allocations: item.allocations }, { bankLines, beside: created.flatMap(x => x.paymentId ?? []) })
       statements.push(...p.statements)
       created.push({ entryId: p.journalId, signed: p.signed, kind: type, paymentId: p.id })
     } else if (type === 'fee' || type === 'income' || type === 'transfer') {

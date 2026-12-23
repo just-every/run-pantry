@@ -149,7 +149,9 @@ export const allocationInsert = (actor: AuditActor, paymentId: string, kind: str
  *  `sessionCounts` is Pantry's own word (never a client's) that a Stripe Checkout session qualified for an early-payment offer. */
 export async function paymentStatements(db: D1Database, actor: AuditActor, b: Data, opts: { sessionCounts?: boolean; bankCoding?: Data; controlCoding?: Data; bankLines?: Line[]; exchange?: { bank: number; lines: Line[] }
   /** The account, when the same batch opens it. */
-  account?: { id: string; account_id: string } } = {}) {
+  account?: { id: string; account_id: string }
+  /** Payments written earlier in the same batch. */
+  beside?: string[] } = {}) {
   const direction = text(b.direction, 'Direction')
   requireThat(direction === 'received' || direction === 'paid', 'A payment is received or paid')
   const who_ = await contact(db, text(b.contactId, direction === 'received' ? 'Customer' : 'Vendor'), direction === 'received' ? 'customer' : 'vendor')
@@ -166,7 +168,7 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
   const allocated = await allocations(db, direction, who_.id, b.allocations, amount, day)
   const id = uid(), journalId = uid(), received = direction === 'received'
   // An allocation that first meets an invoice's early-payment offer posts its discount first and is capped (INVOICE-013).
-  const early = received ? await takeEarlyDiscounts(db, actor, allocated.list, day, { sessionCounts: opts.sessionCounts, payments: id }) : { allocations: allocated.list.map(a => ({ ...a, counted: false })), before: [], after: [] }
+  const early = received ? await takeEarlyDiscounts(db, actor, allocated.list, day, { sessionCounts: opts.sessionCounts, payments: id, beside: opts.beside }) : { allocations: allocated.list.map(a => ({ ...a, counted: false })), before: [], after: [] }
   // An item in another currency is settled at its own book amount. The bank moves its real one, and `exchange.lines` hold the rest.
   const moved = opts.exchange?.bank ?? amount
   const bankLines: Line[] = opts.bankLines ?? [{ ...(opts.bankCoding??dimensionTags(b)), accountId:bank.account_id, debit:received?moved:0, credit:received?0:moved, memo:`${received?'Received from':'Paid to'} ${who_.name}` }]
