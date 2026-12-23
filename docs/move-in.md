@@ -10,7 +10,7 @@ Pantry does not read the export files of other products. It takes their records 
 
 1. **Choose the last day in the old books.** The last day of a month is best, because your bank and card statements end on it too.
 2. **Download everything while you still can.** Take all transactions, the customers and vendors, and the trial balance, unpaid invoices and unpaid bills as of that day. Take the year's profit and loss, and the PDFs and receipts you may need for tax.
-3. **Chart of accounts.** If the old product exports no account list, take the names from its trial balance and give each a code. A bank account and a credit card both have type `asset` and role `bank`, or their statements cannot be reconciled. What you owe on the card is a credit in the trial balance and a negative statement balance.
+3. **Chart of accounts.** If the old product exports no account list, take the names from its trial balance and give each a code. A bank account has type `asset` and role `bank`. A credit card has type `liability` and role `bank`, so its statements can be reconciled and it is not counted as cash. What you owe on the card is a credit in the trial balance and a negative statement balance.
 4. **Open invoices and bills.** List only what is still owed. If the export has no due dates, read them on the invoices themselves.
 5. **Opening trial balance.** The balances of that day. Receivables equal the open invoices, payables the open bills, and each bank or card account its statement.
 
@@ -51,7 +51,7 @@ Use one file per list, with unique, nonempty headers in the first row. Download 
 
 Headers may use your own names. Open **Map … columns**, select a header for each field, then **Save … mapping**. Each list keeps its own editable mapping. Preview also saves the selected mappings. Optional fields may stay unmapped; a header cannot supply two fields. If a later file removes a saved header, map that field again.
 
-Name each chart account, give it a code and choose `asset`, `liability`, `equity`, `income` or `expense`. Its role (`subtype`) is `other`, `bank`, `receivable`, `payable`, `tax` or `retained`. Account references can use a name or code. Items use `service` or `non-inventory`, an income account and a rate; choose `taxable` or `non-taxable` explicitly. A taxable item can name an active Pantry tax-code ID.
+Name each chart account, give it a code and choose `asset`, `liability`, `equity`, `income` or `expense`. Its role (`subtype`) is `other`, `bank`, `receivable`, `payable`, `tax` or `retained`. A credit card is a `liability` with the role `bank`. Account references can use a name or code. Items use `service` or `non-inventory`, an income account and a rate; choose `taxable` or `non-taxable` explicitly. A taxable item can name an active Pantry tax-code ID.
 
 Open items name a customer or vendor and the appropriate receivable or payable account. The open amount cannot exceed the original amount. A negative open amount in **Open invoices** is money the customer still has with you, such as an overpayment; it arrives as a credit to set against their next invoice. **Open bills** take no negative amounts. Choose `included` for tax already included in that opening amount, or `non-taxable`; Pantry does not charge the tax again. Use ISO dates or US `MM/DD/YYYY`, and dollar amounts with at most two decimal places.
 
