@@ -230,7 +230,7 @@ Money in a month reaches the books from several places. This order books each am
 2. Record each card payout with `pantry.payout.record`.
 3. Import the same bank file with `pantry.statement.import`.
 4. Call `pantry.match.record` with only its `statementId`. It matches the lines that name money already in the books, up to 30 a call, and lists the rest once under `waiting`. Call again while `more` is above 0.
-5. Record what is left as what it is, and match it: a payment of an invoice Pantry issued itself with `pantry.receipt.record`, the payment of an open bill with `pantry.bill.payment.record`, money between own accounts once with `pantry.journal.record`. A line that pays a bill in another currency takes the line's own amount.
+5. Record what is left as what it is, and match it: a payment of an invoice Pantry issued itself with `pantry.receipt.record`, the payment of an open bill with `pantry.bill.payment.record`, money between own accounts once with `pantry.journal.record`. A line that pays a bill in another currency takes the line's own amount. After recording several, call `pantry.match.record` with the `statementId` again: it matches the ones that name their line.
 6. Read the other costs with `pantry.costs.inspect` and book them with `pantry.costs.record`. The profit then has no statement line missing.
 7. Revalue what is still open in another currency with `pantry.currency.revalue`.
 8. Complete each reconciliation, clear the `stops` in `pantry.close.inspect` and lock the month.
