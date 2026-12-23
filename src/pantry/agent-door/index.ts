@@ -16,6 +16,7 @@ import { creditTools } from './credits'
 import { currencyTools } from './currency'
 import { endSettledCheckouts } from '../checkout-pages'
 import { investigationTools } from './investigation'
+import { loadHomeCurrency } from '../settings'
 import { moveInTools } from './move-in'
 import { payoutTools } from './payouts'
 import { recordLinks } from './read-grants'
@@ -57,6 +58,8 @@ export async function agentResponse(request: Request, bindings: Bindings): Promi
   })
   const businessResponse = await settings.handle(request)
   if (businessResponse) return businessResponse
+  // An agent's or approver's request can be the first a fresh Worker serves, and what it runs can email a customer.
+  await loadHomeCurrency(env.DB)
 
   // Business setup is delegated by the installation owner. Native staff and
   // service credentials keep their existing routes and permissions.
