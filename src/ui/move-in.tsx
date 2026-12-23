@@ -82,7 +82,7 @@ export function MoveIn() {
           <div className="grid-form">{kit.files.map(([key, label, hint]) => <div className="field" key={`${source}-${key}`}><label htmlFor={`${source}-${key}`}>{label}</label><input id={`${source}-${key}`} type="file" accept=".csv,.xlsx" ref={el => { inputs.current[`${source}-${key}`] = el }} /><small className="hint">{hint}</small></div>)}</div>
         </Card>
         <Card title="2. Bank accounts at cutover">
-          <p className="hint">For each bank account on the trial balance, enter the balance of its last reconciled statement. If the books hold checks or deposits that statement does not show, give its date and list them from the reconciliation report. The balance plus that list must equal the trial balance.</p>
+          <p className="hint">For each bank account on the trial balance, enter the balance of its last reconciled statement. Add each credit card the same way; what you owe is a negative balance. If the books hold checks or deposits that statement does not show, give its date and list them from the reconciliation report. The balance plus that list must equal the trial balance.</p>
           {banks.map((b, i) => <ReviewBankFields key={i} bank={b} index={i} accountLabel={kit.bankName} onChange={next => setBanks(bs => bs.map((x, j) => j === i ? next : x))} />)}
           <button type="button" className="btn btn-secondary" onClick={() => setBanks(bs => [...bs, blankReviewBank()])}>Add bank account</button>
           <NoReminders value={stop} onChange={setStop} />

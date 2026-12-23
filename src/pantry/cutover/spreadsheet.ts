@@ -148,7 +148,7 @@ function parse(p: SpreadsheetPackage): Parsed {
   return { list: c.out, cutoverDate, accountNames, tbRows, nativeIds, snapshots, nativeValues,
     extraChecks: hasOpen && !opening ? [{ key: 'opening-required', title: 'Open items have an opening trial balance', ok: false, detail: 'Upload the opening trial balance alongside the open invoices and bills' }] : [],
     notImported: opening ? [{ what: 'Whatever these lists do not hold', count: 0, why: 'Paid invoices and bills, payments, time not billed yet and attached files stay in the old product. Export them before it closes, and bill the time from there.' },
-      ...leftBehind(null, 'Spreadsheets', { cutoverDate, tbRows, accountNames })] : [], listOnly: !opening && !hasOpen }
+      ...leftBehind(null, 'Spreadsheets', { list: c.out, cutoverDate, tbRows, accountNames })] : [], listOnly: !opening && !hasOpen }
 }
 
 export const spreadsheets: Source = { key: 'spreadsheet', name: 'Spreadsheet', prefix: 'sheet', namespace: 'spreadsheet-cutover', files: DATASETS, labels: SHEET_LABELS, parse: p => parse(p as SpreadsheetPackage), missingDocuments: n => `${n} open invoices and bills have no source document in these spreadsheets. Upload their originals in Documents.` }

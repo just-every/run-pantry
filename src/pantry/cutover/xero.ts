@@ -172,7 +172,7 @@ function parse(p: Package): Parsed {
         : `Opening ${moneyText(f.opening)} + ${f.lines} ${f.lines === 1 ? 'line' : 'lines'} ${moneyText(f.moves)} = ${moneyText(reaches)}${f.closing === null ? '' : `; closing ${moneyText(f.closing)}`}; trial balance ${moneyText(book)}` })
   }
   leave('Bank transactions as ledger entries', history, 'They come in as read-only history lines for reference; the trial balance carries their effect, so posting them again would count them twice.')
-  left.push(...leftBehind('Xero', 'These six exports', { cutoverDate, tbRows, accountNames }))
+  left.push(...leftBehind('Xero', 'These six exports', { list: c.out, cutoverDate, tbRows, accountNames }))
   left.push({ what: 'Attachments', count: 0, why: 'Xero’s exports carry none. After importing, connect Xero to bring over the files on open invoices and bills.' })
 
   c.out.push({ kind: 'cutover', sourceId: cutoverDate, payload: { date: cutoverDate, rows: tbRows }, artifact: 'trialBalance', row: 0 })

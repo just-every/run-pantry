@@ -79,11 +79,14 @@ export function numbering() {
 }
 
 /** What no export carries whichever product it came from, and what the old product must still report for the days before the switch. Spreadsheets do not say which product that was. */
-export function leftBehind(product: string | null, exports: string, r: { cutoverDate: string; tbRows: TbRow[]; accountNames: Map<string, Account> }): Left[] {
+export function leftBehind(product: string | null, exports: string, r: { list: Rec[]; cutoverDate: string; tbRows: TbRow[]; accountNames: Map<string, Account> }): Left[] {
   const old = product ?? 'the old product', reports = product ? `the ${product}` : 'the old product’s'
+  const cards = [...new Set(r.tbRows.map(t => r.accountNames.get(t.account.toLowerCase())).filter(a => a?.type === 'liability' && a.subtype === 'bank').map(a => a!.name))]
+    .filter(name => !r.list.some(x => x.kind === 'bank' && x.payload.account === name))
   const tax = r.tbRows.filter(t => r.accountNames.get(t.account.toLowerCase())?.subtype === 'tax').reduce((s, t) => s + t.credit - t.debit, 0)
   return [
     ...(tax ? [{ what: 'Sales tax reports up to the cutover date', count: 0, why: `The ${moneyText(Math.abs(tax))} ${tax > 0 ? 'still owed' : 'paid in advance or due back'} comes in as a balance, but Pantry’s sales tax report starts after ${r.cutoverDate} and never includes tax inside the open invoices and credits that came in. File the earlier period from ${reports} sales tax report and record its payment against the sales tax account.` }] : []),
+    ...cards.map(name => ({ what: `The last statement of ${name}`, count: 0, why: 'The card’s balance comes in, but no statement was entered for it, so its next statement cannot be loaded yet. Enter it with the bank accounts, where what you owe is a negative balance, or add the card under Bank after the move.' })),
     ...(homeCurrency() === 'USD' && !r.cutoverDate.endsWith('-12-31') ? [{ what: '1099 totals up to the cutover date', count: 0, why: `Pantry counts contractor payments recorded here. Add the ones ${old} shows from 1 January to ${r.cutoverDate} when you file.` }] : []),
     { what: `Recurring invoices and bills, ${product === 'Xero' ? 'quotes' : 'estimates'}, purchase orders and bank rules`, count: 0, why: `${exports} carry none. List the recurring ones from ${old}, turn them off there, and set them up again before their next date.` },
     { what: 'Who asked not to be reminded or emailed', count: 0, why: `No ${product ? `${product} ` : ''}${product === 'QuickBooks' ? 'report' : 'export'} carries it. Name those customers at review; Pantry keeps automatic reminders and receipts off for them.` },
@@ -110,7 +113,7 @@ export function bankRecords(c: ReturnType<typeof collector>, banks: Data[], acco
   for (const [i, b] of banks.entries()) c.attempt('bank', 'banks', i + 1, () => {
     const name = text(b.account, `Bank account (${sourceName} name)`, 200)
     const account = accountNames.get(name.toLowerCase())
-    requireThat(account && account.subtype === 'bank', `"${name}" is not a Bank account in the ${sourceName} chart of accounts`)
+    requireThat(account && account.subtype === 'bank', `"${name}" is not a bank account or credit card in the ${sourceName} chart of accounts`)
     const last4 = text(b.last4, 'Last four digits', 4)
     requireThat(/^\d{4}$/.test(last4), 'Enter the last four digits of the account number')
     const statementDate = b.statementDate ? date(b.statementDate, 'Last reconciled statement date') : cutoverDate
