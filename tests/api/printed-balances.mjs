@@ -23,5 +23,9 @@ export async function printedBalances(t) {
     '2026-11-15,Balance brought forward,,,80.00', '2026-11-17,CARD PAYMENT,,,50.00', '2026-11-20,REFUND,,5.00,55.00']))
   assert.equal(lost.code, 'invalid_record')
   assert.match(lost.next, /no amount where the balance moves/)
-  assert.equal((await refused('statement.import', week('2026-11-15', '2026-11-21', '80.00', '80.00', ['2026-11-15,Balance brought forward,,,80.00', '2026-11-21,Closing balance,,,80.00']))).code, 'invalid_record')
+  // Two printed balances and nothing between them are a week in which nothing moved, but only when the opening and closing given are equal.
+  const quiet = ['2026-11-15,Balance brought forward,,,80.00', '2026-11-21,Closing balance,,,80.00']
+  assert.equal((await refused('statement.import', week('2026-11-15', '2026-11-21', '80.00', '70.00', quiet))).code, 'invalid_record')
+  const still = await write('statement.import', week('2026-11-15', '2026-11-21', '80.00', '80.00', quiet))
+  assert.deepEqual([still.added, await lines(still.id)], [0, []])
 }
