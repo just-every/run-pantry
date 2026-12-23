@@ -1,5 +1,78 @@
 # Changelog
 
+## 0.3.32 — 2026-12-23
+
+A company that moved in with open invoices and bills, and pays VAT, GST or sales tax when money moves, can now get the right figure from Pantry without adding anything by hand. An agent new to Pantry finds one order for a month's work, also where Nectar bills the customers. There are two new tools and one migration that adds a table. There are no new grants. A key that already holds `move-in:read` or `move-in:record` can use the new tools with it, and no key gains anything else. Ask each client to list tools again: there are two new tools, and titles, descriptions and answers changed.
+
+WHAT AN AGENT CAN NOW DO:
+
+- `pantry.move_in.items` lists each invoice, bill and credit that moved in open, what settled it since, and what is missing before its tax and income count.
+- `pantry.move_in.split` says what an item is made of: accounts, amounts before tax, tax and tax codes, with the document it read them from. Xero's exports hold these lines, so there you only match the old tax names to tax codes. For QuickBooks Online the general ledger is shown beside the item and somebody gives the tax code. From tables, the lines come from the documents. Then each payment, part payment, credit, refund and reversal counts its share on its own day. An item paid in a month that has ended or is locked waits until the owner or accountant says, on the **Move in** page, from when it counts. The opening balances you signed do not change, and nothing changes on the accrual basis. [The move guide](docs/move-in.md#tax-inside-open-invoices-and-bills) has the steps.
+- The agent guide starts with [a month in order](docs/agents.md#a-month-in-order).
+- `pantry.close.inspect` says when the books and the bank statement differ, and which earlier months are still open.
+- `pantry.match.record` says what a transfer, a payout or a payment for a bill from the billing tool is, and where to record it. `pantry.payout.resolve` settles a lost dispute on such a bill by the credit's ID.
+- `pantry.recurring.record` names the schedules a customer or supplier already has. `pantry.journal.record` says when an entry is dated before the books start. `pantry.invoice.delivered` and the receivables report say when no reminder is left for an invoice.
+
+When one of these calls waits for the owner, they read in plain words what it changes.
+
+FAULTS FIXED:
+
+1. Tax in items moved in open was left out of the tax figures when they were paid. For one invented company v0.3.31 showed 100.00 to get back for October. This version shows 300.00 to pay, which is the figure worked out by hand.
+2. The PDF of a part-paid invoice asked for the whole amount. The customer now also gets a marked copy with what was paid and what is left.
+3. A schedule that was paused and resumed made a draft for every date that had passed. It now goes on from its next date.
+4. A company that had declared no tax basis got its VAT or GST on the accrual basis, called its own. The answer now says which basis was assumed.
+5. The cash forecast left out the VAT or GST of a repeating bill.
+6. A card sale that a payout had carried could be taken for another bank line, and a payment to an own card or a transfer worded TFR for a cost.
+7. A question about a payment stayed on every page after the books had settled it.
+
+CHECK ONCE AFTER THE UPDATE:
+
+- If you moved in with open items and count tax or profit when money moves, open **Move in** and complete the list. Until you do, the reports name each payment they leave out, as before. Once an item counts, cash-basis balances from the last day in the old books on leave it out until it is paid. Compare them with any cash report you gave away. A return you already filed is yours to correct.
+- A schedule that is paused now goes on from its next date when you resume it. If you resumed one on an earlier version, look in **Sales & bills**, under **Invoices** and **Bills**, for documents dated while it was paused. The update leaves them as they are. Pantry cannot delete a draft, and an unposted one keeps its month from closing. Change its date to a day in an open month, or approve and issue the invoice and then void it, which sends no mail. A schedule set to send by itself may already have mailed some: void or credit those.
+
+MOVING IN: none of the ways in, from QuickBooks Online, from Xero or from tables, was tried with a real export. All were tried with invented ones, and the columns that hold the tax come from the products' published layouts. Compare every balance, open invoice and open bill, and the tax of the first few items, with the old service before you sign off. You can keep the old service beside Pantry [for as long as you like](docs/move-in.md#if-you-keep-the-old-service-too).
+
+A company that keeps stock in Pier v0.1.10 or later and records Stall's sales export in Pantry has to choose **Entered from Stall's sales export** in Pier's Books; otherwise its sales stand in the books twice.
+
+All of this was tested with invented companies, never with a real one, a real bank, a real Nectar or a real mail.
+
+### What the owner still does by hand
+
+- Answer each request before the wait that your policy sets runs out. A first yes to customer mail waits 30 days.
+- Sign off the opening balances. Say from when a moved-in item counts if it was paid in a month that has ended.
+- Decide which of two services bills each customer, reminds them and takes automatic payments.
+- Post the bills and approve the invoices that a schedule drafts. Only a person can let one go out by itself, change it, pause it or end it.
+- Set the invoice template, the next invoice number and the reminder days. An agent has no tool for these.
+- Send a credit note. Pantry cannot email one: download its PDF and send it from your own mailbox.
+- Allocate or refund an overpayment in Xero before you export. None of its exports carries one.
+- Ring or write to a customer whose invoice has no reminder left, and to those you bill in another currency, who get none.
+- Lock each month where the policy keeps that for a person, also the month of the cutover date, and file every tax return.
+- Ask the card processor for its tax invoice, because its fees may hold VAT or GST.
+- Look up schedules, deliveries and single bills in **Sales & bills**. An agent cannot read them by their ID.
+- Carry moved-in open items on by hand in the year's export to Xero, which stops on them. [The move guide](docs/move-in.md#export-a-closed-year-to-another-accounting-system) says how.
+
+### Known money faults
+
+None is new in this version. The first two were not listed before:
+
+- **An entry dated before the books start** posts, and moves the opening balances and those of every locked month. Date something there only to correct the opening balances. If one was posted by mistake, reverse it on the same date and record it on a day from the books start on.
+- **Reverse-charge tax on a bill that moved in open** is not taken. Work it out from the bill and add it on both sides before you file.
+
+Those [listed under 0.3.30](#known-money-faults-2) are still there, with what to do about each, except two that are mended: tax in invoices and bills that were moved in open, and the PDF of a part-paid invoice.
+
+### Before you update or undo
+
+Update from signed v0.3.31. First answer every request that waits on the **Agents** page. One that still waits can be answered afterwards: a journal and a bill held by v0.3.31 ran once here after a yes. If one answers `approval_evidence_changed`, ask again with a new key. Back up the database, documents, identity, configuration, keys and erasure journal together. For a deployed copy see [the backup guide](docs/backup.md#before-an-update-of-a-hosted-pantry). Keep rer 0.2.278. Apply migration 0140 once, with all old writers stopped and before the new version runs. It adds one empty table for what moved-in items are made of and touches no other. The update by itself changes no balance and no tax figure. Existing keys and grants keep working. If a key should not have the new tools, withdraw its move-in grant.
+
+To undo, first file or write down the cash-basis tax figures you need, resume each paused schedule that should go on, and decide every held call, above all `pantry.move_in.split`, which the older version does not have. Then pause jobs, drain requests, freeze writers and back up again. Run the signed previous release, v0.3.31, on the same stores and keep migration 0140. While it runs:
+
+- What moved-in items are made of is kept but not read. The cash-basis tax, profit and balances are again those from before, and the report names each payment it leaves out. Do not file from it without adding their tax.
+- A yes to a `pantry.move_in.split` that still waits runs nothing. The page there gives a wrong reason, that the person the agent works for is unavailable. A no works. Other held calls can be answered.
+- Do not resume a paused schedule: that version makes a draft for every date that passed, up to twelve at a time. Schedules resumed here go on from the date this version set.
+- The PDF of a part-paid invoice shows the full amount again. Recorded deliveries and voided invoices stay as they are.
+
+This was tried there and back on one local store with v0.3.31 built from its source, not on a hosted one or the signed package. It held a company moved in from Xero whose open invoices and bills had been paid, three of them counting and one waiting for a yes, two paused schedules resumed here and one resumed by v0.3.31 with its back-dated drafts, a delivery recorded by an agent, a part-paid invoice, and a journal and a bill that waited on each side. v0.3.31 showed the same accrual trial balance, the cash balances from before the update, made no draft twice and ran each held journal and bill once. Back on this version the tax figures agreed again without entering anything twice. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
+
 ## 0.3.31 — 2026-12-23
 
 A refund, a payment, a bill or any other call that needs the owner's yes can now reach the owner on their Business's Today, instead of waiting unseen on Pantry's **Agents** page. There are no new tools and no new grants, and no existing grant gains anything. One migration adds a table. Ask each client to list tools again: titles and descriptions changed.
@@ -34,7 +107,7 @@ MOVING IN: the ways in from QuickBooks Online, from Xero and from tables were tr
 
 ### Known money faults
 
-None is new in this version. All those [listed under 0.3.30](#known-money-faults-1) are still there, with what to do about each.
+None is new in this version. All those [listed under 0.3.30](#known-money-faults-2) are still there, with what to do about each.
 
 ### Before you update or undo
 

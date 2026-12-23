@@ -86,7 +86,7 @@ export function moveInTools(dispatch: Dispatch) {
   return [
     readTool({
       name: 'move_in.preview', scope: read, clause: 'PAN-16', title: 'Check a move from the old books',
-      description: 'Dry run of the old product’s exports, or of its records laid out as spreadsheet lists. Returns counts, tie-outs, refused rows with reasons, what will not come in, and the fingerprint pantry.move_in.stage needs. ready true means it can be staged. Changes nothing. Record the company first. Run every export for the same last day, after the old books stop.',
+      description: 'Dry run of the old product’s exports, or of its records laid out as spreadsheet lists. Returns counts, tie-outs, refused rows with reasons, what will not come in, and the fingerprint pantry.move_in.stage needs. ready true means it can be staged. Changes nothing. Record the company first. Run every export for the same last day, once the old books hold everything up to it.',
       input: schema(input, ['source', 'files', 'banks', 'stop']),
     }, async (b, ctx) => {
       try {

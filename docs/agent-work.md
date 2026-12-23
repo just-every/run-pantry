@@ -347,7 +347,7 @@ If your US-dollar books already read payouts from a connected Stripe account, Pa
 
 ### The sales shape another tool can use
 
-`pantry.sales.record` takes `rer-sales/1`, which Stall returns from `stall.sales.export`. Any tool can return it. Amounts are whole numbers in the smallest unit of the sale's own currency.
+`pantry.sales.record` takes `rer-sales/1`, which Stall returns from `stall.sales.export`. Any tool can return it. Amounts are whole numbers in the smallest unit of the sale's own currency. A company that keeps stock in Pier v0.1.10 or later and records Stall's sales export in Pantry has to choose **Entered from Stall's sales export** in Pier's Books; otherwise its sales stand in the books twice.
 
 ```json
 {
