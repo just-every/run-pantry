@@ -81,6 +81,17 @@ export async function bankFileTwice(t) {
   assert.deepEqual([august.matched.map(m => m.date), august.waitingCount], [['2026-08-03'], 1])
   assert.deepEqual(await balances(h, to), books)
   assert.deepEqual(await balances(h, '2026-08-31'), { 1000: 35500, 4000: -30000, 2200: -6000, 6400: 500 })
+
+  // Money of August is put against its bill in September. August's list still has the bill open, and says it was paid.
+  const later = [bill('n5', 'N-5', '2026-08-10', 5000, 1000), entry('p5', 'payment', '2026-08-25', { amount: 6000, reference: 'MARLOW SCHOOL', applied: [] }),
+    entry('a5', 'application', '2026-09-02', { of: 'p5', applied: [{ invoice: 'n5', amount: 4500 }] })]
+  assert.deepEqual((await send(...later)).map(r => r.status), ['recorded', 'recorded', 'recorded'])
+  const owed = await school.read('receivables.aging', { asOf: '2026-08-31' }), [n5] = owed.invoices
+  assert.deepEqual([n5.number, n5.open, owed.unappliedPayments, owed.paidAndAppliedLater.invoices], ['N-5', 6000, 6000, [{ invoiceId: n5.invoiceId, amount: 4500 }]])
+  assert.match(owed.paidAndAppliedLater.next, /do not chase/)
+  // On the day it was applied nothing is left to say.
+  const since = await school.read('receivables.aging', { asOf: '2026-09-02' })
+  assert.deepEqual([since.invoices[0].open, since.paidAndAppliedLater], [1500, undefined])
 }
 
 export async function twoToolsMonth(t) {
