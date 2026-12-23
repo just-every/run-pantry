@@ -131,3 +131,36 @@ export async function salesLedgerJourney(t) {
   await h.command('integration.revoke', { id: credential.id })
   await call('/check', tool({ entries: month }), 401)
 }
+
+/** The first month after a move: 240.00 was still open of a September bill of 360.00 when the books started. The tool's
+ *  bill stands for the opening one, so money that comes later settles it. A bill with other facts is a question. */
+export async function openingInvoicePaid(t) {
+  const h = await harness({ clock: '2026-12-05T12:00:00Z' }); t.after(h.close)
+  await h.command('entity.save', { legalName: 'Tidewell Studio Ltd', entityType: 'other', currency: 'GBP', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-10-01' })
+  await h.command('chart.start', {})
+  const acct = Object.fromEntries((await h.view('state')).accounts.map(a => [a.code, a.id]))
+  const bank = await h.command('bank-account.save', { name: 'Current account', institution: 'Synthetic Bank', accountId: acct['1000'], numberLast4: '1234', openingDate: '2026-10-01', openingBalance: '0' })
+  await h.command('contact.save', { kind: 'customer', name: 'Old Mill' })
+  const move = { source: 'spreadsheet', cutoverDate: '2026-10-01', files: {
+    openInvoices: { name: 'open.csv', content: 'number,party,date,due,open,original,account,taxDecision\nM-1,Old Mill,2026-09-15,2026-10-15,240.00,360.00,1200,included' },
+    trialBalance: { name: 'balance.csv', content: 'account,debit,credit\n1200,240.00,0\n4000,0,240.00' } } }
+  const credential = await h.command('integration.create', { name: 'Billing', scopes: ['contacts:write', 'invoices:write', 'payments:write', 'post'] })
+  const call = async (path, body) => (await h.send('/api/pantry/integration/v1/sales-ledger' + path, { shape: 'sales-ledger/1', source: 'till', ...body }, { headers: { authorization: `Bearer ${credential.token}` } })).value
+  const send = async entries => (await call('', { startedBy: 'agent', accounts: { income: acct['4000'], bank: bank.id }, entries })).results
+  const entry = (id, kind, date, more) => ({ id, kind, date, currency: 'GBP', customer: { id: 'm1', name: 'Old Mill' }, ...more })
+  const bill = entry('b1', 'invoice', '2026-09-15', { number: 'M-1', due: '2026-10-15', total: 36000, lines: [vat(30000, 6000)] })
+  const later = [entry('p1', 'payment', '2026-11-04', { amount: 24000, reference: 'OLD MILL', applied: [] }), entry('a1', 'application', '2026-12-05', { of: 'p1', applied: [{ invoice: 'b1', amount: 24000 }] })]
+
+  let moved = await h.command('move-in.commit', { ...move, fingerprint: (await h.command('move-in.preview', move)).fingerprint })
+  while (moved.job.state !== 'completed') moved = await h.command('move-in.continue', { jobId: moved.job.id })
+  assert.equal((await send([bill]))[0].code, 'before_books', 'nothing stands for an opening nobody has signed off')
+  const { id, revision } = (await h.view('move-in')).cutovers.find(c => c.status === 'staged')
+  await h.command('move-in.accept', { id, revision })
+
+  assert.deepEqual((await send([{ ...bill, date: '2026-09-16' }, { ...bill, customer: { id: 'm2', name: 'New Mill' } }, { ...bill, id: 'b9', number: 'M-9' }])).map(r => r.code), ['number_taken', 'number_taken', 'before_books'])
+  assert.deepEqual((await send([bill, ...later])).map(r => r.status), ['already', 'recorded', 'recorded'])
+  assert.deepEqual((await send([bill, ...later])).map(r => r.status), ['already', 'already', 'already'])
+  assert.deepEqual((await h.view('sales')).invoices.map(i => [i.number, i.open_cents]), [['M-1', 0]])
+  const check = await call('/check', { from: '2026-11-01', to: '2026-12-31', entries: later, figures: { customersOwe: 0, customersOweBefore: 24000 } })
+  assert.deepEqual([check.agrees, check.differences], [true, []], JSON.stringify(check))
+}
