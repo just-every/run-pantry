@@ -338,7 +338,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
 7. After sign-off, set the credits listed in `pantry.move_in.inspect` against
    open invoices or bills with `pantry.credit.apply`. Find those with
    `pantry.receivables.aging` or `pantry.payables.aging`. Applying moves no
-   money and cannot be taken back, so check the item and amount first.
+   money and cannot be taken back, so check the item and amount first. For a
+   customer credit and invoice in the same other currency give `foreignAmount`.
 
 ### From a product other than QuickBooks Online or Xero
 
@@ -366,6 +367,13 @@ product's records. Keep each figure as the old records have it.
   accountant hold it on the last day) and `rateSource`. If the old product
   shows no rate, ask the accountant for theirs. Never estimate one, and never
   enter the item as if it were in the book currency.
+- Money a customer paid ahead, or a credit they have not used, is a row in
+  `openInvoices` with `open`, `original` and any `foreignOpen` below zero.
+  Give it a number of its own. Pantry keeps it with the receivables, so if the
+  old books hold it in a liability account, take it out of that row of the trial
+  balance and out of the receivable row by the same amount, and tell the
+  accountant. It is set against the customer's invoice in step 7. Supplier
+  credits cannot come in this way.
 
 A failed check names both figures. Find the item behind the difference in the
 old records. Never add a row to make the totals meet.

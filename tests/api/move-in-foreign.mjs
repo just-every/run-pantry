@@ -21,6 +21,43 @@ export const foreignTables = {
   trialBalance: line('account', 'debit', 'credit') + line('Current account', '8215.40', '') + line('Trade debtors', '3418.00', '') + line('Trade creditors', '', '90.00') + line('VAT owed', '', '512.40') + line('Profit brought forward', '', '11031.00'),
 }
 
+// The same company also holds EUR 900.00 a customer paid ahead at 0.86, which is 774.00.
+// It lowers the debtors from 3,418.00 to 2,644.00 and the profit brought forward with them.
+const heldTables = {
+  ...foreignTables,
+  customers: foreignTables.customers + line('Ateliers Morvan SARL', 'morvan@example.test', '30'),
+  openInvoices: foreignTables.openInvoices + line('AHEAD-1', 'Ateliers Morvan SARL', '2026-10-20', '', '-774.00', '-774.00', 'Trade debtors', 'non-taxable', 'EUR', '-900.00', '0.86', table),
+  trialBalance: foreignTables.trialBalance.replace('3418.00', '2644.00').replace('11031.00', '10257.00'),
+}
+
+export async function moveInPaidAhead(t) {
+  const { h, read, write, refused, signOff, bring } = await tablesDoor(t)
+  await bring(heldTables)
+  await signOff()
+  const arrived = await read('move_in.inspect')
+  assert.deepEqual([arrived.receivables.open, arrived.receivables.credits, arrived.receivables.net, arrived.receivables.agrees], [341800, 77400, 264400, true])
+  const [credit] = arrived.credits, books = await read('books.inspect'), account = code => books.accounts.find(a => a.code === code).id
+  assert.deepEqual([credit.party, credit.number, credit.remaining], ['Ateliers Morvan SARL', 'AHEAD-1', 77400])
+
+  // The job is billed at EUR 1,500.00 and 0.862, which is 1,293.00. The 900.00 paid ahead goes against it at what it came in for.
+  const customerId = (await h.db.prepare("SELECT id FROM pt_contacts WHERE name = 'Ateliers Morvan SARL'").first()).id
+  const sale = await write('invoice.issue', { customerId, issueDate: '2026-11-10', currency: 'EUR', rate: { value: '0.862', source: table }, lines: [{ description: 'Catalogue', rate: '1500.00', accountId: account('4000'), taxCode: 'exempt' }] })
+  const use = { kind: 'customer', creditId: credit.creditId, targetId: sale.id, date: '2026-11-10' }
+  assert.equal((await refused('credit.apply', { ...use, amount: '774.00' })).code, 'foreign_amount_needed')
+  assert.equal((await refused('credit.apply', { ...use, foreignAmount: '900.01' })).code, 'more_than_open')
+  const applied = await write('credit.apply', { ...use, foreignAmount: '900.00' })
+  assert.deepEqual([applied.applied, applied.remaining], [77400, 0])
+  const open = (await read('currency.inspect', { asOf: '2026-11-10' })).open
+  assert.deepEqual(open.filter(o => o.number === sale.number).map(o => [o.foreignOpen, o.bookOpen]), [[60000, 51900]])
+  assert.equal(open.some(o => o.number === 'AHEAD-1'), false)
+
+  // The last EUR 600.00 brings 515.40 before a 6.00 fee: 3.60 under the 519.00 the books still held.
+  const bank = arrived.banks[0].id
+  await write('receipt.record', { invoiceId: sale.id, bankAccountId: bank, date: '2026-11-26', amount: '509.40', foreignAmount: '600.00', fee: { amount: '6.00', accountId: account('6400') }, exchangeAccountId: account('4950'), reference: 'MORVAN' })
+  const month = await read('currency.inspect', { asOf: '2026-11-30', from: '2026-11-01' })
+  assert.deepEqual([month.open.some(o => o.number === sale.number), month.realizedGain], [false, -360])
+}
+
 export async function moveInForeign(t) {
   const { h, read, write, untilDone, signOff, bring } = await tablesDoor(t)
   const { preview, staged, move } = await bring(foreignTables)

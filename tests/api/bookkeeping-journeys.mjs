@@ -7,7 +7,7 @@ import { cardSaleOnceFaults } from './card-sale-once-faults.mjs'
 import stripe from './conformance-stripe.mjs'
 import { monthEndWeek } from './month-end-week.mjs'
 import { moveInExports, moveInHolds } from './move-in-guards.mjs'
-import { moveInForeign } from './move-in-foreign.mjs'
+import { moveInForeign, moveInPaidAhead } from './move-in-foreign.mjs'
 import { moveInTables } from './move-in-tables.mjs'
 import { moveInWeek } from './move-in-week.mjs'
 import { dollarSupplier, poundStudio } from './foreign-month.mjs'
@@ -482,6 +482,7 @@ export const bookkeepingJourneys = [
   ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],
   ['PAN-16 / MIGRATE-007 a signed bookkeeper brings a company in from another product as tables, takes it out and brings it in again', moveInTables],
   ['PAN-16 / CURRENCY-001 an open invoice in euros and a bill in dollars keep their currency through a move and settle at the bank’s own rate', moveInForeign],
+  ['PAN-06 / PAN-16 / CURRENCY-001 euros a customer paid ahead come in with a move and are set against their next invoice in euros', moveInPaidAhead],
   ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
   ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
   ['CURRENCY-001 a signed bookkeeper keeps a UK month of dollar bills and a dollar sale to its hand-made ledger', poundStudio],
