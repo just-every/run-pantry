@@ -12,6 +12,7 @@ export const reads = {
   'bank-line': { scope: 'bank-lines:read', for: 'statement lines and the line IDs a bank match needs' },
   reconciliation: { scope: 'reconciliations:read', for: 'completed reconciliations and the IDs an undo needs' },
   period: { scope: 'periods:read', for: 'whether a month is open or locked' },
+  bill: { scope: 'bills:read', for: 'supplier bills, their lines, what is still open and the payments applied' },
 }
 export type Kind = keyof typeof reads
 export type Grant = { scope: string; for: string }

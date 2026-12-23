@@ -89,7 +89,12 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    already booked with \`pantry.journal.document\`.
 5. Set up an invoice or bill that repeats with \`pantry.recurring.record\`. On
    each date Pantry prepares a draft. A person approves or posts it, so nothing
-   goes out or into the books by itself.
+   goes out or into the books by itself. \`pantry.recurring.inspect\` lists
+   every schedule with its next date and what its latest date made. Never work
+   one out from the cash forecast.
+6. Read one bill at \`pantry://bill/ID\`, with the ID \`pantry.payables.aging\`
+   gives or the supplier's reference: its supplier, lines, open amount and
+   payments.
 
 ## Keep a company outside the United States
 
@@ -263,6 +268,11 @@ That sends nothing itself. Reminders then follow the company's schedule as for
 an emailed invoice, so one already overdue can get its latest reminder the same
 day. Record only a day you have evidence for. A bill Nectar or Glove made is
 sent and chased there, so Pantry sends no reminder for it.
+
+\`pantry.deliveries.inspect\` answers what a customer got for one invoice: each
+email and text with its day and result, a handover someone recorded, and the day
+of the next reminder or why none goes. \`accepted\` there means the same as
+above. It never shows an address.
 
 A customer who has paid is still reminded while the money is not in the books.
 When a reminder goes out within a week, \`pantry.receivables.aging\` says so,

@@ -55,6 +55,11 @@ export async function givenByHand(t) {
   await h.cron()
   assert.deepEqual(await reminded(), [handed.id])
   assert.match(h.mail.at(-1).subject, new RegExp(`Reminder: invoice ${handed.number} .*overdue`))
+  // Asked what the customer got, the agent reads both with their evidence and no address. The grant for invoices does not carry it.
+  assert.equal((await ask('deliveries.inspect', { invoice: handed.id }, await accessToken(company, { scope: 'invoices:read invoices:send receivables:read' }))).status, 403)
+  const got = await read('deliveries.inspect', { invoice: handed.number })
+  assert.deepEqual([got.handedOver, got.messages], [{ date: daysAgo(19), how: 'Handed over at the door' }, [{ kind: 'reminder', channel: 'email', on: today(), daysAfterDue: 7, recipient: 1, status: 'accepted' }]])
+  assert.doesNotMatch(JSON.stringify(got), /@/)
 
   // Overdue for so long that no step is sent any more: nothing goes, and every reading says so.
   const old = await write('invoice.issue', { customerId: customer, issueDate: daysAgo(90), dueDate: daysAgo(60), lines: [{ description: 'Stairs', rate: '900', taxCode: 'exempt', accountId: acct['4000'] }] })
@@ -69,6 +74,8 @@ export async function givenByHand(t) {
   await write('reminders.stop', { invoiceId: waiting.id, reason: 'Pays on the first' })
   await write('invoice.delivered', { invoiceId: waiting.id, date: today(), how: 'By post' })
   assert.equal((await evidence(waiting.id)).reminders.state, 'stopped')
+  const { next: _, ...stop } = (await read('deliveries.inspect', { invoice: waiting.id })).reminders
+  assert.deepEqual(stop, { state: 'stopped', covers: 'this invoice', stoppedOn: today(), reason: 'Pays on the first' })
   await h.cron()
   assert.deepEqual(await reminded(), [handed.id])
 

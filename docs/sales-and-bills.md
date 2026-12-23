@@ -47,7 +47,7 @@ Each invoice is either **created as a draft**, which is approved like any invoic
 
 **Pause** stops an invoice's or a bill's schedule. **Resume** goes on from its first date on or after that day. Dates that passed while it was paused make nothing, so enter one of those yourself if you still want it.
 
-A signed agent with the `recurring:record` grant sets up recurring invoices and bills with `pantry.recurring.record`. It makes drafts only. A person changes, pauses or ends an invoice's schedule under **Recurring** and a bill's under **Bills**, in **Recurring bills**. Only a person can let an invoice go out by itself.
+A signed agent with the `recurring:record` grant sets up recurring invoices and bills with `pantry.recurring.record`. It makes drafts only. A person changes, pauses or ends an invoice's schedule under **Recurring** and a bill's under **Bills**, in **Recurring bills**. Only a person can let an invoice go out by itself. The separate `recurring:read` grant lets an agent list every schedule, recurring journals too, with `pantry.recurring.inspect`.
 
 ## Payments that match themselves
 

@@ -24,11 +24,27 @@ const STATES = {
 
 const abroad = async (db: D1Database, ids: string[]) => new Set((await all(db, "SELECT target_id FROM pt_currency_documents WHERE kind = 'invoice' AND target_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).map(r => r.target_id as string))
 
+const quietFor = async (db: D1Database, inv: Data) => inv.reminders_paused ? 'invoice' : await one(db, "SELECT 1 FROM pt_contacts WHERE id = ? AND reminder_days = '[]'", inv.customer_id) ? 'customer' : null
+
 /** Whether Pantry reminds the customer about an issued invoice, and what to do when it does not. */
 export async function remindersOf(db: D1Database, inv: Data) {
-  const quiet = inv.reminders_paused || await one(db, "SELECT 1 FROM pt_contacts WHERE id = ? AND reminder_days = '[]'", inv.customer_id)
+  const quiet = await quietFor(db, inv)
   const state: keyof typeof STATES = (await abroad(db, [inv.id])).size ? 'other_currency' : !(await sendingSettings(db)).reminders_on ? 'off' : quiet ?'stopped' : inv.sent_at ? (await reminderPlans(db, { id: inv.id, sent_at: inv.sent_at })).ended.length ? 'ended' : 'on' : (await toolInvoices(db, [inv.id])).size ? 'billing_tool' : 'not_sent'
   return { state, next: STATES[state] }
+}
+
+/** The same with the day of the next reminder, or who and what a stop covers. */
+export async function reminderDetail(db: D1Database, inv: Data) {
+  const reminders = await remindersOf(db, inv)
+  if (reminders.state === 'on') {
+    const { today, plans } = await reminderPlans(db, { id: inv.id, sent_at: inv.sent_at }), nextDate = plans[inv.id] ?? null
+    return { ...reminders, nextDate, ...(nextDate ? nextDate <= today ? { next: `The next reminder is due now and goes with Pantry’s next scheduled run. ${reminders.next}` } : {}
+      : { next: 'No reminder has a day now. The customer has no billing address in Pantry, or a payment is being taken or disputed.' }) }
+  }
+  if (reminders.state !== 'stopped') return reminders
+  const covers = await quietFor(db, inv)
+  const stop = covers === 'invoice' ? await one(db, "SELECT at, json_extract(detail, '$.reason') AS reason FROM pt_audit WHERE subject_kind = 'invoice' AND subject_id = ? AND action = 'invoice.reminders-paused' ORDER BY at DESC, rowid DESC LIMIT 1", inv.id) : null
+  return { ...reminders, covers: covers === 'invoice' ? 'this invoice' : 'every invoice of this customer', ...(stop ? { stoppedOn: businessDay((await sendingSettings(db)).time_zone, new Date(stop.at)), reason: stop.reason } : {}) }
 }
 
 /** The open invoices that get no reminder because Pantry does not know the customer has them, and those with none left. */

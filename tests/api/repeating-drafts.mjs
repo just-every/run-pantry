@@ -10,7 +10,7 @@ const today = () => new Date().toISOString().slice(0, 10)
 const daysFrom = n => new Date(Date.parse(today()) + n * 86400000).toISOString().slice(0, 10)
 
 export async function repeatingDrafts(t) {
-  const { h, company, ask, read, write, refused, acct, bank, contact } = await studio(t, { legalName: 'Brightwater Cleaning Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'UTC' })
+  const { h, company, mcp, ask, read, write, refused, acct, bank, contact } = await studio(t, { legalName: 'Brightwater Cleaning Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'UTC' })
   const customer = await contact('customer', 'Harbour Clinic')
   await contact('vendor', 'Quay Storage')
   const count = async table => (await h.db.prepare(`SELECT count(*) AS n FROM ${table}`).first()).n
@@ -41,6 +41,14 @@ export async function repeatingDrafts(t) {
   assert.deepEqual(other.alsoRepeats.map(o => [o.id, o.every, o.unit, o.nextDate, o.status, o.beforeTax]), [[invoices.id, 2, 'week', today(), 'active', 24000]])
   assert.match(other.next, /end the old one/)
 
+  // Asked what repeats, the agent reads it. The grant that sets schedules up does not carry the list.
+  assert.equal((await ask('recurring.inspect', {}, await accessToken(company, { scope: 'recurring:record bills:record invoices:read cash:forecast' }))).status, 403)
+  const repeats = async (args = {}) => (await read('recurring.inspect', args)).schedules
+  assert.deepEqual((await repeats()).map(s => [s.id, s.contact, s.every, s.unit, s.nextDate, s.status, s.total, s.lastRun]), [
+    [bills.id, 'Quay Storage', 1, 'month', today(), 'active', 8550, undefined], [invoices.id, 'Harbour Clinic', 2, 'week', today(), 'active', 24000, undefined],
+    [other.id, 'Harbour Clinic', 3, 'week', daysFrom(21), 'active', 24000, undefined]])
+  assert.deepEqual((await repeats({ kind: 'invoice' }))[0].lines, [{ description: 'Office cleaning', accountId: acct['4000'], amount: 12000, quantity: 2, taxCode: 'exempt' }])
+
   // The cash forecast takes a repeating bill at what will be paid: with the supplier's tax, without a reverse charge.
   const code = async (name, treatment) => (await write('tax.code.record', { name, country: 'IE', taxName: 'VAT', treatment, rate: '20' })).id
   for (const [name, taxCode] of [['Van hire', await code('VAT 20%', 'standard')], ['Software', await code('Reverse 20%', 'reverse-charge')]])
@@ -55,6 +63,8 @@ export async function repeatingDrafts(t) {
   const drafts = async () => [(await h.db.prepare('SELECT status, total_cents, issue_date FROM pt_invoices').all()).results, (await h.db.prepare('SELECT status, total_cents, bill_date FROM pt_bills').all()).results]
   assert.deepEqual(await drafts(), [[{ status: 'draft', total_cents: 24000, issue_date: today() }], [{ status: 'draft', total_cents: 8550, bill_date: today() }]])
   assert.deepEqual([await count('pt_journal_entries'), h.mail.length], [entries, mails])
+  const made = Object.fromEntries((await repeats()).map(s => [s.id, s])), drafted = await h.db.prepare('SELECT id FROM pt_bills').first('id')
+  assert.deepEqual([made[invoices.id].nextDate, made[invoices.id].lastRun.date, made[invoices.id].lastRun.status, made[bills.id].lastRun], [daysFrom(14), today(), 'drafted', { date: today(), status: 'drafted', billId: drafted }])
 
   // A cost booked without its receipt takes one later. The entry stays as it was, and its month must be open.
   const cost = await write('journal.record', { date: '2026-07-06', memo: 'Ladder', lines: [{ accountId: acct['6300'], debit: '240' }, { accountId: acct['1000'], credit: '240' }] })
@@ -68,6 +78,17 @@ export async function repeatingDrafts(t) {
   const bill = await write('bill.record', { supplier: 'Quay Storage', reference: 'Q-1', billDate: '2026-07-07', lines: [{ description: 'Boxes', amount: '20', accountId: acct['6300'] }] })
   const booked = await h.db.prepare('SELECT journal_id FROM pt_bills WHERE id = ?').bind(bill.id).first('journal_id')
   assert.match((await refused('journal.document', { ...receipt, journalId: booked })).next, /pantry\.bill\.document/)
+
+  // Payables names a bill by its ID alone. The bill itself says whose it is, what for and which payment it had, under a grant of its own.
+  const billAt = async (key, token) => (await mcp('resources/read', { uri: 'pantry://bill/' + key }, token))
+  assert.equal((await billAt(bill.id, await accessToken(company, { scope: 'bills:record bill-payments:record payables:read journals:read' }))).status, 403)
+  const paid = await write('bill.payment.record', { billId: bill.id, bankAccountId: bank.id, date: '2026-07-08', amount: '5', reference: 'Q-1 part' })
+  for (const key of [bill.id, 'Q-1']) {
+    const { record, links } = JSON.parse((await billAt(key)).value.result.contents[0].text)
+    assert.deepEqual([record.id, record.supplier, record.reference, record.status, record.total_cents, record.open_cents, record.documented], [bill.id, 'Quay Storage', 'Q-1', 'posted', 2000, 1500, false])
+    assert.deepEqual(record.lines, [{ description: 'Boxes', account_id: acct['6300'], amount_cents: 2000 }])
+    assert.deepEqual(links, [{ rel: 'payment', uri: 'pantry://payment/' + paid.id, applied_cents: 500 }, { rel: 'journal', uri: 'pantry://journal/' + booked }])
+  }
 
   // An invoice falls due tomorrow and the bank's file is a week old. The agent hears it before the reminder goes, not after.
   await h.command('sending.save', { revision: (await h.view('invoicing')).sending.revision, remindersOn: true, reminderDays: '1', timeZone: 'UTC' })
