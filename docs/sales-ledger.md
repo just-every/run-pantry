@@ -80,7 +80,7 @@ The answer has `agrees`, `bank`, `figures` with `customersOwe`, `taxOnSales`, `s
 }
 ```
 
-Each `difference` is the bank's balance less the books' on `statementEnd`, the last day a loaded statement covers by `to`. `agrees` is `null` when nothing differs but an account has no statement up to `to`.
+Each `difference` is the bank's balance less the books' on `statementEnd`, the last day a loaded statement covers by `to`. A completed reconciliation of that statement has shown what was still on its way, such as checks nobody had cashed: the `difference` stays, and `agrees` does not count it. `agrees` is `null` when nothing differs but an account has no statement up to `to`.
 
 `figures.customersOwe` also has `openBills` and `heldForCustomers`. `pantry` is the first less the second, so one customer's open bill and another's money paid ahead do not hide each other. When customers have money held, `note` says so with both sums.
 
