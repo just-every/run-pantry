@@ -77,8 +77,9 @@ changes it later. \`pantry.books.inspect\` returns it with the company's
    tax cannot be reclaimed. Record a purchase as a bill first, then match its
    payment: a bank line takes no VAT or GST code.
 4. Read a period with \`pantry.tax.inspect\`. Report \`owed\` with
-   \`withoutCode\` and \`restsOn\`. It is not a tax return. Never call it
-   correct, complete or filed.
+   \`withoutCode\`, \`movedIn\` and \`restsOn\`. \`movedIn\` is money paid on
+   items brought in from earlier books: \`owed\` leaves out the tax inside it.
+   It is not a tax return. Never call it correct, complete or filed.
 
 ## Explain a card payout
 

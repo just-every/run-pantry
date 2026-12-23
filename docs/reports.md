@@ -53,7 +53,7 @@ The figures follow the report's basis. On the accrual basis, sales count when is
 
 Corrections count once, in the period they are dated. On the accrual basis a credit lowers the tax on its issue date and a void on the void date; returning the money changes nothing more. On the cash basis a credit lowers the tax when it is set against an invoice or its money goes back, and voiding an unpaid invoice changes nothing. The period of the original sale stays as it was.
 
-Open invoices and credits brought in from earlier books carry no tax here. Setting such a credit against a new invoice leaves the new invoice's tax in full. Take any tax on the credit from the earlier product's report.
+Open invoices, bills and credits brought in from earlier books carry no tax here. On the cash basis the section lists the payments made on them in the period, because the tax inside those payments belongs to it and is in no other report: work it out from the old invoices and bills and add it to your return. Setting such a credit against a new invoice leaves the new invoice's tax in full. Take any tax on the credit from the earlier product's report.
 
 The **Tax on sales, all codes** figure lower on the page counts sales only. When you have VAT or GST codes, the amount the business owes is the one in the VAT and GST section, after tax on purchases.
 

@@ -4,7 +4,7 @@
 // Some countries count sales when paid and purchases when billed, so purchases
 // can take their own basis. These are the books' figures, not a tax return.
 import { cashLines, reportBasis, sameOnCash, type Basis } from './basis'
-import { date, requireThat, type Data } from './core'
+import { date, moneyText, requireThat, type Data } from './core'
 import { all, one } from './db'
 import { balances, prevDay } from './reports'
 import { FROM_ITEM_REFUNDS, FROM_SALES, FROM_SALES_RECEIPTS, figureParts, salesTaxContributions } from './sales-tax'
@@ -69,10 +69,10 @@ export async function taxOwed(db: D1Database, input: Data) {
       sales: { net: sum(sold, 'net'), tax: sum(sold, 'tax') }, purchases: { net: sum(bought, 'net'), tax: sum(bought, 'tax'), reverseChargeDue: sum(bought, 'reverseChargeDue') } }
   })
   const onSales = sum(kept, 'tax') - sum(kept.filter(e => e.side === 'purchases'), 'tax'), reverseChargeDue = sum(kept, 'reverseChargeDue'), onPurchases = sum(kept.filter(e => e.side === 'purchases'), 'tax')
-  const gaps = await uncoded(db, from, to)
+  const gaps = await uncoded(db, from, to), moved = await movedIn(db, from, to, [...(sales === 'cash' ? ['invoice'] : []), ...(purchases === 'cash' ? ['bill'] : [])])
   return {
     from, to, basis: { sales, purchases }, unit: 'minor' as const, taxOnSales: onSales, reverseChargeDue, taxOnPurchases: onPurchases, owed: onSales + reverseChargeDue - onPurchases,
-    codes: byCode, entries: kept, withoutCode: { sales: salesWithoutCode, ...gaps },
+    codes: byCode, entries: kept, withoutCode: { sales: salesWithoutCode, ...gaps }, movedIn: moved,
     ledger: sales === purchases ? await ledger(db, from, to, sales, byCode, lines) : null,
     restsOn: [
       sales === 'cash' ? 'Sales and credits count when they are settled.' : 'Sales and credits count on their issue date.',
@@ -80,10 +80,26 @@ export async function taxOwed(db: D1Database, input: Data) {
       'Only posted invoices, credits, sales receipts, refunds and bills count. Drafts, bills waiting for the owner, journals and bank entries do not.',
       ...(salesWithoutCode ? ['Sales marked exempt without a VAT or GST code are outside these figures. See withoutCode.'] : []),
       ...(gaps.bills.length || gaps.otherExpenses ? ['Some purchases carry no VAT or GST code, so no tax is reclaimed on them. See withoutCode.'] : []),
+      ...(moved ? [`The tax inside ${[moved.received && `${moneyText(moved.received)} received on invoices`, moved.paid && `${moneyText(moved.paid)} paid on bills`].filter(Boolean).join(' and ')} that came in from the earlier books is not in these figures. Reports from those books stop before these payments, so add it from their invoices and bills. See movedIn.`] : []),
       'Bad debts, partial recovery, thresholds, rounding rules and return boxes are not worked out.',
       'These are figures from the books, not a tax return. The owner or accountant decides what to file.',
     ],
   }
+}
+
+/** On the cash basis, money paid in the period on invoices and bills that came in open from earlier books. Those books know the tax inside it; these do not, so it is named and never counted. */
+async function movedIn(db: D1Database, from: string, to: string, kinds: string[]) {
+  const settled = "FROM pt_allocations a JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id"
+  const items = (await all<{ kind: string; id: string; number: string; party: string; date: string; amount: number }>(db, `WITH paid AS (
+      SELECT a.target_kind AS kind, a.target_id AS id, a.allocation_date AS date, a.amount_cents AS amount ${settled}
+      UNION ALL SELECT a.target_kind, a.target_id, r.entry_date, -a.amount_cents ${settled} JOIN pt_journal_entries r ON r.id = p.reversal_id)
+    SELECT paid.kind, paid.id, COALESCE(i.number, b.reference) AS number, c.name AS party, paid.date, SUM(paid.amount) AS amount FROM paid
+      LEFT JOIN pt_invoices i ON paid.kind = 'invoice' AND i.id = paid.id LEFT JOIN pt_bills b ON paid.kind = 'bill' AND b.id = paid.id
+      JOIN pt_contacts c ON c.id = COALESCE(i.customer_id, b.vendor_id)
+    WHERE COALESCE(i.opening, b.opening) = 1 AND paid.date BETWEEN ? AND ?
+    GROUP BY paid.kind, paid.id, paid.date ORDER BY paid.date, number`, from, to)).filter(x => x.amount !== 0 && kinds.includes(x.kind))
+  const total = (kind: string) => items.filter(x => x.kind === kind).reduce((n, x) => n + x.amount, 0)
+  return items.length ? { received: total('invoice'), paid: total('bill'), items } : null
 }
 
 /** Purchases posted in the period without a code, by the date they were entered. */

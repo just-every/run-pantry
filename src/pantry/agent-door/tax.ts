@@ -33,7 +33,7 @@ export function taxTools(dispatch: Dispatch) {
     }),
     readTool({
       name: 'tax.inspect', scope: 'tax:read', clause: 'PAN-12', title: 'Read the VAT or GST owed for a period',
-      description: 'Read tax on sales less tax on purchases for inclusive dates, by code, with the entries behind each figure and a tie to the ledger. Amounts are book currency minor units. owed is taxOnSales plus reverseChargeDue less taxOnPurchases; below zero the tax office owes the company. basis is the company’s own unless given. Give purchasesBasis only where the scheme counts purchases differently from sales. Read withoutCode and restsOn before you report. Not a tax return: never call it correct or filed.',
+      description: 'Read tax on sales less tax on purchases for inclusive dates, by code, with the entries behind each figure and a tie to the ledger. Amounts are book currency minor units. owed is taxOnSales plus reverseChargeDue less taxOnPurchases; below zero the tax office owes the company. basis is the company’s own unless given. Give purchasesBasis only where the scheme counts purchases differently from sales. Read withoutCode, movedIn and restsOn before you report: movedIn is money paid on items brought in from earlier books, whose tax is not in owed. Not a tax return: never call it correct or filed.',
       input: schema({ from: day, to: day, basis: { enum: ['cash', 'accrual'] }, purchasesBasis: { enum: ['cash', 'accrual'] } }, ['from', 'to']),
     }, async (b, { db, scopes }) => {
       const entity = await requireEntity(db), report = await taxOwed(db, b), codes = await all(db, 'SELECT id FROM pt_tax_codes WHERE country IS NOT NULL AND active = 1')
@@ -41,8 +41,9 @@ export function taxTools(dispatch: Dispatch) {
       const entries = report.entries.map(({ record, ...e }) => ({ ...e, record: { kind: record.kind, number: record.number, ...shown(record.kind, record.id) } }))
       const bills = report.withoutCode.bills.map(({ id: billId, ...row }) => ({ ...row, ...shown('bill', billId) }))
       const ledger = report.ledger && { ...report.ledger, accounts: report.ledger.accounts.map(a => ({ ...a, otherEntries: a.otherEntries.map(({ id: entryId, ...e }) => ({ ...e, ...(scopes.includes('journals:read') ? { id: entryId } : {}) })) })) }
+      const movedIn = report.movedIn && { ...report.movedIn, items: report.movedIn.items.map(({ id: itemId, ...item }) => ({ ...item, ...shown(item.kind, itemId) })) }
       const { from, to, ...figures } = report
-      return { result: { from, to, currency: entity.book_currency, declaredBasis: entity.tax_method, ...figures, entries, withoutCode: { ...report.withoutCode, bills }, ledger,
+      return { result: { from, to, currency: entity.book_currency, declaredBasis: entity.tax_method, ...figures, entries, withoutCode: { ...report.withoutCode, bills }, movedIn, ledger,
         ...(codes.length ? {} : { next: 'No VAT or GST code is set up. Record the company’s rates with pantry.tax.code.record.' }) }, count: 1 + entries.length }
     }),
   ]

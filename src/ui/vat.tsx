@@ -62,6 +62,10 @@ export function VatOwed({ from, to, basis }: { from: string; to: string; basis: 
       {missing.bills.length > 0 && <span>{missing.bills.length} {missing.bills.length === 1 ? 'bill has' : 'bills have'} lines without a code: {missing.bills.map((b: D, i: number) => <Fragment key={b.id}>{i ? ', ' : ''}{b.number}</Fragment>)}. </span>}
       {missing.otherExpenses !== 0 && <span>{moneyText(missing.otherExpenses)} of expenses recorded without a bill. </span>}
       {missing.waitingBills > 0 && <span>{missing.waitingBills} {missing.waitingBills === 1 ? 'bill waits' : 'bills wait'} to be posted.</span>}</div></div>}
+    {r.movedIn && <details><summary>{r.movedIn.items.length} {r.movedIn.items.length === 1 ? 'payment' : 'payments'} on items from the earlier books, tax not included</summary>
+      <Table heads={['Date', 'Record', 'With', 'Paid']} figures={[3]}>
+        {(r.movedIn.items as D[]).map((e, i) => <tr key={i}><td>{day(e.date)}</td><td>{RECORD[e.kind]} {e.number}</td><td>{e.party}</td><td className="fig">{moneyText(e.amount)}</td></tr>)}
+      </Table></details>}
     <ul className="hint">{(r.restsOn as string[]).map(line => <li key={line}>{line}</li>)}</ul>
   </section>
 }

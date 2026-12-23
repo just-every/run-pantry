@@ -93,7 +93,7 @@ Whichever product you leave, its exports do not carry these. The preview lists t
 
 - **Recurring items, reminders and automatic payments.** Turn them off in the old product before the switch, or a customer may be billed or chased twice. Set the recurring ones up again in Pantry before their next date.
 - **Who wants no reminders.** Ask before you import. Type those customers' names, one per line, and Pantry keeps automatic reminders and payment receipts off for them.
-- **Sales tax before the switch.** It arrives as one balance. File that period from the old product's sales tax report, then record the payment against the sales tax account. Pantry's own report starts the day after, and never includes tax inside the open invoices and credits that came in.
+- **Sales tax before the switch.** It arrives as one balance. File that period from the old product's sales tax report, then record the payment against the sales tax account. Pantry's own report starts the day after, and never includes tax inside the open invoices and credits that came in. If you count GST, VAT or sales tax when it is paid, neither report has the tax on an old invoice paid after the switch. From Xero, the preview lists the tax inside each open item, and [VAT and GST for a period](/docs/reports#vat-and-gst-for-a-period) names each payment it belongs to. Add those amounts to your return yourself.
 - **1099 totals before the switch.** Pantry counts the contractor payments recorded here. Add the earlier part of the year from the old product.
 
 ## Bank balances
