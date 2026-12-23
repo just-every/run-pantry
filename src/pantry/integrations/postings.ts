@@ -3,6 +3,7 @@ import { invoiceTime } from '../time/invoicing'
 import { authority, who } from '../access'
 import { contact, documentStatements } from '../contacts'
 import type { Context } from '../context'
+import type { Written } from '../currency/own-invoice'
 import { date, now, optionalText, requireThat, text, uid, type Data } from '../core'
 import { approval, assertOpen, audit, changed, one, periodOpen, q, type Sql } from '../db'
 import { documentSelectionStatements } from '../invoice-documents'
@@ -57,11 +58,12 @@ export async function preparePaymentAllocation(c: Context, b: Data): Promise<Pre
 
 /** What another tool's own sale already settles: the tax it took on each line, and for money sent back,
  *  the sale it belongs to (perhaps written earlier in this batch) with the credit kept on account. */
-export type OutsideSale = { charged: number[]; rounding?: number[]; target?: Data }
+/** `written` is the sale in its own currency, for the invoice its customer reads. */
+export type OutsideSale = { charged: number[]; rounding?: number[]; target?: Data; written?: Written }
 export async function prepareInvoice(c: Context, b: Data, outside?: OutsideSale): Promise<Prepared> {
   // A sale issued in another tool is complete as it is. It never takes hours waiting here.
   const time = outside ? { body: b, claims: () => [] } : await invoiceTime(c.db, b)
-  const p = { ...await parseInvoice(c.db, time.body, { charged: outside?.charged, rounding: outside?.rounding }), target: outside?.target, onAccount: !!outside?.target }, kind = b.kind === 'credit' ? 'credit' : 'invoice'
+  const p = { ...await parseInvoice(c.db, time.body, { charged: outside?.charged, rounding: outside?.rounding }), target: outside?.target, onAccount: !!outside?.target, written: outside?.written }, kind = b.kind === 'credit' ? 'credit' : 'invoice'
   await assertOpen(c.db, p.issueDate)
   const id = uid(), revision = uid(), number = b.number ? text(b.number, 'Number', 40) : await nextNumber(c.db, kind)
   const held = await one(c.db, 'SELECT id,kind,status FROM pt_invoices WHERE number = ?', number)

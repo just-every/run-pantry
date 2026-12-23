@@ -59,7 +59,7 @@ export async function moveInPaidAhead(t) {
 }
 
 export async function moveInForeign(t) {
-  const { h, read, write, untilDone, signOff, bring } = await tablesDoor(t)
+  const { h, read, write, refused, untilDone, signOff, bring } = await tablesDoor(t)
   const { preview, staged, move } = await bring(foreignTables)
   assert.equal(preview.counts.openInvoices.accepted, 2)
 
@@ -76,6 +76,12 @@ export async function moveInForeign(t) {
 
   const open = (await read('currency.inspect', { asOf: '2026-11-01' })).open
   assert.deepEqual(open.map(o => [o.number, o.currency, o.foreignOpen, o.bookOpen, o.rateSource]).sort(), [['0000409', 'EUR', 230000, 197800, table], ['LT-20931', 'USD', 12000, 9000, table]])
+
+  // The customer has the old product's invoice. Pantry's copy holds only the opening balance in pounds, so it never goes out.
+  const moved = open.find(o => o.number === '0000409').id
+  assert.equal((await refused('invoice.send', { invoiceId: moved })).code, 'foreign_invoice')
+  await assert.rejects(h.command('invoice.send', { id: moved }), /book currency only/)
+  assert.equal(h.mail.length, 0)
 
   // 1,960.50 arrives for the euros after 6.00 of bank fees: 1,966.50 against 1,978.00 is a loss of 11.50.
   const books = await read('books.inspect'), account = code => books.accounts.find(a => a.code === code).id, bank = (await read('move_in.inspect')).banks[0].id

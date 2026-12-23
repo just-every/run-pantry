@@ -118,11 +118,13 @@ export async function dollarCardStatements(t) {
   assert.equal((await refused('payout.record', { bankAccountId: bank.id, payout: { id: 'po_2', provider: 'stripe', arrivalDate: '2026-12-09', currency: 'USD', amount: '10.00' },
     lines: [{ id: 'txn_2', type: 'sale', date: '2026-12-08', gross: '10.00', fee: '0' }] })).code, 'other_currency')
 
-  // Pantry neither emails nor chases a dollar invoice, from any door.
+  // Pantry emails a dollar invoice in dollars, from the page too, and never chases it: a reminder would name pounds.
   const unsent = await sale('2026-12-06', '10', { currency: 'USD', rate: rate('0.79') })
-  assert.equal((await refused('invoice.send', { invoiceId: unsent.id })).code, 'foreign_invoice')
-  await assert.rejects(h.command('invoice.send', { id: unsent.id }), /book currency only/)
-  assert.equal(h.mail.length, 0)
+  await h.command('invoice.send', { id: unsent.id })
+  assert.deepEqual(h.mail.map(m => /\$\S+ due/.exec(m.subject)?.[0]), ['$10.00 due'])
+  await h.command('sending.save', { revision: (await h.view('invoicing')).sending.revision, remindersOn: true, reminderDays: '1', timeZone: 'UTC' })
+  await h.cron(Date.parse('2027-01-20T12:00:00Z'))
+  assert.equal((await h.db.prepare("SELECT count(*) AS n FROM pt_deliveries WHERE kind = 'reminder'").first()).n, 0)
 
   // Two currencies close to parity: an upside-down rate is within one and a half times the true one.
   await bill('CT-E1', '2026-12-07', '100', '0.86', 'EUR')

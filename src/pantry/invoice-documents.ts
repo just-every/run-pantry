@@ -11,6 +11,8 @@ import { customValues, selectedTemplate } from './invoice-templates'
 import { depositLabel, type Deposit, type Discount } from './discounts'
 import { offerText, type Offer } from './early-payment'
 import { taxLabel } from './vat'
+import { moneyForCurrency } from '../money'
+import { homeTaxNote, type Written } from './currency/own-invoice'
 export { invoiceTemplateCommands as invoiceDocumentCommands, invoiceDocumentsView } from './invoice-templates'
 
 export async function documentInvoice(db: D1Database, id: string) {
@@ -28,12 +30,15 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const matching = Object.fromEntries(template.fields.filter((f: Data) => Object.hasOwn(previousValues, f.key)).map((f: Data) => [f.key, previousValues[f.key]]))
   const values = customValues(template, matching)
   const entity = await one(db, 'SELECT legal_name FROM pt_entity WHERE id = 1')
-  const lines: Data[] = parsed?.lines ?? inv.lines
-  const subtotal = parsed?.subtotal ?? inv.subtotal_cents ?? lines.reduce((s, l) => s + (l.amount_cents ?? l.amount), 0)
-  const tax = parsed?.tax ?? inv.tax_cents ?? lines.reduce((s, l) => s + (l.tax_cents ?? l.tax ?? 0), 0)
-  const taxName = await taxLabel(db, lines.map(l => l.tax_code ?? l.taxCode))
+  const booked: Data[] = parsed?.lines ?? inv.lines, written: Written | undefined = parsed?.written, lines: Data[] = written?.lines ?? booked
+  // A sale agreed in another currency is shown in it. Book amounts stay in the books.
+  const money = written ? moneyForCurrency(written.currency) : moneyText, total = written?.total ?? inv.total_cents
+  const homeTax = parsed?.tax ?? inv.tax_cents ?? booked.reduce((s, l) => s + (l.tax_cents ?? l.tax ?? 0), 0)
+  const subtotal = written?.subtotal ?? parsed?.subtotal ?? inv.subtotal_cents ?? lines.reduce((s, l) => s + (l.amount_cents ?? l.amount), 0)
+  const tax = written?.tax ?? homeTax
+  const taxName = await taxLabel(db, booked.map(l => l.tax_code ?? l.taxCode))
   const due = parsed?.dueDate ?? inv.due_date ?? inv.issue_date
-  const memo = parsed?.memo ?? inv.memo ?? ''
+  const memo = written?.memo ?? parsed?.memo ?? inv.memo ?? ''
   const exemption = parsed?.exemption ?? (inv.exemption_evidence ? JSON.parse(inv.exemption_evidence) : inv.exemption)
   const terms = Math.round((Date.parse(due) - Date.parse(inv.issue_date)) / 86400000)
   // INVOICE-010: before-tax discounts come off the subtotal, after-tax ones off the taxed total; a deposit received at issue off the amount due.
@@ -46,20 +51,20 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const advanceDiscount = advance && offer && advance.amount_cents >= offer.settle ? offer.total-offer.settle : 0
   const advanceApplied = advance ? Math.min(advance.amount_cents,inv.total_cents-advanceDiscount) : 0
   return {
-    business: entity?.legal_name ?? 'Pantry', title: inv.early_for_number ? `Early-payment discount on ${inv.early_for_number} (${inv.number})` : `${inv.kind === 'credit' ? 'Credit' : 'Invoice'} ${inv.number}`,
+    ...(written ? { currency: written.currency } : {}), business: entity?.legal_name ?? 'Pantry', title: inv.early_for_number ? `Early-payment discount on ${inv.early_for_number} (${inv.number})` : `${inv.kind === 'credit' ? 'Credit' : 'Invoice'} ${inv.number}`,
     templateId: template.id, templateName: template.name, layout: template.layout, accentColor: template.accentColor, textColor: template.textColor, logo: template.logo,
     facts: [['Billed to', inv.customer_name ?? customer.name], ...(customer.billing_address ? [['Billing address', customer.billing_address] as [string, string]] : []),
       ['Issued', longDay(inv.issue_date)], ['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`],
       ...(template.address ? [['Business address', template.address] as [string, string]] : []), ...(template.remitTo ? [['Remit to', template.remitTo] as [string, string]] : []),
       ...template.fields.map((f: Data) => [f.label, values[f.key]] as [string, string])],
-    lines: lines.map(l => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: moneyText(l.amount ?? l.amount_cents) })),
-    totals: [['Subtotal', moneyText(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), [taxName, moneyText(tax)],
-      ...discounts.filter(d => d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Total', moneyText(inv.total_cents)],
+    lines: lines.map(l => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: money(l.amount ?? l.amount_cents) })),
+    totals: [['Subtotal', money(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), [taxName, money(tax)],
+      ...discounts.filter(d => d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Total', money(total)],
       ...(deposit ? [[depositLabel(deposit), minus(deposit.amount)] as [string, string]] : []),
       ...(advanceApplied ? [['Advance customer deposit applied',minus(advanceApplied)] as [string,string]] : []),
       ...(advanceDiscount ? [['Early-payment discount settled at issue',minus(advanceDiscount)] as [string,string]] : []),
-      ['Amount due', moneyText(inv.total_cents - (deposit?.amount ?? 0) - advanceApplied - advanceDiscount)]],
-    notes: [template.message, memo, ...(offer ? offerText(offer) : []), ...(exemption ? [`Sales tax exempt in ${parsed?.destination ?? inv.destination_state}: certificate ${exemption.certificateNumber}, valid through ${exemption.expiresOn}.`] : []),
+      ['Amount due', money(total - (deposit?.amount ?? 0) - advanceApplied - advanceDiscount)]],
+    notes: [template.message, memo, ...(written ? homeTaxNote(written, taxName, homeTax) : []), ...(offer ? offerText(offer) : []), ...(exemption ? [`Sales tax exempt in ${parsed?.destination ?? inv.destination_state}: certificate ${exemption.certificateNumber}, valid through ${exemption.expiresOn}.`] : []),
       ...(inv.estimate_id ? [`Accepted estimate: previously billed ${moneyText(inv.estimate_billed_before_cents ?? 0)}; this invoice ${moneyText(inv.total_cents)}; remaining ${moneyText(inv.estimate_remaining_cents ?? 0)}.`] : []), template.paymentInstructions, template.footer].filter(Boolean),
   }
 }

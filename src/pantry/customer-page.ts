@@ -23,6 +23,7 @@ import { unseal, verifySignature } from './stripe-api'
 import { currencySymbol, homeCurrency } from '../money'
 import { savedZone } from './settings'
 import { currencyDocument } from './currency/foreign'
+import { customerMoney, foreignHistory } from './currency/own-invoice'
 import { businessDay } from './time-zone'
 
 export const customer = new Hono<{ Bindings: Bindings }>()
@@ -111,16 +112,17 @@ customer.get('/i/:token', async c => {
     : ''
   const offline = offered.includes('offline') ? `<h2>How to pay</h2><p class="note">This invoice can be paid to ${escape(doc.business)} directly. Pay with the details they gave you, such as their bank transfer or check details, or reply to the invoice email to ask for them.</p>` : ''
   const pay = online + offline + autopayPanel(token, await publicAutopay(c.env, db, token))
-  const history = await all(db, `SELECT p.payment_date, a.amount_cents, p.memo FROM pt_allocations a JOIN pt_payments p ON p.id = a.source_id AND a.source_kind = 'payment'
+  const money = await customerMoney(db, inv, doc)
+  const history = money.foreign ? (await foreignHistory(db, inv.id)).map(h => [h.day, h.foreign === null ? null : money.text(h.foreign), h.words]) : (await all(db, `SELECT p.payment_date, a.amount_cents, p.memo FROM pt_allocations a JOIN pt_payments p ON p.id = a.source_id AND a.source_kind = 'payment'
     WHERE a.target_kind = 'invoice' AND a.target_id = ? AND p.reversal_id IS NULL
     UNION ALL SELECT a.allocation_date, -a.amount_cents, CASE WHEN cr.early_discount = 1 THEN 'Early-payment discount ' || cr.number || ' (sales tax -' || ? || printf('%.2f', cr.tax_cents / 100.0) || ')' ELSE 'Credit ' || cr.number END
-    FROM pt_allocations a JOIN pt_invoices cr ON cr.id = a.source_id AND a.source_kind = 'credit' WHERE a.target_kind = 'invoice' AND a.target_id = ? AND a.voided_by IS NULL ORDER BY 1`, inv.id, currencySymbol(homeCurrency()), inv.id)
+    FROM pt_allocations a JOIN pt_invoices cr ON cr.id = a.source_id AND a.source_kind = 'credit' WHERE a.target_kind = 'invoice' AND a.target_id = ? AND a.voided_by IS NULL ORDER BY 1`, inv.id, currencySymbol(homeCurrency()), inv.id)).map(h => [h.payment_date, moneyText(h.amount_cents), h.memo || 'Payment received'])
   const body = `<p class="from">${escape(doc.business)}</p><h1>${escape(doc.title)}</h1>${outcome}${chip}
     <div class="facts">${doc.facts.map(([k, v]) => `<div><span>${escape(k)}</span><strong>${escape(v)}</strong></div>`).join('')}</div>
     <table><thead><tr><th>Description</th><th class="fig">Quantity</th><th class="fig">Amount</th></tr></thead><tbody>${doc.lines.map((l: Data) => `<tr><td>${escape(l.description)}</td><td class="fig">${escape(l.quantity)}</td><td class="fig">${escape(l.amount)}</td></tr>`).join('')}</tbody></table>
     <div class="totals">${doc.totals.map(([k, v]) => `<span${k === 'Amount due' ? ' class="due"' : ''}>${escape(k)}</span><strong${k === 'Amount due' ? ' class="due"' : ''}>${escape(v)}</strong>`).join('')}</div>
-    ${doc.notes.map(n => `<p>${escape(n)}</p>`).join('')}<p class="note">Current balance: ${escape(moneyText(inv.open_cents))}. The issued document is retained as originally issued.</p>${offerNote}${pay}
-    ${history.length ? `<h2>Payments</h2><ul class="history">${history.map(h => `<li>${escape(longDay(h.payment_date))}: ${escape(moneyText(h.amount_cents))} · ${escape(h.memo || 'Payment received')}</li>`).join('')}</ul>` : ''}
+    ${doc.notes.map(n => `<p>${escape(n)}</p>`).join('')}<p class="note">${money.open === null ? `Ask ${escape(doc.business)} for the current balance.` : `Current balance: ${escape(money.text(money.open))}.`} The issued document is retained as originally issued.</p>${offerNote}${pay}
+    ${history.length ? `<h2>Payments</h2><ul class="history">${history.map(([day, amount, words]) => `<li>${escape(longDay(day))}: ${amount === null ? '' : `${escape(amount)} · `}${escape(words)}</li>`).join('')}</ul>` : ''}
     <iframe title="Issued invoice PDF" src="/i/${escape(token)}/invoice.pdf" class="invoice-pdf"></iframe><p class="note"><a href="/i/${escape(token)}/invoice.pdf">Download the invoice (PDF)</a></p>`
   return page(200, `${doc.title} · ${doc.business}`, body, doc.accentColor)
 })
