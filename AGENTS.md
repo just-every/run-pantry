@@ -172,6 +172,9 @@ on a hosted backup. A database-only dump leaves object storage behind.
   and follow [the backup guide](docs/backup.md) before updating or restoring.
   Before you update a deployed copy, back up its database as
   [this section](docs/backup.md#before-an-update-of-a-hosted-pantry) says.
+- To update a company, also over several versions, start at [UPGRADING.md](UPGRADING.md)
+  in the new release. It says what to do in which order, what only the owner decides
+  and how to go back.
 - For recurring updates, monitoring and backups, follow [Manage on schedule](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/manage-on-schedule/SKILL.md).
   Use [Operate](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/operate/SKILL.md) to check the paired Business's access through `app.access`.
 - `CONTRACT.md` owns acceptance wording and evidence. Update it with

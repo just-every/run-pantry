@@ -1,0 +1,74 @@
+# Update Pantry, also over several versions
+
+Go straight from the version you run to the newest one. Do not install the versions between. Two filled synthetic companies went from 0.3.16 and from 0.3.23 to 0.3.31 this way, on a local store: every balance, invoice, bill, document, sign-in, key, link and schedule was kept, and the month after brought the same invoices, reminders, reports and card payments as the old version, each once. The versions since then were tried one step at a time, there and back.
+
+Read this page as it is in the new release while the old one still runs:
+
+```sh
+git fetch https://github.com/just-every/run-pantry.git refs/tags/NEW_TAG
+git show FETCH_HEAD:UPGRADING.md
+```
+
+## Tell the owner first
+
+The agent does the steps below. These are for the owner, and most can be answered before the update:
+
+- **Waiting requests.** Answer or reject every one on the **Agents** page before the update. From 0.3.18 or earlier the update closes those that are left (`approval_unbound`). From a later version a yes given afterwards can run nothing. The agent then asks again with a new key.
+- **The first mail to a customer.** An agent that mailed invoices by itself now waits for the owner's yes once, and so does the first time it starts reminders. Until then the invoices of that day stay unsent. A yes can hold from then on.
+- **What the agent may do.** An update gives no agent a new permission. The table names the new ones.
+- **What sends or charges.** Reminders, scheduled reports, repeating invoices and automatic card payments go on as they were. Nothing old is sent.
+- **When.** Pantry is closed for a few minutes on one computer. Hosted, all old writers stop while the migrations run.
+- **Going back.** It is possible, also over the whole jump, and keeps the books. Below 0.3.19 a paired Business has to save its policy again, or its agents stay refused. Below 0.3.20 the notes allow the old version for looking only. Read [Go back](#go-back-over-several-versions) before you say yes.
+
+## Steps, in this order
+
+1. Take every row of the table that is newer than your version. Do what it says under **Before the switch**.
+2. Pause agents, stop the app and back up. `rer export` leaves out sign-ins and private settings, so on one computer also copy `.wrangler/state` and `.dev.vars` to a private place. Hosted, follow [Before an update of a hosted Pantry](docs/backup.md#before-an-update-of-a-hosted-pantry).
+3. Rehearse and merge as in [Take an update](AGENTS.md#take-an-update).
+4. Switch once, on the same stores. Both commands apply every missing migration in order:
+   - on one computer run `rer install`, then `rer setup` with the same owner and address. It keeps the owner and the books, and sets `MAIL_PROVIDER` in `.dev.vars` back to `development`, which sends no mail. If you had changed that setting, set it again before `rer dev`;
+   - hosted, commit and run `rer deploy` from the checkout that holds the deployment record.
+5. Resume agents and let them list their tools again. Do what the table says under **After the switch**.
+6. Compare with the old version: the trial balance, open invoices and bills, the next date of each schedule, one invoice link, one document, one agent key, and that a sign-in mail still goes out.
+
+| Version | Before the switch | After the switch | Before you go back below it |
+| --- | --- | --- | --- |
+| [0.3.17](CHANGELOG.md#0317--2026-12-20) | | New: `payables-aging:read` | |
+| [0.3.19](CHANGELOG.md#0319--2026-12-21) | Answer every waiting request. The update closes the rest | | See **Business policy** below |
+| [0.3.20](CHANGELOG.md#0320--2026-12-21) | | New: `cash-projection:read` | Older versions can leave out an advance and still say that the totals agree |
+| [0.3.21](CHANGELOG.md#0321--2026-12-22) | An agent with `receipts:reverse` can now also reverse receipts of an integration | New: `company:record`, `chart:record`, `bank-accounts:record`, `contacts:record`, `invoices:issue`, `credits:issue`, `bills:record`, `bills:waive-document`, `bill-payments:record`, `payables:reverse` | Older versions book a repeated payment again under a new key |
+| [0.3.23](CHANGELOG.md#0323--2026-12-22) | | New: `move-in:read`, `move-in:record`, `credits:apply`, `tax-codes:record`, `tax:read`, `invoices:send`, `invoices:void`, `refunds:send`, `reminders:stop` | Finish or remove a staged import. Wait until no refund is pending |
+| [0.3.25](CHANGELOG.md#0325--2026-12-22) | Waiting requests keep their short deadline | New: `sales:record`, `payouts:record`, `invoices:delivered` | Settle waiting payout lines and lock the months that are ready: a month with a recorded payout cannot be locked there |
+| [0.3.26](CHANGELOG.md#0326--2026-12-22) | | New: `card-sales:read`, `card-sales:propose`, `card-sales:decide` | Answer every card sale that waits, or it is booked twice |
+| [0.3.27](CHANGELOG.md#0327--2026-12-22) | | New: `currency:read`, `currency-rates:record`, `currency:revalue`, `costs:read`, `costs:record` | Stop reminders for invoices in another currency |
+| [0.3.28](CHANGELOG.md#0328--2026-12-23) | | An agent with `move-in:read` can now compare the move | Lock no month next to card money that came in late in the evening |
+| [0.3.29](CHANGELOG.md#0329--2026-12-23) | | Two checks, if the books are not in US dollars or two own accounts load statements. New: `deposits:record`, `deposits:apply` | Finish or remove a staged import. Do not reverse a journal with a tax code there |
+| [0.3.30](CHANGELOG.md#0330--2026-12-23) | | Two checks, if you moved in from Xero or pay tax when money moves. New: `recurring:record`, `journals:document` | Pause the drafts you do not want. Do not file a cash-basis tax return there |
+| [0.3.31](CHANGELOG.md#0331--2026-12-23) | Answer every waiting request | Answer the agent's first request to mail a customer | Take back lasting yeses. Customer mail goes out there without asking |
+| [0.3.32](CHANGELOG.md#0332--2026-12-23) | Answer every waiting request | If you moved in with open items and count tax or profit when money moves, complete the list on **Move in**. Look for documents dated while a schedule was paused | Write down the cash-basis tax figures you need. Resume each paused schedule that should go on. Decide every held `pantry.move_in.split` |
+| [0.3.34](CHANGELOG.md#0334--2026-12-23) | Answer every waiting request. Post what you still want to date before the books start, if their first month is locked, or reopen that month | New: `recurring:read`, `deliveries:read`, `bills:read` | Decide every held read of schedules, deliveries or a bill. Take the year's files for Xero or QuickBooks: older versions stop on items that moved in open |
+
+**New** names permissions that an agent gets only when the owner gives them. 0.3.18 needs nothing. 0.3.22 and 0.3.24 were not released.
+
+## Go back over several versions
+
+Go straight back to the version you came from. This was tried from 0.3.31 to 0.3.16 and to 0.3.23 on the same local stores, after new invoices, a customer mail, a repeating draft and a waiting request. The schedules then ran for a month beside 0.3.31 on a copy: the same invoices, mails, reports and card payments, each once, and the same balances.
+
+1. Do the last column of the table, from the newest row to the first one above your old version. Answer every waiting request. Take back the permissions that the old version does not know.
+2. Pause agents, stop the app and back up again. Do not put the older backup back: it lacks everything that happened since.
+3. Take the old source, keep the new migrations beside it and commit. The database already holds them, and `rer deploy` refuses a build that lacks one (`changed-or-uncertain-migration-history`):
+
+   ```sh
+   git switch -c back-to-old OLD_COMPANY_COMMIT
+   git checkout NEW_COMPANY_COMMIT -- migrations/core
+   git commit -m "Keep the applied migrations"
+   ```
+
+4. Run `rer install`, then `rer setup` or `rer deploy` as in the update. `rer deploy --put-back` refuses when an update brought a migration, and every jump across 0.3.19, 0.3.23, 0.3.29, 0.3.31, 0.3.32 or 0.3.34 does.
+5. **Business policy.** Below 0.3.19 Pantry reads the stored policy as another one and refuses every renewal (`policy_stale`). Once it ends, after a few minutes, agents are refused with `policy_unavailable`, until the owner saves the policy again in the Business. If nobody can, run this once on Pantry's database while the old version serves:
+
+   ```sql
+   UPDATE agent_door_state SET envelope=json_remove(envelope,'$.receipt_sha256') WHERE id=1
+   ```
+
+Steps 3 and 4 also hold for going back one version when that update brought a migration. The hosted commands were checked against rer's own rules, without a real Cloudflare account. The limits that each section of the changelog names still hold.
