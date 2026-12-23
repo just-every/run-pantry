@@ -5,7 +5,7 @@ import { dimensionOpenItems } from './dimensions/open-items'
 import { inDimension, type DimensionScope } from './dimensions/scope'
 import { daysBetween, longDay, requireThat, type Data } from './core'
 import { all, one, q } from './db'
-import { cashLines, sameOnCash, type Basis } from './basis'
+import { cashLines, movedInSettled, sameOnCash, type Basis } from './basis'
 import { ageingDueDate, applicationsAt, billOpenAt, overdrawnSources, unappliedRows, valuationsAt } from './open-items'
 
 type PostedBalance = { id: string; code: string; name: string; type: string; subtype: string; debit: number; credit: number }
@@ -102,7 +102,9 @@ export async function profitAndLoss(db: D1Database, from: string, to: string, ba
   const expenses = rows.filter(r => r.type === 'expense').map(r => ({ ...r, amount: r.net }))
   const totalIncome = income.reduce((s, r) => s + r.amount, 0), totalExpenses = expenses.reduce((s, r) => s + r.amount, 0)
   const report = { basis, from, to, ...(dimension ? { dimension } : {}), income, expenses, totalIncome, totalExpenses, netIncome: totalIncome - totalExpenses }
-  return basis === 'cash' ? { ...report, bridge: await bridge(db, from, to, report.netIncome, dimension) } : report
+  if (basis !== 'cash') return report
+  const movedIn = await movedInSettled(db, from, to)
+  return { ...report, ...(movedIn ? { movedIn } : {}), bridge: await bridge(db, from, to, report.netIncome, dimension) }
 }
 
 /** Accrual net income to cash net income: accrual-only postings out, document settlements in. */

@@ -159,6 +159,13 @@ export async function moveInWeek(t) {
     const [ar, ap] = [await read('receivables.aging', { asOf: '2026-12-07' }), await read('payables.aging', { asOf: '2026-12-07' })]
     assert.deepEqual([ar.agrees, ar.subledger, ap.agrees, ap.subledger], [true, expected.get('1200'), true, -expected.get('2000')])
 
+    // On the cash basis nobody knows here what the old invoices and bills were for. The profit says how much it leaves out.
+    const week1 = { from: '2026-12-01', to: '2026-12-07' }, leftOut = { received: week.paid.amount + week.part.amount, paid: week.billPaid.amount }
+    const profit = basis => read('report.inspect', { report: 'profit-and-loss', line: 'net-income', ...week1, basis })
+    const { received, paid } = (await profit('cash')).settledFromBeforeTheMove
+    assert.deepEqual([{ received, paid }, (await profit('accrual')).settledFromBeforeTheMove], [leftOut, undefined])
+    assert.deepEqual((await h.view('reports/profit-and-loss?basis=cash&' + new URLSearchParams(week1))).movedIn, leftOut)
+
     // Only the check nobody has cashed is still waiting, under its own date.
     const last = (await h.view('reconciliation/' + december)).outstanding
     assert.deepEqual(last.map(o => o.amount), [-14500])

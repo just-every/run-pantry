@@ -14,7 +14,7 @@ On the cash basis:
 - a partial payment counts in proportion across the document's lines, tax included, so a fully paid invoice always counts exactly its lines;
 - a credit applied to an invoice settles that share of both, and a reversed payment takes its share back out on the reversal date;
 - unpaid invoices and bills, and the sales tax on them, stay off the balance sheet. Money received or paid but not yet applied stays in receivables or payables;
-- payments, bank items, journal entries and opening balances read the same on both bases. Receivables and payables moved in open from another system stay at their opening value.
+- payments, bank items, journal entries and opening balances read the same on both bases. Receivables and payables moved in open from another system stay at their opening value. Their income and cost accounts stayed in that system, so money settled on them is not in the cash profit and loss. The report, its downloads and the accountant package say how much was received and paid that way; add it from the earlier system's invoices and bills before a cash-basis tax return.
 
 The cash profit and loss ends with a bridge from accrual net income to cash net income. Download PDF or CSV on any financial report; every PDF page repeats its basis and range. Customer sales and vendor expenses include an Unassigned row for direct postings without a matching counterparty, so their totals agree with the P&L. Every financial report, the general ledger CSV (a **Basis** column, and `-cash` in the file name) and the accountant package name their basis.
 

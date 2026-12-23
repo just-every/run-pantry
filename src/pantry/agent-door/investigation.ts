@@ -13,9 +13,16 @@ import { link, scopes, statementEvidence } from './invoice-evidence'
 import { payablesAging, receivablesAging } from './aging'
 import { balances } from './balances'
 import { cardSalesNotice } from './card-sales'
+import { movedInSettled } from '../basis'
 import { notCoveredNotice } from './costs'
 import { missingGrants } from './read-grants'
 import { day, id, month, readTool, schema } from './tools'
+
+/** Beside a cash-basis profit: money settled on records from before the move, whose income and cost accounts stayed behind. */
+async function movedInNotice(db: D1Database, from: string, to: string): Promise<Data> {
+  const settled = await movedInSettled(db, from, to)
+  return settled ? { settledFromBeforeTheMove: { ...settled, unit: 'minor', next: 'This figure leaves out that money received and paid on invoices and bills that moved in open. Say so wherever you give it. The earlier system’s invoices and bills show which income, cost and sales tax it was; the accountant needs both for a cash-basis tax return.' } } : {}
+}
 
 export const investigationTools = [
   readTool({
@@ -114,7 +121,7 @@ export const investigationTools = [
       return { date: r.date, amount: r.amount, account: r.account.code, links }
     })
     return { result: { figure: detail.figure, total: detail.total, ties: detail.ties, currency: entity.book_currency,
-      ...(b.report === 'profit-and-loss' ? await notCoveredNotice(db, b.from, b.to) : {}), rows,
+      ...(b.report === 'profit-and-loss' ? await notCoveredNotice(db, b.from, b.to) : {}), ...(b.report === 'profit-and-loss' && b.basis === 'cash' ? await movedInNotice(db, b.from, b.to) : {}), rows,
       ...missingGrants(granted, ['journal', 'bank-line', 'invoice', 'payment', 'refund', 'fee']) }, count: rows.length }
   }),
 ]

@@ -150,6 +150,19 @@ async function events(db: D1Database, docs: Map<string, Doc>): Promise<Event[]> 
   return out.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : x.order < y.order ? -1 : x.order > y.order ? 1 : 0)
 }
 
+/** Money settled from..to on invoices and bills that moved in open from another system. Their income
+ *  and cost accounts stayed there, so the cash basis cannot count it; reports say how much it is. */
+export async function movedInSettled(db: D1Database, from: string, to: string) {
+  const rows = await all(db, `SELECT a.target_kind, SUM(CASE WHEN a.allocation_date BETWEEN ?1 AND ?2 THEN a.amount_cents ELSE 0 END - CASE WHEN r.entry_date BETWEEN ?1 AND ?2 THEN a.amount_cents ELSE 0 END) AS amount
+    FROM pt_allocations a JOIN pt_payments p ON p.id = a.source_id LEFT JOIN pt_journal_entries r ON r.id = p.reversal_id
+    WHERE a.source_kind = 'payment' AND (a.target_kind = 'invoice' AND a.target_id IN (SELECT id FROM pt_invoices WHERE opening = 1 AND journal_id IS NULL)
+      OR a.target_kind = 'bill' AND a.target_id IN (SELECT id FROM pt_bills WHERE opening = 1 AND journal_id IS NULL)) GROUP BY a.target_kind`, from, to)
+  const amount = (kind: string) => Number(rows.find(r => r.target_kind === kind)?.amount ?? 0)
+  const received = amount('invoice'), paid = amount('bill')
+  return received || paid ? { received, paid } : null
+}
+export const MOVED_IN_LEFT_OUT = { received: 'Not counted above: received on invoices from before the move', paid: 'Not counted above: paid on bills from before the move' }
+
 /** Every recognised share on the cash basis dated from..to (inclusive). */
 export async function cashLines(db: D1Database, from: string, to: string): Promise<CashLine[]> {
   const docs = await documents(db)

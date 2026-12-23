@@ -5,7 +5,7 @@ import { dimensionScope } from './dimensions/scope'
 import { xlsxResponse } from './xlsx'
 import { Fault, requireThat, type Data } from './core'
 import { one } from './db'
-import { BASIS_LABEL, type Basis } from './basis'
+import { BASIS_LABEL, MOVED_IN_LEFT_OUT, type Basis } from './basis'
 import { balanceSheet, generalLedger, profitAndLoss, trialBalance } from './reports'
 import { salesTax } from './sales-tax'
 import { contactTotals } from './contact-totals'
@@ -32,7 +32,7 @@ export async function reportExport(db: D1Database, kind: string, from: string, t
     title = 'Profit and loss'
     const r = await profitAndLoss(db, from, to, basis, scope)
     rows = [...statement('Income', r.income), ...statement('Expenses', r.expenses)]
-    totals = [row('Total income', r.totalIncome), row('Total expenses', r.totalExpenses), row('Net income', r.netIncome)]
+    totals = [row('Total income', r.totalIncome), row('Total expenses', r.totalExpenses), row('Net income', r.netIncome), ...('movedIn' in r && r.movedIn ? [row(MOVED_IN_LEFT_OUT.received, r.movedIn.received), row(MOVED_IN_LEFT_OUT.paid, r.movedIn.paid)] : [])]
   } else if (kind === 'balance-sheet') {
     title = 'Balance sheet'
     const r = await balanceSheet(db, to, Number(entity?.fiscal_year_start ?? 1), basis, scope)
