@@ -44,8 +44,9 @@ export async function invoiceDocument(db: D1Database, inv: Data) {
 
 const invoiceSubject = (inv: Data, business: string) => `Invoice ${inv.number} from ${business}: ${moneyText(inv.open_cents)} due ${longDay(inv.due_date)}`
 
-function reminderSubject(number: string, step: number, business: string) {
-  const when = step < 0 ? `is due in ${-step} day${step === -1 ? '' : 's'}` : step === 0 ? 'is due today' : `is ${step} day${step === 1 ? '' : 's'} overdue`
+/** Counted on the day it is sent. A late run sends a step whose own day has passed. */
+function reminderSubject(number: string, late: number, business: string) {
+  const when = late < 0 ? `is due in ${-late} day${late === -1 ? '' : 's'}` : late === 0 ? 'is due today' : `is ${late} day${late === 1 ? '' : 's'} overdue`
   return `Reminder: invoice ${number} from ${business} ${when}`
 }
 
@@ -101,8 +102,9 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
   if (mailControl?.row && mailControl.status === 'queued') return null
   const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
   const merge = (value: string) => renderReminder(value, inv, doc.business, customer.name, link)
-  const subject = approved?.subject ?? (kind === 'reminder' && settings.reminder_subject ? merge(settings.reminder_subject) : null) ?? (kind === 'invoice' ? invoiceSubject(inv, doc.business) : reminderSubject(inv.number, step!, doc.business))
-  const id = claimed ?? uid(),reminderBatch = batch ?? { id: uid(), day: businessDay(settings.time_zone) }
+  const reminderBatch = batch ?? { id: uid(), day: businessDay(settings.time_zone) }, late = daysBetween(inv.due_date, reminderBatch.day)
+  const subject = approved?.subject ?? (kind === 'reminder' && settings.reminder_subject ? merge(settings.reminder_subject) : null) ?? (kind === 'invoice' ? invoiceSubject(inv, doc.business) : reminderSubject(inv.number, late, doc.business))
+  const id = claimed ?? uid()
   if (!claimed) try {
     const claim=q("INSERT INTO pt_deliveries (id, invoice_id, kind, step, recipient, subject, status, attachment_sha256, sent_by, at,reminder_day,reminder_cycle) VALUES (?, ?, ?, ?, ?, ?, 'sending', ?, ?, ?,?,(SELECT reminder_cycle FROM pt_invoices WHERE id=?))",id,inv.id,kind,step,recipient,subject,retained.sha256,actor.email,now(),kind==='reminder'?reminderBatch.day:null,inv.id)
     const fence = kind === 'reminder' ? [guard(reminderEligible, inv.id), ...(batch ? [guard('EXISTS(SELECT 1 FROM pt_reminder_batches WHERE invoice_id=? AND day=? AND id=?) AND EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND reminders_paused=0)', inv.id, batch.day, batch.id, inv.id)] : [reminderBatchClaim(inv.id, reminderBatch), changed()])] : []
@@ -115,7 +117,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
     await run(db, [q("UPDATE pt_deliveries SET status='suppressed',detail=?,finished_at=? WHERE id=?", mailControl.detail, now(), id), audit(actor, 'invoice.remind', 'invoice', inv.id, { recipient, status:'suppressed', step })])
     return one(db, 'SELECT * FROM pt_deliveries WHERE id=?', id)
   }
-  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? `${doc.business} has sent you invoice ${inv.number} for ${moneyText(inv.total_cents)}, due ${longDay(inv.due_date)}.` : `This is a reminder that invoice ${inv.number} from ${doc.business} ${step! < 0 ? `is due on ${longDay(inv.due_date)}` : step === 0 ? 'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
+  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? `${doc.business} has sent you invoice ${inv.number} for ${moneyText(inv.total_cents)}, due ${longDay(inv.due_date)}.` : `This is a reminder that invoice ${inv.number} from ${doc.business} ${late < 0 ? `is due on ${longDay(inv.due_date)}` : late === 0 ? 'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
   // Pantry's relay sender passes neither an attachment nor a reply address, so its message points to the page that
   // holds the PDF and says where to write.
   const relayed = String(runtimeBindings(env).MAIL_PROVIDER) === 'rer', replyTo = settings.reply_to || await ownerEmail(db, env)
