@@ -40,7 +40,9 @@ export function closingTools(dispatch: Dispatch) {
       const citations = tasks.reduce((n: number, t: Data) => n + (t.routine ? t.routine.entries.length + t.routine.priorEntries.length : 0), 0)
       const stops = await closeStops(db, s, scopes), abroad = await notRevalued(db, b.period)
       const otherCurrencies = abroad.open ? { otherCurrencies: { ...abroad, ...(abroad.notRevalued && s.status !== 'locked' ? { next: 'Bills or sales in another currency are open at month end at their old rates. Once the month’s statements are matched and their payments recorded, revalue each currency with pantry.currency.revalue, before the lock.' } : {}) } } : {}
-      return { result: { status: s.status, ready: s.ready, stops, checks, tasks, ...otherCurrencies, ...await notCoveredNotice(db, s.start, s.end), ...missingGrants(scopes, stopReads(stops, checks)) }, count: checks.length + tasks.length + citations + stopCount(stops) }
+      const openBefore = s.openBefore.length ? { openBefore: { months: s.openBefore.slice(0, 24), count: s.openBefore.length,
+        next: 'Entries dated in these months are still taken, and move the balances this month starts from. Prepare and lock each of them too, the oldest first.' } } : {}
+      return { result: { status: s.status, ready: s.ready, stops, checks, tasks, ...openBefore, ...otherCurrencies, ...await notCoveredNotice(db, s.start, s.end), ...missingGrants(scopes, stopReads(stops, checks)) }, count: checks.length + tasks.length + citations + stopCount(stops) }
     }),
     writeTool(dispatch, {
       name: 'close.prepare', scope: 'close:prepare', clause: 'PAN-13', title: 'Prepare a month checklist',

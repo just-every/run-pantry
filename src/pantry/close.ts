@@ -19,6 +19,7 @@ import { ageing, trialBalance } from './reports'
 import { requireEntity } from './settings'
 import { missingCardCharges, missingReceipts } from './receipts/attachments'
 import { openSummary, periodThread, questionsOutstanding } from './questions/close'
+import { openMonthsBefore } from './close-earlier'
 import type { Command } from './context'
 import { pendingForClose } from './close-proposals'
 import { packetCitations, reviewEvidence } from './close-evidence'
@@ -152,7 +153,7 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
   const ready = checks.every(x => x.ok) && tasks.length > 0 && tasks.every(t => t.status === 'done')
   // Every entry keeps its receipt: spending without one is listed here, to add one or say why none is needed.
   const receipts = { missing: await missingReceipts(db, start, end), waived: await all(db, 'SELECT w.*, e.memo, e.entry_date FROM pt_receipt_waivers w JOIN pt_journal_entries e ON e.id = w.entry_id WHERE e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date', start, end) }
-  return { ...state, notes, ready, receipts, assignees: await closeAssignees(db) }
+  return { ...state, notes, ready, receipts, openBefore: await openMonthsBefore(db, id), assignees: await closeAssignees(db) }
 }
 
 export async function packetFindings(db: D1Database, period: string, packetId: string) {

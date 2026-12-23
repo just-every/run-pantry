@@ -52,6 +52,8 @@ Choose **Add the standard review tasks** to add reviewing the trial balance, the
 
 When every check has passed and every task is done, someone with the lock grant chooses **Lock** for the month. From then on drafts, postings, invoices, bills, payments, matches and agent proposals dated in that month are refused, for people and agents alike.
 
+A lock covers its own month only. An entry dated in an earlier month that is still open changes the balances the locked month starts from. **Close** names the earlier months that are open, and an agent reads them in `openBefore`. After a move, the first of them is the month of your cutover date, which holds only the opening balances: once your accountant has signed them off, prepare its checklist and lock it like any other month.
+
 ## Reopen a month
 
 If a locked month must change, choose **Request reopening** and say why. Someone else with the reopen grant chooses **Approve reopening** or **Decline**. Every lock and reopening appears under **Approval history**.
