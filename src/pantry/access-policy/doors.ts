@@ -1,6 +1,7 @@
 // One deny-by-default boundary for the narrower roles, shared by ordinary
 // handlers and their direct HTTP transports. Full-book reports require full
 // bank visibility; custom reports additionally check their native source.
+import { getPath } from 'hono/utils/url'
 import { type Actor, type Person } from '../access'
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
@@ -19,10 +20,11 @@ export function financialSourceAllowed(actor: Actor, source: string) {
 const saleCommands = new Set(['texting.share', 'late-fee.prepare', 'statement.send', 'estimate.save-draft', 'estimate.send', 'estimate.convert', 'estimate.refresh-invoice', 'contact.save', 'customer.invoice-template', 'invoice.save-draft', 'invoice.approve', 'invoice.approve-issue', 'invoice.issue', 'invoice.send', 'invoice.delivered', 'invoice.reminders', 'recurring.save', 'recurring.approve', 'recurring.price', 'recurring.approve-price', 'recurring.status', 'time.save', 'time-project.save'])
 const payableCommands = new Set(['contact.save', 'bill.save', 'bill.record', 'bill.approve', 'bill.post', 'bill.waive-evidence', 'bill.update', 'bill.submit', 'bill.schedule', 'recurring-bill.save', 'recurring-bill.generate', 'recurring-bill.status', 'document.upload', 'time.save'])
 
+/** `path` is the address as the router reads it (`c.req.path`), so a check and its route always agree. */
 export async function assertDoor(c: Context, path: string, body?: Data) {
   const actor = c.actor
   if (actor.kind !== 'person' || actor.role === 'owner') return
-  const url = new URL(path, c.request.url), door = url.pathname.replace(/^\/api\/pantry\//, '').replace(/^\//, '')
+  const door = path.replace(/^\/api\/pantry\//, '')
   const op = door.startsWith('command/') ? door.slice(8) : null
   // These handlers take their recipient exclusively from the native session
   // and project linked accounting records through the viewer's grants.
@@ -87,10 +89,10 @@ async function checkBankTargets(c: Context, body: Data) {
   requireThat(groups.flat().every(r => !r.bank_id || allowed.includes(r.bank_id)), 'Bank account is outside your access', 403)
 }
 
-export async function projectAccess(c: Context, value: unknown, path = new URL(c.request.url).pathname): Promise<any> {
+export async function projectAccess(c: Context, value: unknown, path = getPath(c.request)): Promise<any> {
   const actor = c.actor
   if (actor.kind !== 'person' || actor.role === 'owner') return value
-  const door = path.replace(/^\/api\/pantry\//, '').split('?')[0], v = value as Data
+  const door = path.replace(/^\/api\/pantry\//, ''), v = value as Data
   let out: any = v
   if (door === 'state' && narrow(actor)) {
     if (actor.role === 'time-only') return { actor: { email: v.actor.email, name: v.actor.name, role: v.actor.role, can: v.actor.can }, names: { [actor.email]: actor.name }, settings: { entity: v.settings?.entity ? { legal_name: v.settings.entity.legal_name } : null }, accounts: [], contacts: [], bankAccounts: [], taxCodes: [], items: [], overview: null }

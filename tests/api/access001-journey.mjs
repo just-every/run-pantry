@@ -86,6 +86,9 @@ export async function access001Journey(h) {
   const original = await h.command('document.upload', { name: 'synthetic-pantry-27.txt', mediaType: 'text/plain', base64: Buffer.from('TIN 123456789; bank account 987654321').toString('base64') })
   await h.view(`documents/${original.id}`, maskedReader, 403)
   await h.view('package/2026-10', maskedReader, 403)
+  // An address means the same however its letters are written.
+  for (const door of [`%64ocuments/${original.id}`, 'packag%65/2026-10', 'reports/contractors/2025/109%39-nec.csv']) await h.view(door, maskedReader, 403)
+  await h.view(`%64ocuments/${original.id}`)
 
   const time = await h.member(timeEmail, 'time-only', { journalLimit: '5000' })
   const service = await h.command('item.save', { name: 'synthetic-pantry-15', kind: 'service', rate: '125', accountId: acct['4000'], taxCategory: 'non-taxable' })

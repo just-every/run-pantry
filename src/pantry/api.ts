@@ -192,7 +192,7 @@ api.use('/api/pantry/*', async (c, next) => { await next(); c.header('cache-cont
 // Feed syncs that have come due run after an ordinary read answers, as well as on the Cron trigger.
 api.use('/api/pantry/*', async (c, next) => { await next(); if (c.req.method === 'GET' && await anyDue(c.env)) c.executionCtx.waitUntil(runDue(c.env, 2).catch(e => console.error(e))) })
 api.use('/api/pantry/*', async (c, next) => {
-  const path = new URL(c.req.url).pathname
+  const path = c.req.path
   if (!/^\/api\/pantry\/(?:command\/|agent\/|integration\/v1(?:\/|$)|feeds\/plaid\/webhook$|stripe\/webhook$)/.test(path)) {
     const actor = await person(c.req.raw, c.env)
     await assertDoor({ db: c.env.DB, env: c.env, request: c.req.raw, actor }, path)
@@ -205,7 +205,7 @@ async function reader(c: C): Promise<Context> {
   const actor = await person(c.req.raw, c.env)
   must(actor, 'read')
   const ctx = { db: c.env.DB, env: c.env, request: c.req.raw, actor }
-  await assertDoor(ctx, c.req.url)
+  await assertDoor(ctx, c.req.path)
   return ctx
 }
 
@@ -473,7 +473,7 @@ api.post('/api/pantry/command/:op', async c => {
   const body = await c.req.json().catch(() => { throw new Fault(400, 'Send a JSON object') })
   requireThat(body && typeof body === 'object' && !Array.isArray(body), 'Send a JSON object')
   const ctx = { db: c.env.DB, env: c.env, request: c.req.raw, actor }
-  await assertDoor(ctx, c.req.url, body as Data)
+  await assertDoor(ctx, c.req.path, body as Data)
   return c.json(await projectAccess(ctx, await command.run(ctx, body as Data)))
 })
 
