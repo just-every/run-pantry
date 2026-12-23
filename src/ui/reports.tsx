@@ -59,6 +59,11 @@ function Statement({ sections, total }: { sections: [string, D[], number, string
   </Table>
 }
 
+/** Payments of invoices and bills moved in open, which a cash profit does not count. */
+function MovedIn({ m }: { m: D }) {
+  return <p className="hint">Not counted here: {[m.received && `${moneyText(m.received)} received for invoices`, m.paid && `${moneyText(m.paid)} paid for bills`].filter(Boolean).join(' and ')} brought over from the old product. Their income and costs are in your opening balances. Tell whoever prepares a tax return on the cash basis.</p>
+}
+
 /** Accrual net income to cash net income for the same range. */
 function Bridge({ b }: { b: D }) {
   return <div className="bridge"><h3>From accrual to cash net income</h3>
@@ -113,7 +118,7 @@ function Report({ slug, basis, from, to, columns }: { slug: string; basis: Basis
   if (slug === 'trial-balance') return <Trial r={r} from={from} to={to} basis={basis} />
   if (slug === 'general-ledger') return <Ledger r={r} />
   if (slug === 'profit-and-loss') return <><p className="hint">Choose any line or total to see the records behind it.</p>
-    <Statement sections={[['Income', r.income, r.totalIncome, 'income'], ['Expenses', r.expenses, r.totalExpenses, 'expenses']]} total={['Net income', r.netIncome, 'net-income']} />{r.bridge && <Bridge b={r.bridge} />}</>
+    <Statement sections={[['Income', r.income, r.totalIncome, 'income'], ['Expenses', r.expenses, r.totalExpenses, 'expenses']]} total={['Net income', r.netIncome, 'net-income']} />{r.movedIn && <MovedIn m={r.movedIn} />}{r.bridge && <Bridge b={r.bridge} />}</>
   if (slug === 'balance-sheet') return <>{r.dimension&&<p className="hint">Only {r.dimension.label} lines are included. The two sides can differ when they are coded to different dimensions. Choose All dimensions to check the whole balance sheet.</p>}<p>{r.balanced ? <Chip tone="good">Assets equal liabilities plus equity</Chip> : <Chip tone="bad">Out of balance</Chip>}</p>
     {basis === 'cash' && <p className="hint">On the cash basis, unpaid invoices and bills stay off the balance sheet with the tax on them; money received or paid but not yet applied stays in receivables or payables.</p>}
     <Statement sections={[['Assets', r.assets, r.totalAssets, 'assets'], ['Liabilities', r.liabilities, r.totalLiabilities, 'liabilities'], ['Equity', r.equity, r.totalEquity, 'equity']]} total={['Liabilities and equity', r.totalLiabilities + r.totalEquity, 'liabilities-and-equity']} /></>

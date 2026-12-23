@@ -101,6 +101,12 @@ export async function moveInOtherBooks(t) {
   const proofs = (await h.db.prepare('SELECT r.closing_cents AS closing, COUNT(m.id) AS matches FROM pt_reconciliations r JOIN pt_matches m ON m.reconciliation_id = r.id GROUP BY r.id ORDER BY r.end_date').all()).results
   assert.deepEqual(proofs.map(p => [p.closing, p.matches]), [[714979, 1], [683979, 1]])
 
+  // A cash profit cannot count money for what was moved in open, so it says how much that was.
+  const inApril = basis => read('report.inspect', { report: 'profit-and-loss', line: 'net-income', from: '2027-04-01', to: '2027-04-30', basis })
+  const { figure, movedInPayments } = await inApril('cash')
+  assert.deepEqual([figure, movedInPayments.received, movedInPayments.paid], [-1416, 48000, 31000])
+  assert.equal((await inApril('accrual')).movedInPayments, undefined)
+
   // Money a customer paid too much is theirs, and goes against their next invoice.
   const [credit] = arrived.credits
   assert.deepEqual([credit.party, credit.number, credit.remaining], ['Sitter 9', '1118', 5000])
