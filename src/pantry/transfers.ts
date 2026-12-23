@@ -75,6 +75,15 @@ export async function transferState(db: D1Database) {
       AND (h.status NOT IN ('pending', 'exception') OR NOT EXISTS (SELECT 1 FROM pt_match_bank_lines WHERE bank_line_id = l.id AND active = 1))`)
 }
 
+/** Transfers paired from the bank's own lines that an entry about to be typed would book a second time. */
+export async function pairedLike(db: D1Database, day: string, lines: Data[]): Promise<Data[]> {
+  return all(db, `SELECT e.id, e.entry_date AS date, e.memo FROM pt_transfer_pairs p JOIN pt_journal_entries e ON e.id = p.journal_id
+    WHERE p.status = 'paired' AND e.status = 'posted' AND e.reversed_by_id IS NULL AND e.entry_date BETWEEN date(?, '-5 days') AND date(?, '+5 days')
+      AND NOT EXISTS (SELECT 1 FROM pt_journal_lines l WHERE l.entry_id = e.id AND NOT EXISTS (SELECT 1 FROM json_each(?) t
+        WHERE json_extract(t.value, '$.accountId') = l.account_id AND json_extract(t.value, '$.debit') = l.debit_cents AND json_extract(t.value, '$.credit') = l.credit_cents))
+    ORDER BY e.entry_date, e.number`, day, day, JSON.stringify(lines))
+}
+
 /** Automatic invoice/payment filing leaves reserved transfer halves alone. */
 export async function transferAvailableLines(db: D1Database, ids: string[]) {
   const held = new Set((await all(db, `SELECT bank_line_id FROM pt_transfer_halves WHERE ${waiting}`)).map(h => h.bank_line_id))

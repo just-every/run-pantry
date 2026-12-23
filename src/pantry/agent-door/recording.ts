@@ -12,6 +12,7 @@ import { recordedRefund } from '../refunds/recorded'
 import { refundSource } from '../refunds/store'
 import { bookedLike, bookedTwice } from '../stripe-clearing/lookalikes'
 import { followBooked } from '../stripe-clearing/recorded'
+import { pairedLike } from '../transfers'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { foreignMoney, foreignWords } from './currency'
 import { foreignPayment, recordSettlement, settledReceipt } from './settlement'
@@ -25,11 +26,15 @@ async function repeatsCardSale(db: D1Database, journalId: string) {
     next: 'Recorded. Pantry already booked a Stripe item that looks like this money. If they are one, say so with pantry.card_sales.decide: itemId, and sameAs with this journalId. If not, use separateFrom. Without that tool, ask the owner to answer under Online payments.' } } : {}
 }
 
-/** Refuses once to type in what Pantry booked from Stripe. `separateFrom` says it is other money. */
-async function newFromStripe(db: D1Database, b: Data) {
-  const booked = await bookedLike(db, b.date, b.lines), told = booked.some(i => i.entry_id === b.separateFrom)
+/** Refuses once to type in what Pantry booked itself, from Stripe or from both bank lines of a transfer. `separateFrom` says it is other money. */
+async function newToPantry(db: D1Database, b: Data) {
+  const booked = await bookedLike(db, b.date, b.lines), moved = await pairedLike(db, b.date, b.lines)
+  const told = [...booked.map(i => i.entry_id), ...moved.map(e => e.id)].includes(b.separateFrom)
+  const other = (entryId: string) => `If it is other money, call again with the same arguments, a new idempotency_key and separateFrom set to ${entryId}.`
   if (booked.length && !b.separateFrom) throw new ToolRefusal('already_recorded', 'The books already hold this record.', {
-    next: `Pantry booked this from Stripe: ${booked.map(i => `${i.type} ${i.id} of ${i.date} is pantry://journal/${i.entry_id}`).join(', ')}. If it is the same money, do not post it. If it is other money, call again with the same arguments, a new idempotency_key and separateFrom set to ${booked[0].entry_id}.` })
+    next: `Pantry booked this from Stripe: ${booked.map(i => `${i.type} ${i.id} of ${i.date} is pantry://journal/${i.entry_id}`).join(', ')}. If it is the same money, do not post it. ${other(booked[0].entry_id)}` })
+  if (moved.length && !b.separateFrom) throw new ToolRefusal('already_recorded', 'The books already hold this record.', {
+    next: `Pantry found both sides of this transfer on the statements, booked it and matched them: ${moved.map(e => `pantry://journal/${e.id} of ${e.date}`).join(', ')}. If it is the same money, do not post it. Nothing is left to match. ${other(moved[0].id)}` })
   await newJournal(db, b.date, b.memo, b.lines, told ? undefined : b.separateFrom)
 }
 
@@ -114,7 +119,7 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'journal.record', scope: 'journals:post', clause: 'PAN-10', title: 'Post a supported journal',
-      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Include the receipt or invoice as source for a cost paid by bank or card. Receivables and payables take bills, receipts and payments instead. Record a supplier’s bill or receipt with VAT or GST the company reclaims with pantry.bill.record and its taxCode. For VAT, GST or sales tax with no such record, as in a staff claim or a cash tin that is not under banks in pantry.books.inspect, put the tax on its own line on the tax account and give that line taxCode, taxSide and taxNet: the tax reports then count it on this date. Without them the line posts but the reports leave it out. Never add tax that a bill, invoice or sales receipt already carries. taxCountedAlready in the answer names a record with the same tax. Never type in a Stripe card sale, fee, refund or payout: see pantry.card_sales.inspect. An entry with the same date, memo and lines as one in the books is refused once, in case it is a repeat. So is one that looks like a sale, refund or payout Pantry booked from Stripe.',
+      description: 'Post new balanced debit and credit lines with a source memo. Use decimal amounts. Include the receipt or invoice as source for a cost paid by bank or card. Receivables and payables take bills, receipts and payments instead. Record a supplier’s bill or receipt with VAT or GST the company reclaims with pantry.bill.record and its taxCode. For VAT, GST or sales tax with no such record, as in a staff claim or a cash tin that is not under banks in pantry.books.inspect, put the tax on its own line on the tax account and give that line taxCode, taxSide and taxNet: the tax reports then count it on this date. Without them the line posts but the reports leave it out. Never add tax that a bill, invoice or sales receipt already carries. taxCountedAlready in the answer names a record with the same tax. Never type in a Stripe card sale, fee, refund or payout: see pantry.card_sales.inspect. An entry with the same date, memo and lines as one in the books is refused once, in case it is a repeat. So is one that looks like a sale, refund or payout Pantry booked from Stripe, or a transfer between two of the company’s accounts that Pantry booked from their statements.',
       input: schema({ date: day, memo: reason, lines: { type: 'array', minItems: 2,
         items: schema({ accountId: id, debit: amount, credit: amount,
           taxCode: { ...id, description: 'On the line for the tax: the ID of its tax code from pantry.books.inspect. The line is on the account of that code' },
@@ -132,7 +137,7 @@ export function recordingTools(dispatch: Dispatch) {
           description: b.date + ' · ' + b.memo + ' · ' + JSON.stringify(b.lines) + (b.separateFrom ? ' · a separate purchase, equal to journal ' + b.separateFrom : '') + (b.source ? sourced(b) : '') }
       },
       // The rehearsal runs before policy, so look for a copy only when posting.
-      repeats: newFromStripe,
+      repeats: newToPantry,
       command: { need: 'post', async run(c, b) {
         const { db, actor } = c, id = uid()
         await run(db, [authority(actor, 'post'), ...entryStatements({ id, date: b.date, memo: b.memo,
