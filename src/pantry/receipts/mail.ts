@@ -18,7 +18,7 @@ import { MAX_IMAGE_TO_READ, receive } from './intake'
 import type { ReceiptInput } from './reader'
 import { applyRules } from './review'
 import { managed } from './settings'
-import { receiveReply } from '../questions/mail'
+import { receiveReply, stripHtml } from '../questions/mail'
 
 const PURPOSE = 'receipt-address-tag'
 export const MAX_EMAIL_BYTES = 12_000_000
@@ -88,10 +88,6 @@ export const mailCommands: Record<string, Command> = {
   'receipt-address.remove': removeAddress,
 }
 
-const stripHtml = (html: string) => html.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' ')
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#36;|&dollar;/g, '$').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-  .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim()
-
 type Parsed = { from: string | null; subject: string; text: string | null; html: string | null; attachments: { filename: string; contentType: string; content: Uint8Array }[] }
 const parseMime = parseBaseMime as (bytes: Uint8Array, limits: typeof LIMITS, envelope?: { from: string; to: string }) => Parsed
 
@@ -102,7 +98,7 @@ function receiptAttachment(m: Parsed) {
 
 /** The message as a person reads it: the HTML version carries the receipt when the plain part is only a note. */
 function emailText(m: Parsed) {
-  const html = m.html ? stripHtml(m.html) : '', text = m.text?.trim() ?? ''
+  const html = stripHtml(m.html ?? '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim(), text = m.text?.trim() ?? ''
   // Usually the two parts say the same thing; send one. A long note beside a short HTML part keeps both.
   const body = !html ? text : html.length >= text.length * 0.6 ? html : `${text}\n\n${html}`
   return `From: ${m.from ?? ''}\nSubject: ${m.subject ?? ''}\n\n${body}`

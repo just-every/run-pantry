@@ -277,8 +277,9 @@ async function captureLocalPdfEvidenceRefersToAStored(t) {
 }
 
 async function receiptsAnEmailForwardedToThePrivatePantry(t) {
+  let expected = 'document'
   const { model, seen } = fakeModel(file => {
-    assert.equal(file.type, 'document')
+    assert.equal(file?.type, expected)
     return { receipt: true, vendor: 'Brightline Software', date: '2026-09-08', total: '640.00', tax: null, currency: 'USD', category: '6200', note: '' }
   })
   const h = await harness({ outbound: model }); t.after(() => h.close())
@@ -317,6 +318,16 @@ async function receiptsAnEmailForwardedToThePrivatePantry(t) {
   const view = await h.view('receipts')
   assert.equal(at(view.attached, x => x.id === r.id).linked_label.includes('Brightline Software'), true)
   assert.equal(view.inbox.address, settings.address); assert.ok(view.inbox.lastReceivedAt)
+
+  // An HTML message is read as its words, and a long odd one is kept as quickly as any other.
+  expected = undefined
+  const page = async (subject, html) => {
+    const started = Date.now(), kept = await deliver(h, settings.address, ['From: shop@brightline.example', `To: ${settings.address}`, `Subject: ${subject}`, `Message-ID: <${crypto.randomUUID()}@brightline.example>`, 'MIME-Version: 1.0', 'Content-Type: text/html; charset=utf-8', '', html, ''].join('\r\n'))
+    assert.ok(kept.ok, await kept.text()); return Date.now() - started
+  }
+  await page('A page', '<style>p { color: red }</style ><h1>Brightline</h1><p>Seats 3 < 5</p><script>var a = "<p>"</script><p>Total&nbsp;&#36;640.00 &amp; tax</p>')
+  assert.match(seen.at(-1).body.messages[0].content.at(-1).text, /\n\nBrightline\n Seats 3 < 5\n Total \$640\.00 & tax\n<\/email>/)
+  for (const [subject, html] of [['tags', '<'.repeat(300_000)], ['styles', '<style '.repeat(60_000)], ['[Pantry '.repeat(12_000), 'words']]) assert.ok(await page(subject, html) < 5_000, subject.slice(0, 20))
 }
 
 

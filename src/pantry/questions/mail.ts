@@ -185,12 +185,13 @@ const MAX_REPLY_BYTES = 12_000_000
 const LIMITS = { maxRawBytes: MAX_REPLY_BYTES, maxBodyBytes: 2_000_000, maxAttachments: 20, maxAttachmentBytes: MAX_REPLY_BYTES, maxTotalAttachmentBytes: MAX_REPLY_BYTES }
 const parseMime = parseBaseMime as (bytes: Uint8Array, limits: typeof LIMITS, envelope?: { from: string; to: string }) => Parsed
 
-const stripHtml = (html: string) => html.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<blockquote[\s\S]*$/i, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|li)>/gi, '\n').replace(/<[^>]+>/g, ' ')
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+/** An email's HTML as text. Each pattern reads the message once: a tag ends at the next `<`, an unclosed style or script at the end. */
+export const stripHtml = (html: string) => html.replace(/<(style|script)(?=[\s/>])[\s\S]*?(<\/\1\s*>|$)/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<[^<>]+>/g, ' ')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#36;|&dollar;/g, '$').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
 
 /** The words the owner typed, without the quoted question below them. */
 export function replyText(m: { text: string | null; html: string | null }) {
-  const body = (m.text ?? (m.html ? stripHtml(m.html) : '')).replace(/\r\n/g, '\n')
+  const body = (m.text ?? stripHtml((m.html ?? '').replace(/<blockquote[\s\S]*$/i, ' '))).replace(/\r\n/g, '\n')
   const kept: string[] = []
   for (const line of body.split('\n')) {
     if (/^\s*>/.test(line) || /^On .+wrote:\s*$/.test(line.trim()) || /^-{2,}\s*Original Message/i.test(line.trim()) || /^_{5,}/.test(line.trim()) || /^From: .+/.test(line.trim())) break
@@ -240,7 +241,7 @@ export async function receiveReply(env: Bindings, raw: Uint8Array, envelopeFrom?
   let m: Parsed
   try { m = parseMime(raw, LIMITS) } catch { return { result: 'not-mine' } }
   // Older messages still use the original reply marker.
-  const ref = /.*\[(?:Books|Pantry) ([A-Z2-9]{10})\]/.exec(m.subject ?? '')?.[1]
+  const ref = /^[\s\S]*\[(?:Books|Pantry) ([A-Z2-9]{10})\]/.exec(m.subject ?? '')?.[1]
   if (!ref) return { result: 'not-mine' }
   const row = await one(db, 'SELECT * FROM pt_questions WHERE ref = ?', ref)
   if (!row) return { result: 'not-mine' }
