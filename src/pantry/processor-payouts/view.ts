@@ -43,9 +43,11 @@ export async function payoutView(db: D1Database, payoutId: string) {
   requireThat(rows.length || payout, 'Payout not found', 404)
   const first = new Set(rows.filter(waits).slice(0, LOOKED_UP)), lines = await Promise.all(rows.map(l => shown(db, l, first.has(l)))), total = (...types: string[]) => rows.filter(l => types.includes(l.type)).reduce((n, l) => n + l.amount_cents, 0)
   const waiting = lines.filter(l => l.status === 'waiting')
+  const late = rows.filter(l => !waits(l) && l.type !== 'fees' && l.entry_date?.slice(0, 7) > l.event_date.slice(0, 7)), months = [...new Set(late.map(l => l.event_date.slice(0, 7)))].join(', ')
   return { id: payoutId, unit: 'minor', state: !payout ? 'unfinished' : waiting.length ? 'booked-with-lines-waiting' : 'booked',
     ...(payout ? { arrivalDate: payout.arrival_date, amount: payout.amount_cents, journalId: payout.entry_id, bankMatch: payout.match_id ?? null,
       explained: { sales: total('sale'), refunds: total('refund'), disputes: total('dispute', 'dispute_won'), other: total('other'), fees: total('fees') },
       ...(payout.fee_cents + total('fees') ? { feesAlreadyInBooks: -(payout.fee_cents + total('fees')) } : {}) } : {}),
-    matched: lines.length - waiting.length, waiting: waiting.length, waitingAmount: rows.filter(waits).reduce((n, l) => n + l.amount_cents, 0), lines }
+    matched: lines.length - waiting.length, waiting: waiting.length, waitingAmount: rows.filter(waits).reduce((n, l) => n + l.amount_cents, 0),
+    ...(late.length ? { bookedAfterTheirMonth: { lines: late.length, months, next: `${late.length === 1 ? 'A line' : `${late.length} lines`} of ${months} went to a later month, because their own is locked. Nothing is left to do. Next time record the payouts that arrive in the first days of a month before you lock the one before it: each line then lands on its own day, and the clearing account shows the money on its way.` } } : {}), lines }
 }
