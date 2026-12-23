@@ -29,8 +29,11 @@ export async function repeatingDrafts(t) {
   const invoices = await write('recurring.record', weekly), bills = await write('recurring.record', store)
   assert.deepEqual([invoices.kind, invoices.nextDate, invoices.total, invoices.creates], ['invoice', today(), 24000, 'drafts'])
   assert.deepEqual([bills.kind, bills.name, bills.nextDate, bills.total, bills.creates], ['bill', 'Storage room', today(), 8550, 'drafts'])
-  // Set up again under a new key, it would bill the customer twice.
-  for (const again of [weekly, { ...store, name: 'Store' }]) assert.equal((await refused('recurring.record', again)).code, 'already_recorded')
+  // Set up again under a new key, it would bill the customer twice. The refusal names the page a person finds each one on.
+  for (const [again, place] of [[weekly, /under Recurring\./], [{ ...store, name: 'Store' }, /under Bills, in Recurring bills\./]]) {
+    const held = await refused('recurring.record', again)
+    assert.equal(held.code, 'already_recorded'); assert.match(held.next, place)
+  }
 
   // The day comes. Each is a draft: nothing is posted, sent or numbered as issued.
   const entries = await count('pt_journal_entries'), mails = h.mail.length

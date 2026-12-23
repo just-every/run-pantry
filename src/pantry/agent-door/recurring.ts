@@ -34,7 +34,7 @@ export function recurringTools(dispatch: Dispatch) {
   return [
     writeTool(dispatch, {
       name: 'recurring.record', scope: 'recurring:record', clause: 'INVOICE-005', title: 'Schedule a repeating invoice or bill as drafts',
-      description: 'Set up an invoice to a customer or a bill from a supplier that repeats every few weeks, months or years, such as one listed before a move. Give customerId for an invoice or supplier for a bill, never both. On each date Pantry prepares a draft. A person approves the invoice, or checks and posts the bill, in Sales & bills: nothing is issued, sent, posted or paid by itself. The first date is today or later. Record what was due earlier with pantry.invoice.issue or pantry.bill.record. First make sure the old product no longer bills it. A person changes, pauses or ends a schedule under Recurring.',
+      description: 'Set up an invoice to a customer or a bill from a supplier that repeats every few weeks, months or years, such as one listed before a move. Give customerId for an invoice or supplier for a bill, never both. On each date Pantry prepares a draft. A person approves the invoice, or checks and posts the bill, in Sales & bills: nothing is issued, sent, posted or paid by itself. The first date is today or later. Record what was due earlier with pantry.invoice.issue or pantry.bill.record. First make sure the old product no longer bills it. A person changes, pauses or ends a schedule in Sales & bills: an invoice’s under Recurring, a bill’s under Bills, in Recurring bills.',
       input: schema({ customerId: id, supplier: { ...id, description: 'Supplier name in Pantry, or the ID from pantry.contact.record' },
         name: { type: 'string', minLength: 1, maxLength: 60, description: 'For a bill: what it is, such as Studio rent. Each draft’s reference is this name and its date' },
         firstDate: { ...day, description: 'The date of the first draft. A month-end date stays at the month end' }, lastDate: day,
@@ -68,7 +68,7 @@ export function recurringTools(dispatch: Dispatch) {
           body = { ...common, vendorId: vendor.id, name }
         }
         const held = await scheduled(db, kind, contactId, body.lines)
-        if (held) throw new ToolRefusal('already_recorded', 'A schedule already prepares these lines for this contact.', { next: `Do not add it again. It is ${held.id}, under Recurring in Sales & bills. If a second equal one is agreed, say so in a line’s description.` })
+        if (held) throw new ToolRefusal('already_recorded', 'A schedule already prepares these lines for this contact.', { next: `Do not add it again. It is ${held.id}, in Sales & bills under ${kind === 'invoice' ? 'Recurring' : 'Bills, in Recurring bills'}. If a second equal one is agreed, say so in a line’s description.` })
         const contact = (await one(db, 'SELECT revision FROM pt_contacts WHERE id = ?', contactId))!
         return { count: b.lines.length, source: [contact.revision, total], body: { ...body, kind, total },
           description: `Draft ${kind} for ${who} every ${every === 1 ? unit : `${every} ${unit}s`} from ${start}${lastDate ? ' to ' + lastDate : ''}, ${(total / 100).toFixed(2)} each · ${JSON.stringify(b.lines)}` }
