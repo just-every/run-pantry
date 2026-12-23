@@ -9,6 +9,8 @@ export type InvoiceDocument = {
   accentColor?: string
   textColor?: string
   logo?: InvoiceLogo | null
+  /** The currency of every amount here, when it is not the book currency. */
+  currency?: string
   business: string
   title: string
   facts: [string, string][]

@@ -69,7 +69,15 @@ export async function poundStudio(t) {
   const line = r => [{ description: 'Design', rate: r, accountId: acct['4000'], taxCode: vat }]
   const sale = await write('invoice.issue', { customerId, issueDate: '2026-11-05', currency: 'USD', rate: rate('0.80'), lines: line('2000') })
   assert.deepEqual([sale.total, sale.foreign.total], [192000, 240000])
-  assert.equal((await refused('invoice.send', { invoiceId: sale.id })).code, 'foreign_invoice')
+  // The customer reads dollars in the mail, on the page and in the PDF. Only the VAT due here is also said in pounds.
+  assert.equal(sale.reminders.state, 'other_currency')
+  assert.equal((await write('invoice.send', { invoiceId: sale.id })).accepted, 1)
+  const mail = h.mail.at(-1), page = async () => (await fetch(h.origin + new URL(/https?:\S+\/i\/\S+/.exec(mail.text)[0]).pathname)).text()
+  assert.match(mail.subject, /\$2,400\.00 due/)
+  assert.match(mail.text, /for \$2,400\.00, due/)
+  const shown = await page()
+  for (const words of ['$2,000.00', '$400.00', 'Current balance: $2,400.00', 'in GBP: £320.00, at 1 USD = 0.8 GBP']) assert.ok(shown.includes(words), words)
+  assert.doesNotMatch(shown.replace(/<p>[^<]*in GBP[^<]*<\/p>/, ''), /£/)
   // USD 1,000.00 arrived as 790.00 against 800.00. USD 800.00 arrived as 650.00 after a 4.00 fee, against 640.00.
   const received = (date, more) => ({ invoiceId: sale.id, bankAccountId: bank.id, date, reference: 'WIRE ' + date, ...more })
   assert.equal((await refused('receipt.record', received('2026-11-12', { amount: '790' }))).code, 'foreign_amount_needed')
@@ -80,6 +88,8 @@ export async function poundStudio(t) {
   // The last USD 600.00 is credited at the invoice's own rate: 400.00 and 80.00 VAT.
   const credit = await write('credit.issue', { invoiceId: sale.id, date: '2026-11-26', reason: 'One page dropped', lines: line('500') })
   assert.deepEqual([credit.total, credit.foreign.total], [48000, 60000])
+  const settledPage = await page()
+  for (const words of ['Current balance: $0.00', '$1,000.00 · Payment received', '$800.00 · Payment received', '$600.00 · Credit ' + credit.number]) assert.ok(settledPage.includes(words), words)
 
   // Losses 1.15 and 10.00, gains 5.00 and 14.00: 7.85. VAT 320.00 - 80.00 on sales, and
   // the reverse charge 18.72 + 7.90 + 46.20 both due and back.
@@ -97,7 +107,7 @@ export async function poundStudio(t) {
   await close(s, '2026-11', '2026-11-30')
   for (const [tool, args] of [['bill.record', bill('CT-4', '2026-11-28', '10', { rate: rate('0.78') })], ['currency.revalue', { month: '2026-11', currency: 'USD', rate: rate('0.78') }]])
     assert.equal((await refused(tool, args)).code, 'period_locked')
-  assert.equal(h.mail.length, 0)
+  assert.equal(h.mail.length, 1, 'only the invoice that was sent')
   assert.ok((await ask('currency.inspect', { asOf: '2026-11-30' })).value.result)
 }
 

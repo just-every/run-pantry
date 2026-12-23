@@ -18,7 +18,7 @@ const STATES = {
   billing_tool: 'The billing tool that made this invoice sends it and chases payment. Pantry sends no reminder for it. Do not send it a second time.',
   stopped: 'Someone stopped the reminders for this invoice or this customer. Only a person can start them again.',
   off: 'The company has payment reminders switched off. The owner can switch them on in Settings.',
-  other_currency: 'This sale is in another currency and Pantry’s invoice would show the book currency, so Pantry neither emails it nor reminds about it. The company sends and chases it itself.',
+  other_currency: 'Pantry sends no payment reminders for a sale in another currency, so the company chases it itself. Email the invoice with pantry.invoice.send if its customer does not have it yet.',
 }
 
 const abroad = async (db: D1Database, ids: string[]) => new Set((await all(db, "SELECT target_id FROM pt_currency_documents WHERE kind = 'invoice' AND target_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).map(r => r.target_id as string))
