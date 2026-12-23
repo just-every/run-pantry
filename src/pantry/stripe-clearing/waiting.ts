@@ -3,6 +3,7 @@
 import type { Bindings } from '../../auth.server'
 import { Fault, now, uid, type Data } from '../core'
 import { all, guard, one, q, run } from '../db'
+import { carries } from '../processor-payouts/held'
 import { savedZone } from '../settings'
 import { stripeSettings } from '../stripe'
 import { unseal } from '../stripe-api'
@@ -25,7 +26,7 @@ const UNRECORDED = `FROM pt_stripe_clearing_items i JOIN pt_stripe s ON s.id=1 A
 const SALES = `AND i.currency='usd' AND ${KIND} IN ('sale','refund','dispute')`
 // An invoice or receipt that carries the payment's ID already has the sale. With booking off it is not listed as
 // missing; booking, once on, takes that record.
-const NAMED = `(EXISTS (SELECT 1 FROM pt_payments p WHERE p.direction='received' AND p.reversal_id IS NULL AND p.amount_cents=i.amount_cents AND p.reference IN (i.payment_intent,i.id,i.source_id))
+const NAMED = `(EXISTS (SELECT 1 FROM pt_payments p WHERE p.direction='received' AND p.reversal_id IS NULL AND p.amount_cents=i.amount_cents AND ${carries('p.reference', 'i.payment_intent,i.id,i.source_id')})
   OR EXISTS (SELECT 1 FROM pt_invoices v WHERE v.status='issued' AND v.void_date IS NULL AND v.total_cents=abs(i.amount_cents) AND v.kind=CASE WHEN i.amount_cents>0 THEN 'invoice' ELSE 'credit' END
     AND instr(' ' || v.memo || ' ', ' ' || i.payment_intent || ' ')>0))`
 const MISSING = `${UNRECORDED} AND (s.payout_bank_account_id IS NOT NULL OR NOT ${NAMED})`

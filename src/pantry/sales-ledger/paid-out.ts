@@ -2,6 +2,7 @@
 // The tool's entry then stands for that record, and the money is booked once.
 import type { Data } from '../core'
 import { all, one } from '../db'
+import { idsIn } from '../processor-payouts/held'
 import { namesMoney } from '../recorded-payments'
 import type { Of } from './shape'
 
@@ -18,7 +19,7 @@ export const payoutReceipt = (db: D1Database, contactId: string, e: Of<'payment'
   WHERE p.direction = 'received' AND p.reversal_id IS NULL AND p.contact_id = ?1 AND p.amount_cents = ?2 AND ${free('p')}
     AND (i.payment_intent = ?3 OR i.id = ?3 OR (i.account_id LIKE 'payouts:%' AND ${near('?4')} AND EXISTS (SELECT 1 FROM pt_invoices v WHERE v.id = ?5
       AND (p.memo LIKE '% for ' || v.number OR EXISTS (SELECT 1 FROM pt_allocations a WHERE a.source_kind = 'payment' AND a.source_id = p.id AND a.target_id = v.id AND a.voided_by IS NULL)))))
-  ORDER BY i.payment_intent = ?3 DESC, abs(julianday(i.event_date) - julianday(?4)), p.id LIMIT 1`, contactId, e.amount, e.reference, e.date, invoiceId)
+  ORDER BY i.payment_intent = ?3 DESC, abs(julianday(i.event_date) - julianday(?4)), p.id LIMIT 1`, contactId, e.amount, idsIn(e.reference).at(-1), e.date, invoiceId)
 
 /** A receipt of this customer that somebody entered here while the tool did not send it: the one on the bank line this entry
  *  names is the same money. Any other may be, so it is asked about and never booked beside it. A receipt a bank line has
@@ -36,7 +37,7 @@ export async function enteredReceipt(db: D1Database, contactId: string, e: Of<'p
   const same = rows.find(r => r.line && r.posted_date === e.date && namesMoney(e.reference, r.words)), confirmed = new Set(rows.filter(r => r.line).map(r => r.id))
   if (same) return { same }
   // A card payment's ID is on no typed receipt, and its payout finds it.
-  if (/^pi_\w+$/.test(e.reference)) return {}
+  if (idsIn(e.reference).some(id => /^pi_\w+$/.test(id))) return {}
   const unconfirmed = rows.find(r => !confirmed.has(r.id))
   if (unconfirmed || !rows.length) return { perhaps: unconfirmed }
   const second = bank !== null && await one(db, `SELECT l.id FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id JOIN pt_accounts a ON a.id = b.account_id

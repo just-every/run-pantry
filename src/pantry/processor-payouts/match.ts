@@ -3,7 +3,7 @@
 // as a candidate. What does not fit is returned with the reason and what is missing.
 import type { Data } from '../core'
 import { all, one, type Sql } from '../db'
-import { intentOf, isId, moneyFence, readHeld, sameMoney, type Held } from './held'
+import { carries, idsIn, intentOf, isId,moneyFence, readHeld, sameMoney, type Held } from './held'
 import { plain, words, type PayoutLine } from './shape'
 
 type Credit = { id: string; number: string; date: string; available: number; invoiceId: string }
@@ -57,14 +57,14 @@ export class Books {
       UNION ALL SELECT b.id, 'bill', NULL, t.value FROM json_each(?1) t JOIN pt_bills b ON b.reference = t.value OR b.id = t.value WHERE b.status = 'posted'
       UNION ALL SELECT i.id, i.kind, NULL, p.reference FROM pt_payments p JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'invoice'
           AND (a.voided_by IS NULL OR NOT EXISTS (SELECT 1 FROM pt_allocations x WHERE x.source_id = p.id AND x.voided_by IS NULL)) JOIN pt_invoices i ON i.id = a.target_id
-        WHERE p.direction = 'received' AND p.reversal_id IS NULL AND i.void_date IS NULL AND p.reference IN (SELECT value FROM json_each(?4))
+        WHERE p.direction = 'received' AND p.reversal_id IS NULL AND i.void_date IS NULL AND ${carries('p.reference', 'SELECT value FROM json_each(?4)')}
       UNION ALL SELECT id, kind, credit_for, id FROM pt_invoices WHERE status = 'issued' AND void_date IS NULL AND id IN (SELECT value FROM json_each(?2))
       UNION ALL SELECT id, 'bill', NULL, id FROM pt_bills WHERE status = 'posted' AND id IN (SELECT value FROM json_each(?3))`,
     wanted, JSON.stringify([...also.invoices ?? [], ...also.credits ?? []]), JSON.stringify(also.bills ?? []), JSON.stringify(refs.filter(isId)))
-    for (const hit of hits) {
-      const entry = books.named.get(hit.ref) ?? { sale: new Set(), credit: new Set(), bill: new Set() }
+    for (const hit of hits) for (const ref of idsIn(hit.ref)) {
+      const entry = books.named.get(ref) ?? { sale: new Set(), credit: new Set(), bill: new Set() }
       entry[hit.kind === 'credit' ? 'credit' : hit.kind === 'bill' ? 'bill' : 'sale'].add(hit.id)
-      books.named.set(hit.ref, entry)
+      books.named.set(ref, entry)
     }
     const saleIds: string[] = [...new Set(hits.filter(h => h.kind !== 'bill').map(h => h.kind === 'credit' ? h.credit_for : h.id))], invoiceIds = JSON.stringify(saleIds)
     books.fence = await moneyFence(db, saleIds)

@@ -93,7 +93,7 @@ export async function cardSaleOnceMonth(t) {
   const second = [[b.shopSale(2, 8, 6400, 'pi_shop0002'), b.shopSale(3, 16, 4500, 'pi_shop0003')], [b.shopRefund(2, 9, 2400, 're_back0002')]]
   const answered = await b.shopSends(shoppers, ...second)
   assert.deepEqual([answered.recorded.length, answered.refused], [3, []])
-  const then = [b.bill(2, 9, 15000), b.paid(2, 9, 15000, 'pi_nectar0002'), b.creditOf(2, 10, 3000), b.refundOf(2, 10, 3000)]
+  const then = [b.bill(2, 9, 15000), b.paid(2, 9, 15000, 'stripe:acct_Alder01:pi_nectar0002'), b.creditOf(2, 10, 3000), b.refundOf(2, 10, 3000)]
   const statuses = await b.nectarSends(then)
   assert.ok(statuses.every(s => s === 'recorded' || s === 'already'), statuses.join())
   await later()

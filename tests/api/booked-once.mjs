@@ -103,6 +103,16 @@ export async function bookedOnce(t) {
   assert.equal((await record(given)).state, 'booked')
   await stands('F-1R', 10000, 0, 0)
   await stands('F-1', 0, 0, 0)
+
+  // A tool that sent the payment as stripe:ACCOUNT:ID sent this payment. The ID counts whole: one that only starts the same, or holds the account too, is another.
+  const long = 'stripe:acct_Harrow01:pi_HarrowPayment10', early = { id: 'txn_i1', type: 'sale', date: '2026-07-20', references: ['pi_HarrowPayment10'] }
+  assert.deepEqual(await send(bill('I-1', '2026-07-02', 10000), paid('i-p', '2026-07-03', 6000, long, ['I-1', 6000])), ['recorded', 'recorded'])
+  const others = await record(payout('po_i0', '2026-07-21', [{ ...early, id: 'txn_i2', gross: 6000, references: ['pi_HarrowPayment1'] }, { ...early, id: 'txn_i3', gross: 6000, references: ['acct_Harrow01:pi_HarrowPayment10'] }, { ...early, id: 'txn_i4', gross: 4000 }]))
+  for (const id of ['txn_i2', 'txn_i3']) assert.match(reasonOf(others, id), /^Missing: its sale/)
+  assert.match(reasonOf(others, 'txn_i4'), /hold a receipt of 60\.00 for it and this line is 40\.00/)
+  await stands('I-1', 6000, 0, 4000)
+  assert.equal((await record(payout('po_i1', '2026-07-22', [{ ...early, gross: 6000 }]))).state, 'booked')
+  await stands('I-1', 6000, 0, 4000)
 }
 
 export async function ownConnectionOnce(t) {

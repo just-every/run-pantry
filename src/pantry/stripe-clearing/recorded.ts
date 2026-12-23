@@ -8,7 +8,7 @@ import { Fault, type Data } from '../core'
 import { all, one, run } from '../db'
 import { sendingSettings } from '../delivery'
 import { paymentStatements } from '../payables'
-import { isId } from '../processor-payouts/held'
+import { carries, isId } from '../processor-payouts/held'
 import { Books, type Target } from '../processor-payouts/match'
 import { calendar } from '../processor-payouts/post'
 import { stripeRefs } from '../processor-payouts/read'
@@ -21,7 +21,7 @@ import { followSale, standFor } from './stand-for'
 export type Recorded = { books: Books; target: Extract<Target, { kind: 'held' | 'sale' | 'refund' }> } | { waits: string } | null
 
 /** A record can only be tied to an item by one of these. One query spares the matcher for every other item. */
-const CARRIED = `SELECT 1 WHERE EXISTS (SELECT 1 FROM pt_payments WHERE reference IN (SELECT value FROM json_each(?1)))
+const CARRIED = `SELECT 1 WHERE EXISTS (SELECT 1 FROM pt_payments WHERE ${carries('reference', 'SELECT value FROM json_each(?1)')})
   OR EXISTS (SELECT 1 FROM pt_customer_refunds WHERE provider_id IN (SELECT value FROM json_each(?1)))
   OR EXISTS (SELECT 1 FROM json_each(?1) t JOIN pt_invoices i ON i.number=t.value OR i.id=t.value OR instr(' ' || i.memo || ' ', ' ' || t.value || ' ')>0)`
 
@@ -87,7 +87,7 @@ export async function followBooked(db: D1Database) {
     JOIN pt_audit d ON d.action='stripe.item-same' AND d.subject_kind='stripe-item' AND d.subject_id=c.id
     WHERE c.account_id=i.account_id AND c.payment_intent=i.payment_intent AND c.type IN ('charge','payment'))`, s.account_id)
   const named = await all(db, `${posted} AND (i.type IN ('charge','payment') OR i.type IN ${REFUND_TYPES}) AND i.payment_intent IS NOT NULL AND (
-      EXISTS (SELECT 1 FROM pt_payments p WHERE p.direction='received' AND p.reversal_id IS NULL AND p.reference IN (i.payment_intent, i.id, i.source_id)
+      EXISTS (SELECT 1 FROM pt_payments p WHERE p.direction='received' AND p.reversal_id IS NULL AND ${carries('p.reference', 'i.payment_intent, i.id, i.source_id')}
         AND NOT EXISTS (SELECT 1 FROM pt_stripe_clearing_items x WHERE x.entry_id=p.journal_id))
       OR EXISTS (SELECT 1 FROM pt_invoices v WHERE v.status='issued' AND v.void_date IS NULL AND instr(' ' || v.memo || ' ', ' ' || i.payment_intent || ' ')>0))
     ORDER BY i.event_date, i.amount_cents DESC, i.id`, s.account_id)

@@ -83,7 +83,7 @@ export function parseCsvStatement(source: string): ParsedStatement {
   // "Amount (GBP)" and "Paid in £" are the same columns as without their currency.
   const head = rows[0].map(h => h.trim().toLowerCase().replace(/\s*(\([a-z£$€]+\)|[£$€])$/, ''))
   const find = (names: string[]) => head.findIndex(h => names.includes(h)), described = find(HEADERS.description)
-  const col = { date: find(HEADERS.date), description: described < 0 ? find(HEADERS.details) : described,amount: find(HEADERS.amount), debit: find(HEADERS.debit), credit: find(HEADERS.credit), reference: find(HEADERS.reference), balance: find(HEADERS.balance) }
+  const col = { date: find(HEADERS.date), description: described < 0 ? find(HEADERS.details) : described, amount: find(HEADERS.amount), debit: find(HEADERS.debit), credit: find(HEADERS.credit), reference: find(HEADERS.reference), balance: find(HEADERS.balance) }
   if (col.date < 0 || col.description < 0 || (col.amount < 0 && (col.debit < 0 || col.credit < 0)))
     throw new Fault(400, `Unrecognized statement columns (${rows[0].join(', ')}). Pantry reads a header with a date (Date, Posting Date), a description (Description, Details, Payee) and either Amount or Debit and Credit columns, also as Paid out and Paid in.`)
   const dates = bankDates(rows.slice(1).map(r => r[col.date] ?? ''), usual), plain = (value: string) => value?.trim().replace(/^(-?)£/, '$1')
