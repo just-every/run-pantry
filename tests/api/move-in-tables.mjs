@@ -85,6 +85,16 @@ export async function moveInTables(t) {
   await write('reconciliation.complete', { statementId: id })
   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM pt_journal_entries').first()).n, 1)
 
+  // The bank names the open invoice. The helper learns which one, records its payment, and the same call then matches it.
+  const paid = await write('statement.import', { bankAccountId: arrived.banks[0].id, fileName: 'week two.csv', confirmLast4: '3302', start: '2026-11-07', end: '2026-11-13', opening: '8215.40', closing: '9655.40', content: 'Date,Description,Amount\n2026-11-11,HARBOUR PRESS 0000412,1440.00\n' })
+  const moved = (await h.db.prepare("SELECT id FROM pt_invoices WHERE number = '0000412'").first()).id
+  const [waiting] = (await write('match.record', { statementId: paid.id })).waiting
+  assert.match(waiting.why, /names an open invoice/)
+  assert.ok(waiting.next.includes(moved), waiting.next)
+  await write('receipt.record', { invoiceId: moved, bankAccountId: arrived.banks[0].id, date: waiting.date, amount: '1440.00', reference: '0000412' })
+  const matched = await write('match.record', { statementId: paid.id })
+  assert.deepEqual([matched.matched.length, matched.waitingCount], [1, 0])
+
   // Invoices from here on need to say where the customer is.
   assert.deepEqual((await h.db.prepare('SELECT name,billing_address,address,terms_days FROM pt_contacts ORDER BY name').all()).results.map(r => [r.name, r.billing_address, r.address, r.terms_days]),
     [['Harbour Press Ltd', '3 Quay Street, Hull, HU1 0AA', '', 14], ['Ledger & Co', '', '9 Column Road', 30], ['Quiet Friend LLP', '', '', 30]])

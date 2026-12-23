@@ -72,6 +72,12 @@ export async function matchDeposits(db: D1Database, lineIds: string[]) {
   return { matched, proposed: Object.values(proposals), needsPerson: remaining.filter(l => !proposals[l.id]).flatMap(l => { const reason = judge(l, invoices).reason; return reason ? [{ lineId: l.id, description: l.description, reason }] : [] }) }
 }
 
+/** The one open invoice each deposit names and pays in full, by line. */
+export async function invoicesNamed(db: D1Database, lines: Data[]) {
+  const invoices = lines.length ? await openInvoices(db) : []
+  return new Map(lines.flatMap(line => { const decision = judge(line, invoices); return decision.invoice && decision.namedInvoice ? [[line.id as string, decision.invoice.id]] : [] }))
+}
+
 /** Current suggestions, shared by the transaction queue and reconciliation. */
 export async function depositProposals(db: D1Database, lines: Data[]) {
   const invoices = await openInvoices(db), proposals: Record<string, Data> = {}
