@@ -11,6 +11,7 @@ import { bundle, checks, keepStops, mapping, mappingVersion, readPackage } from 
 import { quickbooks } from './qbo'
 import { qboRuleCommands } from './qbo-rules'
 import { qboCommands, qboView } from './qbo-api'
+import { openingBalances } from './opening'
 import { waitsForStatement } from './opening-bank'
 import { archiveOrphanStatements } from './archive-sources'
 import { targetsFor } from './target'
@@ -180,5 +181,8 @@ export async function moveInView(c: Context) {
   const jobs = (await all(c.db, `SELECT id, namespace, state, checkpoint, total, fingerprint, mapping_version, error FROM ik_jobs WHERE destination = 'books' AND namespace IN (${NAMESPACES.map(() => '?').join(', ')}) ORDER BY rowid DESC`, ...NAMESPACES))
     .map(j => ({ ...j, source: byNamespace(j.namespace).key }))
   const reports = (await all(c.db, 'SELECT * FROM pt_move_in_reports')).map(r => ({ jobId: r.job_id, source: r.source, cutoverDate: r.cutover_date, cameIn: JSON.parse(r.came_in), leftOut: JSON.parse(r.left_out) }))
-  return { jobs, reports, cutovers: await all(c.db, 'SELECT * FROM pt_cutovers ORDER BY cutover_date DESC, id'), history: Number((await one(c.db, 'SELECT COUNT(*) AS n FROM pt_history_lines'))?.n ?? 0), xero: await xeroView(c), qbo: c.actor.kind === 'person' && c.actor.role === 'owner' ? await qboView(c) : null, spreadsheetMappings: await savedSpreadsheetMappings(c.db) }
+  const cutovers = await all(c.db, 'SELECT * FROM pt_cutovers ORDER BY cutover_date DESC, id'), staged = cutovers.find(cut => cut.status === 'staged')
+  // The balances to sign, once every record behind them is in.
+  const opening = staged && !await one(c.db, `SELECT 1 FROM ik_jobs WHERE ${unfinished}`) ? await openingBalances(c.db, staged) : null
+  return { jobs, reports, cutovers, opening, history: Number((await one(c.db, 'SELECT COUNT(*) AS n FROM pt_history_lines'))?.n ?? 0), xero: await xeroView(c), qbo: c.actor.kind === 'person' && c.actor.role === 'owner' ? await qboView(c) : null, spreadsheetMappings: await savedSpreadsheetMappings(c.db) }
 }

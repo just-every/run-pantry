@@ -3,12 +3,11 @@
 // stages the records and shows what arrived. Staging posts nothing: a person who
 // did not run the import signs off the opening balances on the Move in page.
 import { live, moveInCommands, NAMESPACES, prepare } from '../cutover/commands'
-import { waitsForStatement } from '../cutover/opening-bank'
+import { openingBalances } from '../cutover/opening'
 import { SHEET_FIELDS, SHEET_LABELS } from '../cutover/spreadsheet-schema'
 import type { Command, Context } from '../context'
 import { addDays, Fault, requireThat, type Data } from '../core'
 import { all, one } from '../db'
-import { ageing } from '../reports'
 import { requireEntity } from '../settings'
 import { movedCredits } from './credits'
 import { balance, day, id, readTool, schema, writeTool, type Dispatch } from './tools'
@@ -62,24 +61,9 @@ async function inspect(db: D1Database) {
   const report = await one(db, 'SELECT r.* FROM pt_move_in_reports r JOIN ik_jobs j ON j.id = r.job_id ORDER BY j.rowid DESC LIMIT 1')
   const base = { unit: 'minor', imports: jobs.map(progress), ...(report ? { cameIn: JSON.parse(report.came_in), leftOut: JSON.parse(report.left_out) } : {}) }
   if (!cut) return { ...base, status: jobs.some(j => live.includes(j.state)) ? 'unfinished' : 'none' }
-  const lines = await all(db, `SELECT a.id, a.code, a.name, a.subtype, l.debit_cents, l.credit_cents, l.memo FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id WHERE l.entry_id = ? ORDER BY a.code, l.line_no`, cut.opening_entry_id)
-  const net = new Map<string, Data>()
-  for (const l of lines) { const a = net.get(l.id) ?? { accountId: l.id, code: l.code, name: l.name, net: 0 }; a.net += l.debit_cents - l.credit_cents; net.set(l.id, a) }
-  const trialBalance = [...net.values()].map(({ net: n, ...a }) => ({ ...a, debit: Math.max(n, 0), credit: Math.max(-n, 0) }))
-  const control = (subtype: string) => lines.filter(l => l.subtype === subtype).reduce((s, l) => s + l.debit_cents - l.credit_cents, 0)
-  const side = async (kind: 'receivable' | 'payable') => {
-    const r = await ageing(db, kind, cut.cutover_date), opening = kind === 'receivable' ? control(kind) : -control(kind)
-    return { items: r.items.length, open: r.itemsTotal, credits: r.unapplied, net: r.subledger, trialBalance: opening, agrees: r.subledger === opening }
-  }
-  const banks = (await all(db, 'SELECT id, account_id, name, number_last4, opening_date, opening_cents FROM pt_bank_accounts ORDER BY name')).map(b => {
-    const waiting = lines.filter(l => l.id === b.account_id && waitsForStatement(l.memo))
-    return { id: b.id, name: b.name, last4: b.number_last4, statementDate: b.opening_date, statementBalance: b.opening_cents, itemsToClear: waiting.length, toClear: waiting.reduce((s, l) => s + l.debit_cents - l.credit_cents, 0),
-      books: lines.filter(l => l.id === b.account_id).reduce((s, l) => s + l.debit_cents - l.credit_cents, 0), firstStatementStarts: addDays(b.opening_date, 1) }
-  })
   return { ...base, status: cut.status === 'accepted' ? 'signed-off' : jobs.some(j => live.includes(j.state) && j.state !== 'completed') ? 'unfinished' : 'waiting-for-sign-off',
     switch: { lastDayInOldBooks: cut.cutover_date, firstDayInPantry: addDays(cut.cutover_date, 1) },
-    trialBalance, totals: { debit: trialBalance.reduce((s, a) => s + a.debit, 0), credit: trialBalance.reduce((s, a) => s + a.credit, 0) },
-    receivables: await side('receivable'), payables: await side('payable'), credits: await movedCredits(db), banks,
+    ...await openingBalances(db, cut), credits: await movedCredits(db),
     remindersOff: (await all(db, "SELECT name FROM pt_contacts WHERE kind = 'customer' AND reminder_days = '[]' ORDER BY name")).map(c => c.name),
     signOff: cut.status === 'accepted' ? { by: cut.accepted_by, at: cut.accepted_at } : { needs: 'The owner, or someone with the posting grant who did not run this import, compares the trial balance and signs off at /app/move-in.' } }
 }

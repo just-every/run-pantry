@@ -29,7 +29,7 @@ export const TOOLS = [
   { to: '/app/documents', label: 'Documents' },
   { to: '/app/assets', label: 'Fixed assets' },
   { to: '/app/currency', label: 'Foreign amount worksheets' },
-  { to: '/app/move-in', label: 'Move in from QuickBooks or Xero' },
+  { to: '/app/move-in', label: 'Move in from another product' },
 ] as const
 
 export const SEARCH = '/app/search', TOOLS_PAGE = '/app/tools', SETTINGS = '/app/settings'

@@ -8,6 +8,7 @@ import { Action, Card, Chip, command, Details, Field, Loading, PageHead, Table, 
 import { Icon } from './icons'
 import { COUNT_LABEL, SOURCES, sourceName, uploadSpreadsheet, type SourceKey } from './move-in-sources'
 import { blankReviewBank, NoReminders, ReviewBankFields, stopNames } from './move-in-review'
+import { OpeningBalances } from './move-in-opening'
 import { MoveInSpreadsheets } from './move-in-spreadsheets'
 import { XeroAttachments } from './move-in-xero'
 import { MoveInQboRules } from './move-in-qbo-rules'
@@ -67,6 +68,7 @@ export function MoveIn() {
         </div></>}
       <p className="hint">{status.data.history} history lines kept read-only for reference.</p>
     </Card>}
+    {staged && status.data?.opening && <OpeningBalances opening={status.data.opening} cutoverDate={staged.cutover_date} />}
     {status.data && cut && report && <Outcome counts={report.cameIn} left={report.leftOut} />}
     {status.data && cut?.source === 'xero' && <XeroAttachments xero={status.data.xero} reload={refresh} />}
     {!status.data ? <Loading error={status.error} what="move-in" /> : !cut && <Tabs tabs={[...SOURCES.map(s => s.name), 'Spreadsheet']} current={source === 'spreadsheet' ? 'Spreadsheet' : kit.name} onChange={name => { setSource(name === 'Spreadsheet' ? 'spreadsheet' : SOURCES.find(s => s.name === name)!.key); setPreview(null); setError('') }} />}

@@ -31,7 +31,13 @@ export async function moveInReviewJourney(t) {
   await page.getByRole('heading', { name: 'Refused spreadsheet rows (0)', exact: true }).waitFor()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await page.getByRole('button', { name: 'Import spreadsheet records as staged', exact: true }).click()
-  await page.getByRole('button', { name: 'Accountant sign-off', exact: true }).click({ timeout: 30000 })
+  // The person who signs reads the balances they sign, on a phone too.
+  const opening = page.getByRole('heading', { name: /^Opening balances on / }).locator('../..')
+  await opening.waitFor({ timeout: 30000 })
+  const words = await opening.innerText()
+  for (const part of ['Opening balances on Oct 31, 2026', '£8,215.40', 'Statement of Oct 31, 2026: £8,405.40, and −£190.00 not on it yet']) assert.ok(words.includes(part), words)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.getByRole('button', { name: 'Accountant sign-off', exact: true }).click()
   await page.getByText('Signed off', { exact: true }).waitFor()
 
   const state = await (await request.get(app.origin + '/api/pantry/state')).json()
