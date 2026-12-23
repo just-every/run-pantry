@@ -34,7 +34,10 @@ export async function destinationBooks(command,view,{withSalesReceipts=false}={}
   const pending=await h.command('journal.save-draft',{date:'2027-01-02',memo:'Draft must stay out of export',lines:[{accountId:account('6200'),debit:'9.99'},{accountId:account('3000'),credit:'9.99'}]})
   let sale, deposit, futureSale
   if (withSalesReceipts) {
-    const bank = await h.command('bank-account.save', { name: 'Counter checking', institution: 'Fixture Bank', accountId: account('1000'), numberLast4: '1573', openingDate: '2026-11-30', openingBalance: '0' })
+    const salesTax = await h.command('tax-code.save', { name: 'Sales tax', state: 'NY', rate: '10', accountId: account('2200') })
+    const taxed = await h.command('journal.save-draft', { date: '2026-12-05', memo: 'Till sales with tax', lines: [{ accountId: account('6200'), debit: '110' }, { accountId: account('4000'), credit: '100' }, { accountId: account('2200'), credit: '10', taxCode: salesTax.id, taxSide: 'sales', taxNet: '100' }] })
+    await h.command('journal.post', { id: taxed.id, revision: taxed.revision })
+    const bank= await h.command('bank-account.save', { name: 'Counter checking', institution: 'Fixture Bank', accountId: account('1000'), numberLast4: '1573', openingDate: '2026-11-30', openingBalance: '0' })
     const input = { date: '2026-12-07', customerId: customer.id, method: 'check', reference: '0042', lines: [{ itemId: item.id, quantity: '1.25' }] }
     sale = await h.command('sales-receipt.record', { ...input, requestId: crypto.randomUUID() })
     deposit = await h.command('sales-receipt.deposit', { date: '2026-12-08', bankAccountId: bank.id, receiptIds: [sale.id] })
@@ -90,6 +93,9 @@ export async function destinationPortability(t) {
     for(const f of manifest.files)assert.equal(createHash('sha256').update(files.get(f.name)).digest('hex'),f.sha256,`${f.name} matches its manifest hash`)
     const contacts=files.get(destination==='qbo'?'qbo/customers.csv':'xero/contacts.csv').toString()
     assert.ok(contacts.includes("'=Synthetic"),'Formula-leading names are protected in CSV')
+    // A US sales tax has no column in these files, so it keeps its row and the entry balances.
+    const taxed=files.get(`${destination}/journals.csv`).toString().split(/\r?\n/).filter(r=>r.includes('Till sales with tax')).map(r=>r.split(',').map(v=>v.replaceAll('"','')))
+    assert.deepEqual(taxed.map(r=>destination==='qbo'?Number(r[4])-Number(r[5]):Number(r[5])),[110,-100,-10])
     const source=JSON.parse(files.get('source/contacts.json'))
     assert.equal(source.find(c=>c.id===customer.id).name,customer.name,'Exact original text remains in source JSON')
     const entries=JSON.parse(files.get('source/postedEntries.json'))

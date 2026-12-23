@@ -85,6 +85,8 @@ const save: Command = { need: 'record', async run(c, b) {
     const current = await template(c.db, text(b.id, 'Recurring invoice'))
     requireThat(current.revision === b.revision, 'Recurring invoice changed; reload', 409)
     requireThat(current.status !== 'ended', 'This recurring invoice has ended; start a new one', 409)
+    // The next date is counted from the first one by the invoices made so far. In another rhythm that bills past weeks again, or skips some.
+    requireThat(!current.runs || (current.start_date === t.start && current.every === t.every && current.unit === t.unit), 'This recurring invoice has made invoices already, so its first date and how often it repeats stay as they are. End it, then start a new one from the next date', 409)
     const next = occurrence(t.start, t.unit, t.every, current.runs), ended = !!t.end && next > t.end
     // An edit returns a sending template to approval: the approval covered the earlier revision.
     await run(c.db, [authority(c.actor, 'record'),

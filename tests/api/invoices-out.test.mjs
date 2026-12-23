@@ -307,6 +307,8 @@ async function invoiceARecurringInvoiceCreatesDraftsForApproval(t) {
   // A price change returns it to approval; nothing sends at the new price until someone approves.
   const edited = await h.command('recurring.save', { id: monthly.id, revision: view.revision, customerId: c['Cedar Studio'].id, startDate: start, every: 1, unit: 'month', mode: 'send', lines: [{...line('Monthly retainer', '2600.00', acct['4000']),...coding}] }, bea)
   assert.equal(edited.status, 'awaiting-approval')
+  // Another rhythm would count the invoices made so far in other steps, and bill past weeks again.
+  await h.command('recurring.save', { id: monthly.id, revision: edited.revision, customerId: c['Cedar Studio'].id, startDate: start, every: 3, unit: 'week', mode: 'send', lines: [line('Monthly retainer', '2600.00', acct['4000'])] }, bea, 409)
 
   // Draft mode: each occurrence waits for approval by someone other than the template's preparer.
   const drafts = await h.command('recurring.save', { customerId: c['Willow Services'].id, startDate: day, every: 3, unit: 'month', mode: 'draft', lines: [line('Quarterly review', '900.00', acct['4000'])] }, bea)

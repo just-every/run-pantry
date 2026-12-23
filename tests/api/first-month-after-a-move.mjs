@@ -218,4 +218,8 @@ export async function firstMonthAfterAMove(t, timeZone) {
   const put = await write('journal.record', early)
   assert.match(put.beforeBooksStart, /opening balances.*the locked month.*pantry\.journal\.reverse/)
   for (const [period, afterLock] of [[first, undefined], [kept, true]]) assert.deepEqual((await read('close.inspect', { period })).beforeStart.entries.map(e => [e.id, e.postedAfterLock]), [[put.id, afterLock]])
+  // Taken out on its own date it moves nothing any more, and neither close names the pair.
+  await write('journal.reverse', { id: put.id, date: early.date, memo: 'Belongs to a later day' })
+  for (const period of [first, kept]) assert.equal((await read('close.inspect', { period })).beforeStart, undefined)
+  assert.deepEqual((await state()).slice(0, 3), settled.slice(0, 3))
 }

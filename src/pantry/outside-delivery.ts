@@ -58,7 +58,7 @@ export async function unsentInvoices(db: D1Database, ids: string[]) {
   const notSent = (await all(db, 'SELECT id FROM pt_invoices WHERE id IN (SELECT value FROM json_each(?)) AND sent_at IS NULL AND reminders_paused = 0 AND customer_id NOT IN (SELECT id FROM pt_contacts WHERE reminder_days = \'[]\') ORDER BY due_date, id', JSON.stringify(ids))).map(r => r.id as string).filter(id => !theirs.has(id))
   const next = [...(notSent.length ? ['Pantry sends no reminders for the invoices in notSent. Email each with pantry.invoice.send. For one already handed over another way, record the day with pantry.invoice.delivered.'] : []),
     ...(ended.length ? ['No reminder is left for the invoices in ended: each one has gone out, or its day passed more than 30 days ago. Someone has to ring or write to those customers.'] : []),
-    ...(stopped.length ? ['Someone stopped the reminders for the invoices in stopped, so none goes for them. pantry.deliveries.inspect says when and why. Only a person can start them again.'] : []), ...soonReminded(plans, ids)]
+    ...(stopped.length ? ['Someone stopped the reminders for the invoices in stopped, so none goes for them. pantry.deliveries.inspect says what the stop covers and, for a single invoice, when and why. Only a person can start them again.'] : []), ...soonReminded(plans, ids)]
   return { on: true, notSent, ended, stopped, next: next.join(' ') || null }
 }
 

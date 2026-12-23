@@ -10,8 +10,9 @@ export function recordFiles(s: Snapshot, destination: Destination, plan: Plan): 
   const account = (id: string) => s.accounts.find(a => a.id === id)!, contact = (id: string) => s.contacts.find(c => c.id === id)!
   const journalIds = new Set(plan.operations.filter(op => /\/(journalentry|ManualJournals)$/.test(op.path)).flatMap(op => op.journalIds))
   // The plan already names a tax line that fits nothing, so the second reading here needs no notes.
-  const openingEntries = new Set(s.cutovers.map(c => c.opening_entry_id))
-  const journals = s.entries.filter(e => journalIds.has(e.id)).flatMap(e => withTax(emptyPlan(), '', openingEntries.has(e.id) ? openingJournal(s, plan, e.id) : s.lines.filter(l => l.entry_id === e.id)).map(l => ({ e, l })))
+  // These files have room for VAT and GST beside an amount. A US sales tax stays a row of its own, or the entry would not balance.
+  const openingEntries = new Set(s.cutovers.map(c => c.opening_entry_id)), rowsOf = (id: string) => s.lines.filter(l => l.entry_id === id).map(l => vatCode(s, l.tax_code) ? l : { ...l, tax_code: null })
+  const journals = s.entries.filter(e => journalIds.has(e.id)).flatMap(e => withTax(emptyPlan(), '', openingEntries.has(e.id) ? openingJournal(s, plan, e.id) : rowsOf(e.id)).map(l => ({ e, l })))
   const vat = usesVat(s), owed = (id: string) => ['receivable','payable'].includes(account(id).subtype)
   const files: ExportFile[] = [], add = (name: string, rows: unknown[][]) => files.push({ name, data: csv(rows) })
   if (destination === 'qbo') {
