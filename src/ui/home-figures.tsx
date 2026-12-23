@@ -6,8 +6,10 @@ import { Icon } from './icons'
 const THROUGH: Record<string, string> = { locked: 'Books locked through', 'fully-reconciled': 'Books reconciled through' }
 
 export function Figures({ f }: { f: D }) {
+  const onStatements = f.cash.observed ? null : f.cash.statements
   return <dl className="figures">
-    <div><dt>Cash</dt><dd><Link to="/app/bank">{f.cash.observed ? moneyText(f.cash.total) : 'No feed balance yet'}</Link>{f.cash.observed < f.cash.expected && <small>{f.cash.observed} of {f.cash.expected} accounts reporting</small>}</dd></div>
+    <div><dt>Cash</dt><dd><Link to="/app/bank">{f.cash.observed ? moneyText(f.cash.total) : onStatements ? moneyText(onStatements.total) : 'No feed balance yet'}</Link>{onStatements ? <small>On statements to {day(onStatements.through)}{onStatements.accounts < f.cash.expected && `, ${onStatements.accounts} of ${f.cash.expected} accounts`}</small>
+      : f.cash.observed < f.cash.expected && <small>{f.cash.observed} of {f.cash.expected} accounts reporting</small>}</dd></div>
     <div className="figure-month"><dt>Money in this month</dt><dd><Link to="/app/bank">{moneyText(f.moneyIn)}</Link></dd></div>
     <div className="figure-month"><dt>Money out</dt><dd><Link to="/app/bank">{moneyText(f.moneyOut)}</Link></dd></div>
     <div><dt>{THROUGH[f.currentSource] ?? 'Books up to date through'}</dt><dd><Link to="/app/close" search={(f.currentThrough ? { period: f.currentThrough.slice(0, 7) } : undefined) as any}>{f.currentThrough ? day(f.currentThrough) : 'Not yet'}</Link></dd></div>

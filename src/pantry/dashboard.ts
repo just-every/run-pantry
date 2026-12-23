@@ -26,7 +26,12 @@ export async function cashAcrossAccounts(db: D1Database) {
     seen.add(a.id)
     cashAccounts.push({ ...a, balance_cents: a.institution_name && a.last_synced_at ? a.balance_cents : null })
   }
-  return { accounts: cashAccounts, total: cashAccounts.filter(a => a.type === 'asset' && a.balance_cents !== null).reduce((sum, a) => sum + a.balance_cents, 0), observed: cashAccounts.filter(a => a.type === 'asset' && a.balance_cents !== null).length, expected: cashAccounts.filter(a => a.type === 'asset').length }
+  // Without a feed, the bank's own word is the closing balance of each account's latest statement, on that day.
+  const closing = await all(db, `SELECT s.closing_cents, s.end_date FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
+    JOIN pt_statements s ON s.id = (SELECT x.id FROM pt_statements x WHERE x.bank_account_id = b.id ORDER BY x.end_date DESC, x.imported_at DESC LIMIT 1)
+    WHERE a.active = 1 AND a.type = 'asset' AND b.account_id NOT IN (${clearingLedgers})`)
+  const statements = closing.length ? { total: closing.reduce((sum, s) => sum + s.closing_cents, 0), accounts: closing.length, through: closing.map(s => s.end_date as string).sort()[0] } : null
+  return { accounts: cashAccounts, statements, total: cashAccounts.filter(a => a.type === 'asset' && a.balance_cents !== null).reduce((sum, a) => sum + a.balance_cents, 0), observed: cashAccounts.filter(a => a.type === 'asset' && a.balance_cents !== null).length, expected: cashAccounts.filter(a => a.type === 'asset').length }
 }
 
 /** Money in and out of the cash accounts from `from` through `asOf`, including transfers. */

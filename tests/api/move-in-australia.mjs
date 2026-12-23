@@ -67,6 +67,12 @@ export async function australianXero(t) {
   const september = { from: '2026-09-01', to: '2026-09-30' }, report = basis => h.view(`tax-owed?from=${september.from}&to=${september.to}&basis=${basis}`)
   assert.equal((await report('cash')).movedIn, null)
   await h.command('payment.record', { direction: 'received', contactId: customerId, bankAccountId, date: '2026-09-04', method: 'ach', amount: '2000.00', reference: 'Part of INV-0118', allocations: [{ targetId, amount: '2000.00' }] })
+  // No feed serves this company's bank. Its statement still tells the owner what is in the account, and on which day.
+  const cashFigure = async () => (await h.view('home')).figures.cash
+  assert.equal((await cashFigure()).statements, null)
+  await h.command('statement.import', { bankAccountId, fileName: 'september.csv', content: 'Date,Description,Debit,Credit\n04/09/2026,INV-0118 PART PAYMENT,,2000.00\n13/09/2026,TRANSFER,150.00,\n', opening: '5000.00', closing: '6850.00', start: '2026-09-01', end: '2026-09-13', confirmLast4: '4821' })
+  const { observed, statements } = await cashFigure()
+  assert.deepEqual([observed, statements], [0, { total: 685000, accounts: 1, through: '2026-09-13' }])
   const cash = await report('cash')
   assert.deepEqual([cash.owed, cash.movedIn.received, cash.movedIn.paid, cash.movedIn.items.map(i => [i.number, i.date, i.amount])], [0, 200000, 0, [['INV-0118', '2026-09-04', 200000]]])
   assert.ok(cash.restsOn.some(line => /tax inside A\$2,000\.00 received on invoices that came in.*not in these figures/.test(line)))
