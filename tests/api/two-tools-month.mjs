@@ -170,14 +170,15 @@ export async function twoToolsMonth(t) {
   // Someone typed the hotel's card payment into the current account.
   const typed = await write('receipt.record', { invoiceId: hotel.id, bankAccountId: bank.id, date: '2026-07-05', amount: '48', reference: 'card' })
 
-  // Sales 504.00, a refund of 24.00, a dispute of 36.00 and fees of 30.26 with 1.71 of VAT inside.
+  // Sales 504.00, a refund of 24.00, disputes of 36.00 on the shop's sale and 240.00 on Nectar's second bill, and fees of 30.26 with 1.71 of VAT inside.
   const transactions = [charge('n1', '2026-07-03', 12000, [246, 41], 'pi_NectarPayment01'), charge('n2', '2026-07-07', 24000, [492, 82], 'pi_NectarPayment02', 'Invoice N-2'), charge('s1', '2026-07-04', 6000, [120, 20], 'pi_StallS-1'), charge('s2', '2026-07-08', 3600, [72, 12], 'pi_StallS-2'),
     charge('h1', '2026-07-05', 4800, [96, 16], 'pi_HotelPayment01', 'Payment for ' + hotel.number),
     transaction('r1', 'refund', '2026-07-09', -2400, [0, 0], { id: 're_NectarRefund01', object: 'refund', charge: 'ch_n1', payment_intent: 'pi_NectarPayment01' }),
-    transaction('d1', 'adjustment', '2026-07-12', -3600, [2000, 0], { id: 'dp_1', object: 'dispute', charge: 'ch_s2', payment_intent: 'pi_StallS-2' })]
-  const payout = { bankAccountId: bank.id, fees: { supplier: 'stripe', accountId: acct['6400'], taxCode: code }, stripe: { payout: { id: 'po_1', object: 'payout', amount: 41374, currency: 'gbp', arrival_date: at('2026-07-13'), status: 'paid', livemode: true }, transactions } }
+    transaction('d1', 'adjustment', '2026-07-12', -3600, [2000, 0], { id: 'dp_1', object: 'dispute', charge: 'ch_s2', payment_intent: 'pi_StallS-2' }),
+    transaction('d2', 'adjustment', '2026-07-12', -24000, [0, 0], { id: 'dp_2', object: 'dispute', charge: 'ch_n2', payment_intent: 'pi_NectarPayment02' }, 'Dispute on Invoice N-2')]
+  const payout = { bankAccountId: bank.id, fees: { supplier: 'stripe', accountId: acct['6400'], taxCode: code }, stripe: { payout: { id: 'po_1', object: 'payout', amount: 17374, currency: 'gbp', arrival_date: at('2026-07-13'), status: 'paid', livemode: true }, transactions } }
   const booked = await write('payout.record', payout), lineOf = id => booked.lines.find(l => l.id === 'txn_' + id)
-  assert.deepEqual([booked.state, booked.explained], ['booked-with-lines-waiting', { sales: 50400, refunds: -2400, disputes: -3600, other: 0, fees: -3026 }])
+  assert.deepEqual([booked.state, booked.explained], ['booked-with-lines-waiting', { sales: 50400, refunds: -2400, disputes: -27600, other: 0, fees: -3026 }])
   assert.deepEqual(booked.lines.filter(l => l.status === 'waiting').map(l => l.id), ['txn_h1'])
   assert.ok(lineOf('h1').reason.includes(typed.id), lineOf('h1').reason)
   assert.equal((await write('payout.resolve', { lineId: 'txn_h1', receiptId: typed.id, reason: 'The receipt typed in on the day' })).state, 'booked')
@@ -189,11 +190,11 @@ export async function twoToolsMonth(t) {
   const third = [bill('n3', 'N-3', '2026-07-10', 5000, 1000), entry('p3', 'payment', '2026-07-14', { amount: 6000, reference: 'N-3', applied: [{ invoice: 'n3', amount: 6000 }] })]
   assert.deepEqual(await send(...third), ['recorded', 'recorded'])
 
-  const { id: statementId } = await write('statement.import', { bankAccountId: bank.id, fileName: 'july.csv', confirmLast4: '1234', start: from, end: to, opening: '0', closing: '425.74',
-    content: 'Date,Description,Amount\n2026-07-06,MARLOW SCHOOL,120.00\n2026-07-08,TARN VAN HIRE,-48.00\n2026-07-13,STRIPE PAYOUT,413.74\n2026-07-14,MARLOW SCHOOL,60.00\n2026-07-15,MARLOW SCHOOL PAID TWICE,-120.00\n' })
+  const { id: statementId } = await write('statement.import', { bankAccountId: bank.id, fileName: 'july.csv', confirmLast4: '1234', start: from, end: to, opening: '0', closing: '185.74',
+    content: 'Date,Description,Amount\n2026-07-06,MARLOW SCHOOL,120.00\n2026-07-08,TARN VAN HIRE,-48.00\n2026-07-13,STRIPE PAYOUT,173.74\n2026-07-14,MARLOW SCHOOL,60.00\n2026-07-15,MARLOW SCHOOL PAID TWICE,-120.00\n' })
   await write('payout.record', payout)
   const whole = await write('match.record', { statementId }), [again, van, back] = whole.waiting
-  assert.deepEqual([whole.matched.map(m => m.amount), whole.waiting.map(w => [w.amount, w.candidates?.length ?? 0])], [[41374, 6000], [[12000, 0], [-4800, 0], [-12000, 0]]], JSON.stringify(whole))
+  assert.deepEqual([whole.matched.map(m => m.amount), whole.waiting.map(w => [w.amount, w.candidates?.length ?? 0])], [[17374, 6000], [[12000, 0], [-4800, 0], [-12000, 0]]], JSON.stringify(whole))
   const unpaid = await read('costs.inspect', { from, to })
   assert.deepEqual([unpaid.notCosts?.some(l => l.bankLineId === van.bankLineId) ?? false, unpaid.enteredNotOnStatement], [false, undefined], JSON.stringify(unpaid))
   await write('costs.record', { costs: [{ bankLineId: van.bankLineId, accountId: acct['6200'] }] })
@@ -205,8 +206,8 @@ export async function twoToolsMonth(t) {
   await write('match.record', { bankLineIds: [back.bankLineId], journalLineIds: [rest.waiting[0].candidates[0].journalLineId] })
 
   // By hand. Sales 100 - 20 + 200 + 50 + 50 + 30 + 40 = 450.00. VAT 90.00 on them less 1.71 on fees.
-  // The bank holds the payout and the transfer less the van, 36.00 is disputed and nobody owes anything.
-  const july = { 1000: 42574, 'Disputed payments': 3600, 4000: -45000, 2200: -8829, 6200: 4800, 6400: 2855 }
+  // The bank holds the payout and the transfer less the van, 276.00 is disputed and nobody owes anything.
+  const july = { 1000: 18574, 'Disputed payments': 27600, 4000: -45000, 2200: -8829, 6200: 4800, 6400: 2855 }
   assert.deepEqual(await balances(h, to), july)
   await close(pottery, statementId)
 
@@ -221,6 +222,11 @@ export async function twoToolsMonth(t) {
   assert.equal((await refused('credit.issue', { invoiceId: lost.id, date: '2026-07-30', reason: 'Dispute lost', lines: [{ description: 'Bowl', rate: '30', accountId: acct['4000'], taxCode: code }] })).code, 'period_locked')
   const credit = await write('credit.issue', { invoiceId: lost.id, date: '2026-08-10', reason: 'Dispute lost', lines: [{ description: 'Bowl', rate: '30', accountId: acct['4000'], taxCode: code }] })
   await write('payout.resolve', { lineId: 'txn_d1', creditId: credit.id, date: '2026-08-10', reason: 'Dispute lost' })
+  // Nectar's own bill is taken back in Nectar, which sends the credit with its refund. Naming that credit settles the dispute, on the refund's day.
+  assert.deepEqual(await send(entry('k2', 'credit', '2026-08-12', { number: 'N-C2', invoice: 'n2', total: 24000, lines: [vat(20000, 4000)], reason: 'Dispute lost' }), entry('r2', 'refund', '2026-08-12', { of: 'k2', amount: 24000, reason: 'Dispute lost' })), ['recorded', 'recorded'])
+  const taken = await h.db.prepare("SELECT id FROM pt_invoices WHERE number = 'N-C2'").first('id')
+  const settled = await write('payout.resolve', { lineId: 'txn_d2', creditId: taken, reason: 'Dispute lost' })
+  assert.deepEqual(settled.lines.filter(l => l.type === 'dispute').map(l => l.dispute), ['closed', 'closed'], JSON.stringify(settled.lines))
   assert.deepEqual(await balances(h, to), july)
-  assert.deepEqual(await balances(h, '2026-08-31'), { 1000: 42574, 4000: -42000, 2200: -8229, 6200: 4800, 6400: 2855 })
+  assert.deepEqual(await balances(h, '2026-08-12'), { 1000: 18574, 4000: -22000, 2200: -4229, 6200: 4800, 6400: 2855 })
 }

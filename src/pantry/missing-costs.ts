@@ -220,9 +220,9 @@ export async function moneyOut(db: D1Database, span: Span) {
     // Money between the company's own accounts, which one of the two sides names.
     const half = halves.find(h => h.bank_line_id === line.id), own_ = ownTransfer(line, banks)
     const mirror = found.near.find(o => o.bank_account_id !== line.bank_account_id && o.amount_cents === abs && o.posted_date >= addDays(line.posted_date, -5) && o.posted_date <= addDays(line.posted_date, 5))
-    // The company's own card, paid from its bank account: the card is named, or its statement shows the same money arriving.
-    const card = (b: Data) => b.id !== line.bank_account_id && byId.get(b.account_id)?.type === 'liability'
-    const paidCard = SETTLES.test(text) ? banks.find(b => card(b) && naming(b.name).length > 0 && (' ' + text + ' ').includes(' ' + words(b.name) + ' ')) ?? banks.find(b => card(b) && b.id === mirror?.bank_account_id) : undefined
+    // The company's own card, paid from its bank account: the card is named, by its bank and last digits too, or its statement shows the same money arriving.
+    const card = (b: Data) => b.id !== line.bank_account_id && byId.get(b.account_id)?.type === 'liability', said = text.split(' ')
+    const paidCard = said.includes('CARD') && banks.find(b => card(b) && said.includes(b.number_last4) && said.includes(naming(b.institution)[0])) || (SETTLES.test(text) ? banks.find(b => card(b) && naming(b.name).length > 0 && (' ' + text + ' ').includes(' ' + words(b.name) + ' ')) ?? banks.find(b => card(b) && b.id === mirror?.bank_account_id) : undefined)
     const other = half?.other ?? own_?.other?.id ?? (mirror && (own_ || ownTransfer(mirror, banks)) ? mirror.bank_account_id : paidCard?.id ?? null)
     if (other) return { kind: 'transfer', held: true, why: `Money moved to ${banks.find(b => b.id === other)!.name}, one of the company’s own accounts. A card settlement is one too: its costs are the purchases on the card.`, evidence: { bankAccountId: other, ...(mirror?.bank_account_id === other ? { bankLineId: mirror!.id } : {}) } }
 

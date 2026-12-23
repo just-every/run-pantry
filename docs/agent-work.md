@@ -325,7 +325,7 @@ Card money on its way at a month end needs no entry by hand. Record the payouts 
 | A payout over two months | Books each line on its own day. Fees become one bill for each month. |
 | A dispute opens | Moves the money to **Disputed payments**. The sale stays paid. |
 | A dispute is won | Moves the money back when its line arrives in a payout. |
-| A dispute is lost | Waits for you or the agent to credit the sale, which returns its tax, or to name an expense account. |
+| A dispute is lost | Waits for you or the agent to credit the sale, which returns its tax, or to name an expense account. For a bill from a billing tool, the credit and its refund come from there, and naming that credit settles it. |
 | The customer paid in another currency | Uses the amount the processor settled. A difference from the invoice waits until someone names the account for it. |
 | The payout is in another currency than the books | Refuses it as `other_currency`. |
 | A bill rule reserves the fee bill for you | The fees wait. You approve the bill and the agent gives its ID to `pantry.payout.resolve`. |

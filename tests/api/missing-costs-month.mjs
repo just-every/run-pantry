@@ -30,8 +30,12 @@ export async function missingCostsOnce(t) {
   const bill = async (reference, amount) => (await write('bill.record', { supplier: 'Oakleaf Print', reference, billDate: '2026-08-01', lines: [{ description: 'Cards', amount, accountId: acct['6300'] }] })).id
   const print = await bill('OP-1', '300')
   const waits = [['2026-08-20', 'ADOBE SYSTEMS', '-55.00'], ['2026-08-11', 'MYFONTS', '-38.50'], ['2026-08-15', 'OAKLEAF PRINT', '-100.00'], ['2026-08-16', 'SP XJ LTD', '-300.00'], ['2026-08-17', 'IRS USATAXPYMT', '-410.00'], ['2026-08-18', 'ATM WITHDRAWAL', '-60.00'], ['2026-08-19', 'CREDIT CARD PAYMENT', '-90.00']]
+  // The bank names the company's own card by its bank and its last digits. An earlier fee of that bank does not make this one.
+  const payoff = ['2026-08-19', 'DIRECT DEBIT MILL BANK CARD 4321', '-70.00']
+  const card = await write('bank_account.record', { name: 'Everyday spending', institution: 'Mill Bank', accountId: acct['2100'], numberLast4: '4321', openingDate: '2026-07-31', openingBalance: '0' })
+  await write('journal.record', { date: '2026-08-01', memo: 'Mill Bank account fee', lines: [{ accountId: acct['6400'], debit: '3' }, { accountId: acct['1000'], credit: '3' }] })
   const shops = Array.from({ length: 25 }, (_, i) => ['2026-08-21', 'SHOP' + String.fromCharCode(65 + i) + ' SUPPLIES', '-' + (i + 1) + '.01'])
-  const rows = [['2026-08-04', 'POSTOFFICE LABEL', '-12.00'], ['2026-08-04', 'POSTOFFICE LABEL 2', '-12.00'], ['2026-08-05', 'MONTHLY SERVICE FEE', '-8.00'], ['2026-08-06', 'CHECK CARD CORNER CAFE', '-9.00'], ...waits, ...shops]
+  const rows = [['2026-08-04', 'POSTOFFICE LABEL', '-12.00'], ['2026-08-04', 'POSTOFFICE LABEL 2', '-12.00'], ['2026-08-05', 'MONTHLY SERVICE FEE', '-8.00'], ['2026-08-06', 'CHECK CARD CORNER CAFE', '-9.00'], payoff, ...waits, ...shops]
   await write('statement.import', { bankAccountId: bank.id, fileName: 'august.csv', confirmLast4: '1234', start: august.from, end: august.to, opening: '0', closing: money(sum(rows)), content: csv(rows) })
   const costs = await read('costs.inspect', august), all = [...costs.proposed, ...costs.questions, ...costs.notCosts], line = says => all.find(l => l.bankSays === says)
 
@@ -47,6 +51,7 @@ export async function missingCostsOnce(t) {
     assert.equal(refusal.code, 'not_a_new_cost', says)
   }
   assert.deepEqual([line('ADOBE SYSTEMS').evidence.journalId, line('MYFONTS').evidence.journalId, line('OAKLEAF PRINT').evidence.billId, line('SP XJ LTD').evidence.billId], [early.id, onCard.id, print, print])
+  assert.deepEqual([line(payoff[1]).kind, line(payoff[1]).evidence?.bankAccountId], ['transfer', card.id])
   assert.notEqual(parcel.id, early.id)
   // The owner says that one of them is a cost of its own.
   await write('costs.record', { costs: [{ bankLineId: line('ADOBE SYSTEMS').bankLineId, accountId: acct['6200'], ownerSays: 'A second plan for the new designer' }] })

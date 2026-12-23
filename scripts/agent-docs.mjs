@@ -127,7 +127,9 @@ books each of them. Never write a journal for one, except as steps 6 and 7 say.
    neither the payout nor the month.
 5. An open dispute sits in its own account. If it is won, the money returns in
    a later payout. If it is lost, issue the credit and give its ID to
-   \`pantry.payout.resolve\`.
+   \`pantry.payout.resolve\`. When a billing tool made the bill, record
+   the money back there and send it here. Then give that credit's ID: its
+   refund settles the dispute, and you write no journal.
 6. The opening balances already hold what the processor owed on the day before
    the books start, with its fees taken off. When every line of a payout is
    from before the books start, do not send it to \`pantry.payout.record\`,
