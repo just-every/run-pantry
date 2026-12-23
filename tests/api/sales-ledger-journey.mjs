@@ -134,6 +134,9 @@ export async function salesLedgerJourney(t) {
   await Promise.all(['b15', 'b16', 'b17'].map(id => send([lost(id, 'i12', 10000)])))
   assert.equal((await h.view('sales')).invoices.find(i => i.number === 'T-12').open_cents, 50000)
 
+  // A day no calendar has is named, and the entry after it still runs.
+  assert.deepEqual((await send([bill('i13', 'T-13', '2026-99-99', [vat(5000, 1000)]), bill('i14', 'T-14', '2026-12-04', [vat(5000, 1000)])])).map(r => [r.id, r.code ?? r.status]), [['i13', 'invalid_entry'], ['i14', 'recorded']])
+
   // Pause holds for an agent's work. Revoking the credential ends all of it.
   await h.db.prepare("INSERT INTO bs_settings(singleton,stopped) VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET stopped=1").run()
   await call('', tool({ startedBy: 'agent', accounts, entries: [bill('i10', 'T-10', '2026-12-04', [vat(100, 20)])] }), 409)
