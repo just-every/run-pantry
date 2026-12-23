@@ -4,9 +4,9 @@
 // an invoice Pantry emailed. Until then every reading says there are none.
 import { authority, who } from './access'
 import type { Command } from './context'
-import { date, requireThat, text, type Data } from './core'
+import { addDays, date, requireThat, text, type Data } from './core'
 import { all, audit, changed, one, q, run } from './db'
-import { businessDay, sendingSettings } from './delivery'
+import { businessDay, reminderPlans, sendingSettings } from './delivery'
 import { linkInvoice } from './invoice-links'
 import { invoice } from './invoices'
 import { toolInvoices } from './sales-ledger/links'
@@ -14,7 +14,7 @@ import { toolInvoices } from './sales-ledger/links'
 const UNSENT = 'No payment reminder goes out until this invoice is sent. Email it with pantry.invoice.send. If the customer already has it another way, record the day with pantry.invoice.delivered.'
 const STATES = {
   not_sent: UNSENT,
-  on: 'Reminders follow the company’s schedule until the invoice is paid.',
+  on: 'Reminders follow the company’s schedule until the invoice is paid in the books. A customer whose payment is not in Pantry yet is still reminded, so load the bank’s file or record the money before a reminder day.',
   billing_tool: 'The billing tool that made this invoice sends it and chases payment. Pantry sends no reminder for it. Do not send it a second time.',
   stopped: 'Someone stopped the reminders for this invoice or this customer. Only a person can start them again.',
   off: 'The company has payment reminders switched off. The owner can switch them on in Settings.',
@@ -35,7 +35,16 @@ export async function unsentInvoices(db: D1Database, ids: string[]) {
   if (!(await sendingSettings(db)).reminders_on) return { on: false, notSent: [], next: STATES.off }
   const theirs = new Set([...await toolInvoices(db, ids), ...await abroad(db, ids)])
   const notSent = (await all(db, 'SELECT id FROM pt_invoices WHERE id IN (SELECT value FROM json_each(?)) AND sent_at IS NULL AND reminders_paused = 0 AND customer_id NOT IN (SELECT id FROM pt_contacts WHERE reminder_days = \'[]\') ORDER BY due_date, id', JSON.stringify(ids))).map(r => r.id as string).filter(id => !theirs.has(id))
-  return { on: true, notSent, next: notSent.length ? 'Pantry sends no reminders for the invoices in notSent. Email each with pantry.invoice.send. For one already handed over another way, record the day with pantry.invoice.delivered.' : null }
+  const next = [...(notSent.length ? ['Pantry sends no reminders for the invoices in notSent. Email each with pantry.invoice.send. For one already handed over another way, record the day with pantry.invoice.delivered.'] : []), ...await soonReminded(db, ids)]
+  return { on: true, notSent, next: next.join(' ') || null }
+}
+
+/** Says before a reminder goes that a customer who has paid still gets it while the money is not in the books. */
+async function soonReminded(db: D1Database, ids: string[]) {
+  const { today, plans, bankThrough } = await reminderPlans(db)
+  const days = ids.flatMap(id => plans[id] ?? []).filter(day => day <= addDays(today, 7)).sort()
+  if (!days.length) return []
+  return [`Pantry emails a payment reminder for ${days.length === 1 ? 'an open invoice here' : `${days.length} open invoices here`} from ${days[0]}. ${bankThrough ? `The bank’s statements in Pantry end on ${bankThrough}` : 'Pantry holds no bank statement'}, so a customer who paid ${bankThrough ? 'after that' : 'by bank'} is still reminded. Before that day load the bank’s file with pantry.statement.import and match it, or record what arrived with pantry.receipt.record.`]
 }
 
 export const invoiceDelivered: Command = { need: 'record', async run(c, b) {

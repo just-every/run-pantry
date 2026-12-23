@@ -312,12 +312,20 @@ export async function reminderPlans(db: D1Database) {
     const schedule = reminderSteps(inv, customerReminderDays(customer, settings.reminder_days), settings.time_zone)
     const dates = customerRecipients(customer).flatMap(recipient => {
       const steps = sent.filter(r => r.invoice_id === inv.id && r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => r.step)
-      if (dueStep(inv.due_date, today, schedule, steps) !== null) return [batch ? addDays(today, 1) : today]
+      const step = dueStep(inv.due_date, today, schedule, steps)
+      // As in sendDueReminders, a step more than 30 days old no longer goes out.
+      if (step !== null && daysBetween(inv.due_date, today) - step <= 30) return [batch ? addDays(today, 1) : today]
       return schedule.filter(d => !steps.some(x => x >= d)).map(d => addDays(inv.due_date, d)).filter(d => d > today)
     })
     plans[inv.id] = dates.sort()[0] ?? null
   }
-  return { today, on: true, days: settings.reminder_days, plans }
+  return { today, on: true, days: settings.reminder_days, plans, bankThrough: await bankThrough(db) }
+}
+
+/** The last day Pantry has a bank's word for, from a statement file or a feed. Money that arrived later is not in the books unless someone recorded it. */
+async function bankThrough(db: D1Database): Promise<string | null> {
+  const bank = "bank_account_id IN (SELECT b.id FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.type = 'asset')"
+  return (await one(db, `SELECT MAX(day) AS day FROM (SELECT MAX(end_date) AS day FROM pt_statements WHERE ${bank} UNION ALL SELECT MAX(posted_date) FROM pt_bank_lines WHERE removed_at IS NULL AND ${bank})`))?.day ?? null
 }
 
 /** Send every reminder due today. Paid, paused and never-sent invoices get none; an ACH payment in flight pauses them. */
