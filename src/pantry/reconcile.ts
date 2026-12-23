@@ -72,7 +72,7 @@ export async function reconciliationState(db: D1Database, statementId: string): 
   if (difference !== 0 && !blockers.some(b => b.kind === 'unmatched' || b.kind === 'baseline')) blockers.push({ kind: 'difference', amount: difference, message: `Cleared books ${moneyText(cleared)} differ from the statement closing ${moneyText(statement.closing_cents)} by ${moneyText(difference)}` })
   const postings = await all(db, `SELECT l.id, l.debit_cents - l.credit_cents AS amount, ${bankDay} AS entry_date, CASE WHEN e.source_kind = 'opening' THEN COALESCE(NULLIF(l.memo, ''), e.memo) ELSE e.memo END AS memo, e.number, mp.match_id FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
     LEFT JOIN pt_match_postings mp ON mp.journal_line_id = l.id AND mp.active = 1
-    WHERE e.status = 'posted' AND l.account_id = ? AND ${bankDay} > ? AND ${bankDay} <= ? AND e.reversed_by_id IS NULL ORDER BY 3, e.number, l.id`, bank.account_id, openingAsOf, statement.end_date)
+    WHERE e.status = 'posted' AND l.account_id = ? AND ${bankDay} > ? AND ${bankDay} <= ? AND (e.reversed_by_id IS NULL OR mp.match_id IS NOT NULL) ORDER BY 3, e.number, l.id`, bank.account_id, openingAsOf, statement.end_date)
   return { undo: await reconciliationUndoPreview(db, statementId), history: await reconciliationHistory(db, statementId), feedBalances, statement, bank, openingAsOf, completed: done, opening: statement.opening_cents, closing: statement.closing_cents, book, outstanding, outstandingTotal, cleared, difference, lines, postings, blockers, ready: !done && blockers.length === 0 }
 }
 

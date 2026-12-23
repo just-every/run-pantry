@@ -129,7 +129,7 @@ export function billTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'payable.reverse', scope: 'payables:reverse', clause: 'PAN-11', title: 'Correct a signed bill or bill payment',
-      description: 'Reverse a bill or an unmatched bill payment recorded through this door. Reverse the payments before their bill. A reversed bill keeps its reference, so add a suffix such as -2 to the corrected one. Keeps both entries. No funds move.',
+      description: 'Reverse a bill or a bill payment recorded through this door. A matched payment the bank returned on a later day keeps its match; to correct any other, undo its match first. Reverse the payments before their bill. A reversed bill keeps its reference, so add a suffix such as -2 to the corrected one. Keeps both entries. No funds move.',
       input: schema({ kind: { enum: ['bill', 'payment'] }, id, date: day, reason }), financial: true, command: journalCommands['journal.reverse'],
       resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {

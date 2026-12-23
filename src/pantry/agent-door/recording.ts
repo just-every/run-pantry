@@ -62,7 +62,7 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'receipt.reverse', scope: 'receipts:reverse', clause: 'PAN-06', title: 'Correct an outside receipt',
-      description: 'Reverse an unmatched receipt recorded through this door or an integration credential by payment ID, such as a returned payment. Reopens the invoice and retains both entries. No funds move.',
+      description: 'Reverse a receipt recorded through this door or an integration credential by payment ID, such as a returned payment. Reopens the invoice and retains both entries. A matched receipt the bank took back on a later day keeps its match: date this on that day, then match the reversal to the returned line. To correct one that never happened, undo its match first. No funds move.',
       input: schema({ paymentId: id, date: day, reason }), evidence: ['invoice', 'payment'], financial: true, command: journalCommands['journal.reverse'],
       resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {

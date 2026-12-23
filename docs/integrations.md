@@ -244,7 +244,7 @@ The connection needs `contacts:write`, `invoices:write`, `payments:write`, `jour
 7. Import the bank statement and the processor's balance activity with `pantry.statement.import`. Call `pantry.match.record` with only `statementId` to match the lines that name a payment already sent, then settle what it lists under `waiting` without creating a second fee or receipt, and complete each reconciliation.
 8. Compare open invoices with `pantry.receivables.aging`, cash with each statement, and revenue with the accrual profit and loss. The clearing balance should equal money the processor has not paid out. Explain each remaining difference by record.
 
-For a payment that later fails or is returned, use `pantry.receipt.reverse` with the return date. The invoice reopens. If the receipt is already matched, undo its reconciliation and match first.
+For a payment that later fails or is returned, use `pantry.receipt.reverse` with the return date. The invoice reopens. A receipt the bank already cleared keeps its match and its reconciliation when the return is on a later day: match the reversal to the statement line that took the money back. For a receipt that was entered wrongly, undo its reconciliation and match first.
 
 An item dated in a locked month returns `409`. Keep the lock. With the owner's agreement, date it on the first open day and put the original date in `memo`, or ask the owner to reopen the month. A new date is a new request, so give it a new key.
 

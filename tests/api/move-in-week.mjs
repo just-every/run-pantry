@@ -115,7 +115,7 @@ export async function moveInWeek(t) {
     // The first week. Old work and new, once each.
     const { week } = c
     await write('receipt.record', { invoiceId: invoiceOf(week.paid.invoice), bankAccountId: checking.id, date: week.paid.date, amount: money(week.paid.amount), reference: 'Deposit' })
-    await write('receipt.record', { invoiceId: invoiceOf(week.part.invoice), bankAccountId: checking.id, date: week.part.date, amount: money(week.part.amount), reference: 'ACH part' })
+    const partly = await write('receipt.record', { invoiceId: invoiceOf(week.part.invoice), bankAccountId: checking.id, date: week.part.date, amount: money(week.part.amount), reference: 'ACH part' })
     const payable = await read('payables.aging', { asOf: '2026-12-01' })
     await write('bill.payment.record', { billId: payable.bills.find(b => b.open === week.billPaid.amount).billId, bankAccountId: checking.id, date: week.billPaid.date, amount: money(week.billPaid.amount), reference: '2301' })
     await write('bill.record', { supplier: week.bill.party, reference: week.bill.num, billDate: week.bill.date, dueDate: week.bill.due, lines: [{ accountId: account['5100'], amount: money(week.bill.amount), description: 'Linen, first week of December' }],
@@ -188,6 +188,17 @@ export async function moveInWeek(t) {
     assert.equal(plans[sale.id], null)
     assert.ok(plans[other.id])
     assert.equal(await count("pt_contacts WHERE reminder_days = '[]' AND payment_receipts_on = 0"), c.stop.length)
+
+    // The bank takes a cleared payment back a week later. The week it arrived in stays reconciled, and the customer owes it again.
+    const back = { paymentId: partly.id, reason: 'Returned by the bank' }, amount = week.part.amount
+    assert.match(JSON.stringify(await refused('receipt.reverse', { ...back, date: week.part.date, idempotency_key: 'same-day' })), /match.undo/)
+    await write('receipt.reverse', { ...back, date: '2026-12-09' })
+    const returned = await bring({ content: `Date,Description,Amount\n2026-12-09,RETURNED ITEM,-${money(amount)}\n`, opening: c.december.closing, closing: money(cents(c.december.closing) - amount) }, 'returned.csv', '2026-12-08', '2026-12-09')
+    await settle(returned, { lines: [{ date: '2026-12-09', amount: -amount, text: 'RETURNED ITEM' }] })
+    await write('reconciliation.complete', { statementId: returned })
+    assert.ok((await h.view('reconciliation/' + december)).completed)
+    assert.deepEqual((await h.view('reconciliation/' + returned)).outstanding.map(o => o.amount), [-14500])
+    assert.equal((await read('receivables.aging', { asOf: '2026-12-09' })).invoices.find(i => i.invoiceId === invoiceOf(week.part.invoice)).open, week.part.invoice.open)
   } finally {
     if (process.env.PANTRY_TRACE) await writeFile(process.env.PANTRY_TRACE, JSON.stringify(trace, null, 2) + '\n')
   }

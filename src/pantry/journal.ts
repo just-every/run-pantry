@@ -145,21 +145,25 @@ const post: Command = { need: 'post', async run(c, b) {
 } }
 
 /** `unmatching`: the same batch ends the entry's match first (undoing a filing by rule). */
-export async function reversalStatements(db: D1Database, actor: AuditActor, original: Data, day: string, memo: string, { unmatching = false } = {}) {
+export async function reversalStatements(db: D1Database, actor: AuditActor, original: Data, day: string, memo: string, { unmatching = false, returned = false } = {}) {
   requireThat(original.status === 'posted', 'Only posted entries are reversed; edit or discard a draft', 409)
   requireThat(!original.reversed_by_id, 'Entry is already reversed', 409)
   requireThat(!await one(db,'SELECT 1 FROM pt_reclassifications WHERE correcting_entry_id=? AND document_line_id IS NOT NULL',original.id),'Recode the destination line of this document dimension correction instead of reversing its settlement history',409)
   requireThat(day >= original.entry_date, 'A reversal is dated on or after the original entry')
   await assertOpen(db, day)
-  const activeMatch = 'SELECT 1 FROM pt_match_postings mp JOIN pt_journal_lines l ON l.id = mp.journal_line_id WHERE l.entry_id = ? AND mp.active = 1'
-  const matched = !unmatching && await one(db, activeMatch, original.id)
+  // A payment the bank cleared and returned on a later day did pass through the
+  // account: its match stays, and the reversal answers the line that took it back.
+  const activeMatch = `SELECT 1 FROM pt_match_postings mp JOIN pt_journal_lines l ON l.id = mp.journal_line_id WHERE l.entry_id = ? AND mp.active = 1${returned
+    ? ' AND EXISTS (SELECT 1 FROM pt_match_bank_lines mb JOIN pt_bank_lines bl ON bl.id = mb.bank_line_id WHERE mb.match_id = mp.match_id AND mb.active = 1 AND bl.posted_date >= ?)' : ''}`
+  const matchArgs = returned ? [original.id, day] : [original.id]
+  const matched = !unmatching && await one(db, activeMatch, ...matchArgs)
   requireThat(!matched, 'This entry is matched to a bank statement line; undo the match first', 409)
   const id = uid()
   const paymentBanks=original.source_kind==='payment'?await all(db,'SELECT bank_account_id FROM pt_payments WHERE journal_id=?',original.id):[]
   const coding=original.source_kind==='bill'?await documentCoding(db):new Map<string,Data>()
   const lines: Line[] = original.lines.map((l: Data) => ({ ...dimensionTags(coding.get(l.id)??l),accountId: l.account_id, debit: l.credit_cents, credit: l.debit_cents, memo: l.memo, contactId: l.contact_id }))
   return { id, statements: [
-    ...(!unmatching ? [guard(`NOT EXISTS (${activeMatch})`, original.id)] : []),
+    ...(!unmatching ? [guard(`NOT EXISTS (${activeMatch})`, ...matchArgs)] : []),
     ...(original.source_kind==='bill'?[await documentCorrectionFence(db)]:[]),
     ...bankAuthority(actor,paymentBanks.map(p=>p.bank_account_id)),
     ...nativeApprovalAuthority(actor, original.source_kind === 'bill' ? 'bill' : original.source_kind === 'payment' ? 'payment' : 'journal', lines.reduce((sum, l) => sum + l.debit, 0), original.source_kind === 'bank' ? 'record' : undefined),
@@ -180,7 +184,7 @@ const reverse: Command = { need: 'post', async run(c, b) {
     ? 'An early-payment discount is reversed with its payment, or by someone with the post grant giving a reason' : 'Correct an issued invoice by issuing a credit for it', 409)
   requireThat(original.source_kind !== 'reversal', 'Reverse the original entry again by posting a new correcting entry', 409)
   const day = date(b.date ?? original.entry_date, 'Reversal date'), memo = optionalText(b.memo, 'Reason', 500) || `Reversal of entry ${original.number}`
-  const r = await reversalStatements(c.db, c.actor, original, day, memo)
+  const r = await reversalStatements(c.db, c.actor, original, day, memo, { returned: original.source_kind === 'payment' })
   const extra: Sql[] = []
   if (original.source_kind === 'bank') {
     const chronological = `NOT EXISTS (
