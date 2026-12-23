@@ -533,6 +533,12 @@ test('RULE-004 connected transfers and card payments pair once; missing halves w
   const choose = { bankLineId: unknownLine.id, revision: unknownLine.transfer.revision, otherBankAccountId: savings.id }
   await h.command('transfer.expect', choose, viewer, 403)
   await h.command('transfer.expect', choose, '', 401)
+  const limited = await h.member('transfer-limited@example.test', 'bookkeeper', { canPost: true, journalLimit: '10' })
+  assert.match((await h.command('transfer.expect', choose, limited, 403)).error, /approval limit; route to the owner/)
+  // Feed lines file under the rule's author, held to the same limit.
+  await h.command('bank-rule.save', { name: 'Limited author', descriptionContains: 'CORNER SHOP', accountId: acct['6200'] }, limited)
+  await deliver({ added: [txn('author-within', '0000', 9, 'CORNER SHOP'), txn('author-above', '0000', 11, 'CORNER SHOP')] })
+  assert.ok((await line('author-within')).match_id); assert.equal((await line('author-above')).match_id, null)
   await h.command('transfer.expect', choose)
   await h.command('transfer.expect', choose, h.owner, 409)
   await deliver({ added: [txn('unknown-arrived', '1111', -18, 'TRANSFER RECEIVED')] })

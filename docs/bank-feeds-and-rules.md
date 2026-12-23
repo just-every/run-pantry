@@ -25,6 +25,6 @@ A rule files a line the way you would: a category (or a split across several by 
 2. Fill in **When a line…** and **…file it as**, then choose **Preview**. Pantry lists every open line the rule would file now, and the ones it will leave alone, with the reason.
 3. Keep **File these lines when I save** ticked to file them now, and choose **Save rule**.
 
-From then on, matching lines are filed as they arrive, from a feed or a statement file. In **Transactions** they show **Filed by rule** with the rule's name and an **Undo**, which reverses the entry and leaves that line for you to file. Rules never file a line in a locked month or inside a reconciled statement. The first rule that matches a line files it.
+From then on, matching lines are filed as they arrive, from a feed or a statement file. In **Transactions** they show **Filed by rule** with the rule's name and an **Undo**, which reverses the entry and leaves that line for you to file. Rules never file a line in a locked month or inside a reconciled statement. A line above the journal approval limit of the person who files it, or of the rule's author for lines from a feed, stays open for the owner to file. The first rule that matches a line files it.
 
 When you file the same payee the same way three times, Pantry suggests a rule for it. Choose **Make a rule** to start from the suggestion.

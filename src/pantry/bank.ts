@@ -132,7 +132,7 @@ const importStatement: Command = { need: 'record', async run(c, b) {
   const filed = await applyRulesAs(c, added.map(l => l.id))
   await runStanding(c.db,added.map(l=>l.id))
   await matchWaitingReceipts(c.db)
-  return { statement: await one(c.db, 'SELECT * FROM pt_statements WHERE id = ?', id), duplicate: false, added: added.length, automatic, recorded, duplicates: keyed.length - fresh.length, fromFeed, filedByRule: filed.filed, fileBalances: { opening, closing, lineTotal: total, agrees: closing - opening === total } }
+  return { statement: await one(c.db, 'SELECT * FROM pt_statements WHERE id = ?', id), duplicate: false, added: added.length, automatic, recorded, duplicates: keyed.length - fresh.length, fromFeed, filedByRule: filed.filed, leftForOwner: filed.leftForOwner, fileBalances: { opening, closing, lineTotal: total, agrees: closing - opening === total } }
 } }
 
 /** Correct balances typed from a CSV statement before it is reconciled; the lines stay as imported. */

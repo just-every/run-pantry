@@ -5,6 +5,7 @@ import { dimensionTags, dimensionValues, dimensionRefusal, dimensionsView } from
 // contact, a tax code, a memo). Filing posts a balanced bank entry and matches
 // the line to it, marked with the rule; undo reverses that entry. Rules never
 // file a line in a locked month or inside a reconciled statement period.
+import { approvalRoute } from './access-policy/approvals'
 import { bankAuthority, standingAuthority, standingFence } from './access-policy/banks'
 import { recordedPaymentCandidates } from './recorded-payments'
 import { depositProposals } from './automatch'
@@ -16,8 +17,8 @@ import type { Command, Context } from './context'
 
 export type Split = { accountId: string; share?: number; amountCents?: number }
 export type Rule = Data & { id: string; name: string; splits: Split[] }
-/** Who files: the person who triggered it, or for a feed sync, the rule's author. */
-export type Filer = { actor: AuditActor; authority: Sql; permission?: Data }
+/** Who files: the person who triggered it, or for a feed sync, the rule's author. `overLimit` names the lines above that person's journal approval limit. */
+export type Filer = { actor: AuditActor; authority: Sql; permission?: Data; overLimit?: (line: Data) => boolean }
 
 const NOISE = new Set(['POS', 'DEBIT', 'CREDIT', 'CARD', 'CHECKCARD', 'PURCHASE', 'ACH', 'ONLINE', 'RECURRING', 'VISA', 'THE', 'WWW', 'COM', 'INC', 'LLC', 'CO', 'PAYMENT', 'TO', 'FROM'])
 const words = (s: string) => ' ' + String(s ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim() + ' '
@@ -177,7 +178,7 @@ export async function fileStatements(db: D1Database, rule: Rule, line: Data, fil
   ]
   const entryId = uid(), matchId = uid()
   const permission=filer.permission
-  const grant=permission?guard("EXISTS(SELECT 1 FROM pt_agent_permissions p JOIN oa_operators o ON o.id=p.owner_id AND o.role='owner' AND o.status='active' WHERE p.id=? AND p.revision=? AND p.active=1 AND p.rule_id=? AND p.rule_revision=? AND p.bank_account_id=? AND p.payee=? AND p.max_cents>=?)",permission.id,permission.revision,rule.id,rule.revision,bank.id,permission.payee,abs):standingFence(standingAuthority(filer.actor.email, 'bank', [bank.id]))
+  const grant=permission?guard("EXISTS(SELECT 1 FROM pt_agent_permissions p JOIN oa_operators o ON o.id=p.owner_id AND o.role='owner' AND o.status='active' WHERE p.id=? AND p.revision=? AND p.active=1 AND p.rule_id=? AND p.rule_revision=? AND p.bank_account_id=? AND p.payee=? AND p.max_cents>=?)",permission.id,permission.revision,rule.id,rule.revision,bank.id,permission.payee,abs):standingFence(standingAuthority(filer.actor.email, 'bank', [bank.id], [], abs))
   return [filer.authority, grant, periodOpen(line.posted_date), notReconciled(line),
     guard('EXISTS(SELECT 1 FROM pt_bank_lines WHERE id=? AND posted_date=? AND amount_cents=? AND description=? AND payee=? AND removed_at IS NULL AND rules_off=0 AND excluded_at IS NULL AND class_name=? AND location_name=? AND project_name=?)',line.id,line.posted_date,line.amount_cents,line.description,line.payee,...dimensionValues(line)),
     guard('NOT EXISTS (SELECT 1 FROM pt_match_bank_lines WHERE bank_line_id = ? AND active = 1)', line.id),
@@ -194,7 +195,7 @@ export async function fileStatements(db: D1Database, rule: Rule, line: Data, fil
 
 /** File each line by the first active rule it matches; a line a rule may not touch is left for a person. */
 export async function applyRules(db: D1Database, lineIds: string[], filer: (rule: Rule) => Filer) {
-  const result = { filed: 0, skipped: 0 }
+  const result = { filed: 0, skipped: 0, leftForOwner: 0 }
   if (!lineIds.length) return result
   const active = await rules(db)
   if (!active.length) return result
@@ -207,7 +208,9 @@ export async function applyRules(db: D1Database, lineIds: string[], filer: (rule
       const rule = active.find(r => ruleMatches(r, line))
       if (!rule) continue
       if (rule.mode === 'suggest' || splitHold(rule, line) || await blocked(db, line)) { result.skipped++; continue }
-      try { await run(db, await fileStatements(db, rule, line, filer(rule))); result.filed++ }
+      const by = filer(rule)
+      if (by.overLimit?.(line)) { result.skipped++; result.leftForOwner++; continue }
+      try { await run(db, await fileStatements(db, rule, line, by)); result.filed++ }
       catch (e) { if (e instanceof Fault && e.status === 409) result.skipped++; else throw e }
     }
   }
@@ -219,7 +222,8 @@ export const authorFiler = (rule: Rule): Filer => ({
   actor: { email: rule.created_by, kind: 'person' },
   authority: standingFence(standingAuthority(rule.created_by, 'bank', rule.bank_account_id ? [rule.bank_account_id] : [])),
 })
-const personFiler = (c: Context) => (): Filer => ({ actor: who(c.actor), authority: authority(c.actor, 'record') })
+const overLimit = (c: Context) => (line: Data) => approvalRoute(c.actor, 'journal', Math.abs(line.amount_cents)) === 'owner'
+const personFiler = (c: Context) => (): Filer => ({ actor: who(c.actor), authority: authority(c.actor, 'record'), overLimit: overLimit(c) })
 
 /** Open matches, and the six latest matching charges including already-filed history. */
 async function preview(db: D1Database, rule: Rule, others: Rule[]) {
@@ -242,7 +246,9 @@ const previewRule: Command = { need: 'record', async run(c, b) {
   const input = await ruleInput(c.db, b), active = await rules(c.db)
   const current = b.id ? active.find(r => r.id === b.id) : null
   const p = await preview(c.db, asRow(input, { id: current?.id ?? '~', priority: input.priority ?? current?.priority ?? (Math.max(0, ...active.map(r => r.priority)) + 1), created_at: current?.created_at ?? now() }), active.filter(r => r.id !== b.id))
-  return { ...p, files: p.files.slice(0, 200), held: p.held.slice(0, 50), preceded: p.preceded.slice(0, 50), suggested: p.suggested.slice(0, 200), count: p.files.length }
+  const over = overLimit(c), files = p.files.filter(l => !over(l))
+  const held = [...p.files.filter(over).map(l => ({ ...l, reason: 'above your approval limit; ask the owner to file it' })), ...p.held]
+  return { ...p, files: files.slice(0, 200), held: held.slice(0, 50), preceded: p.preceded.slice(0, 50), suggested: p.suggested.slice(0, 200), count: files.length, total: files.reduce((n, l) => n + l.amount_cents, 0) }
 } }
 
 const ruleFields = (input: Awaited<ReturnType<typeof ruleInput>>) => [input.name, input.bankAccountId, input.direction, input.payee, input.descriptionContains, input.amountMin, input.amountMax, JSON.stringify(input.splits), input.contactId, input.taxCodeId, input.memo, input.mode, input.descriptionMode, input.splitMode,JSON.stringify(input.dimensionConditions),JSON.stringify(input.dimensionActions)]
@@ -278,7 +284,7 @@ const saveRule: Command = { need: 'record', async run(c, b) {
     await run(c.db, [authority(c.actor, 'record'), ...bankAuthority(c.actor, input.bankAccountId ? [input.bankAccountId] : []), ruleInsert(id, fields, c.actor.email, input.priority), audit(who(c.actor), 'bank-rule.create', 'bank-rule', id, { name: input.name })])
   }
   // Filing what the preview showed is the person's choice, made with the save.
-  let filed = { filed: 0, skipped: 0 }
+  let filed = { filed: 0, skipped: 0, leftForOwner: 0 }
   if (b.fileExisting === true) {
     const saved = (await rules(c.db)).find(r => r.id === id)!
     const p = await preview(c.db, saved, (await rules(c.db)).filter(r => r.id !== id))
