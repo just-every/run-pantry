@@ -398,7 +398,7 @@ A supplier may bill you in US dollars while your books are in pounds. Your agent
 - **Your list of rates.** Grant `currency-rates:record` only if the agent may add rates to the list you attest. Leave it out to keep that list yourself under **Foreign amount worksheets**.
 - **Reading.** `currency:read` shows what is open in both currencies, with every rate, source, gain and loss.
 
-Bills, sales, receipts, refunds and payments keep their own grants. You send the customer an invoice in another currency yourself, because Pantry's invoice shows your book currency. Bank accounts are kept in the book currency only. When a bill or sale was put into the books in your own currency alone, confirm its foreign amount under **Foreign amount worksheets** first.
+Bills, sales, receipts, refunds and payments keep their own grants. The customer gets an invoice in the currency of the sale: the email, the page and the PDF all show it, and tax you owe is also said in your book currency. Pantry sends no payment reminders for it, so you chase it yourself. An invoice your old product or billing tool sent stays with that one. Bank accounts are kept in the book currency only. When a bill or sale was put into the books in your own currency alone, confirm its foreign amount under **Foreign amount worksheets** first.
 
 To undo a payment or a bill, the agent reverses it. A sale is credited in full at its own rate. A month-end entry is not repeated: post a correction by hand if its rate was wrong.
 
