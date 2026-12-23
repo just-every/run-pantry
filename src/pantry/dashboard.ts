@@ -29,6 +29,16 @@ export async function cashAcrossAccounts(db: D1Database) {
   return { accounts: cashAccounts, total: cashAccounts.filter(a => a.type === 'asset' && a.balance_cents !== null).reduce((sum, a) => sum + a.balance_cents, 0), observed: cashAccounts.filter(a => a.type === 'asset' && a.balance_cents !== null).length, expected: cashAccounts.filter(a => a.type === 'asset').length }
 }
 
+/** Cash by the last matched statement of every cash account, for books no bank feed reports to. Null when one has none. */
+export async function statementCash(db: D1Database) {
+  const rows = await all(db, `SELECT (SELECT r.closing_cents FROM pt_reconciliations r WHERE r.bank_account_id = b.id ORDER BY r.end_date DESC LIMIT 1) AS closing,
+      (SELECT MAX(r.end_date) FROM pt_reconciliations r WHERE r.bank_account_id = b.id) AS through
+    FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.active = 1 AND a.type = 'asset' AND b.account_id NOT IN (${clearingLedgers})`)
+  if (!rows.length || rows.some(r => !r.through)) return null
+  const days = rows.map(r => r.through as string).sort()
+  return { total: rows.reduce((sum, r) => sum + r.closing, 0), through: days[0], same: days[0] === days.at(-1) }
+}
+
 /** Money in and out of the cash accounts from `from` through `asOf`, including transfers. */
 export async function bankMovements(db: D1Database, from: string, asOf: string) {
   return one(db, `SELECT COALESCE(SUM(CASE WHEN l.amount_cents > 0 THEN l.amount_cents ELSE 0 END), 0) AS moneyIn,

@@ -204,6 +204,15 @@ export async function moveInWeek(t) {
     assert.deepEqual((await h.view('reconciliation/' + returned)).outstanding.map(o => o.amount), [-14500])
     assert.equal((await read('receivables.aging', { asOf: '2026-12-09' })).invoices.find(i => i.invoiceId === invoiceOf(week.part.invoice)).open, week.part.invoice.open)
 
+    // Without a bank feed, the Overview's cash is what the matched statements say. While one account has none, it stays unknown.
+    const cash = async () => (await h.view('home?to=2026-12-31')).figures.cash
+    assert.deepEqual([(await cash()).observed, (await cash()).statements], [0, null])
+    const saved = arrived.banks.find(b => b.last4 === c.savings.last4), interest = [{ type: 'income', accountId: account['4100'], amount: '4.10', memo: 'Interest' }]
+    const quarter = (await write('statement.import', { bankAccountId: saved.id, fileName: 'savings.csv', content: 'Date,Description,Amount\n2026-12-08,INTEREST,4.10\n', start: '2026-12-01', end: '2026-12-08', opening: c.savings.statementBalance, closing: '12004.10', confirmLast4: c.savings.last4 })).id
+    await write('match.record', { bankLineIds: (await read('statement.inspect', { id: quarter })).lines.map(l => l.id), journalLineIds: [], create: interest })
+    await write('reconciliation.complete', { statementId: quarter })
+    assert.deepEqual((await cash()).statements, { total: cents(c.december.closing) - amount + 1200410, through: '2026-12-08', same: false })
+
     // An owner's own draw is no expense, so the month asks for no receipt. A fee booked beside it still does.
     const taken = await write('journal.record', { date: '2026-12-10', memo: 'Members draw', lines: [{ accountId: account['3100'], debit: '1500.00' }, { accountId: account['1000'], credit: '1500.00' }] })
     const fee = await write('journal.record', { date: '2026-12-10', memo: 'Returned item fee', lines: [{ accountId: account['6400'], debit: '12.00' }, { accountId: account['1000'], credit: '12.00' }] })
