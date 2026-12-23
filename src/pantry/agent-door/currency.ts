@@ -4,9 +4,9 @@ import { attestRate } from '../currency'
 import { ATTESTED, bookCurrency, confirmedRate, foreignCurrency, plainRate, rateValue, rateWords, settlements, type Rate } from '../currency/foreign'
 import { gainOf, openForeign, revaluationPlan, revalue } from '../currency/month-end'
 import { date, requireThat, type Data } from '../core'
-import { all, one } from '../db'
+import { all } from '../db'
 import type { ToolContext } from '../../modules/agent-door/index.ts'
-import { amount, day, id, month, reason, readTool, schema, writeTool, type Dispatch } from './tools'
+import { amount, askedAt, day, id, month, reason, readTool, schema, writeTool, type Dispatch } from './tools'
 
 const rateNumber = { type: 'string', pattern: '^[0-9]{1,4}(\\.[0-9]{1,8})?$' }
 export const currencyCode = { enum: [...WORKSPACE_CURRENCIES] }
@@ -23,12 +23,11 @@ export const foreignMoney = (moves: string, fee: string) => ({
 export const foreignWords = ' For an item in another currency give two of amount, foreignAmount and rate: amount with foreignAmount is best, because the bank’s own figures then give the rate. Pantry settles that share, keeps the fee apart and books the difference as an exchange gain or loss.'
 
 /** What a company limit counts for a document or deposit in another currency. Until a person has confirmed a rate near this one it is the sum
- *  as written, in its own currency, so a rate the agent brings never decides whether the owner is asked. A held call keeps the answer it was asked with. */
-export async function countedAs({ db, agent, idempotencyKey }: ToolContext, written: { currency: string; foreign: number; rate: Rate }) {
-  const asked = (await one(db, 'SELECT created_at FROM agent_door_calls WHERE agent=? AND key=?', agent.id, idempotencyKey))?.created_at
-  if (await confirmedRate(db, written.rate, new Date(asked ?? Date.now()).toISOString())) return { limit: undefined, unconfirmed: null }
+ *  as written, in its own currency, so a rate the agent brings never decides whether the owner is asked. */
+export async function countedAs(ctx: ToolContext, written: { currency: string; foreign: number; rate: Rate }) {
+  if (await confirmedRate(ctx.db, written.rate, await askedAt(ctx))) return { limit: undefined, unconfirmed: null }
   return { limit: { value: written.foreign, currency: written.currency },
-    unconfirmed: `You have confirmed no rate near this one for ${written.currency} yet. A yes confirms ${rateWords(written.currency, written.rate.value, await bookCurrency(db))}` }
+    unconfirmed: `You have confirmed no rate near this one for ${written.currency} yet. A yes confirms ${rateWords(written.currency, written.rate.value, await bookCurrency(ctx.db))}` }
 }
 
 const listRate = { need: 'record' as const, async run(c: Parameters<typeof attestRate>[0], b: Data) {

@@ -131,8 +131,10 @@ export async function moneyOnToday(t) {
 
 export async function firstMailOnToday(t) {
   const { h, tool, adopt, relayed, hold, answer, state, again, ask, write, contact, sell, lasting } = await company(t)
-  const sale = async name => sell(await contact('customer', name), '2026-07-10', ['Design', '100', 'exempt'])
-  const to = name => relayed.filter(m => m.to === name.toLowerCase().replaceAll(' ', '.') + '@customer.example')
+  // The owner enters these customers. The one an agent enters is named below.
+  const customer = async name => (await h.command('contact.save', { kind: 'customer', name, email: name.toLowerCase().replaceAll(' ', '.') + '@customer.example' })).id
+  const sale = async name => sell(await customer(name), '2026-07-10', ['Design', '100', 'exempt'])
+  const to =name => relayed.filter(m => m.to === name.toLowerCase().replaceAll(' ', '.') + '@customer.example')
   const need = async name => (await tool(name))._meta['com.runeditrun/standing']?.map(kind => kind.yes)
   const takeBack = async surface => {
     const { id } = (await lasting()).find(row => row.surface === surface)
@@ -142,7 +144,7 @@ export async function firstMailOnToday(t) {
 
   // The company lets agents do everything, and no rule of its owner names mail. The first mail to a customer still waits for the owner, in its exact words.
   await adopt(autonomousPolicy())
-  assert.deepEqual([await need('invoice.send'), await lasting()], [['needed'], []])
+  assert.deepEqual([await need('invoice.send'), await lasting()], [['needed', 'needed'], []])
   const ada = await sale('Ada Byrne'), no = await hold('invoice.send', { invoiceId: ada.id })
   assert.deepEqual([no.state, no.standing, no.ask.title, no.ask.subject, no.ask.to], ['pending', true, 'Email an issued invoice to its customer', 'Ada Byrne', ['ada.byrne@customer.example']])
   assert.match(no.ask.lines[0], new RegExp(`^Email invoice ${ada.number}, 100\\.00 EUR due 2026-08-09, to 1 billing contact$`))
@@ -161,15 +163,23 @@ export async function firstMailOnToday(t) {
   const both = await Promise.all([answer(cy, 'approve', { yes: 'standing' }), answer(cy, 'approve', { yes: 'standing' })])
   assert.ok(both.some(r => r.value.approval?.state === 'executed'))
   assert.equal((await again(cy)).value.result.structuredContent.accepted, 1)
-  assert.deepEqual([to('Cy Dunne').length, (await lasting()).map(row => row.surface), await need('invoice.send'), await state(cy)], [1, [mail], ['standing'], 'executed'])
+  assert.deepEqual([to('Cy Dunne').length, (await lasting()).map(row => row.surface), await need('invoice.send'), await state(cy)], [1, [mail], ['standing', 'needed'], 'executed'])
   assert.equal((await write('invoice.send', { invoiceId: (await sale('Dee Egan')).id })).accepted, 1)
+
+  // An address the agent entered itself needs one yes of its own, which says so. After it, the lasting yes covers that customer too.
+  const ivy = await contact('customer', 'Ivy Jordan'), toIvy = async () => ({ invoiceId: (await sell(ivy, '2026-07-10', ['Design', '100', 'exempt'])).id })
+  const entered = await hold('invoice.send', await toIvy())
+  assert.match(entered.ask.allows, /also to addresses that agents entered/)
+  assert.ok(entered.ask.lines.includes('Entered by an agent, and you have approved no mail there yet: ivy.jordan@customer.example'), JSON.stringify(entered.ask.lines))
+  assert.equal((await answer(entered, 'approve')).value.approval.state, 'executed')
+  assert.equal((await write('invoice.send', await toIvy())).accepted, 1)
 
   // Reminders for an invoice the customer already has are a kind of their own. A day before its last reminder asks nothing new.
   // An invoice whose reminders all lie more than 30 days back starts none, so there is nothing to ask.
   const late = await write('invoice.delivered', { invoiceId: (await sale('Ena Flood')).id, date: '2026-07-11', how: 'By post' })
   assert.equal(late.reminders.state, 'ended')
   const day = new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10)
-  const eve = await sell(await contact('customer', 'Eve Foley'), day, ['Design', '100', 'exempt']), given = { invoiceId: eve.id, date: day, how: 'By post' }
+  const eve = await sell(await customer('Eve Foley'), day, ['Design', '100', 'exempt']), given = { invoiceId: eve.id, date: day, how: 'By post' }
   const starts = await hold('invoice.delivered', given)
   assert.deepEqual([starts.standing, starts.ask.title, starts.ask.subject], [true, 'Record that the customer already has an invoice', 'Eve Foley'])
   assert.match(starts.ask.allows, /^Agents may start Pantry’s payment reminders/)
@@ -184,9 +194,14 @@ export async function firstMailOnToday(t) {
   await adopt(rules({ id: 'no-mail', class: 'external', do: 'blocked' }))
   const gil = { invoiceId: (await sale('Gil Hayes')).id }
   assert.equal(error(await ask('invoice.send', { ...gil, idempotency_key: 'forbidden' })).code, 'policy_blocked')
+  // Starting reminders is mail too. With them stopped, the day the customer got the invoice can still be recorded.
+  const jon = { invoiceId: (await sell(await customer('Jon Keane'), day, ['Design', '100', 'exempt'])).id }
+  assert.equal(error(await ask('invoice.delivered', { ...given, ...jon, idempotency_key: 'reminding' })).code, 'policy_blocked')
+  await write('reminders.stop', { ...jon, reason: 'The company mails nobody' })
+  assert.equal((await write('invoice.delivered', { ...given, ...jon })).reminders.state, 'stopped')
   // The owner's own rule for mail is their yes already, and it asks nothing up to its limit for the day.
-  // Three went out so far today, so a limit of four leaves room for one.
-  await adopt(rules(askMail, { ...mailPolicy().rules.at(-1), seed: 'pantry', max_per_day: 4 }))
+  // Five went out and one start of reminders ran so far today, so a limit of seven leaves room for one.
+  await adopt(rules(askMail, { ...mailPolicy().rules.at(-1), seed: 'pantry', max_per_day: 7 }))
   assert.deepEqual([(await write('invoice.send', gil)).accepted, to('Gil Hayes').length], [1, 1])
   const over = await hold('invoice.send', { invoiceId: (await sale('Ita Kane')).id })
   assert.deepEqual([over.standing, to('Ita Kane').length], [false, 0])

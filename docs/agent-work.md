@@ -392,7 +392,7 @@ Give `payout` with its `id`, `provider`, `arrivalDate`, `currency` and `amount`,
 
 ## Keep VAT or GST and send the invoices
 
-For a company outside the US, grant `tax-codes:record` to add its rates and `tax:read` to read what a period owes. Sales and bills keep their own grants. Grant `invoices:send` only if the agent may email customers. Your policy for sending outside the company decides each send. If it has no rule for that, the first one waits for your yes, for that mail alone or [for that kind from now on](/docs/agents#when-the-owner-has-to-say-yes).
+For a company outside the US, grant `tax-codes:record` to add its rates and `tax:read` to read what a period owes. Sales and bills keep their own grants. Grant `invoices:send` only if the agent may email customers. Your policy for sending outside the company decides each send. If it has no rule for that, the first one waits for your yes, for that mail alone or [for that kind from now on](/docs/agents#when-the-owner-has-to-say-yes). A customer address that the agent entered itself needs one yes of its own.
 
 1. Tell the agent the rates your accountant confirmed. It records one code each with `pantry.tax.code.record` and finds their IDs with `pantry.books.inspect`.
 2. It puts a code on every line of `pantry.invoice.issue` and `pantry.bill.record`, with amounts before tax.

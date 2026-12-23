@@ -134,7 +134,7 @@
       "name": "pantry.invoice.delivered",
       "scope": "invoices:delivered",
       "readOnly": false,
-      "classes": ["standard"],
+      "classes": ["standard", "external"],
       "clauses": ["INVOICE-004"]
     },
     {
@@ -867,7 +867,10 @@
       "id": "invoice-delivered",
       "tool": "pantry.invoice.delivered",
       "args": {"invoiceId": {"$fixture": "books", "pointer": "/mistake"}, "date": "2026-10-02", "how": "Handed over at the visit"},
-      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {"class": "external", "facts": {"measure": 1, "counterparty": "known"}}
+      ]
     },
     {
       "id": "reminders-stop",

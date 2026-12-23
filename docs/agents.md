@@ -61,7 +61,7 @@ the steps after it again: nothing is booked twice.
 | `pantry.move_in.split` | `move-in:record` | Write | standard | PAN-16 |
 | `pantry.invoice.issue` | `invoices:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.invoice.send` | `invoices:send` | Write | standard + external | PAN-04 |
-| `pantry.invoice.delivered` | `invoices:delivered` | Write | standard | INVOICE-004 |
+| `pantry.invoice.delivered` | `invoices:delivered` | Write | standard + external | INVOICE-004 |
 | `pantry.tax.code.record` | `tax-codes:record` | Write | standard | PAN-04 |
 | `pantry.tax.inspect` | `tax:read` | Read only | standard | PAN-12 |
 | `pantry.currency.inspect` | `currency:read` | Read only | standard | CURRENCY-001 |
@@ -640,14 +640,22 @@ Without `business_request`, the request is answered in `/agents`.
 A first mail to customers waits too, even where the policy lets agents work
 alone. It does not where a rule of the owner names writing outside the company
 (`external`) and lets it go. A rule that asks or forbids decides each invoice
-mail, while the first start of reminders still waits for a yes. The owner can say
+mail, and each call that starts reminders to an address on file. The owner can say
 yes to one mail, or to that kind from now on, and take a lasting yes back in
 `/agents`. `tools/list` marks both tools under `com.runeditrun/standing`.
 
+An address that an agent entered with `pantry.contact.record` is a kind of its
+own until a person has sent a mail there or said yes to one. The yes to other
+customers does not cover it. After one yes for that address it counts as any
+other customer's.
+
+Where a rule forbids mail outside the company, you can still record that the
+customer has an invoice: stop its reminders with `pantry.reminders.stop` first.
+
 | What goes to a customer | Asks the owner for a first yes |
 | --- | --- |
-| An issued invoice, with `pantry.invoice.send` | Yes, as `pantry.invoices.send` |
-| Reminders that start when you record that the customer already has the invoice, with `pantry.invoice.delivered` | Yes, as `pantry.reminders.start` |
+| An issued invoice, with `pantry.invoice.send` | Yes, as `pantry.invoices.send`, or `pantry.invoices.send.agent-address` |
+| Reminders that start when you record that the customer already has the invoice, with `pantry.invoice.delivered` | Yes, as `pantry.reminders.start`, or `pantry.reminders.start.agent-address` |
 | Reminders on the company's schedule after an invoice was emailed | No, they follow from that yes |
 | An invoice from a schedule that a person lets go out by itself | No, that person switched it on |
 | Receipts and notices about a payment the customer made or a card they saved | No, they follow from what the customer did |
