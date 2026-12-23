@@ -35,6 +35,12 @@ export async function repeatingDrafts(t) {
     assert.equal(held.code, 'already_recorded'); assert.match(held.next, place)
   }
 
+  // The same work in other words is a schedule of its own. The answer names the one that runs already, so nobody is billed twice unseen.
+  assert.equal(invoices.alsoRepeats, undefined)
+  const other = await write('recurring.record', { ...weekly, firstDate: daysFrom(21), every: 3, lines: [{ ...weekly.lines[0], description: 'Cleaning the office' }] })
+  assert.deepEqual(other.alsoRepeats.map(o => [o.id, o.every, o.unit, o.nextDate, o.status, o.beforeTax]), [[invoices.id, 2, 'week', today(), 'active', 24000]])
+  assert.match(other.next, /end the old one/)
+
   // The day comes. Each is a draft: nothing is posted, sent or numbered as issued.
   const entries = await count('pt_journal_entries'), mails = h.mail.length
   await h.cron()

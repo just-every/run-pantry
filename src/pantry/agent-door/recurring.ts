@@ -19,17 +19,17 @@ type Line = { description: string; cents: number; quantity: number }
 const same = (a: Line[], b: Line[]) => a.length === b.length && a.every((l, i) => l.description === b[i].description && l.cents === b[i].cents && l.quantity === b[i].quantity)
 const line = (l: Data): Line => ({ description: String(l.description).trim(), cents: cents(l.rate ?? l.amount, 'Amount'), quantity: Number(l.quantity ?? 1) })
 
-/** The schedule that already prepares these lines for this customer or supplier. */
-async function scheduled(db: D1Database, kind: 'invoice' | 'bill', contactId: string, lines: Data[]) {
-  const rows = kind === 'invoice' ? await all(db, "SELECT id, lines FROM pt_recurring WHERE customer_id = ? AND status <> 'ended'", contactId)
-    : await all(db, "SELECT id, lines FROM pt_recurring_bills WHERE vendor_id = ? AND status <> 'ended'", contactId)
-  const wanted = lines.map(line)
-  return rows.find(r => same((JSON.parse(r.lines) as Data[]).map(line), wanted))
-}
+/** The schedules of this customer or supplier that have not ended. */
+const schedulesOf = (db: D1Database, kind: 'invoice' | 'bill', contactId: string) => kind === 'invoice'
+  ? all(db, "SELECT id, number AS name, lines, every, unit, next_date, status FROM pt_recurring WHERE customer_id = ? AND status <> 'ended' ORDER BY number", contactId)
+  : all(db, "SELECT id, name, lines, every, unit, next_date, status FROM pt_recurring_bills WHERE vendor_id = ? AND status <> 'ended' ORDER BY name, id", contactId)
+const beforeTax = (row: Data) => (JSON.parse(row.lines) as Data[]).map(line).reduce((sum, l) => sum + Math.round(l.cents * l.quantity), 0)
+const rhythm = (every: number, unit: string) => every === 1 ? unit : `${every} ${unit}s`
 
 const save: Command = { need: 'record', async run(c, { kind, total, ...b }) {
+  const others = await schedulesOf(c.db, kind, b.customerId ?? b.vendorId)
   const row = await (kind === 'invoice' ? recurringCommands['recurring.save'] : recurringBillCommands['recurring-bill.save']).run(c, b)
-  return { ...row, kind, total }
+  return { ...row, kind, total, others: others.map(o => ({ id: o.id, name: o.name, every: o.every, unit: o.unit, nextDate: o.next_date, status: o.status, beforeTax: beforeTax(o) })) }
 } }
 
 export function recurringTools(dispatch: Dispatch) {
@@ -50,7 +50,9 @@ export function recurringTools(dispatch: Dispatch) {
         ['description', 'accountId', 'amount']) } }, ['firstDate', 'unit', 'lines']),
       command: save, steps: [[/^Choose a sales tax code or exemption/, 'Give each invoice line a taxCode from pantry.books.inspect, or exempt where the owner says no sales tax applies.']],
       receipt: row => ({ id: row.id, kind: row.kind, name: row.number ?? row.name, nextDate: row.next_date, total: row.total, creates: 'drafts',
-        next: row.kind === 'invoice' ? 'On each date a draft invoice waits for a person’s approval in Sales & bills.' : 'On each date a draft bill waits in Sales & bills for a person to check and post it.' }),
+        ...(row.others.length ? { alsoRepeats: row.others } : {}),
+        next: (row.kind === 'invoice' ? 'On each date a draft invoice waits for a person’s approval in Sales & bills.' : 'On each date a draft bill waits in Sales & bills for a person to check and post it.')
+          + (row.others.length ? ' This contact has the schedules in alsoRepeats too. If the new one replaces one of them, ask a person to end the old one before its next date.' : '') }),
       async inspect(db, { customerId, supplier, name, firstDate, lastDate, every = 1, unit, ...b }) {
         requireThat(!customerId !== !supplier, 'Give customerId for an invoice or supplier for a bill, not both')
         const start = date(firstDate, 'First date'), kind = customerId ? 'invoice' : 'bill'
@@ -69,12 +71,14 @@ export function recurringTools(dispatch: Dispatch) {
           contactId = vendor.id; who = vendor.name; total = p.total
           body = { ...common, vendorId: vendor.id, name }
         }
-        const held = await scheduled(db, kind, contactId, body.lines)
+        const wanted = body.lines.map(line), others = await schedulesOf(db, kind, contactId), held = others.find(o => same((JSON.parse(o.lines) as Data[]).map(line), wanted))
         if (held) throw new ToolRefusal('already_recorded', 'A schedule already prepares these lines for this contact.', { next: `Do not add it again. It is ${held.id}, in Sales & bills under ${kind === 'invoice' ? 'Recurring' : 'Bills, in Recurring bills'}. If a second equal one is agreed, say so in a line’s description.` })
         const contact = (await one(db, 'SELECT revision FROM pt_contacts WHERE id = ?', contactId))!, book = await bookCurrency(db)
         return { count: b.lines.length, source: [contact.revision, total], body: { ...body, kind, total },
-          description: `Prepare a draft ${kind} every ${every === 1 ? unit : `${every} ${unit}s`} from ${start}`, party: who,
-          facts: [`Each: ${sum(total, book)}`, lastDate && 'Until ' + lastDate, name && 'Name: ' + name, ...await documentLines(db, b.lines, book), b.memo && 'Memo: ' + b.memo, kind === 'invoice' ? 'A person approves each one before it goes out' : 'A person checks and posts each one'] }
+          description: `Prepare a draft ${kind} every ${rhythm(every, unit)} from ${start}`, party: who,
+          facts: [`Each: ${sum(total, book)}`, lastDate && 'Until ' + lastDate, name && 'Name: ' + name, ...await documentLines(db, b.lines, book), b.memo && 'Memo: ' + b.memo,
+            ...others.map(o => `Already repeats for them: ${o.name} every ${rhythm(o.every, o.unit)}, ${sum(beforeTax(o), book)} before tax${o.status === 'paused' ? ', paused' : ''}`),
+            kind === 'invoice' ? 'A person approves each one before it goes out' : 'A person checks and posts each one'] }
       },
     }),
   ]
