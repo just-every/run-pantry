@@ -40,7 +40,8 @@ export async function checkEntries(db: D1Database, b: Data) {
   const others = [...links.values()].filter(l => linkCurrency(l) !== entity.book_currency)
   const pantry = await pantryFigures(db, from, to, held, await abroad(db, others, held))
   const differences = [...entries.flatMap(e => problem(e, e.currency === entity.book_currency || joined.has(e.id) ? status(e) : 'other_currency', links.get(e.id), from, to, entity.book_currency)),
-    ...[...links.values()].filter(l => !sent.has(l.entry) && l.date <= to).map((l): Difference => ({ problem: 'only_in_pantry', id: l.entry, kind: l.kind, date: l.due, number: null, customer: null, amount: null,
+    // An opening invoice is part of the opening balances, so a tool that lists only what came since does not name it.
+    ...[...links.values()].filter(l => !sent.has(l.entry) && l.date <= to && l.due >= entity.books_start).map((l): Difference => ({ problem: 'only_in_pantry', id: l.entry, kind: l.kind, date: l.due, number: null, customer: null, amount: null,
       message: 'Pantry recorded this from the tool, and the tool no longer lists it.' }))]
   const moved = ours.reduce((n, e) => n + owes(e), 0)
   if (moved !== owe - before) differences.push({ problem: 'figures_differ', id: null, kind: null, date: null, number: null, customer: null, amount: owe - before - moved,

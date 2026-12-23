@@ -7,6 +7,7 @@ import { assertOpen, guard, one, periodOpen, run, type Sql } from '../db'
 import { followBooked } from '../stripe-clearing/recorded'
 import { books, type Books } from './books'
 import { claim, linkOf, type Link } from './links'
+import { openingInvoice } from './opening'
 import { prepare } from './prepare'
 import { facts, follows, MAX_RECORD, parseEntry, Refusal, source as sourceOf, type Entry } from './shape'
 
@@ -65,7 +66,12 @@ async function recordOne(c: C, call: Call, raw: Data): Promise<Result> {
     if (!known) throw new Refusal('other_currency', `This entry is in ${e.currency}. These books keep ${call.books.currency}, and it brings no rate.`, 'Send it with books, which names the rate and its source or the amount the bank moved, or keep it in the billing tool and tell the owner. Nothing is converted without one.')
     requireThat(WORKSPACE_CURRENCIES.includes(e.currency), 'Pantry holds other currencies with two decimals only')
   }
-  if (e.date < call.books.booksStart) throw new Refusal('before_books', `These books start on ${call.books.booksStart}.`, 'It belongs in the opening balances.')
+  if (e.date < call.books.booksStart) {
+    const opening = e.kind === 'invoice' ? await openingInvoice(c, call.source, e) : null
+    if (!opening) throw new Refusal('before_books', `These books start on ${call.books.booksStart}.`, 'It belongs in the opening balances.')
+    await run(c.db, [authority(c.actor, 'post'), ...call.fence, ...claim(who(c.actor), call.source, e, { kind: 'invoice', id: opening }, e.date, true)])
+    return { id: e.id, status: 'already' }
+  }
   const closed = call.books.closed.find(p => e.date >= p.start_date && e.date <= p.end_date)
   if (closed && call.lateOn && call.lateOn < e.date) throw new Refusal('month_closed', `recordLateOn is before this entry's own date, ${e.date}.`, 'Send an open date on or after it.')
   const shut = closed && !call.lateOn ? new Refusal('month_closed', `${closed.id} is closed, and this entry is dated ${e.date}.`, 'Ask the accountant for an open date and send recordLateOn, or ask for the month to be reopened.') : null

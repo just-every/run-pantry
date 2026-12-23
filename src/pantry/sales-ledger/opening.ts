@@ -1,0 +1,22 @@
+// An invoice from before the books start is not booked again. When the opening balances
+// hold it, the tool's entry stands for that one, so money that comes later can settle it.
+import type { Integration } from '../access'
+import type { Context } from '../context'
+import { one } from '../db'
+import { customerFor } from './customers'
+import { claimed, customerLink } from './links'
+import { Refusal, type Of } from './shape'
+
+const text = (cents: number) => `${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
+
+/** The opening invoice with this number. It carries what was still open, so it can be less than the bill, never more. */
+export async function openingInvoice(c: Context & { actor: Integration }, source: string, e: Of<'invoice'>): Promise<string | null> {
+  const row = await one(c.db, `SELECT i.id, i.customer_id, i.issue_date, i.total_cents, p.name FROM pt_invoices i JOIN pt_contacts p ON p.id=i.customer_id
+    WHERE i.number=? AND i.kind='invoice' AND i.opening=1 AND i.status='issued' AND i.void_date IS NULL AND EXISTS (SELECT 1 FROM pt_cutovers c WHERE c.status='accepted')`, e.number)
+  if (!row) return null
+  const named = e.customer.contactId ?? await customerLink(c.db, source, e.customer.id)
+  const same = named ? named === row.customer_id : e.customer.name === row.name
+  if (!same || row.issue_date !== e.date || row.total_cents > e.total || await claimed(c.db, row.id) || await customerFor(c, source, e.customer) !== row.customer_id)
+    throw new Refusal('number_taken', `Pantry's opening balances hold ${e.number}: ${text(row.total_cents)} from ${row.name}, dated ${row.issue_date}. It is not this entry.`, 'Compare the two records, and correct the wrong one. Until then its later payments wait.')
+  return row.id
+}
