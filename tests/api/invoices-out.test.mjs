@@ -120,7 +120,7 @@ async function invoiceInvoiceInvoiceAnIssuedInvoiceIsEmailed(t) {
   const { sending } = await h.view('invoicing')
   await h.command('sending.save', { revision: sending.revision, remindersOn: true, reminderDays: '7, -3, 0', timeZone: 'America/New_York' })
   const soon = await issue('Cedar Studio', addDays(day, -27), addDays(day, 3), '2400.00')
-  const late = await issue('Willow Services', addDays(day, -37), addDays(day, -7), '900.00')
+  const late = await issue('Willow Services', addDays(day, -48), addDays(day, -18), '900.00') // its last reminder day is long past, as on a moved-in invoice
   const paid = await issue('Northstar Consulting', addDays(day, -37), addDays(day, -7), '300.00')
   await issue('Cedar Studio', addDays(day, -37), addDays(day, -7), '100.00') // never sent: no reminders
 
@@ -159,7 +159,7 @@ async function invoiceInvoiceInvoiceAnIssuedInvoiceIsEmailed(t) {
   const reminders = h.mail.slice(before)
   assert.deepEqual(reminders.map(m => m.subject).sort(), [
     `Reminder: invoice ${soon.number} from Juniper Lane Design LLC is due in 3 days`,
-    `Reminder: invoice ${late.number} from Juniper Lane Design LLC is 7 days overdue`].sort())
+    `Reminder: invoice ${late.number} from Juniper Lane Design LLC is 18 days overdue`].sort())
   assert.deepEqual(reminders.map(m => m.to[0]).sort(), ['ap@cedar.example', 'billing@willow.example'])
   assert.ok(reminders.every(m => m.attachments?.[0]?.content && linkIn(m)))
   const sales = await h.view('sales')
