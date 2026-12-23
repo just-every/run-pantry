@@ -100,6 +100,8 @@ Whichever product you leave, its exports do not carry these. The preview lists t
 
 For each bank account on the trial balance, and any at zero with items still to clear, you also need its bank, its last four digits, and the date and balance of its last reconciled statement.
 
+From QuickBooks Online, give the same for each credit card. What you owe is a negative balance, and a purchase that statement does not show is a negative item. Without it the card's balance still comes in, but its next statement has nothing to start from.
+
 If that statement ends before the cutover date, or a check has not cleared, paste the difference under **Not on that statement yet**: every payment and deposit the old books hold up to the cutover date that no reconciled statement shows. The reconciliation report lists them. The statement balance plus those items must equal the trial balance.
 
 Each item then waits in Pantry under its own date and description. Import the next bank statement from the day after the reconciled one and match its lines to those items. Nothing is posted twice.

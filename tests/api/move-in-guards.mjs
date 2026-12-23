@@ -45,6 +45,14 @@ export async function moveInExports(t) {
   assert.ok(atZero.checks.some(c => c.key === 'bank:Savings' && c.ok), JSON.stringify(atZero.problem ?? atZero.checks))
   assert.deepEqual(failing(await read('move_in.preview', { ...qbo, banks: [...qbo.banks, { ...savings, outstanding: [] }] })), ['bank:Savings'])
 
+  // A credit card has statements of its own. It can start from its last one, and a card without one is named as left out.
+  const card = { account: 'Business Card', institution: 'Chase', last4: '5512', statementBalance: '-700.00', statementDate: '2026-08-22', outstanding: [{ date: '2026-08-24', amount: '-112.40', type: 'Expense' }] }
+  const withCard = await read('move_in.preview', { ...qbo, banks: [...qbo.banks, card] })
+  assert.deepEqual([withCard.ready, withCard.counts?.bankAccounts.accepted, why(withCard, 'The last statement of')], [true, 2, undefined], JSON.stringify(withCard.problem ?? [withCard.checks, withCard.refused]))
+  assert.deepEqual(failing(await read('move_in.preview', { ...qbo, banks: [...qbo.banks, { ...card, outstanding: [] }] })), ['bank:Business Card'])
+  const noCard = await read('move_in.preview', qbo)
+  assert.equal(noCard.ready, true); assert.match(why(noCard, 'The last statement of Business Card'), /next statement has nothing to start from/)
+
   // Open items as of another day can add up and still be the wrong ones.
   for (const [file, label] of [['openInvoices', 'Open Invoices'], ['unpaidBills', 'Unpaid Bills']]) {
     const late = await read('move_in.preview', { ...qbo, files: { ...qbo.files, [file]: qbo.files[file].replace('August 31, 2026', 'September 5, 2026') } })

@@ -18,7 +18,7 @@ const ACCOUNT_TYPES: Record<string, [string, string]> = {
   'fixed assets': ['asset', 'other'],
   'other assets': ['asset', 'other'],
   'accounts payable (a/p)': ['liability', 'payable'],
-  'credit card': ['liability', 'other'],
+  'credit card': ['liability', 'bank'],
   'other current liabilities': ['liability', 'other'],
   'long term liabilities': ['liability', 'other'],
   'equity': ['equity', 'other'],
@@ -131,7 +131,7 @@ function parse(p: Package): Parsed {
   return { list: c.out, cutoverDate, tbRows, accountNames, extraChecks: [], notImported: [
     ...(numbers.changed.length ? [{ what: 'Numbers left blank or used twice', count: numbers.changed.length, why: `Every item came in, but these are listed under another number. The customer or vendor still has the old one: ${numbers.changed.join('; ')}.` }] : []),
     ...(!gl ? [{ what: 'General Ledger history', count: 0, why: 'The export was not supplied. Keep it with your records; past transactions cannot be looked up in Pantry.' }] : []),
-    ...leftBehind('QuickBooks', 'These seven reports', { cutoverDate, tbRows, accountNames }),
+    ...leftBehind('QuickBooks', 'These seven reports', { list: c.out, cutoverDate, tbRows, accountNames }),
     ...(gl ? [{ what: 'General ledger transactions as ledger entries', count: history, why: 'They come in as read-only history lines for reference; the trial balance carries their effect, so posting them again would count them twice.' }] : []),
     { what: 'Attachments', count: 0, why: 'Review the separate attachment archive in Document archive originals; files without exact source matches wait for owner placement.' },
   ] }

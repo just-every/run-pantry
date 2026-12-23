@@ -24,7 +24,7 @@ const input = {
   banks: { type: 'array', maxItems: 50, items: schema({ account: label, institution: { ...label, maxLength: 120 }, last4: { type: 'string', pattern: '^[0-9]{4}$' }, statementBalance: balance, statementDate: day,
     outstanding: { type: 'array', maxItems: 1000, items: schema({ date: day, amount: { ...balance, description: 'Money out is negative.' }, type: { type: 'string', maxLength: 60 }, number: { type: 'string', maxLength: 60 }, name: { type: 'string', maxLength: 200 } }, ['date', 'amount']) },
   }, ['account', 'institution', 'last4', 'statementBalance']),
-    description: 'One per bank account on the trial balance, from its last reconciliation report. outstanding lists what the books hold up to the cutover date that no reconciled statement shows, whether or not the bank has it by now.' },
+    description: 'One per bank account on the trial balance, and per QuickBooks credit card (what is owed is negative), from its last reconciliation report. outstanding lists what the books hold up to the cutover date that no reconciled statement shows, whether or not the bank has it by now.' },
   stop: { type: 'array', maxItems: 500, items: label, description: 'Customers who asked for no reminders, named as in the customer list. No export carries this, so ask the owner. Use an empty list only when they say there are none.' },
 }
 // Staging holds the whole reviewed plan several times over. In a 128 MB Worker it fits at 480 KB of files and runs out of memory by 680 KB.
