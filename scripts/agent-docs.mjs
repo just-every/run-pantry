@@ -287,8 +287,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    files can hold up to 500 KB. If they are refused as too large, leave out the
    optional \`generalLedger\` and keep it with the old records.
 4. Send the same arguments and the fingerprint to \`pantry.move_in.stage\`.
-   Call \`pantry.move_in.continue\` with a new key each time until the state is
-   \`completed\`. \`pantry.move_in.undo\` removes it all before sign-off. Call it
+   Call \`pantry.move_in.continue\` with the import's \`id\` and a new key each
+   time until the state is \`completed\`. \`pantry.move_in.undo\` removes it all before sign-off. Call it
    with a new key each time until the state is \`undone\` or \`rolled_back\`.
    No second import can start in between.
 5. Read \`pantry.move_in.inspect\` and compare the trial balance, open items,
