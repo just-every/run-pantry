@@ -6,10 +6,12 @@ import { Icon } from './icons'
 const THROUGH: Record<string, string> = { locked: 'Books locked through', 'fully-reconciled': 'Books reconciled through' }
 
 export function Figures({ f }: { f: D }) {
+  // The figures are the bank's lines, so a move from checking to savings is in both.
+  const moved = f.cash.expected > 1 && <small>Includes moves between your own accounts</small>
   return <dl className="figures">
     <div><dt>Cash</dt><dd><Link to="/app/bank">{f.cash.observed ? moneyText(f.cash.total) : 'No feed balance yet'}</Link>{f.cash.observed < f.cash.expected && <small>{f.cash.observed} of {f.cash.expected} accounts reporting</small>}</dd></div>
-    <div className="figure-month"><dt>Money in this month</dt><dd><Link to="/app/bank">{moneyText(f.moneyIn)}</Link></dd></div>
-    <div className="figure-month"><dt>Money out</dt><dd><Link to="/app/bank">{moneyText(f.moneyOut)}</Link></dd></div>
+    <div className="figure-month"><dt>Money in this month</dt><dd><Link to="/app/bank">{moneyText(f.moneyIn)}</Link>{moved}</dd></div>
+    <div className="figure-month"><dt>Money out</dt><dd><Link to="/app/bank">{moneyText(f.moneyOut)}</Link>{moved}</dd></div>
     <div><dt>{THROUGH[f.currentSource] ?? 'Books up to date through'}</dt><dd><Link to="/app/close" search={(f.currentThrough ? { period: f.currentThrough.slice(0, 7) } : undefined) as any}>{f.currentThrough ? day(f.currentThrough) : 'Not yet'}</Link></dd></div>
   </dl>
 }
