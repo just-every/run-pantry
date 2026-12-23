@@ -118,4 +118,10 @@ export async function moveInOtherBooks(t) {
   // The customer is asked for the same amount in the subject and in the message.
   assert.match(h.mail[0].subject, /\$70\.00 due Apr 26, 2027/)
   assert.match(h.mail[0].text, /for \$120\.00\. \$50\.00 is already paid or credited, so you owe \$70\.00, due Apr 26, 2027\./)
+
+  // And the way out again: the owner, and nobody else, takes the whole customer and supplier list along.
+  const list = (await h.view('sales/contacts.csv')).trimEnd().split('\r\n')
+  assert.deepEqual([list.length, list.filter(l => /^"?customer/.test(l)).length], [1 + 61 + 1, 61])
+  assert.match(list.find(l => l.includes('Foldwell Albums')), /vendor.*albums@example\.com/)
+  await h.view('sales/contacts.csv', await h.member('books@example.test', 'accountant'), 403)
 }

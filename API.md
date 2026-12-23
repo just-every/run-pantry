@@ -72,6 +72,7 @@ Writes: `POST /api/pantry/command/:action` with a JSON object.
   values visible to the native invoice reader's role.
   `GET /api/pantry/sales/invoices.csv` exports the same latest 500 rows as the
   native invoice list with columns named `custom:<key>`.
+  `GET /api/pantry/sales/contacts.csv` gives the owner every customer and vendor.
   `GET /api/pantry/invoice-documents/:id/pdf` returns the customer document.
 
 ## Signed Business bookkeeping at `/mcp`
