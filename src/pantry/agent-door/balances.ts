@@ -4,6 +4,7 @@ import { date, type Data } from '../core'
 import { all } from '../db'
 import { balances as ledgerBalances, trialBalanceTotals } from '../reports'
 import { requireEntity } from '../settings'
+import { waitingMove } from './move-waiting'
 import { missingGrants } from './read-grants'
 import { day, id, readTool, schema } from './tools'
 
@@ -41,6 +42,6 @@ export const balances = readTool({
   const accounts = page.map(({ id, code, name, type, subtype, net }) => ({ code, type, balance: net,
     ...(named ? { id, name, subtype, ...(active.has(id) ? {} : { active: false }), ...(banks.has(id) ? { bank: banks.get(id) } : {}) } : {}) }))
   return { count: accounts.length, result: { asOf, basis, currency, unit: 'minor', accounts, accountCount: rows.length,
-    debit: totals.debit, credit: totals.credit, balanced: totals.balanced,
+    debit: totals.debit, credit: totals.credit, balanced: totals.balanced, ...await waitingMove(db),
     ...(from + PAGE < rows.length ? { next: page.at(-1)!.code } : {}), ...missingGrants(granted, [chart, statement, reconciled]) } }
 })
