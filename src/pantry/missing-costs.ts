@@ -89,7 +89,7 @@ async function costs(db: D1Database, { from, to }: Span): Promise<Cost[]> {
         (SELECT COALESCE(NULLIF(l.payee, ''), l.description) FROM pt_journal_lines x JOIN pt_match_postings mp ON mp.journal_line_id = x.id AND mp.active = 1
           JOIN pt_match_bank_lines mb ON mb.match_id = mp.match_id AND mb.active = 1 JOIN pt_bank_lines l ON l.id = mb.bank_line_id WHERE x.entry_id = e.id LIMIT 1), e.memo) AS payee
     FROM pt_journal_entries e JOIN pt_journal_lines j ON j.entry_id = e.id JOIN pt_accounts a ON a.id = j.account_id AND a.type = 'expense' LEFT JOIN pt_contacts c ON c.id = j.contact_id
-    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.entry_date BETWEEN ? AND ? AND NOT ${exchanged('j')}
+    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.source_kind <> 'opening' AND e.entry_date BETWEEN ? AND ? AND NOT ${exchanged('j')}
     GROUP BY e.id, a.id HAVING cents > 0 ORDER BY e.entry_date, e.number`, from, to)
   return rows.map(r => ({ ...r, payee: naming(r.payee) }) as Cost)
 }
@@ -190,7 +190,7 @@ export async function moneyOut(db: D1Database, span: Span) {
     all(db, `SELECT l.payee, l.description, l.posted_date AS date, e.id AS entry, e.source_kind, a.id AS account, a.type, a.subtype FROM pt_match_bank_lines mb JOIN pt_bank_lines l ON l.id = mb.bank_line_id
       JOIN pt_match_postings mp ON mp.match_id = mb.match_id AND mp.active = 1 JOIN pt_journal_lines bank ON bank.id = mp.journal_line_id JOIN pt_journal_entries e ON e.id = bank.entry_id
       JOIN pt_journal_lines j ON j.entry_id = e.id AND j.id <> bank.id AND j.debit_cents > 0 JOIN pt_accounts a ON a.id = j.account_id
-      WHERE mb.active = 1 AND l.amount_cents < 0 AND e.status = 'posted' AND e.reversed_by_id IS NULL ORDER BY l.posted_date DESC, e.number DESC LIMIT 3000`),
+      WHERE mb.active = 1 AND l.amount_cents < 0 AND e.status = 'posted' AND e.reversed_by_id IS NULL AND e.source_kind <> 'opening' ORDER BY l.posted_date DESC, e.number DESC LIMIT 3000`),
     costs(db, { from: addDays(span.from, -400), to: span.to }),
     // An entered cost or payment of exactly this amount, further off than a bank delay or from another account.
     all(db, `SELECT x.id AS line, e.id AS journal, e.entry_date AS date, bank.id AS bank_posting FROM pt_bank_lines x JOIN pt_journal_lines c ON c.credit_cents = -x.amount_cents AND c.debit_cents = 0
