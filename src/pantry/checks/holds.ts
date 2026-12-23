@@ -67,6 +67,11 @@ export async function unconfirmedPayee(db: D1Database, changes: VendorChange[], 
   return false
 }
 
+/** The number the second person must check: one that replaced another, or was added beside a replaced name or address,
+ *  unless an approver who neither asked for the check nor made the call put it there. */
+export const numberToConfirm = (changes: VendorChange[], hold: Data) => changes.find(x => x.field === 'phone' && changes.some(y => y.was)
+  && ([hold.requested_by, hold.callback_by].includes(x.by) || !(x.owner || x.approver)))
+
 const phoneHash = (id: string, phone: string) => sha256(JSON.stringify([id, phone]))
 
 export async function newHold(c: Context, draft: { item: Data; amount: number; phone: string }, bankId: string, day: string, threshold: number, changes: VendorChange[]) {
@@ -126,7 +131,7 @@ export async function checkHoldsView(db: D1Database, changes: VendorChange[]) {
   const holds = await all(db, `${holdWithVendor} WHERE h.status = 'pending' AND c.erased_at IS NULL ORDER BY h.requested_at, h.id`)
   return Promise.all(holds.map(async h => {
     const { vendor_active, vendor_phone, vendor_name, phone_hash, payload, ...hold } = h
-    const item = JSON.parse(payload), payeeChanged = vendor_name !== item.payee
-    return { ...hold, phone: payeeChanged ? null : await onFilePhone(h), item, payeeChanged, changes: changes.filter(x => x.vendorId === h.vendor_id) }
+    const item = JSON.parse(payload), payeeChanged = vendor_name !== item.payee, own = changes.filter(x => x.vendorId === h.vendor_id)
+    return { ...hold, phone: payeeChanged ? null : await onFilePhone(h), item, payeeChanged, changes: own, confirmPhone: !!numberToConfirm(own, h) }
   }))
 }

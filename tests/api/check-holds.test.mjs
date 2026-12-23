@@ -149,6 +149,16 @@ async function billpayHoldsAFirstVendorCheckWithoutPosting(t) {
   const first = await h.command('check.issue', await issue([expense(birch.id, '900.00')]), ungranted)
   assert.equal(first.status, 'held')
   await h.command('check.cancel-hold', { id: first.holdIds[0] }, ungranted)
+
+  // The second person confirms a number the requester replaced, and sees the earlier one.
+  await h.command('contact.save', { id: birch.id, revision: birch.revision, kind: 'vendor', phone: '212-555-0166' }, ungranted)
+  const { holdIds: [called] } = await h.command('check.issue', await issue([expense(birch.id, '900.00')]), ungranted)
+  await h.command('check.record-callback', { id: called }, ungranted)
+  const seen = at((await h.view('checks', reviewer)).holds, row => row.id === called)
+  assert.deepEqual([seen.confirmPhone, seen.changes.map(x => [x.was, x.now, x.by])], [true, [['212-555-0155', '212-555-0166', 'keeper@example.test']]])
+  assert.match((await h.command('check.approve-hold', { id: called }, reviewer, 409)).error, /212-555-0155 to 212-555-0166/)
+  const confirmed = await h.command('check.approve-hold', { id: called, confirmedPhone: '212-555-0166' }, reviewer)
+  assert.equal(confirmed.checks[0].payee, 'Birch Signs')
   const maple = await h.command('contact.save', { kind: 'vendor', name: 'Maple Signs' })
   await h.command('payment.record', { direction: 'paid', contactId: maple.id, date: '2026-09-01', amount: '45.00', bankAccountId: bank.id, method: 'ach', reference: 'M-1', allocations: [] })
   assert.equal((await h.command('check.issue', await issue([expense(maple.id, '900.00')]), ungranted)).checks[0].payee, 'Maple Signs')

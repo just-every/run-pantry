@@ -91,11 +91,11 @@ function FirstPaymentHolds({ holds, bills, reload }: { holds: D[]; bills: D[]; r
         <VendorChanges changes={h.changes} />
         {h.payeeChanged ? <p>The payee name changed. Cancel this hold and start again after verifying the vendor.</p> :
           !h.phone ? <p>The number on file is missing or changed. Cancel this hold and start again after verifying the vendor’s number.</p> :
-          h.callback_at ? <p>Callback recorded by {who(h.callback_by)} on {day(h.callback_at)}. A different authorized person must approve and issue the check.</p> :
+          h.callback_at ? <p>Callback recorded by {who(h.callback_by)} on {day(h.callback_at)}. A different authorized person must approve and issue the check.{h.confirmPhone && ` That person first checks the new number, ${h.phone}, for example on an earlier invoice.`}</p> :
           <p>Call the vendor at the number already on file, <strong>{h.phone}</strong>, and confirm the payment details.</p>}
         <div className="form-end">
           {h.phone && !h.callback_at && actor.can.record && <Action tone="primary" run={async () => { await command('check.record-callback', { id: h.id }); await reload() }}>Record completed callback</Action>}
-          {h.phone && h.callback_at && canApprove && <Action tone="primary" run={async () => { await command('check.approve-hold', { id: h.id }); await reload() }}>Approve and issue check</Action>}
+          {h.phone && h.callback_at && canApprove && <Action tone="primary" run={async () => { await command('check.approve-hold', { id: h.id, ...(h.confirmPhone && { confirmedPhone: h.phone }) }); await reload() }}>{h.confirmPhone ? 'I checked the new number: approve and issue check' : 'Approve and issue check'}</Action>}
           {(actor.can.owner || actor.email === h.requested_by) && <Action run={async () => { await command('check.cancel-hold', { id: h.id }); await reload() }}>Cancel hold</Action>}
         </div>
       </section>
