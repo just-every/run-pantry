@@ -194,6 +194,8 @@ export async function moveInWeek(t) {
     assert.match(JSON.stringify(await refused('receipt.reverse', { ...back, date: week.part.date, idempotency_key: 'same-day' })), /match.undo/)
     await write('receipt.reverse', { ...back, date: '2026-12-09' })
     const returned = await bring({ content: `Date,Description,Amount\n2026-12-09,RETURNED ITEM,-${money(amount)}\n`, opening: c.december.closing, closing: money(cents(c.december.closing) - amount) }, 'returned.csv', '2026-12-08', '2026-12-09')
+    const [told] = (await write('match.record', { statementId: returned })).waiting
+    assert.match(told.why, /The books already hold it, dated 2026-12-09/)
     await settle(returned, { lines: [{ date: '2026-12-09', amount: -amount, text: 'RETURNED ITEM' }] })
     await write('reconciliation.complete', { statementId: returned })
     assert.ok((await h.view('reconciliation/' + december)).completed)

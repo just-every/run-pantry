@@ -31,12 +31,14 @@ async function candidates(db: D1Database, lines: Data[]): Promise<Map<string, Ca
       WHERE l.id IN (SELECT value FROM json_each(?))`, JSON.stringify(named.map(c => c.journalLineId)))).map(r => [r.id, r]))
     for (const c of named) add(c.lineId, { id: c.journalLineId, date: entries.get(c.journalLineId)!.date, memo: entries.get(c.journalLineId)!.memo, distance: -1, reversal: false })
   }
-  for (const r of await all(db, `SELECT x.id AS line_id, l.id, ${bankDay} AS date, ${memo} AS memo, e.reverses_id, abs(julianday(${bankDay}) - julianday(x.posted_date)) AS distance
+  // A reversal corrects the books and no bank line shows it, unless its payment cleared and the bank took that back.
+  const correction = `(e.reverses_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pt_journal_lines ol JOIN pt_match_postings om ON om.journal_line_id = ol.id AND om.active = 1 WHERE ol.entry_id = e.reverses_id))`
+  for (const r of await all(db, `SELECT x.id AS line_id, l.id, ${bankDay} AS date, ${memo} AS memo, ${correction} AS reversal, abs(julianday(${bankDay}) - julianday(x.posted_date)) AS distance
     FROM pt_bank_lines x JOIN pt_bank_accounts b ON b.id = x.bank_account_id JOIN pt_journal_lines l ON l.account_id = b.account_id AND l.debit_cents - l.credit_cents = x.amount_cents
     JOIN pt_journal_entries e ON e.id = l.entry_id
     WHERE x.id IN (SELECT value FROM json_each(?)) AND e.status = 'posted' AND e.reversed_by_id IS NULL AND ${bankDay} BETWEEN date(x.posted_date, '-10 days') AND date(x.posted_date, '+10 days')
       AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) ORDER BY distance, e.number`, JSON.stringify(lines.map(l => l.id))))
-    add(r.line_id, { id: r.id, date: r.date, memo: r.memo, distance: r.distance, reversal: !!r.reverses_id })
+    add(r.line_id, { id: r.id, date: r.date, memo: r.memo, distance: r.distance, reversal: !!r.reversal })
   return out
 }
 
