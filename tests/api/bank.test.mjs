@@ -179,7 +179,8 @@ test('BANK-005 / PAN-07 CSV and OFX statements import against the right bank acc
   const leaveOut = async name => h.command('bank-line.exclude', { id: at((await h.view('bank/lines')).lines, l => l.description === name).id, kind: 'duplicate', reason: 'In the file twice' })
   const gap = async () => (await h.view(`reconciliation/${paper.statement.id}`)).blockers.find(b => b.kind === 'statement')?.amount
   assert.equal(await gap(), -1250)
-  await leaveOut('Paper wrong way round'); assert.equal(await gap(), undefined)
+  const counted = async () => (await h.view('home')).unmatchedLines, waiting = await counted()
+  await leaveOut('Paper wrong way round'); assert.equal(await gap(), undefined); assert.equal(await counted(), waiting - 1)
   await leaveOut('Paper'); assert.equal(await gap(), -1250)
   await h.command('statement.import', { ...base, fileName: 'bad.csv', content: 'When,What\n09/01/2026,x\n', confirmLast4: '4821' }, h.owner, 400)
 })
