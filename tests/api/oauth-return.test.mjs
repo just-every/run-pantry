@@ -27,6 +27,7 @@ test('XERO-001 connecting Xero from local dev returns the owner signed in with X
   assert.equal(await signedIn(), 'owner@example.test')
   const signedOut = await browser.newContext(); t.after(() => signedOut.close())
   assert.equal((await signedOut.request.get(`${h.origin}/signin?login_hint=synthetic-pantry-1@example.test`, { maxRedirects: 0 })).headers().location, '/__dev/key', 'signed-out local admission remains unchanged')
+  assert.equal((await signedOut.request.get(`${h.origin}/app/questions?q=one`, { maxRedirects: 0 })).headers().location, '/signin?returnTo=%2Fapp%2Fquestions%3Fq%3Done', 'a mailed link still names its question after signing in')
   for (const [returnTo, expected] of [[undefined, '/app'], ['/app/move-in', '/app/move-in'], ['//outside.example.test', '/app'], ['/%2foutside.example.test', '/app']]) {
     const query = new URLSearchParams({ login_hint: 'synthetic-pantry-1@example.test', ...(returnTo ? { returnTo } : {}) })
     const response = await context.request.get(`${h.origin}/signin?${query}`, { maxRedirects: 0 })
