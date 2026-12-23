@@ -1,4 +1,4 @@
-Pantry's move-in kits bring your books across from QuickBooks Online or Xero at a cutover date: the chart of accounts, customers and vendors, an accountant-approved trial balance, the open invoices and unpaid bills behind it, and a read-only history. From Xero, the files attached to those open invoices and bills come too. Zoho Books is not supported yet.
+Pantry's move-in kits bring your books across from QuickBooks Online or Xero at a cutover date: the chart of accounts, customers and vendors, an accountant-approved trial balance, the open invoices and unpaid bills behind it, and a read-only history. From Xero, the files attached to those open invoices and bills come too. Zoho Books and FreshBooks have no kit of their own yet; [From FreshBooks](#from-freshbooks) says how to bring those books in as tables.
 
 Open **Move in from QuickBooks or Xero** under **More** and choose your old system.
 
@@ -22,15 +22,17 @@ Use one file per list, with unique, nonempty headers in the first row. Download 
 | Vendors | `externalId`, `name`, `email`, `termsDays` |
 | Items | `externalId`, `name`, `kind`, `sku`, `description`, `rate`, `account`, `taxDecision`, `taxCode` |
 | Chart of accounts | `externalId`, `name`, `code`, `type`, `subtype`, `description` |
-| Open invoices | `externalId`, `number`, `party`, `date`, `due`, `open`, `original`, `account`, `taxDecision` |
-| Open bills | `externalId`, `number`, `party`, `date`, `due`, `open`, `original`, `account`, `taxDecision` |
+| Open invoices | `externalId`, `number`, `party`, `date`, `due`, `open`, `original`, `account`, `taxDecision`, `currency`, `foreignOpen`, `rate`, `rateSource` |
+| Open bills | `externalId`, `number`, `party`, `date`, `due`, `open`, `original`, `account`, `taxDecision`, `currency`, `foreignOpen`, `rate`, `rateSource` |
 | Opening trial balance | `account`, `debit`, `credit`, `className`, `locationName`, `projectName` |
 
 Headers may use your own names. Open **Map … columns**, select a header for each field, then **Save … mapping**. Each list keeps its own editable mapping. Preview also saves the selected mappings. Optional fields may stay unmapped; a header cannot supply two fields. If a later file removes a saved header, map that field again.
 
 Name each chart account, give it a code and choose `asset`, `liability`, `equity`, `income` or `expense`. Its role (`subtype`) is `other`, `bank`, `receivable`, `payable`, `tax` or `retained`. Account references can use a name or code. Items use `service` or `non-inventory`, an income account and a rate; choose `taxable` or `non-taxable` explicitly. A taxable item can name an active Pantry tax-code ID.
 
-Open items name a customer or vendor and the appropriate receivable or payable account. Their positive open amount cannot exceed the original amount. Choose `included` for tax already included in that opening amount, or `non-taxable`; Pantry does not charge the tax again. Write dates as `YYYY-MM-DD`. Books in US or Canadian dollars also read `MM/DD/YYYY`; other books refuse a date with slashes, because it can be read two ways. Amounts have at most two decimal places.
+Open items name a customer or vendor and the appropriate receivable or payable account. Their open amount cannot exceed the original amount. In the open invoices, an amount below zero is money the customer paid ahead or a credit they have not used. Choose `included` for tax already included in that opening amount, or `non-taxable`; Pantry does not charge the tax again. Write dates as `YYYY-MM-DD`. Books in US or Canadian dollars also read `MM/DD/YYYY`; other books refuse a date with slashes, because it can be read two ways. Amounts have at most two decimal places.
+
+For an item in another currency, `open` and `original` stay in the book currency. `currency` is its three-letter code, `foreignOpen` what is left in that currency, `rate` the book currency for one unit of it on the cutover date, and `rateSource` where the rate comes from. Leave the four columns empty for the others.
 
 Opening dimension columns are optional unless the account requires them. Enable the dimensions and create their active values in Pantry first. Separate rows can give one account different class/location/project amounts; bank and control tie-outs still use that account's combined opening.
 
@@ -55,6 +57,20 @@ Someone with the post grant can **Undo import** before acceptance. Undo restores
 The owner, or someone with the post grant other than the importer, chooses **Accountant sign-off** after pending work finishes. Pantry rechecks the tie-outs, records approval and posts the opening. Undo and spreadsheet re-import are then refused; use normal accounting corrections.
 
 Spreadsheets do not bring provider history or original attachments. Upload supporting files in **Documents**, and keep the old system's archive through the first accepted close. Generic XLSX support does not establish a real QuickBooks, Xero, FreshBooks or other provider migration, or support for its attachment ZIP.
+
+## From FreshBooks
+
+Pantry has no kit that reads FreshBooks files as they are. Use the **Spreadsheet** tab, or let a signed agent write the tables from your exports. Choose the last day of a month as the cutover date and export, for that day and in every currency you use: **Invoice Details**, **Accounts Aging**, **Credit Balance** and **Trial Balance**. Export your clients, bills and chart of accounts too.
+
+Check these before the preview:
+
+- **Currencies.** The reports show one currency at a time and hold no exchange rate. Add up the trial balances in your book currency with your accountant, and ask them for the rate of each open item in another currency.
+- **What is still open.** Invoice Details shows when an invoice was paid in full, not how much is left of one paid in part. Take the open amount from Accounts Aging or from the invoice.
+- **Money paid ahead.** Prepayments and unused credits belong in the open invoices, below zero.
+- **Clients listed twice.** Archived clients are in the list too. Bring each customer once.
+- **Unbilled time, projects, recurring invoices and retainers** do not come along. Bill the time in FreshBooks before the switch or keep the time report, and turn recurring invoices and reminders off there.
+
+Save the reports, the invoices as PDF and the attachments before the subscription ends. Unbilled hours, old invoices and receipts can only be read there.
 
 ## From QuickBooks Online: seven reports
 
