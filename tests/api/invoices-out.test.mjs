@@ -468,12 +468,14 @@ test('PAY-001 customers pay by card or ACH from the invoice link through the bus
   const before = (await h.send(cardPage)).value
   assert.doesNotMatch(before, /Pay by card/, 'no online payment before Stripe is connected')
   assert.match(before, /How to pay/); assert.doesNotMatch(before, /Stripe/, 'the customer is not told how the business is set up')
+  assert.match(h.mail.at(-1).text, /View the invoice: http/, 'the mail promises no online payment either')
 
   await h.command('stripe.connect', { secretKey: 'synthetic-pantry-1000' }, h.owner, 400)
   const settings = (await h.command('stripe.connect', { secretKey: KEY })).connected
   assert.deepEqual([settings.account, settings.keyHint, settings.livemode, settings.webhook], ['Juniper Lane Design', '…1001', false, false])
   const page = await h.send(cardPage)
   assert.match(page.value, /Pay by card/); assert.match(page.value, /Pay by bank account \(ACH\)/)
+  await h.command('invoice.send', { id: card.id }); assert.match(h.mail.at(-1).text, /View the invoice and pay: http/)
 
   // Card: the customer goes to Stripe Checkout and comes back paid.
   const pay = await h.send(cardPage + '/pay', undefined, { headers: { 'content-type': 'application/x-www-form-urlencoded' }, raw: 'method=card' })
