@@ -4,6 +4,7 @@ import { booksCurrent } from '../dashboard'
 import { all } from '../db'
 import { figureDetail } from '../drilldown'
 import { openBalance } from '../invoices'
+import { movedInCash } from '../moved-in-cash'
 import { requireEntity, savedZone } from '../settings'
 import { businessDay } from '../time-zone'
 import { findIssues, RECORDED } from '../questions/checks'
@@ -113,7 +114,9 @@ export const investigationTools = [
       if (granted.includes(scopes['bank-line'])) for (const line of r.bank) links.push(link('bank-line', line.id))
       return { date: r.date, amount: r.amount, account: r.account.code, links }
     })
+    const movedIn = b.report === 'profit-and-loss' && b.basis === 'cash' ? await movedInCash(db, b.from, b.to) : null
     return { result: { figure: detail.figure, total: detail.total, ties: detail.ties, currency: entity.book_currency,
+      ...(movedIn ? { movedInPayments: { ...movedIn, next: 'Money in these dates for invoices and bills moved in open. This figure leaves it out, because their income and costs are in the opening balances. Say so wherever you give a cash profit.' } } : {}),
       ...(b.report === 'profit-and-loss' ? await notCoveredNotice(db, b.from, b.to) : {}), rows,
       ...missingGrants(granted, ['journal', 'bank-line', 'invoice', 'payment', 'refund', 'fee']) }, count: rows.length }
   }),
