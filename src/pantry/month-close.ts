@@ -35,7 +35,7 @@ export async function prepareMonthClose(db: D1Database, actor: Agent, period: st
   for (const s of await all(db, 'SELECT id FROM pt_statements WHERE end_date <= ? ORDER BY end_date, id', end)) {
     const r = await reconciliationState(db, s.id)
     if (r.completed) { reconciliations.push({ statementId: s.id, status: 'done', evidence: `/app/bank?statement=${s.id}` }); continue }
-    const periodLocked = await one(db, "SELECT id FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date", r.statement.end_date)
+    const periodLocked = await one(db, 'SELECT id FROM pt_locked_days WHERE ? BETWEEN start_date AND end_date', r.statement.end_date)
     // Only a unique equal posting on the same date is mechanical. Ambiguous
     // candidates and absent source evidence stay unresolved; no account is guessed.
     for (const line of r.lines.filter((l: Data) => !l.match_id && !l.removed_at && !l.excluded_at)) {

@@ -43,7 +43,7 @@ const correctOpening: Command = { need: 'record', async run(c, b) {
   const revision = uid(), reason = text(b.reason, 'Reason for correction', 500)
   await run(c.db, [authority(c.actor, 'record'),
     guard('NOT EXISTS (SELECT 1 FROM pt_reconciliations WHERE bank_account_id = ?)', bank.id),
-    guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND (? BETWEEN start_date AND end_date OR ? BETWEEN start_date AND end_date))", bank.opening_date, openingDate),
+    guard('NOT EXISTS (SELECT 1 FROM pt_locked_days WHERE ? BETWEEN start_date AND end_date OR ? BETWEEN start_date AND end_date)', bank.opening_date, openingDate),
     guard('NOT EXISTS (SELECT 1 FROM pt_statements WHERE bank_account_id = ? AND start_date <= ?)', bank.id, openingDate),
     q('UPDATE pt_bank_accounts SET opening_date = ?, opening_cents = ?, revision = ? WHERE id = ? AND revision = ?', openingDate, opening, revision, bank.id, b.revision), changed(),
     audit(who(c.actor), 'bank-account.correct-opening', 'bank-account', bank.id, { before: { date: bank.opening_date, balance: bank.opening_cents }, after: { date: openingDate, balance: opening }, reason })])
@@ -109,11 +109,11 @@ const importStatement: Command = { need: 'record', async run(c, b) {
   }
   const added = fresh.filter(l => !l.feedLineId), fromFeed = fresh.length - added.length
   const id = uid(), doc = await documentInsert(c, { name, mediaType: format === 'ofx' ? 'application/x-ofx' : 'text/csv', bytes: new TextEncoder().encode(content), linkedKind: 'statement', linkedId: id })
-  if (c.actor.kind === 'agent') requireThat(!await one(c.db, "SELECT 1 FROM pt_periods WHERE status='locked' AND start_date<=? AND end_date>=?", end, start), 'The statement reaches into a locked month', 409)
+  if (c.actor.kind === 'agent') requireThat(!await one(c.db, 'SELECT 1 FROM pt_locked_days WHERE start_date<=? AND end_date>=?', end, start), 'The statement reaches into a locked month', 409)
   const statements: Sql[] = [authority(c.actor, 'record'),
     // A native late download keeps unmatched evidence for review. A signed
     // import must stay entirely within open periods.
-    ...(c.actor.kind === 'agent' ? [guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status='locked' AND start_date<=? AND end_date>=?)", end, start)] : []),
+    ...(c.actor.kind === 'agent' ? [guard('NOT EXISTS (SELECT 1 FROM pt_locked_days WHERE start_date<=? AND end_date>=?)', end, start)] : []),
     ...doc.statements,
     q('INSERT INTO pt_statements (id, bank_account_id, format, source_name, source_sha256, start_date, end_date, opening_cents, closing_cents, line_count, duplicate_count, document_id, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, bank.id, format, name, hash, start, end, opening, closing, added.length, keyed.length - added.length, doc.id, c.actor.email, now()),
@@ -143,7 +143,7 @@ const correctBalances: Command = { need: 'record', async run(c, b) {
   const opening = cents(b.opening, 'Opening balance', { signed: true, zero: true }), closing = cents(b.closing, 'Closing balance', { signed: true, zero: true })
   const reason = text(b.reason, 'Reason', 300)
   await run(c.db, [authority(c.actor, 'record'), guard('NOT EXISTS (SELECT 1 FROM pt_reconciliations WHERE statement_id = ?)', st.id),
-    guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status='locked' AND start_date<=? AND end_date>=?)", st.end_date, st.start_date),
+    guard('NOT EXISTS (SELECT 1 FROM pt_locked_days WHERE start_date<=? AND end_date>=?)', st.end_date, st.start_date),
     q('UPDATE pt_statements SET opening_cents = ?, closing_cents = ? WHERE id = ?', opening, closing, st.id),
     audit(who(c.actor), 'statement.correct-balances', 'statement', st.id, { from: { opening: st.opening_cents, closing: st.closing_cents }, to: { opening, closing }, reason })])
   return (await one(c.db, 'SELECT * FROM pt_statements WHERE id = ?', st.id))!

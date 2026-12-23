@@ -42,7 +42,11 @@ export function closingTools(dispatch: Dispatch) {
       const otherCurrencies = abroad.open ? { otherCurrencies: { ...abroad, ...(abroad.notRevalued && s.status !== 'locked' ? { next: 'Bills or sales in another currency are open at month end at their old rates. Once the month’s statements are matched and their payments recorded, revalue each currency with pantry.currency.revalue, before the lock.' } : {}) } } : {}
       const openBefore = s.openBefore.length ? { openBefore: { months: s.openBefore.slice(0, 24), count: s.openBefore.length,
         next: 'Entries dated in these months are still taken, and move the balances this month starts from. Prepare and lock each of them too, the oldest first.' } } : {}
-      return { result: { status: s.status, ready: s.ready, stops, checks, tasks, ...openBefore, ...otherCurrencies, ...await notCoveredNotice(db, s.start, s.end), ...missingGrants(scopes, stopReads(stops, checks)) }, count: checks.length + tasks.length + citations + stopCount(stops) }
+      // Named, never moved: the owner and accountant decide whether an entry there belongs in the opening balances.
+      const early = s.beforeStart.length ? { beforeStart: { count: s.beforeStart.length,
+        entries: s.beforeStart.slice(0, 24).map(({ id, number, date, memo, after_lock }: Data) => ({ id, number, date, ...(scopes.includes('journals:read') ? { memo } : {}), ...(after_lock ? { postedAfterLock: true } : {}) })),
+        next: 'These entries are dated before the books start, so they are part of the balances the first month starts from. One posted after the lock changed the balances of every month locked by then. Name them to the owner. To take one out, the first month must be open: pantry.journal.reverse on the same date, then record it on a day from the books start on.' } } : {}
+      return { result: { status: s.status, ready: s.ready, stops, checks, tasks, ...openBefore, ...early, ...otherCurrencies, ...await notCoveredNotice(db, s.start, s.end), ...missingGrants(scopes, stopReads(stops, checks)) }, count: checks.length + tasks.length + citations + stopCount(stops) }
     }),
     writeTool(dispatch, {
       name: 'close.prepare', scope: 'close:prepare', clause: 'PAN-13', title: 'Prepare a month checklist',

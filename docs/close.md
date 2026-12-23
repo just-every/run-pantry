@@ -54,7 +54,9 @@ When every check has passed and every task is done, someone with the lock grant 
 
 A lock covers its own month only. An entry dated in an earlier month that is still open changes the balances the locked month starts from. **Close** names the earlier months that are open, and an agent reads them in `openBefore`. After a move, the first of them is the month of your cutover date, which holds only the opening balances: once your accountant has signed them off, prepare its checklist and lock it like any other month.
 
-No lock covers a date before your books start. An entry dated there still posts and changes the opening balances, and with them every locked month. Date something there only to correct the opening balances themselves. An agent that posts one with `pantry.journal.record` reads this in the answer.
+A date before your books start counts in their first month. Once that month is locked, nothing dated earlier is taken either, however it is entered. Sign off the opening balances of a move first: a draft dated before your books start keeps the first month from locking. While the first month is open, date something there only to correct the opening balances themselves. An agent that posts one with `pantry.journal.record` reads in the answer what it changes.
+
+An entry already dated before your books start stays where it is, and Pantry never moves it. **Close** names each one on the first month, apart from the opening balances of a move, and also on a locked month whose balances it changed after the lock. An agent reads them in `beforeStart`. Ask your accountant whether they belong there. To take one out, reopen the first month, reverse the entry on its own date and record it on a day your books cover.
 
 ## Reopen a month
 

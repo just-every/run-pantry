@@ -15,7 +15,7 @@ export async function firstDay(db: D1Database, booksStart: string): Promise<stri
 
 export async function books(db: D1Database) {
   const [entity, closed, incomeAccounts, bankAccounts, badDebtAccounts, codes] = await Promise.all([requireEntity(db),
-    all(db, "SELECT id,start_date,end_date FROM pt_periods WHERE status='locked' ORDER BY start_date"), all(db, ordinary('income')),
+    all(db, 'SELECT id,start_date,end_date FROM pt_locked_days ORDER BY end_date'), all(db, ordinary('income')),
     all(db, `SELECT b.id,a.code,b.name,b.account_id IN (${clearingLedgers}) AS clearing FROM pt_bank_accounts b JOIN pt_accounts a ON a.id=b.account_id WHERE a.active=1 AND a.type='asset' ORDER BY a.code,b.name`),
     all(db, ordinary('expense')), all(db, 'SELECT * FROM pt_tax_codes WHERE active=1 ORDER BY name')])
   return { currency: entity.book_currency as string, booksStart: await firstDay(db, entity.books_start), closed, codes,

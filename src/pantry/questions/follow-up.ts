@@ -14,7 +14,7 @@ const UNANSWERED_BANK_QUESTION = `status = 'open' AND subject_kind = 'bank-line'
   AND EXISTS (SELECT 1 FROM pt_bank_lines l WHERE l.id = pt_questions.subject_id
     AND l.removed_at IS NULL AND l.excluded_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = l.id AND m.active = 1)
-    AND NOT EXISTS (SELECT 1 FROM pt_periods p WHERE p.status = 'locked' AND l.posted_date BETWEEN p.start_date AND p.end_date)
+    AND NOT EXISTS (SELECT 1 FROM pt_locked_days p WHERE l.posted_date BETWEEN p.start_date AND p.end_date)
     AND (pt_questions.kind = 'unmatched-deposit' OR (pt_questions.kind = 'unfiled'
       AND EXISTS (SELECT 1 FROM pt_transfer_halves h WHERE h.bank_line_id = l.id AND h.status IN ('pending', 'exception')))))`
 

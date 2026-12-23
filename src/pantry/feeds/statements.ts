@@ -61,7 +61,7 @@ const create: Command = { need: 'record', async run(c, b) {
   const doc = await documentStatements(c.actor.email, { name, bytes, mediaType, linkedKind: 'statement', linkedId: id })
   const unchanged = guard(`NOT EXISTS (SELECT 1 FROM pt_statements WHERE bank_account_id = ? AND start_date <= ? AND end_date >= ?)`, bank.id, end, start)
   await run(c.db, [authority(c.actor, 'record'), unchanged,
-    guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND start_date <= ? AND end_date >= ?)", end, start),
+    guard('NOT EXISTS (SELECT 1 FROM pt_locked_days WHERE start_date <= ? AND end_date >= ?)', end, start),
     guard('EXISTS (SELECT 1 FROM pt_feed_accounts f JOIN pt_feed_items i ON i.id = f.item_id WHERE f.id = ? AND f.bank_account_id = ? AND i.status <> ?)', account.id, bank.id, 'disconnected'),
     ...doc.statements,
     // format remains the original schema's CSV/OFX parser family; source_kind

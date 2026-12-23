@@ -39,7 +39,7 @@ export const feedAccountIdle = (id: string) => guard(`EXISTS (SELECT 1 FROM pt_f
 const normalized = (value: string) => value.normalize('NFKC').toLocaleUpperCase('en-US').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const eligible = (line: string) => `${line}.posted_date >= (SELECT books_start FROM pt_entity WHERE id = 1)
   AND ${line}.posted_date > (SELECT opening_date FROM pt_bank_accounts WHERE id = ${line}.bank_account_id)
-  AND NOT EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND ${line}.posted_date BETWEEN start_date AND end_date)`
+  AND NOT EXISTS (SELECT 1 FROM pt_locked_days WHERE ${line}.posted_date BETWEEN start_date AND end_date)`
 
 function hold(a: Data, t: PlaidTransaction, stamp: string, state: string, reason: string, candidates: Data[]): Sql[] {
   const details = transactionDetails(t), snapshot = JSON.stringify(details)
@@ -59,7 +59,7 @@ export async function historyIndex(db: D1Database, itemId: string) {
   const [lines, history, locked] = await Promise.all([
     all(db, `SELECT l.* FROM pt_bank_lines l JOIN pt_feed_accounts f ON f.bank_account_id = l.bank_account_id WHERE f.item_id = ?`, itemId),
     all(db, 'SELECT h.* FROM pt_feed_history h JOIN pt_feed_accounts f ON f.id = h.feed_account_id WHERE f.item_id = ?', itemId),
-    all(db, "SELECT start_date, end_date FROM pt_periods WHERE status = 'locked'"),
+    all(db, 'SELECT start_date, end_date FROM pt_locked_days'),
   ])
   return { lines, history: new Map(history.map(h => [h.feed_txn_id, h])), providerIds: new Set(lines.map(l => l.feed_txn_id).filter(Boolean)), locked }
 }

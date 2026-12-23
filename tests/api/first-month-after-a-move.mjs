@@ -207,8 +207,15 @@ export async function firstMonthAfterAMove(t, timeZone) {
   assert.equal((await read('close.inspect', { period: kept })).openBefore, undefined)
   assert.deepEqual(await state(), settled)
 
-  // No lock covers a day before the books start. An entry there says that it moves the locked months.
+  // A day before the books start counts in the first month, so its lock covers it too, and nothing moves.
   const { results: spare } = await h.db.prepare("SELECT id FROM pt_accounts WHERE type = 'expense' AND active = 1 ORDER BY code LIMIT 2").all()
   const early = { date: `${Number(first.slice(0, 4)) - 1}-06-15`, memo: 'Put to an old date', lines: [{ accountId: spare[0].id, debit: '1' }, { accountId: spare[1].id, credit: '1' }] }
-  assert.match((await write('journal.record', early)).beforeBooksStart, /opening balances.*locked months.*pantry\.journal\.reverse/)
+  assert.equal((await refused('journal.record', early)).code, 'period_locked')
+  assert.deepEqual(await state(), settled)
+  // While the first month is open an entry may still go there. The answer says what it does, and both closes name it.
+  await command('period.request-reopen', { period: first, reason: 'Correct the opening balances' })
+  await command('period.decide-reopen', { id: (await view('close/' + first)).requests[0].id, decision: 'approve' })
+  const put = await write('journal.record', early)
+  assert.match(put.beforeBooksStart, /opening balances.*the locked month.*pantry\.journal\.reverse/)
+  for (const [period, afterLock] of [[first, undefined], [kept, true]]) assert.deepEqual((await read('close.inspect', { period })).beforeStart.entries.map(e => [e.id, e.postedAfterLock]), [[put.id, afterLock]])
 }

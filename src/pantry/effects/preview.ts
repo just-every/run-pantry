@@ -29,7 +29,7 @@ export async function previewEffects(db: D1Database, identity: Data, plan: Effec
     affectedLocks(db, projected, earliest, figures), affectedIssues(db, projected, earliest, figures),
   ])
   for (const lockDate of plan.lockDates ?? []) {
-    for (const lock of await all(db, "SELECT id, start_date, end_date, locked_by, locked_at, revision FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date", lockDate)) {
+    for (const lock of await all(db, 'SELECT id, month_start AS start_date, end_date, locked_by, locked_at, revision FROM pt_locked_days d WHERE ? BETWEEN d.start_date AND d.end_date', lockDate)) {
       if (!locks.some(l => l.id === lock.id)) locks.push({ ...lock, reopenRequest: (await one(db, "SELECT id FROM pt_reopen_requests WHERE period = ? AND status = 'pending'", lock.id))?.id ?? null })
     }
   }

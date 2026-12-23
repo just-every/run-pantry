@@ -68,7 +68,7 @@ const freeLine = (l: Data) => guard(`EXISTS (SELECT 1 FROM pt_bank_lines WHERE i
 /** Pending halves are work, even when no provider is configured or connected now. */
 export async function transferState(db: D1Database) {
   return all(db, `SELECT h.*, b.name AS expected_account, l.posted_date, l.description, l.amount_cents, l.bank_account_id,
-    CASE WHEN h.status IN ('pending', 'exception') AND EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND l.posted_date BETWEEN start_date AND end_date) THEN 'Reopen the locked period before pairing' ELSE NULL END AS blocked,
+    CASE WHEN h.status IN ('pending', 'exception') AND EXISTS (SELECT 1 FROM pt_locked_days WHERE l.posted_date BETWEEN start_date AND end_date) THEN 'Reopen the locked period before pairing' ELSE NULL END AS blocked,
     p.status AS pair_status, p.journal_id, p.created_entry
     FROM pt_transfer_halves h JOIN pt_bank_lines l ON l.id = h.bank_line_id LEFT JOIN pt_bank_accounts b ON b.id = h.expected_bank_account_id
     LEFT JOIN pt_transfer_pairs p ON p.id = h.pair_id WHERE l.removed_at IS NULL AND l.excluded_at IS NULL
@@ -150,7 +150,7 @@ export async function pairTransfers(identified: Data[], join: (out: Data, into: 
 export async function matchTransfers(db: D1Database) {
   const banks = await all(db, `SELECT b.* FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.active = 1`)
   const lines = await all(db, `SELECT l.*, mb.match_id, h.expected_bank_account_id, h.basis, h.status AS transfer_status,
-    EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND l.posted_date BETWEEN start_date AND end_date) AS locked,
+    EXISTS (SELECT 1 FROM pt_locked_days WHERE l.posted_date BETWEEN start_date AND end_date) AS locked,
     EXISTS (SELECT 1 FROM pt_reconciliations r JOIN pt_statements s ON s.id = r.statement_id WHERE r.bank_account_id = l.bank_account_id AND l.posted_date BETWEEN s.start_date AND s.end_date) AS reconciled
     FROM pt_bank_lines l LEFT JOIN pt_transfer_halves h ON h.bank_line_id = l.id
     LEFT JOIN pt_match_bank_lines mb ON mb.bank_line_id = l.id AND mb.active = 1

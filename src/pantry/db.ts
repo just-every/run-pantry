@@ -163,10 +163,17 @@ export const approval = (actor: AuditActor, subjectKind: string, subjectId: stri
   q('INSERT INTO pt_approvals (id, subject_kind, subject_id, subject_revision, action, decision, actor_email, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     uid(), subjectKind, subjectId, subjectRevision, action, decision, actor.email, note, now())
 
-/** Writes may not land in a locked period; the triggers repeat this for postings. */
-export const periodOpen = (day: string) => guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date)", day)
+/** Writes may not land in a locked period; the triggers repeat this for postings.
+ * The view pt_locked_days says which days those are: a day before the books start counts in their first month. */
+export const periodOpen = (day: string) => guard('NOT EXISTS (SELECT 1 FROM pt_locked_days WHERE ? BETWEEN start_date AND end_date)', day)
+
+/** Why a day takes nothing more, or null. */
+export async function lockedOn(db: D1Database, day: string) {
+  const locked = await one(db, 'SELECT id, month_start FROM pt_locked_days WHERE ? BETWEEN start_date AND end_date ORDER BY start_date DESC LIMIT 1', day)
+  return locked && `${longDay(day)} is ${day < locked.month_start ? 'before the books start and counts in their first month,' : 'in'} ${monthName(locked.id)}, which is locked`
+}
 
 export async function assertOpen(db: D1Database, day: string) {
-  const locked = await one(db, "SELECT id FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date", day)
-  if (locked) throw new Fault(409, `${longDay(day)} is in ${monthName(locked.id)}, which is locked; ask for the period to be reopened first`)
+  const locked = await lockedOn(db, day)
+  if (locked) throw new Fault(409, `${locked}; ask for the period to be reopened first`)
 }

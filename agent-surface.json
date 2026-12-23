@@ -541,7 +541,7 @@
         "currency": "USD",
         "fiscalYearStart": 1,
         "taxMethod": "cash",
-        "booksStart": "2024-01-01"
+        "booksStart": "2023-12-01"
       },
       "expect": [
         {"class": "standard", "facts": {"measure": 1}},

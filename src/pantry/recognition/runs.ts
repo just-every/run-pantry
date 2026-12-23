@@ -44,7 +44,7 @@ export async function generateRecognition(db: D1Database, s: Schedule, p: Instal
   let origin: Data | null = null
   let lines
   try {
-    const locked = await one(db, "SELECT id FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date", day)
+    const locked = await one(db, 'SELECT id FROM pt_locked_days WHERE ? BETWEEN start_date AND end_date', day)
     requireThat(!locked, `${day} is in locked period ${locked?.id}; reopen it before retrying`, 409)
     requireThat(s.approved_revision === s.revision && s.approved_snapshot === snapshot(s), 'Approve this exact schedule revision before posting', 409)
     const approver = standingAuthority(s.approved_by ?? '', 'journal', [], [s.balance_account_id, s.recognition_account_id])

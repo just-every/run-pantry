@@ -135,7 +135,7 @@ const OPEN_LINES = `SELECT l.* FROM pt_bank_lines l WHERE l.removed_at IS NULL A
 
 /** Why a rule may not file this line now, or null. */
 async function blocked(db: D1Database, line: Data) {
-  const locked = await one(db, "SELECT id FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date", line.posted_date)
+  const locked = await one(db, 'SELECT id FROM pt_locked_days WHERE ? BETWEEN start_date AND end_date', line.posted_date)
   if (locked) return `${locked.id} is locked`
   const rec = await one(db, 'SELECT s.end_date FROM pt_reconciliations r JOIN pt_statements s ON s.id = r.statement_id WHERE r.bank_account_id = ? AND ? BETWEEN s.start_date AND s.end_date', line.bank_account_id, line.posted_date)
   return rec ? `inside a reconciled statement (ending ${rec.end_date})` : null

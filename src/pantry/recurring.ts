@@ -8,8 +8,8 @@ import { withinLimit } from './issuing-limits'
 // (template, date) key, so nothing is created twice.
 import type { Bindings } from '../auth.server'
 import { authority, pantry, who } from './access'
-import { addDays, date, Fault, longDay, monthName, now, optionalText, requireThat, text, uid, type Data } from './core'
-import { all, approval, audit, changed, guard, one, periodOpen, q, run, type Sql } from './db'
+import { addDays, date, Fault, now, optionalText, requireThat, text, uid, type Data } from './core'
+import { all, approval, audit, changed, guard, lockedOn, one, periodOpen, q, run, type Sql } from './db'
 import { contact } from './contacts'
 import { documentSelectionStatements } from './invoice-documents'
 import { dimensionTags } from './dimensions'
@@ -158,8 +158,8 @@ async function runOccurrence(env: Bindings, db: D1Database, t: Data) {
     const customer = await contact(db, t.customer_id, 'customer')
     p = await parseInvoice(db, { customerId: customer.id, issueDate: occ, dueDate: addDays(occ, t.terms_days), lines: amounts.lines, memo: t.memo, discounts: t.discounts, deposit: t.deposit, earlyPayment: t.early_terms })
   } catch (error) { if (error instanceof Fault) return fail(error.message); throw error }
-  const locked = await one(db, "SELECT id FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date", occ)
-  if (locked) return fail(`${longDay(occ)} is in ${monthName(locked.id)}, which is locked`)
+  const locked = await lockedOn(db, occ)
+  if (locked) return fail(locked)
   const approver = standingAuthority(approvedBy ?? '', 'invoice', p.deposit ? [p.deposit.bankAccountId] : [])
   const approverPosts = approvedBy && await one(db, `SELECT 1 AS ok WHERE ${approver.sql}`, ...approver.params)
   const sameAmounts = p.total === amounts.total_cents && p.tax === amounts.tax_cents && amountSnapshot(p) === amounts.amount_snapshot

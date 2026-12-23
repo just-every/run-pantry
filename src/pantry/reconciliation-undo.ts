@@ -19,7 +19,7 @@ export async function reconciliationUndoPreview(db: D1Database, statementId: str
   const reconciliations = await all(db, `SELECT r.*, s.start_date, s.source_name, s.document_id FROM pt_reconciliations r
     JOIN pt_statements s ON s.id = r.statement_id WHERE r.bank_account_id = ? AND r.end_date >= ?
     ORDER BY r.end_date DESC, r.completed_at DESC, r.id DESC`, target.bank_account_id, target.end_date)
-  const locked = await all(db, `SELECT DISTINCT p.id FROM pt_periods p WHERE p.status = 'locked' AND EXISTS (
+  const locked = await all(db, `SELECT DISTINCT p.id FROM pt_locked_days p WHERE EXISTS (
     SELECT 1 FROM pt_reconciliations r JOIN pt_statements s ON s.id = r.statement_id
     WHERE r.bank_account_id = ? AND r.end_date >= ? AND p.start_date <= s.end_date AND p.end_date >= s.start_date) ORDER BY p.id`, target.bank_account_id, target.end_date)
   return { reconciliations, locked }
@@ -43,8 +43,8 @@ const undo: Command = { need: 'reopen', async run(c, b) {
   await run(c.db, [authority(c.actor, 'reopen'),
     guard('(SELECT COUNT(*) FROM pt_reconciliations WHERE bank_account_id = ? AND end_date >= ?) = ?', first.bank_account_id, target.end_date, ids.length),
     ...ids.map(rid => guard('EXISTS (SELECT 1 FROM pt_reconciliations WHERE id = ? AND bank_account_id = ? AND end_date >= ?)', rid, first.bank_account_id, target.end_date)),
-    guard(`NOT EXISTS (SELECT 1 FROM pt_periods p JOIN pt_statements s ON p.start_date <= s.end_date AND p.end_date >= s.start_date
-      JOIN pt_reconciliations r ON r.statement_id = s.id WHERE p.status = 'locked' AND r.bank_account_id = ? AND r.end_date >= ?)`, first.bank_account_id, target.end_date),
+    guard(`NOT EXISTS (SELECT 1 FROM pt_locked_days p JOIN pt_statements s ON p.start_date <= s.end_date AND p.end_date >= s.start_date
+      JOIN pt_reconciliations r ON r.statement_id = s.id WHERE r.bank_account_id = ? AND r.end_date >= ?)`, first.bank_account_id, target.end_date),
     q('INSERT INTO pt_reconciliation_undos (id, bank_account_id, target_statement_id, reason, undone_by, undone_at) VALUES (?, ?, ?, ?, ?, ?)', id, first.bank_account_id, statementId, reason, c.actor.email, stamp),
     ...preview.reconciliations.flatMap((r, sequence) => [
       q('INSERT INTO pt_voided_reconciliations (id, undo_id, sequence, bank_account_id, statement_id, end_date, snapshot) VALUES (?, ?, ?, ?, ?, ?, ?)', r.id, id, sequence, r.bank_account_id, r.statement_id, r.end_date, JSON.stringify(snapshots[sequence])),

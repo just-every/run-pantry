@@ -100,6 +100,7 @@ const nextSteps: NextStep[] = [
   [/^The fee is as large/, 'fee is only the part the bank kept, in the book currency.'],
   [/payments or vendor credits allocated/, 'Reverse the bill’s payments first, then the bill on or after those dates.'],
   [/^That record already exists/, 'A record with this name, code or reference already exists. Use that record. Do not add another.'],
+  [/is before the books start and counts in their first month/, 'This date is before the books start and counts in their first month, which is locked. If the day is wrong, use one in an open month. If it belongs in the opening balances, ask the accountant to have the first month reopened.'],
   [/^This contact is inactive|(Customer|Vendor) is inactive/, 'Ask the owner to reactivate this contact.'],
 ]
 

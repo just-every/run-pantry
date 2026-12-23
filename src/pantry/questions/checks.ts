@@ -321,7 +321,7 @@ async function balances(c: Ctx): Promise<Issue[]> {
 
 /** Everything that doesn't add up today, oldest first. Records in a locked month are left alone. */
 export async function findIssues(db: D1Database, settings: Settings, today: string): Promise<Issue[]> {
-  const locked = await all(db, "SELECT * FROM pt_periods WHERE status = 'locked'")
+  const locked = await all(db, 'SELECT * FROM pt_locked_days')
   const lines = (await all(db, `${OPEN_LINES} ORDER BY l.posted_date, l.id`)).filter(l => !locked.some(p => l.posted_date >= p.start_date && l.posted_date <= p.end_date))
   const c: Ctx = {
     db, today, settings, locked, net: new NetIncome(db), books: await recordedEntries(db, lines),

@@ -70,8 +70,8 @@ async function review(c: Context, b: Data) {
 export const revaluationCommands: Record<string, Command> = {
   'currency.revaluation-review': { need: 'read', async run(c, b) {
     const { preview, revision, actor, difference } = await review(c, b)
-    const locked = await all<{ id: string }>(c.db, `SELECT id FROM pt_periods WHERE status = 'locked'
-      AND (? BETWEEN start_date AND end_date OR ? BETWEEN start_date AND end_date) ORDER BY id`, preview.date, preview.reversalDate)
+    const locked = await all<{ id: string }>(c.db, `SELECT id FROM pt_locked_days
+      WHERE ? BETWEEN start_date AND end_date OR ? BETWEEN start_date AND end_date ORDER BY id`, preview.date, preview.reversalDate)
     const coding = await dimensionRefusal(c.db, preview.lines.map(line => line.accountId), {})
     const approvalBlock = locked.length ? `Reopen ${locked.map(period => monthName(period.id)).join(' and ')} before posting.`
       : coding ? `${coding}. Select an unrealized exchange account that allows an unassigned posting.`

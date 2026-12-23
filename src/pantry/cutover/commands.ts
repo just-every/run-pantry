@@ -4,7 +4,7 @@
 import { applyD1ImportBatches, createD1ImportJob, planD1Import, rollbackD1Import, undoD1Import, type D1ImportContext } from '../../modules/import-kit/src/d1/index'
 import { authority, authorityCondition, who, type Actor, type Need } from '../access'
 import { now, requireThat, text, uid, Fault, moneyText, type Data } from '../core'
-import { all, approval, audit, changed, guard, one, q, run } from '../db'
+import { all, approval, audit, changed, guard, lockedOn, one, q, run } from '../db'
 import { ageing } from '../reports'
 import { requireEntity } from '../settings'
 import { bundle, checks, keepStops, mapping, mappingVersion, readPackage } from './plan'
@@ -68,6 +68,9 @@ export async function prepare(c: Context, b: Data, admitted = false) {
   const other = await one(c.db, `SELECT id FROM ik_jobs WHERE ${unfinished}${source === spreadsheets ? ' AND namespace <> ?' : ''} LIMIT 1`, ...(source === spreadsheets ? [source.namespace] : []))
   const spreadsheetReady = source === spreadsheets && !other && !await one(c.db, "SELECT 1 FROM pt_journal_entries WHERE source_kind <> 'opening' OR status = 'posted'") && !await one(c.db, "SELECT 1 FROM pt_cutovers WHERE source <> 'spreadsheet' OR cutover_date <> ?", r.cutoverDate)
   const attachments = source === xero ? xeroAvailability(c.env) : null
+  // The opening entry is dated the cutover date, and a locked first month also covers the days before it.
+  const locked = r.listOnly || !r.cutoverDate ? null : await lockedOn(c.db, r.cutoverDate)
+  if (locked) list.push({ key: 'open', title: 'The month of the opening balances is open', ok: false, detail: `${locked}. Ask for the period to be reopened first` })
   return { plan, source, preview: {
     source: source.key, cutoverDate: r.cutoverDate, fingerprint: plan.fingerprint,
     counts: { accounts: by('account'), customers: by('customer'), vendors: by('vendor'), ...(source === spreadsheets ? { items: by('item') } : {}), bankAccounts: by('bank'), trialBalance: { accepted: r.tbRows.length, refused: by('trial-balance').refused }, openInvoices: by('invoice'), unpaidBills: by('bill'), ...some('customerCredits', by('invoice', true)), ...some('vendorCredits', by('bill', true)), ...some('bankItemsToClear', { accepted: uncleared, refused: 0 }), ...some('remindersOff', { accepted: stops, refused: 0 }), historyLines: by('history') },
