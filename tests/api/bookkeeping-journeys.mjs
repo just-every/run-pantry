@@ -20,6 +20,7 @@ import { dollarCardStatements } from './foreign-statement-month.mjs'
 import { printedBalances } from './printed-balances.mjs'
 import { taxCorrections } from './tax-corrections.mjs'
 import { everydayRepeats } from './everyday-repeats.mjs'
+import { hoursOnce } from './hours-once.mjs'
 import { australianQuarter, invoiceSending, irishQuarter, newZealandQuarter } from './vat-quarter.mjs'
 import { claimedByJournal, filedWithJournal, takingsByJournal } from './journal-tax.mjs'
 import { givenByHand } from './given-by-hand.mjs'
@@ -528,6 +529,7 @@ export const bookkeepingJourneys = [
   ['INVOICE-004 / PAN-04 an unsent invoice says it gets no reminders, and a recorded hand-over starts them', givenByHand],
   ['INVOICE-005 / PAN-10 / INVOICE-004 a signed bookkeeper sets up what repeats as drafts, files a late receipt and hears of a reminder first', repeatingDrafts],
   ['PAN-18 / PAN-10 weekly equal payments raise no question, a possible double payment does, and two equal purchases both record once', everydayRepeats],
+  ['INVOICE-007 / PAN-04 hours typed on the Time page are billed once by a signed bookkeeper, and wait again after a void', hoursOnce],
   ['PAN-04 / PAN-12 a card refund, a void and credits after the period lower the tax once on both bases, and no void, paid or stopped invoice is emailed', taxCorrections],
   ['PAN-04 a signed bookkeeper emails each invoice at most once and learns why one was refused', invoiceSending],
   ['PAN-15 a held call of every money kind reaches the owner’s Business in Pantry’s own words, runs once on a yes and tells the agent why on a no', moneyOnToday],

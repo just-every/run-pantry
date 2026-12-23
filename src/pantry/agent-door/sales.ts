@@ -11,6 +11,7 @@ import { prepareInvoice } from '../integrations/postings'
 import { invoice, parseInvoice } from '../invoices'
 import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
 import { deliveredAt, invoiceDelivered, remindersOf } from '../outside-delivery'
+import { billedHours, waitingHours, type WaitingHours } from '../time/invoicing'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { currencyCode, rateInput } from './currency'
 import { documentLines, sum } from './owner-words'
@@ -21,8 +22,8 @@ const saleLines = { type: 'array', minItems: 1, maxItems: 100, items: schema({
 }, ['description', 'rate', 'accountId', 'taxCode']) }
 const taxWords = 'Each line needs an income account and a tax decision: a taxCode ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. With VAT or GST use a code for zero-rated, exempt and reverse-charge sales too, so the period report counts them.'
 
-const issueSale: Command = { need: 'post', async run(c, { foreign, taxes, rounding, terms, written, ...b }) {
-  const prepared = await prepareInvoice(c, { ...b, post: true }, taxes && { charged: taxes, rounding, written }), by = who(c.actor)
+const issueSale: Command = { need: 'post', async run(c, { foreign, taxes, rounding, terms, written, hours, ...b }) {
+  const prepared = await prepareInvoice(c, { ...b, post: true }, { charged: taxes, rounding, written, claims: billedHours(hours ?? []) }), by = who(c.actor)
   await run(c.db, [authority(c.actor, 'post'), ...(terms ? await settlementFence(c.db, [b.creditFor]) : []), ...prepared.statements,
     ...(foreign ? documentCurrency(by, 'invoice', prepared.id, b.customerId, foreign.home, foreign.of) : []),
     ...(terms?.applied ? [settlementEvent(by, { target: b.creditFor, sourceKind: 'credit', source: prepared.id, day: b.issueDate, currency: foreign.of.currency, foreign: terms.applied, home: terms.appliedHome, rate: terms.rate })] : [])])
@@ -36,6 +37,17 @@ async function inBooks(db: D1Database, currency: string, written: Awaited<Return
     quantity: '1', rate: decimal(c.nets[i]), accountId: l.accountId, taxCode: l.taxCode }))
   requireThat(!written.lines.some(l => l.jurisdictions), 'A combined local sales tax rate cannot be charged in another currency', 409)
   return { lines, taxes: c.taxes, rounding: c.taxes.map(() => taxRounding(c.of.rate.value, lines.length)), foreign: { home: c.total, of: c.of } }
+}
+
+const hoursText = (hours: WaitingHours[], home: string) => hours.map(t => `${t.hours} h of ${t.date}, ${t.project}, ${t.service}, listed at ${home} ${decimal(t.rate)} an hour: ${t.id}`)
+
+/** Hours typed into Pantry's Time page wait for an invoice. The agent says which ones its lines bill, so that none is billed twice or forgotten. */
+async function hoursBilled(db: D1Database, customerId: string, ids: string[] | undefined, home: string) {
+  const waiting = await waitingHours(db, customerId), billed = waiting.filter(t => ids?.includes(t.id))
+  if (!ids && waiting.length) throw new ToolRefusal('hours_waiting', 'This customer has hours on Pantry’s Time page that no invoice bills yet.', {
+    next: `Nothing was issued. Waiting: ${hoursText(waiting.slice(0, 50), home).join('; ')}${waiting.length > 50 ? `; and ${waiting.length - 50} more` : ''}. Type the hours this invoice bills as lines of your own, with the rate, currency and tax of this sale, and call again with hoursBilled set to their IDs. The others keep waiting. Set hoursBilled to [] when the lines bill none of them.` })
+  requireThat(billed.length === (ids ?? []).length, 'Some of these hours are not waiting for an invoice of this customer', 409)
+  return { billed, left: waiting.length - billed.length }
 }
 
 const unknownNext = 'It may have arrived. Do not send it again. Ask the owner to check the invoice’s deliveries in Pantry and with the mail provider.'
@@ -60,20 +72,22 @@ export function salesTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       ...sale, receipt: row => ({ ...receipt(row), reminders: row.reminders }), name: 'invoice.issue',
       command: { need: 'post', async run(c, b) { const row = await issueSale.run(c, b); return { ...row, reminders: await remindersOf(c.db, row) } } }, scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
-      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way. For a sale agreed in another currency give currency and the rate of the issue date, with line rates in that currency: total is then the book amount, and the invoice its customer gets shows the other currency. Pantry sends no payment reminders for such an invoice: the company chases it itself.',
+      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way. For a sale agreed in another currency give currency and the rate of the issue date, with line rates in that currency: total is then the book amount, and the invoice its customer gets shows the other currency. Pantry sends no payment reminders for such an invoice: the company chases it itself. Hours waiting on Pantry’s Time page never join by themselves: name the ones your lines bill in hoursBilled.',
       input: schema({ customerId: id, issueDate: day, dueDate: day, memo: { type: 'string', maxLength: 1000 }, lines: saleLines,
+        hoursBilled: { type: 'array', maxItems: 500, uniqueItems: true, items: id, description: 'Hours waiting on Pantry’s Time page that these lines already bill, by ID. [] when the lines bill none of them. Only needed when the customer has hours waiting: the refusal lists them' },
         currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' }, rate: rateInput }, ['customerId', 'issueDate', 'lines']),
-      async inspect(db, { currency, rate, ...sent }) {
+      async inspect(db, { currency, rate, hoursBilled: ids, ...sent }) {
         const book = await bookCurrency(db), other = foreignCurrency(currency, book), written = await parseInvoice(db, sent)
         requireThat(other || !rate, 'Give the three-letter code of the other currency with its rate, a two-decimal currency')
         const books = other ? await inBooks(db, other, written, { rate }) : null
         const b: Data = books ? { ...sent, ...books, written: writtenSale(written, sent.memo, books.foreign.of), memo: withNote(sent.memo, noteFor(books.foreign.of)) } : sent
         const p = books ? await parseInvoice(db, b, { charged: books.taxes, rounding: books.rounding }) : written
         await assertOpen(db, p.issueDate)
+        const hours = await hoursBilled(db, sent.customerId, ids, book)
         requireThat(!books || p.total === books.foreign.home, 'The converted lines do not add up to the total', 409)
-        return { count: p.lines.length, value: p.total, source: [p.customer.revision, p.tax], body: b,
+        return { count: p.lines.length, value: p.total, source: [p.customer.revision, p.tax, ...hours.billed.map(t => t.revision)], body: { ...b, hours: hours.billed },
           description: 'Issue an invoice dated ' + p.issueDate + ', due ' + p.dueDate, party: p.customer.name, sumLabel: 'Total with tax',
-          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), ...await documentLines(db, sent.lines, other ?? book), sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
+          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), ...await documentLines(db, sent.lines, other ?? book), hours.billed.length && 'Bills these hours from the Time page: ' + hours.billed.map(t => `${t.hours} h of ${t.date}, ${t.project}`).join('; '), hours.left && `${hours.left} other time entries of this customer stay unbilled`, sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
       },
     }),
     writeTool(dispatch, {

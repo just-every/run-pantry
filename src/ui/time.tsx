@@ -7,7 +7,7 @@ export function Time() {
   if (!data) return <Loading what="Time" error={error} />
   const choose = (rows: D[]) => rows.map(r => ({ value: r.id ?? r.email, label: r.name }))
   return <>
-    <PageHead title="Time" lead="Record hours against a customer, project and service. Waiting hours join that customer's next invoice." />
+    <PageHead title="Time" lead="Record hours against a customer, project and service. Waiting hours join the next invoice you draft for that customer. An agent that issues one is shown them and says which it bills." />
     <Card title="Record time">
       <Form key={saved} label="Record hours" submit={b => command('time.save', b)} onDone={async () => { setSaved(n => n + 1); setCustomer(''); await reload() }} className="grid-form">
         <Field label="Person" name="personEmail" defaultValue={state.actor.email} options={choose(data.people)} required />

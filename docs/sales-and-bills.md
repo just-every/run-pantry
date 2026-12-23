@@ -27,6 +27,12 @@ After returning the cash, choose **Record cash refund** or **Approve and record 
 
 The sales tax report shows the reversal in the refund period. Use the item refund workflow for invoices settled by the refund date that have no separate sales credit, dispute, or other refund.
 
+## Hours
+
+Type hours under **Time**: the person, the day, the customer, a project of theirs, a service and the hours. The service comes from your products and services, with its rate. Hours marked **Waiting for invoice** join the next invoice you draft for that customer, one line for each entry, at the service's rate in your book currency.
+
+A signed agent writes its own lines. When the customer has hours waiting, Pantry lists them and asks which ones the invoice bills, so that no hour is billed twice or forgotten. The agent sees what waits for each customer in `pantry.receivables.aging`, and types the rate itself for a customer you bill in another currency. An agent cannot type hours. Voiding an invoice puts its hours back in the queue.
+
 ## Send it, and Pantry follows up
 
 Open an issued invoice and choose **Send invoice**. Pantry emails it to the customer's address (or the addresses you type) with the PDF attached and a link to the invoice's own page, where the customer can read it, download the PDF and pay. The panel shows when it was **sent** and when the customer first **viewed** it; opening the link yourself while signed in does not count.

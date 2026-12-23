@@ -47,6 +47,7 @@ const nextSteps: NextStep[] = [
   [/^Allocations exceed/, 'The credit or payment has less left than this amount, and may already be applied. Read what remains first.'],
   [/^The opening balances are posted/, 'A person has signed off the opening balances, so the move is final. Correct it with an ordinary entry.'],
   [/^Records entered after the import|^An imported record has changed/, 'Someone has worked on the imported records. Ask the owner before removing anything.'],
+  [/^Some of these hours are not waiting/, 'Leave hoursBilled out: the refusal then lists the hours that still wait for this customer.'],
   [/^separateFrom names no equal entry/, 'Leave separateFrom out. Use it only after a refusal, with the journal ID that the refusal names.'],
   [/^Entry does not balance/, 'Total debits must equal total credits. Correct the line amounts.'],
   [/needs either a debit or a credit$/, 'Give each line either a debit or a credit.'],
