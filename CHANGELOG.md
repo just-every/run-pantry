@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.3.29 — 2026-12-23
+
+An agent can now bring a company in from any product, such as Wave or FreshBooks, reconcile the bank's files the way they are downloaded, and close and lock a month in which nothing moved at the end. The two new tools are pantry.deposit.record and pantry.deposit.apply. They need two new grants, deposits:record and deposits:apply, and no existing grant gains them. Existing tools do more under the grants they had: the move-in tools take spreadsheet lists, pantry.journal.record takes a tax code on a tax line, pantry.credit.apply takes a payment that came without its invoice and credits in another currency, and pantry.invoice.send can send an invoice in the customer's currency. Ask each client to list tools again.
+
+MOVE IN FROM ANY PRODUCT: pantry.move_in.preview and pantry.move_in.stage take the chart, customers, vendors, open invoices, open bills and opening trial balance as tables, with the same checks and sign-off as QuickBooks Online and Xero. The agent lays the tables out from the old product's records. Open invoices and bills keep the currency they were written in, and money a customer paid ahead or paid too much comes in as a credit. Customer addresses come along. A credit card comes in as a card from every product, so its statements can be loaded. The Move in page now shows the opening balances to the person who signs them off. See docs/move-in.md for Wave and FreshBooks.
+
+BANK FILES AS THEY COME: a download that starts on the 1st again and overlaps the last reconciled one can be reconciled. The same file with a later last day is now a statement of its own, so a quiet month end no longer keeps the month open. A file with only its header row is a month in which nothing moved. Rows that only print a balance are left out when the balances prove that no money moved there. A line that names an open invoice, or pays the company's own card, now says so instead of looking like new income or a cost.
+
+TAX BOOKED BY JOURNAL: a journal line on a tax account can carry its tax code, its side and the amount before tax. The VAT, GST and sales tax reports then count it. Tax posted earlier without a code can be counted in an open month without reopening the old one. See docs/journals.md.
+
+MONEY BEFORE ITS INVOICE: a customer's advance is held as a liability, in the book currency or in theirs, and set against the invoice later. A payment that a billing tool sent without its invoice can be applied with pantry.credit.apply. Before, it kept the month open.
+
+INVOICES ABROAD: a customer abroad gets the email, the page and the PDF in the currency of the sale. When part is already paid, the email says what is left.
+
+FAULTS FIXED: (1) On a Worker that had just started, an agent's first call did not know the currency of the books. An invoice in pounds could be emailed with a dollar sign, and 04/08/2026 in a British bank file could be read as 8 April. (2) A journal typed for a transfer that Pantry had already booked from both statements was accepted and counted the money twice. It is now refused once. (3) A billing tool's payment for an opening invoice in another currency was refused. It now settles that invoice in its own currency.
+
+CHECK ONCE IF YOUR BOOKS ARE NOT IN US DOLLARS: look at the invoice emails your agent sent, and send a correction where the amount showed a dollar sign. The invoice in Pantry and its amount were right. In statements an agent loaded that cover more than one month, compare lines dated on the 12th or earlier with the bank. If day and month are swapped, tell your accountant.
+
+CHECK ONCE FOR TRANSFERS: when both your accounts load statements, look for a transfer between them that is in the ledger twice, once booked by Pantry and once by journal. Reverse the journal.
+
+All of this was tested with invented companies, never with a real bank, a real mail or an account at the old product.
+
+### What the owner still does by hand
+
+- Sign off the opening balances, and turn off recurring invoices, reminders and automatic payments in the old product.
+- Approve invoice emails within the hour when the policy asks for approval.
+- Set the invoice template and the next invoice number, recurring invoices and the reminder days. An agent has no tool for these.
+- Chase invoices in another currency. Pantry sends no reminders for them.
+- Lock the month where the policy keeps that for a person, and file every tax return.
+- Ask the card processor for its tax invoice, because its fees may hold VAT or GST.
+
+### Known money faults
+
+- **Tax posted by journal without its tax code** is still left out of the VAT, GST or sales tax due. pantry.tax.inspect lists it under `ledger`. Count it as docs/journals.md describes before you file. A reverse charge by journal is refused: record it as a bill.
+- **A card moved in before this version** stays an ordinary liability, and its statements cannot be loaded. Add a new account of type liability and role bank, move the balance to it with one journal, and add the card under **Bank**.
+- **A receipt cannot be attached by an agent to a cost that is already booked.** Give the receipt when the cost is recorded, or let a person attach it under **Receipts**.
+- **The PDF of a part-paid invoice** still shows the full amount as due. The email and the customer's page say what is left. Tell a customer who asks for the PDF.
+- **A customer who pays between two bank files** can be reminded although they have paid. Choose reminder days that leave time for the next file.
+- **Stripe entries booked before 0.3.28** can sit in the wrong month beside a month end. The notes of 0.3.28 say how to find them.
+- **A payment typed into Pantry that the billing tool also sends** can be booked twice when the two are more than five days apart or under different customers, or when an unrelated bank line has the same amount. Do not type in payments the tool sends. Compare receipts with the tool each month and reverse the extra one with pantry.receipt.reverse.
+- **A card payment without its Stripe payment ID** can be booked twice when it is a part payment or a sale typed by hand, dated more than five days from the Stripe date. Give the `pi_…` ID, or reverse the typed entry, and compare the income account with Stripe each month.
+- **A card payment sent by Nectar 0.1.38 to 0.1.40** counts twice in the bank account while its payout line waits. Settle the line with pantry.payout.resolve and `receiptId`.
+- **A journal sent through the integration API** that repeats a Stripe sale is listed as booked twice, not refused. Answer it under **Settings → Online payments (Stripe)**.
+- **A bank line that pays an open bill, for another amount and without the supplier's name**, can be proposed as a new cost. Compare proposals with the open bills first. If one was booked, undo its match with pantry.match.undo and record the bill payment.
+- **A payment in book money against something in another currency**, from the payment screen or the integration API, posts no exchange difference. Reverse it and record it again with `amount` and `foreignAmount`.
+- **An upside-down rate on the first record of a currency** is accepted when there is no rate list. Check the book amount of that record. Reverse the bill, or credit the sale in full, and record it again.
+- **A wrong closing rate in a revaluation** cannot be taken back, but it reverses on the 1st. Before you lock, correct the month end with a journal dated the last day and its opposite dated the 1st.
+- **A bank debit Stripe returns after its payout was booked** opens the invoice again, but the return waits as a line in a later payout. Settle that line to any income or expense account with pantry.payout.resolve, then move the amount to **Stripe balance** with a journal.
+- **A card page left open** after an invoice is settled another way can take a payment until Stripe confirms the page has ended. The money stays unapplied. Refund it.
+- **A failed read of Stripe** is shown on the payments page but does not by itself hold a month open. Check that the last read succeeded before you lock.
+
+### Before you update or undo
+
+Update from signed v0.3.28. Back up the database, documents, identity, configuration, keys and erasure journal together. Keep rer 0.2.262. Apply migrations 0137 and 0138 once, in order, with all old writers stopped. 0137 adds three columns to the journal lines. 0138 rebuilds the table of statements and keeps every statement, line, match and reconciliation. Existing grants gain nothing. The owner grants deposits:record and deposits:apply when wanted. Ask each client to list tools again. Keep imports of real books paused.
+
+To undo, finish and sign off, or remove, any staged import. Lock the months that are ready and file or note the VAT or GST figures, withdraw the two new grants, pause jobs, decide every held call on this version, drain requests, freeze writers and back up again. Then run the signed previous release, v0.3.28, on the same stores and keep both migrations. While it runs:
+
+- Do not reverse or copy a journal that carries a tax code. v0.3.28 drops the code from the reversal, so this version goes on counting the tax. If it happened, count the tax of the reversal as docs/journals.md describes. Do not file from its tax report: it leaves out tax booked by journal and lists it under `ledger`.
+- Do not apply a deposit in another currency. Its customer deposits page would set it against an invoice in the book currency.
+- Do not reconcile an overlapping download or load a quiet month end. It refuses the first and returns the earlier statement for the second.
+- In books that are not in US dollars, open Pantry in a browser before an agent sends an invoice or loads a bank file. Fault 1 above is still there.
+
+This was tried there and back on local stores with the v0.3.28 source, not on a hosted one or the signed package. One store was started on v0.3.28, with reconciled statements and an undone reconciliation, and then upgraded. It got a journal with a tax code, deposits in pounds and euros, each partly applied, an invoice in euros sent by email, a payment applied without its invoice, and an overlapping statement up to a quiet month end, reconciled. The other held a company moved in from tables, with an opening invoice in euros partly paid, an opening bill in dollars, a credit in euros applied to a sale in euros, and a credit card. v0.3.28 showed the same balances, open items, currency amounts and reconciliations, and changed no row on its own. It left the 18.00 of journal tax out of its tax figure. It settled the rest of the euro sale and the dollar bill correctly. It let the owner set the euro deposit against an invoice in pounds. Back on this version, balances were the same, and the reversal made on v0.3.28 had to be put right in the tax report. A locked month and a held approval were not tried there. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
+
 ## 0.3.28 — 2026-12-23
 
 An agent can now take over a company it has never seen, keep the first month after the move and lock it, with each amount booked once and card money on the company's own day. Before the owner signs the move, pantry.move_in.compare shows a past month of the old books beside what Pantry would have done. There is no new grant and no existing grant is widened to other data. The one new tool, pantry.move_in.compare, is read only and uses move-in:read, so a grant that holds that scope can call it. Ask each client to list tools again.
