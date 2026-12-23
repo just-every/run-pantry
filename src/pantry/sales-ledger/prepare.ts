@@ -17,7 +17,7 @@ import { issuedWriteOff, writeOffLimit } from '../write-offs'
 import { convertDocument, creditTerms, currencyDocument, documentCurrency, documentRate, noteFor, partOf, settle, settledNote, settledStatements, settlementEvent, settlementFence, settlements, share, taxRounding, type Money } from '../currency/foreign'
 import { choose, taxCode, type Books } from './books'
 import { customerFor } from './customers'
-import { claimed, linkCurrency, linkOf, recovered, type Link } from './links'
+import { claimed, linkCurrency, linkOf, recovered, writtenOff, type Link } from './links'
 import { bookedRefund, enteredReceipt, payoutReceipt } from './paid-out'
 import { Refusal, type Applied, type Entry, type InBooks, type Of } from './shape'
 
@@ -223,21 +223,24 @@ async function refund(job: Job, e: Of<'refund'>): Promise<Prepared> {
     audit(actor, 'customer-refund.outcome', 'customer-refund', id, { status: 'succeeded', journalId, method: 'recorded' }), ...(other?.events ?? [])] }
 }
 
-/** Within the owner's limit it posts. Above it, a draft for the whole balance waits for approval. */
+/** Within the owner's limit it posts, counting what the invoice already lost. Above it, a draft for the whole balance waits for approval. */
 async function badDebt(job: Job, e: Of<'bad_debt'>): Promise<Prepared> {
-  const db = job.c.db, target = await invoice(db, (await needs(job, e.invoice, ['invoice', 'recovery'], e.currency)).record.id), day = later(job.day, target.issue_date), limit = await writeOffLimit(db)
+  const db = job.c.db, link = await needs(job, e.invoice, ['invoice', 'recovery'], e.currency), target = await invoice(db, link.record.id), day = later(job.day, target.issue_date), limit = await writeOffLimit(db)
+  // A recovered part given up again is still a loss on the invoice it came from.
+  const first = link.kind === 'recovery' ? await needs(job, JSON.parse(link.facts)[5], ['invoice'], e.currency) : link
+  const lost = writtenOff(job.source, first.entry, first.record.id), before = (await one<{ n: number }>(db, `SELECT ${lost.sql} AS n`, ...lost.params))!.n
   const doc = abroad(job, e) ? (await foreignDocument(job, target.id)).doc : null, amount = doc ? (await partOf(db, doc, target, e.amount)).home : e.amount
   requireThat(amount <= target.open_cents, `${target.number} has ${text(target.open_cents)} open in Pantry.`, 409)
   const accountId = choose(job.books, 'badDebts', job.accounts.badDebts), reason = [e.reason, job.lateNote].filter(Boolean).join(' ')
-  if (amount > limit) {
-    if (amount !== target.open_cents) throw new Refusal('not_supported', `A bad debt above the owner's limit of ${text(limit)} must be the whole balance, ${text(target.open_cents)}.`, 'Ask the owner to raise the limit, or give up the whole balance.')
+  if (before + amount > limit) {
+    if (amount !== target.open_cents) throw new Refusal('not_supported', `A bad debt above the owner's limit of ${text(limit)} must be the whole balance, ${text(target.open_cents)}.${before > 0 ? ` ${text(before)} is already written off.` : ''}`,'Ask the owner to raise the limit, or give up the whole balance.')
     const draft = await writeOffDraft(job.c, { invoiceId: target.id, date: day, accountId, reason: reason.slice(0, 500) })
     return { record: { kind: 'invoice', id: draft.id }, day, statements: draft.statements, waiting: true }
   }
   const issued = await issuedWriteOff(db, who(job.c.actor), { kind: 'credit', number: await nextNumber(db, 'credit'), item: { id: target.id, contact_id: target.customer_id, name: target.customer_name, destination_state: target.destination_state },
     amount, day, memo: `Bad-debt write-off of ${target.number}: ${reason}`, accountId, tags: dimensionTags({}) })
   const by = who(job.c.actor), rate = doc && documentRate(doc)
-  return { record: { kind: 'invoice', id: issued.id }, day, statements: [guard('COALESCE((SELECT limit_cents FROM pt_write_off_policy WHERE id=1),10000)>=?', amount), ...(doc ? await settlementFence(db, [target.id]) : []), ...issued.statements,
+  return { record: { kind: 'invoice', id: issued.id }, day, statements: [guard(`COALESCE((SELECT limit_cents FROM pt_write_off_policy WHERE id=1),10000)>=?+${lost.sql}`, amount, ...lost.params),...(doc ? await settlementFence(db, [target.id]) : []), ...issued.statements,
     ...(rate ? [...documentCurrency(by, 'invoice', issued.id, target.customer_id, amount, { currency: e.currency, home: job.books.currency, foreign: e.amount, rate }),
       settlementEvent(by, { target: target.id, sourceKind: 'credit', source: issued.id, day, currency: e.currency, foreign: e.amount, home: amount, rate })] : [])] }
 }

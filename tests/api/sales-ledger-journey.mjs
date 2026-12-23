@@ -127,6 +127,13 @@ export async function salesLedgerJourney(t) {
   const part = await call('/check', { ...tool({ from: '2026-12-01', to: '2026-12-03', entries: december.slice(0, 4), figures: { customersOwe: 0, customersOweBefore: 0 } }), source: 'dollar-till' })
   assert.deepEqual([part.agrees, part.currencies[0].customersOwe.pantry, part.currencies[0].inBooks.customersOwe], [true, 70000, 56000], JSON.stringify(part))
 
+  // The owner's limit is 100.00 for each invoice, also when a bad debt comes in parts, one after another or at once.
+  const lost = (id, invoice, amount) => entry(id, 'bad_debt', '2026-12-04', { invoice, amount, reason: 'Gone' })
+  assert.deepEqual((await send([bill('i11', 'T-11', '2026-12-04', [vat(50000, 10000)]), bill('i12', 'T-12', '2026-12-04', [vat(50000, 10000)]), lost('b11', 'i11', 6000), lost('b12', 'i11', 4000), lost('b13', 'i11', 1), lost('b14', 'i11', 50000)])).map(r => r.code ?? r.status),
+    ['recorded', 'recorded', 'recorded', 'recorded', 'not_supported', 'waiting'])
+  await Promise.all(['b15', 'b16', 'b17'].map(id => send([lost(id, 'i12', 10000)])))
+  assert.equal((await h.view('sales')).invoices.find(i => i.number === 'T-12').open_cents, 50000)
+
   // Pause holds for an agent's work. Revoking the credential ends all of it.
   await h.db.prepare("INSERT INTO bs_settings(singleton,stopped) VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET stopped=1").run()
   await call('', tool({ startedBy: 'agent', accounts, entries: [bill('i10', 'T-10', '2026-12-04', [vat(100, 20)])] }), 409)
