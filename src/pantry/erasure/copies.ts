@@ -58,6 +58,7 @@ const FIELDS: Record<string, string[]> = {
   pt_review_notes: ['note'],
   pt_receipt_waivers: ['reason'],
   pt_move_in_reports: ['left_out'],
+  pt_opening_splits: ['lines', 'evidence'],
   pt_custom_reports: ['definition'],
   pt_management_packages: ['definition'],
   pt_invoice_templates: ['settings'],

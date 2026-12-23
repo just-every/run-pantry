@@ -86,10 +86,11 @@ export async function generalLedger(db: D1Database, from: string, to: string, ac
 }
 
 /** How a cash-basis share reads in a ledger: the document, and what settled it. */
-export function settlementMemo(l: { docKind: string; docRef: string; contactName: string; docTotal: number; settlement: { kind: string; amount: number; paymentReference: string; creditNumber: string | null; appliedToNumber: string | null } }) {
+export function settlementMemo(l: { date: string; docKind: string; docRef: string; contactName: string; docTotal: number; settlement: { kind: string; date: string; amount: number; paymentReference: string; creditNumber: string | null; appliedToNumber: string | null } }) {
   const doc = `${l.docKind === 'bill' ? 'Bill' : l.docKind === 'credit' ? 'Credit' : 'Invoice'} ${l.docRef} — ${l.contactName}`
   const s = l.settlement, amount = (Math.abs(s.amount) / 100).toFixed(2), of = (l.docTotal / 100).toFixed(2)
-  if (s.kind === 'payment') return `${doc}: ${amount} of ${of} paid${s.paymentReference ? ` (${s.paymentReference})` : ''}`
+  if (s.kind === 'moved-in') return `${doc}: ${amount} open at the move, set aside until it is settled`
+  if (s.kind === 'payment') return `${doc}: ${amount} of ${of} paid${s.date < l.date ? ` on ${longDay(s.date)}, counted from this day` : ''}${s.paymentReference ? ` (${s.paymentReference})` : ''}`
   if (s.kind === 'payment-reversed') return `${doc}: payment of ${amount} reversed`
   if (s.kind === 'credit-refunded') return `${doc}: ${amount} refunded${s.paymentReference ? ` (${s.paymentReference})` : ''}`
   if (s.kind === 'credit-reversed') return `${doc}: early-payment discount of ${amount} reversed`

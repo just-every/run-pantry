@@ -6,6 +6,8 @@ import { date, requireThat, text, moneyText } from '../core'
 import type { Checks } from './plan'
 import { amount, asOf, exportDates, periodEnd, report as readReport, type Row } from './report'
 import { bankRecords, collector, leftBehind, type Account, type Left, type Package, type Parsed, type Source, type TbRow } from './source'
+import { xeroLines } from './xero-lines'
+import { homeCurrency } from '../../money'
 
 const FILES = ['accounts', 'contacts', 'trialBalance', 'invoices', 'bills', 'bankTransactions'] as const
 const LABELS: Record<string, string> = { accounts: 'Chart of accounts', contacts: 'Contacts', trialBalance: 'Trial Balance', invoices: 'Sales invoices', bills: 'Bills', bankTransactions: 'Account Transactions (bank accounts)' }
@@ -62,7 +64,7 @@ function termsDays(cells: Row['cells'], kind: 'customer' | 'vendor') {
 
 function parse(p: Package): Parsed {
   const c = collector(), { attempt, refuse } = c
-  const left: Left[] = []
+  const left: Left[] = [], splits: NonNullable<Parsed['splits']> = []
   const leave = (what: string, count: number, why: string) => { if (count) left.push({ what, count, why }) }
 
   const chart = report(p.files.accounts.content, ['code', 'name', 'type'], 'Chart of accounts')
@@ -111,7 +113,7 @@ function parse(p: Package): Parsed {
   const exportDate = exportDates([...reports.invoices.rows, ...reports.bills.rows, ...at.rows].flatMap(r => [r.cells['invoicedate'], r.cells['duedate'], r.cells['date']].filter(Boolean)))
   const items = (file: 'invoices' | 'bills', kind: 'invoice' | 'bill') => {
     const what = kind === 'invoice' ? 'invoices' : 'bills', rep = reports[file]
-    const count: Record<string, number> = { paid: 0, draft: 0, voided: 0, after: 0, credits: 0 }, taxInside: string[] = []
+    const count: Record<string, number> = { paid: 0, draft: 0, voided: 0, after: 0, credits: 0 }, taxInside: string[] = [], unread: string[] = []
     for (const d of documents(rep.rows, kind === 'bill')) attempt(kind, file, d.first.row, () => {
       const cell = (k: string) => d.first.cells[k] ?? ''
       requireThat(d.party, `${kind === 'invoice' ? 'Invoice' : 'Bill'} on row ${d.first.row} names no contact`)
@@ -128,15 +130,21 @@ function parse(p: Package): Parsed {
       requireThat(known.has(d.party.toLowerCase()), `Contact "${d.party}" is not in the Contacts export`)
       requireThat(due > 0 && due <= total, `Amount due ${moneyText(due)} must be above zero and at most the total ${moneyText(total)}`)
       const num = text(d.num || `${day} ${moneyText(total)}`, `${kind === 'invoice' ? 'Invoice' : 'Bill'} number`, 80)
-      const tax = Math.round(amount(cell('taxtotal'), 'Tax total') * due / total)
-      if (tax) taxInside.push(`${kind === 'bill' ? `${d.party} ` : ''}${num} ${moneyText(credit ? -tax : tax)} of ${moneyText(due)}`)
+      const label = `${kind === 'bill' ? `${d.party} ` : ''}${num}`, read = xeroLines(d.rows, total, due, homeCurrency(), code => byCode.get(code.toLowerCase()))
+      if ('unread' in read) unread.push(`${label}, because ${read.unread}`)
+      else {
+        const tax = read.lines.reduce((n, l) => n + l.tax, 0)
+        if (tax) taxInside.push(`${label} ${moneyText(credit ? -tax : tax)} of ${moneyText(due)}`)
+        splits.push({ kind, credit, party: d.party, num, open: due, lines: read.lines, evidence: `Xero’s ${LABELS[file]} export, ${d.rows.length === 1 ? 'row' : 'rows'} ${d.rows.map(r => r.row).join(', ')}`.slice(0, 1000) })
+      }
       return { party: d.party, num, date: day, due: cell('duedate') ? exportDate(cell('duedate'), 'Due date') : day, open: due, original: total, ...(credit ? { credit: 'Credit note' } : {}) }
     }, () => d.key)
     leave(`Paid ${what}`, count.paid, 'Settled before you moved; their effect is in the trial balance, and they stay in Xero.')
     leave(`Draft ${what}`, count.draft, 'Never approved in Xero, so not in its books; create any you still need in Pantry.')
     leave(`Voided ${what}`, count.voided, 'Voided or deleted in Xero.')
     leave(`${what[0].toUpperCase()}${what.slice(1)} dated after the cutover date`, count.after, 'Not part of the books at cutover; enter them in Pantry.')
-    leave(`Tax inside open ${what}`, taxInside.length, `It is part of the balances, and Pantry’s tax reports leave it out. A company that counts tax when it is paid adds it to the return for the period of each payment: ${taxInside.slice(0, 200).join('; ')}${taxInside.length > 200 ? '; the rest are in the export' : ''}.`)
+    leave(`Tax inside open ${what}`, taxInside.length, `It is part of the balances, and the lines behind it come in beside the items. A company that counts tax when it is paid matches the old tax names to its tax codes after the import. Pantry then counts this tax in the period of each payment: ${taxInside.slice(0, 200).join('; ')}${taxInside.length > 200 ? '; the rest are in the export' : ''}.`)
+    leave(`Lines of open ${what} that could not be read`, unread.length, `Nobody has said what these are made of, so a company that counts tax when it is paid has to give their amounts before tax, tax and accounts: ${unread.slice(0, 100).join('; ')}${unread.length > 100 ? '; and others' : ''}.`)
     leave(`Credit notes on ${what}`, count.credits, 'Fully applied or refunded in Xero; their effect is in the trial balance.')
   }
   items('invoices', 'invoice')
@@ -202,7 +210,7 @@ function parse(p: Package): Parsed {
   left.push({ what: 'Attachments', count: 0, why: 'Xero’s exports carry none. After importing, connect Xero to bring over the files on open invoices and bills.' })
 
   c.out.push({ kind: 'cutover', sourceId: cutoverDate, payload: { date: cutoverDate, rows: tbRows }, artifact: 'trialBalance', row: 0 })
-  return { list: c.out, cutoverDate, tbRows, accountNames, extraChecks, notImported: left,
+  return { list: c.out, cutoverDate, tbRows, accountNames, extraChecks, splits, notImported: left,
     unlisted: 'Often this is an overpayment or prepayment, which Xero keeps out of these exports. Allocate or refund it in Xero as of the cutover date, then export again' }
 }
 

@@ -1,23 +1,31 @@
-// Invoices and bills moved in open have no lines of their own: their income and
-// costs are part of the opening balances on both bases. Their payments are
-// therefore money a cash profit does not count, and the report says how much.
-import { all } from './db'
+// Invoices, bills and credits moved in open are one amount until someone says
+// what they are made of (opening-splits/). Until then their income, costs and
+// tax stay in the opening balances on both bases, so money that settles them is
+// money a cash profit and a tax figure do not count. The reports say how much.
+import { openingItems, type Settled } from './opening-splits/standing'
+import { counted } from './opening-splits/store'
 
-type MovedInPayment = { kind: string; id: string; number: string; party: string; date: string; amount: number }
+type MovedInSettlement = { kind: string; id: string; number: string; party: string; date: string; amount: number; how: 'payment' | 'credit' | 'refund' }
+const HOW: Partial<Record<Settled['how'], MovedInSettlement['how']>> = { payment: 'payment', 'payment-reversed': 'payment', credit: 'credit', 'credit-reversed': 'credit', refund: 'refund' }
 
-/** Payments in these dates of invoices and bills moved in open, by document and day, a reversal taking its payment back on its own day; null when there are none. */
-export async function movedInPayments(db: D1Database, from: string, to: string, kinds = ['invoice', 'bill']) {
-  const settled = "FROM pt_allocations a JOIN pt_payments p ON a.source_kind = 'payment' AND p.id = a.source_id"
-  const items = (await all<MovedInPayment>(db, `WITH paid AS (
-      SELECT a.target_kind AS kind, a.target_id AS id, a.allocation_date AS date, a.amount_cents AS amount ${settled}
-      UNION ALL SELECT a.target_kind, a.target_id, r.entry_date, -a.amount_cents ${settled} JOIN pt_journal_entries r ON r.id = p.reversal_id)
-    SELECT paid.kind, paid.id, COALESCE(i.number, b.reference) AS number, c.name AS party, paid.date, SUM(paid.amount) AS amount FROM paid
-      LEFT JOIN pt_invoices i ON paid.kind = 'invoice' AND i.id = paid.id LEFT JOIN pt_bills b ON paid.kind = 'bill' AND b.id = paid.id
-      JOIN pt_contacts c ON c.id = COALESCE(i.customer_id, b.vendor_id)
-    WHERE COALESCE(i.opening, b.opening) = 1 AND paid.date BETWEEN ? AND ?
-    GROUP BY paid.kind, paid.id, paid.date ORDER BY paid.date, number`, from, to)).filter(x => x.amount !== 0 && kinds.includes(x.kind))
-  const total = (kind: string) => items.filter(x => x.kind === kind).reduce((n, x) => n + x.amount, 0)
-  return items.length ? { received: total('invoice'), paid: total('bill'), items } : null
+/** What settled uncounted moved-in items in these dates, by document and day, a reversal taking its payment back on its own day; null when there is nothing.
+ *  A bad debt is left out: no money moved and no tax is owed on it. */
+export async function movedInPayments(db: D1Database, from: string, to: string, sides = ['sales', 'purchases']) {
+  const counts = await counted(db), rows = new Map<string, MovedInSettlement>(), credits = new Map<string, number>()
+  for (const item of await openingItems(db)) {
+    if (counts.has(`${item.kind}:${item.id}`) || !sides.includes(item.kind === 'invoice' ? 'sales' : 'purchases')) continue
+    for (const s of item.settled) {
+      const how = HOW[s.how]
+      if (!how || s.date < from || s.date > to) continue
+      const key = [item.id, s.date, how].join('|'), row = rows.get(key) ?? { kind: item.kind, id: item.id, number: item.number, party: item.party, date: s.date, amount: 0, how }
+      row.amount += s.amount; rows.set(key, row)
+      // Both sides of a credit can be moved-in items. It is still one credit.
+      if (how === 'credit') credits.set(`${s.id}|${s.how}`, s.amount)
+    }
+  }
+  const items = [...rows.values()].filter(x => x.amount !== 0).sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number))
+  const total = (kind: string) => items.filter(x => x.kind === kind && x.how === 'payment').reduce((n, x) => n + x.amount, 0)
+  return items.length ? { received: total('invoice'), paid: total('bill'), creditsUsed: [...credits.values()].reduce((n, x) => n + x, 0), refunded: items.filter(x => x.how === 'refund').reduce((n, x) => n + x.amount, 0), items } : null
 }
 
 /** The two totals alone, for a cash profit. */

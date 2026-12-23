@@ -3,14 +3,14 @@
 // as the sales tax report. On the cash basis both sides count as they are paid.
 // Some countries count sales when paid and purchases when billed, so purchases
 // can take their own basis. These are the books' figures, not a tax return.
-import { cashLines, reportBasis, sameOnCash, type Basis } from './basis'
+import { cashLines, reportBasis, sameOnCash, type Basis, type CashLine } from './basis'
 import { addDays, date, moneyText, requireThat, type Data } from './core'
 import { all, one } from './db'
 import { COUNT_LATER } from './journal-tax'
 import { movedInPayments } from './moved-in-cash'
 import { FEE_BILL } from './processor-payouts/fees'
 import { balances, prevDay } from './reports'
-import { FROM_ITEM_REFUNDS, FROM_SALES, FROM_SALES_RECEIPTS, figureParts, salesTaxContributions } from './sales-tax'
+import { FROM_ITEM_REFUNDS, FROM_SALES, FROM_SALES_RECEIPTS, figureParts, salesTaxContributions, writeOffCredits, writtenOff } from './sales-tax'
 
 type Side = 'sales' | 'purchases'
 type Entry = { side: Side; date: string; record: { kind: string; id: string | null; number: string }; code: string; net: number; tax: number; reverseChargeDue: number }
@@ -53,10 +53,11 @@ export async function taxOwed(db: D1Database, input: Data) {
     if (c.set === owedSet && c.metric === owedMetric) put('sales', c.day, salesRecord(c.source), c.key, 'tax', c.amount)
   }
 
-  const lines = purchases === 'cash' || sales === 'cash' ? (await cashLines(db, from, to)).filter(l => l.docKind === 'bill') : []
+  const lines = purchases === 'cash' || sales === 'cash' ? await cashLines(db, from, to) : []
+  // Only a supplier's credit that moved in open carries tax by code.
   if (purchases === 'cash') for (const l of lines) {
-    if (!l.taxCode || !known.has(l.taxCode)) continue
-    const record = { kind: 'bill', id: l.docId, number: l.docRef }
+    if (l.role !== 'expense' || !l.taxCode || !known.has(l.taxCode)) continue
+    const record = { kind: l.docKind === 'bill' ? 'bill' : 'vendor-credit', id: l.docId, number: l.docRef }
     if (l.taxRole === 'net' || l.taxRole === 'reverse') put('purchases', l.date, record, l.taxCode, 'net', l.net)
     else put('purchases', l.date, record, l.taxCode, l.taxRole === 'reverse-output' ? 'reverseChargeDue' : 'tax', l.taxRole === 'reverse-output' ? -l.net : l.net)
   } else for (const l of await all(db, `SELECT b.id, b.reference, e.entry_date, e.reverses_id, l.tax_code, l.tax_role, l.amount_cents, l.tax_cents
@@ -87,8 +88,8 @@ export async function taxOwed(db: D1Database, input: Data) {
   const gaps = await uncoded(db, from, to), tie = sales === purchases ? await ledger(db, from, to, sales, byCode, lines) : null
   const left = tie ? tie.accounts.map(a => a.otherEntries) : await Promise.all((await all(db, TAX_ACCOUNTS)).map(a => otherEntries(db, a.id, from, to, 'accrual')))
   // On the cash basis the tax inside such a payment belongs to this period. The earlier books know it and these do not, so the money is named and never counted.
-  const moved = await movedInPayments(db, from, to, [...(sales === 'cash' ? ['invoice'] : []), ...(purchases === 'cash' ? ['bill'] : [])])
-  const uncodedTax = left.some(rows => rows.some(e => !e.countsEarlierTax) && rows.reduce((n, e) => n + e.amount, 0) !== 0)
+  const moved = await movedInPayments(db, from, to, [...(sales === 'cash' ? ['sales'] : []), ...(purchases === 'cash' ? ['purchases'] : [])])
+  const uncodedTax = left.map(rows => rows.filter(e => !e.cashBasisOnly)).some(rows => rows.some(e => !e.countsEarlierTax) && rows.reduce((n, e) => n + e.amount, 0) !== 0)
   return {
     from, to, basis: { sales, purchases }, unit: 'minor' as const, taxOnSales: onSales, reverseChargeDue, taxOnPurchases: onPurchases, owed: onSales + reverseChargeDue - onPurchases,
     codes: byCode, entries: kept, withoutCode: { sales: salesWithoutCode, ...gaps }, movedIn: moved,
@@ -101,7 +102,7 @@ export async function taxOwed(db: D1Database, input: Data) {
       ...(gaps.processorFees ? ['Some card processor fees have no VAT or GST code, so no tax inside them is reclaimed. The processor’s tax invoice says whether there is any.'] : []),
       ...(salesWithoutCode ? ['Sales marked exempt without a VAT or GST code are outside these figures. See withoutCode.'] : []),
       ...(gaps.bills.length || gaps.otherExpenses ? ['Some purchases carry no VAT or GST code, so no tax is reclaimed on them. See withoutCode.'] : []),
-      ...(moved ? [`The tax inside ${[moved.received && `${moneyText(moved.received)} received on invoices`, moved.paid && `${moneyText(moved.paid)} paid on bills`].filter(Boolean).join(' and ')} that came in from the earlier books is not in these figures. Reports from those books stop before these payments, so add it from their invoices and bills. See movedIn.`] : []),
+      ...(moved && (moved.received || moved.paid || moved.creditsUsed || moved.refunded) ? [`The tax inside ${[moved.received && `${moneyText(moved.received)} received on invoices`, moved.paid && `${moneyText(moved.paid)} paid on bills`, moved.creditsUsed && `${moneyText(moved.creditsUsed)} of credits used`, moved.refunded && `${moneyText(moved.refunded)} of credits paid back`].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} that came in from the earlier books is not in these figures, because nobody has said yet what those items are made of. Give their amounts before tax, tax and accounts from the earlier books and it counts here. See movedIn.`] : []),
       'Bad debts, partial recovery, thresholds, rounding rules and return boxes are not worked out.',
       'These are figures from the books, not a tax return. The owner or accountant decides what to file.',
     ],
@@ -175,14 +176,17 @@ export async function countedAlready(db: D1Database, journalId: string) {
 }
 
 /** Each tax account over the period: what the figures above moved, and every other entry on it, such as a payment to the tax office. */
-async function ledger(db: D1Database, from: string, to: string, basis: Basis, codes: Data[], cashBills: Data[]) {
-  const accounts = await all(db, TAX_ACCOUNTS)
+async function ledger(db: D1Database, from: string, to: string, basis: Basis, codes: Data[], settled: CashLine[]) {
+  const accounts = await all(db, TAX_ACCOUNTS), writeOffs = await writeOffCredits(db)
+  // What the cash basis moves on a tax account outside the figures: money billed straight to it, the tax of a bad debt, and the tax of a moved-in item set aside until it is paid.
+  const outside = (l: CashLine) => l.role === 'set-aside' || (l.role === 'expense' && !l.taxRole) || (l.role === 'tax' && writtenOff(l, writeOffs))
   const opening = new Map((await balances(db, prevDay(from), undefined, basis)).map(b => [b.id, -b.net])), closing = new Map((await balances(db, to, undefined, basis)).map(b => [b.id, -b.net]))
   const rows = []
   for (const a of accounts) {
     const figures = codes.filter(c => c.account === a.id).reduce((n, c) => n + c.sales.tax + c.purchases.reverseChargeDue - c.purchases.tax, 0)
     const others = await otherEntries(db, a.id, from, to, basis)
-    if (basis === 'cash') for (const l of cashBills) if (l.accountId === a.id && l.role === 'expense' && !l.taxRole) others.push({ id: l.docJournalId, number: null, date: l.date, amount: -l.net })
+    if (basis === 'cash') for (const l of settled) if (l.accountId === a.id && outside(l)) others.push({ id: l.docJournalId, number: null, date: l.date, amount: -l.net,
+      ...(l.role === 'expense' ? {} : { cashBasisOnly: l.role === 'tax' ? `Tax in ${l.docRef}, which was written off and is not owed` : `Tax in ${l.docRef}, held in the opening balance until the item is settled` }) })
     const open = opening.get(a.id) ?? 0, close = closing.get(a.id) ?? 0, other = others.reduce((n, e) => n + e.amount, 0)
     rows.push({ id: a.id, code: a.code, name: a.name, opening: open, figures, other, closing: close, ties: open + figures + other === close, otherEntries: others })
   }
