@@ -280,16 +280,22 @@ export function dueStep(dueDate: string, today: string, steps: number[], sent: n
   return sent.some(s => s >= latest) ? null : latest
 }
 
+/** A customer who got the invoice on its due date has just read that it is due today. Where a later reminder follows, the due-day one would only say it twice. */
+const reminderSteps = (inv: { due_date: string; sent_at: string }, schedule: number[], timeZone: string) => {
+  const later = schedule.filter(s => s > 0)
+  return later.length && businessDay(timeZone, new Date(inv.sent_at)) === inv.due_date ? later : schedule
+}
+
 /** For the invoice screen: when each sent, open invoice's next reminder goes (today if one is due now). */
 export async function reminderPlans(db: D1Database) {
   const settings = await sendingSettings(db), today = businessDay(settings.time_zone), plans: Record<string, string | null> = {}
   if (!settings.reminders_on) return { today, on: false, days: settings.reminder_days, plans }
   const sent = await all<{ invoice_id: string; step: number; recipient: string }>(db, "SELECT d.invoice_id, d.step, d.recipient FROM pt_deliveries d JOIN pt_invoices i ON i.id=d.invoice_id WHERE d.kind = 'reminder' AND d.step IS NOT NULL AND d.reminder_cycle=i.reminder_cycle")
-  for (const inv of await all(db, "SELECT id, customer_id, due_date FROM pt_invoices WHERE kind = 'invoice' AND status = 'issued' AND void_date IS NULL AND sent_at IS NOT NULL AND reminders_paused = 0")) {
+  for (const inv of await all<{ id: string; customer_id: string; due_date: string; sent_at: string }>(db, "SELECT id, customer_id, due_date, sent_at FROM pt_invoices WHERE kind = 'invoice' AND status = 'issued' AND void_date IS NULL AND sent_at IS NOT NULL AND reminders_paused = 0")) {
     const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
     if (!await one(db, `SELECT 1 WHERE ${reminderEligible}`, inv.id)) { plans[inv.id] = null; continue }
     const batch = await one(db, 'SELECT 1 FROM pt_reminder_batches WHERE invoice_id=? AND day=?', inv.id, today)
-    const schedule = customerReminderDays(customer, settings.reminder_days)
+    const schedule = reminderSteps(inv, customerReminderDays(customer, settings.reminder_days), settings.time_zone)
     const dates = customerRecipients(customer).flatMap(recipient => {
       const steps = sent.filter(r => r.invoice_id === inv.id && r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => r.step)
       if (dueStep(inv.due_date, today, schedule, steps) !== null) return [batch ? addDays(today, 1) : today]
@@ -313,7 +319,7 @@ export async function sendDueReminders(env: Bindings, db: D1Database, today: str
     const inv = await invoice(db, row.id)
     if (inv.open_cents <= 0) continue
     const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', row.customer_id))!
-    const schedule = customerReminderDays(customer, settings.reminder_days)
+    const schedule = reminderSteps(inv as { due_date: string; sent_at: string }, customerReminderDays(customer, settings.reminder_days), settings.time_zone)
     const prior = await all<{ step: number; recipient: string }>(db, "SELECT step, recipient FROM pt_deliveries WHERE invoice_id = ? AND kind = 'reminder' AND step IS NOT NULL AND reminder_cycle=(SELECT reminder_cycle FROM pt_invoices WHERE id=?)", inv.id, inv.id)
     const recipients = customerRecipients(customer)
     const due = recipients.map(recipient => {

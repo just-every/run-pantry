@@ -77,4 +77,10 @@ export async function remindersJourney(t) {
   assert.deepEqual((await count(behind.inv.id)).map(d => d.step), [0])
   const sent = h.mail.find(m => m.subject.startsWith(`Reminder: invoice ${behind.inv.number} `))
   assert.match(sent.subject, /is 4 days overdue$/); assert.match(sent.text, /was due on Oct 20, 2026/)
+  // Due on receipt: the invoice itself says it is due today. No second mail says so; the later step still goes.
+  const receipt = await make('Due on receipt', '-3,0,7', { issueDate: '2026-10-17', dueDate: '2026-10-17' })
+  await tick('2026-10-17'); await tick('2026-10-18')
+  assert.equal((await count(receipt.inv.id)).length, 0)
+  await tick('2026-10-24')
+  assert.deepEqual((await count(receipt.inv.id)).map(d => d.step), [7])
 }
