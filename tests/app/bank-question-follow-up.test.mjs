@@ -31,6 +31,9 @@ test('AGENT-002 the owner saves and disables a bank follow-up schedule and opens
   const page = await owner.newPage(), errors = []
   page.on('pageerror', error => errors.push(String(error)))
   await page.goto(origin + '/app/questions')
+  // An unexplained deposit is waiting, so before the first check the page may not say that all is explained.
+  await expect(page.getByText(/has not checked your books yet/)).toBeVisible()
+  await expect(page.getByText('All answered', { exact: true })).toHaveCount(0)
   const settings = page.getByRole('heading', { name: 'How Pantry asks', exact: true }).locator('..').locator('..')
   const enabled = page.getByRole('checkbox', { name: 'Follow up on unanswered bank questions' })
   await expect(enabled).not.toBeChecked()

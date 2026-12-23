@@ -182,7 +182,7 @@ export function Questions({ focus }: { focus?: string }) {
   const current = focused ?? data.open.find((x: D) => x.id === picked) ?? data.open.find((x: D) => x.status === 'confirm') ?? data.open[0]
   const rest = data.open.filter((x: D) => x.id !== current?.id)
   return <>
-    <PageHead title={`Questions from ${brandName}`} chip={data.open.length ? <Chip tone="warn">{data.open.length} open</Chip> : <Chip tone="good">All answered</Chip>}
+    <PageHead title={`Questions from ${brandName}`} chip={data.open.length ? <Chip tone="warn">{data.open.length} open</Chip> : data.agent.lastRun ? <Chip tone="good">All answered</Chip> : <Chip tone="info">Not checked yet</Chip>}
  />
     <AgentPermissions/>
     <LearnedRecognition/>
@@ -195,7 +195,9 @@ export function Questions({ focus }: { focus?: string }) {
             <span className="answered-end"><StatusChip status={x.status} /><button type="button" className="btn btn-secondary btn-small" onClick={() => { setPicked(x.id); window.scrollTo({ top: 0 }) }}>Answer</button></span>
           </li>)}</ol>
         </Card>}
-        {!data.open.length && !focused && <Card title="Nothing to ask" className="empty-card"><span className="empty-lines" aria-hidden="true" /><p>Every deposit is explained, every payment is filed, every payment of ${data.agent.settings.receiptAmount} or more has its receipt, and the bank and the books agree.</p></Card>}
+        {!data.open.length && !focused && <Card title="Nothing to ask" className="empty-card"><span className="empty-lines" aria-hidden="true" /><p>{data.agent.lastRun
+          ? <>The check on {day(data.agent.lastRun.at)} found nothing that needs your answer in the bank statements and records you have added.</>
+          : <>{brandName} has not checked your books yet. It looks at the bank statements and records you have added.</>}</p></Card>}
         {data.settled.length > 0 && <Card title="Answered">
           <ol className="answered">{data.settled.filter((x: D) => x.id !== focused?.id).map((x: D) => <li key={x.id}>
             <div><strong>{x.title}</strong><span className="hint">{x.answer ? <>“{x.answer}” — {who(x.answered_by)}{x.answered_via === 'email' ? ' by email' : ''}, {day(x.answered_at)}</> : x.messages.at(-1)?.body}</span></div>
