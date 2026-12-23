@@ -3,7 +3,7 @@ import { DeliveryChip } from './invoice-delivery'
 
 export function PaymentReceiptPreference({ enabled, customerId, onChange }: { enabled: boolean; customerId?: string; onChange: () => Promise<void> }) {
   return <div className="stack">
-    <p>Automatic payment receipts are {enabled ? 'on' : 'off'} for {customerId ? 'this customer' : 'the business'}. Bank processing and returned-payment notices still go out.</p>
+    <p>Automatic payment receipts are {enabled ? 'on' : 'off'} for {customerId ? 'this customer' : 'the business'}. They go out for payments made online; for a check or transfer you record, send one from the invoice. Bank processing and returned-payment notices still go out.</p>
     <Action run={async () => { await command('payment.receipts-preference', { customerId, enabled: !enabled }); await onChange() }}>Turn payment receipts {enabled ? 'off' : 'on'}</Action>
   </div>
 }
