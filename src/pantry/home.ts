@@ -6,7 +6,7 @@ import { entity } from './settings'
 import { feedHealth } from './feeds/health'
 import { parse, withThreads } from './questions/store'
 import { queueCounts } from './views'
-import { bankMovements, billsToApprove, booksCurrent, cashAcrossAccounts, missingSources, overdueBalances } from './dashboard'
+import { bankMovements, billsToApprove, booksCurrent, cashAcrossAccounts, missingSources, overdueBalances, statementCash } from './dashboard'
 
 const ROWS = 3
 
@@ -19,7 +19,7 @@ export async function home(db: D1Database, asOf: string, owner: boolean) {
   const first = (open[0] && needsOwner(open[0]) ? open[0] : open.find(q => q.status === 'confirm')) ?? open[0]
   return {
     asOf, from,
-    figures: { cash: { total: cash.total, observed: cash.observed, expected: cash.expected }, moneyIn: movements?.moneyIn ?? 0, moneyOut: movements?.moneyOut ?? 0, ...await booksCurrent(db, asOf) },
+    figures: { cash: { total: cash.total, observed: cash.observed, expected: cash.expected, statements: cash.observed ? null : await statementCash(db) }, moneyIn: movements?.moneyIn ?? 0, moneyOut: movements?.moneyOut ?? 0, ...await booksCurrent(db, asOf) },
     questions: {
       total: open.length,
       first: first ? { ...(await withThreads(db, [parse(first)]))[0], needsOwner: needsOwner(first) } : null,
