@@ -278,9 +278,12 @@ async function migratePreviewsQuickbooksBankRulesImportsOnceDisabled(t) {
   ])
 }
 
-test('XERO-001 an Australian organisation\'s Xero exports come in with their own dates', australianXero)
+test('XERO-001 Xero exports are previewed, imported, carry their attachments over, undone, and sign off to Xero\'s trial balance to the cent', t => runJourneys(t, [
+  ['XERO-001 an American organisation carries its attachments over and signs off to the cent', americanXero],
+  ['XERO-001 an Australian organisation\'s exports come in with their own dates', australianXero],
+]))
 
-test('XERO-001 Xero exports are previewed, imported, carry their attachments over, undone, and sign off to Xero\'s trial balance to the cent', async t => {
+async function americanXero(t) {
   const xero = await fakeXero()
   const h = await harness({ bindings: xero.bindings, outbound: xero.outbound }); t.after(() => h.close())
   await h.command('entity.save', { legalName: 'Juniper Lane Design LLC', entityType: 'single-member-llc', state: 'NY', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-09-01' })
@@ -349,7 +352,7 @@ test('XERO-001 Xero exports are previewed, imported, carry their attachments ove
   // Disconnecting ends Pantry's access at Xero.
   await h.command('move-in.xero.disconnect', {}, bea)
   assert.deepEqual(xero.state.revoked, [xero.token.refresh_token])
-})
+}
 
 export async function finishSpreadsheet(h, result, cookie = h.owner) {
   let job = result.job
