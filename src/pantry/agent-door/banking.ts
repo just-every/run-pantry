@@ -36,7 +36,7 @@ export function bankingTools(dispatch: Dispatch) {
         [/^Bank mismatch/, 'Nothing was imported. confirmLast4 is not the last four digits of this account. Compare the digits the bank shows on the statement with number_last4 under banks in pantry.books.inspect.'],
         [/^Row \d+/,'Nothing was imported. A row in the file has a date or amount Pantry cannot read, or no amount where the balance moves. Compare the rows with the bank’s own page and ask the owner to download the file again. Do not leave a row out.'],
         [/^The statement reaches into a locked month/,'Nothing was imported and the locked month stays as it is. Import only the open days: start on the first day after that month, with the balance at that point as opening and without the earlier lines in content.']],
-      receipt: r => ({ id: r.statement.id, duplicate: r.duplicate, added: r.added, ...r.left, ...(r.duplicate ? {} : {
+      receipt: r => ({ id: r.statement.id, duplicate: r.duplicate, added: r.added, ...(r.possibleDuplicates ? { possibleDuplicates: r.possibleDuplicates } : {}), ...r.left, ...(r.duplicate ? {} : {
         next: 'Call pantry.match.record with only this id as statementId. It matches the lines whose payments and payouts the books hold and lists the rest. Do not enter a line as a new receipt or cost before that.' }) }),
       async inspect(db, b) {
         const file = /\.(ofx|qfx|qbo)$/i.test(b.fileName) || /<OFX>/i.test(b.content) ? parseOfxStatement(b.content) : parseCsvStatement(b.content)

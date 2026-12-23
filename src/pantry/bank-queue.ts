@@ -8,6 +8,7 @@ import type { Command, Context } from './context'
 import { lineSuggestions, suggestionDecisions } from './line-suggestions'
 import { matchPlan } from './matching'
 import { depositProposals } from './automatch'
+import { possibleRepeats } from './bank-lines'
 import { recordedPaymentCandidates } from './recorded-payments'
 
 function ids(value:unknown):string[]{
@@ -18,10 +19,10 @@ function ids(value:unknown):string[]{
 async function queuePreview(c:Context,selected:string[]){
  const rows=await all(c.db,`SELECT * FROM pt_bank_lines WHERE id IN (${selected.map(()=>'?').join(',')})`,...selected)
  requireThat(rows.length===selected.length,'A bank line is missing',409)
- const suggestions=await lineSuggestions(c.db,rows),deposits=await depositProposals(c.db,rows),payments=await recordedPaymentCandidates(c.db,rows)
+ const repeats=new Set((await possibleRepeats(c.db)).map(l=>l.id)),suggestions=await lineSuggestions(c.db,rows),deposits=await depositProposals(c.db,rows),payments=await recordedPaymentCandidates(c.db,rows)
  return Promise.all(rows.map(async line=>{
   const suggestion=suggestions[line.id]
-  const unavailable=!!(line.removed_at||line.excluded_at||!suggestion||suggestion.billId||deposits[line.id]||payments[line.id]?.length||await one(c.db,"SELECT 1 FROM pt_transfer_halves WHERE bank_line_id=? AND status IN ('pending','exception','paired')",line.id))
+  const unavailable=!!(line.removed_at||line.excluded_at||repeats.has(line.id)||!suggestion||suggestion.billId||deposits[line.id]||payments[line.id]?.length||await one(c.db,"SELECT 1 FROM pt_transfer_halves WHERE bank_line_id=? AND status IN ('pending','exception','paired')",line.id))
   return {id:line.id,description:line.description,amount_cents:line.amount_cents,bank_account_id:line.bank_account_id,suggestion:suggestion??null,
    available:!unavailable,fingerprint:await sha256(JSON.stringify({line,suggestion})),reason:unavailable?'Review this line individually; its current state has no category-only suggestion':'Review this category before accepting'}
  }))

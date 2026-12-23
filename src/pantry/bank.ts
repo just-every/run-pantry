@@ -8,11 +8,12 @@ import { all, assertOpen, audit, changed, guard, one, q, run, type Sql } from '.
 import { account } from './accounts'
 import { documentInsert } from './contacts'
 import { parseCsvStatement, parseOfxStatement, type ParsedStatement } from './statement-files'
+import { notRepeated } from './bank-lines'
 import { applyRulesAs } from './rules'
 import { matchDeposits, matchRecorded } from './automatch'
 import { matchConnected } from './connected-match'
 import { matchTransfers, transferAvailableLines } from './transfers'
-import type { Command } from './context'
+import type { Command, Context } from './context'
 
 const saveBankAccount: Command = { need: 'record', async run(c, b) {
   const ledger = await account(c.db, text(b.accountId, 'Ledger account'))
@@ -54,6 +55,19 @@ function parse(format: string, content: string): ParsedStatement {
   if (format === 'ofx') return parseOfxStatement(content)
   requireThat(format === 'csv', 'Statement format is CSV or OFX')
   return parseCsvStatement(content)
+}
+
+/** Stripe payouts and Gusto payrolls already booked meet their bank lines; deposits that name exactly one
+ *  open invoice of their amount match themselves, as do payments already recorded; rules then file what is left. */
+export async function fileArrived(c: Context, lineIds: string[]) {
+  await matchConnected(c.db)
+  await matchTransfers(c.db)
+  const available = await transferAvailableLines(c.db, lineIds)
+  const automatic = await matchDeposits(c.db, available), recorded = await matchRecorded(c.db, available)
+  const filed = await applyRulesAs(c, lineIds)
+  await runStanding(c.db, lineIds)
+  await matchWaitingReceipts(c.db)
+  return { automatic, recorded, filed }
 }
 
 const importStatement: Command = { need: 'record', async run(c, b) {
@@ -108,6 +122,14 @@ const importStatement: Command = { need: 'record', async run(c, b) {
     if (k >= 0) feed.splice(k, 1)
   }
   const added = fresh.filter(l => !l.feedLineId), fromFeed = fresh.length - added.length
+  // A bank can word the same CSV line differently in its next file. A new line on the day and for the amount of a line that an
+  // earlier file brought in, and this file does not show, waits for a person. Equal lines within one file are separate payments.
+  const shown = new Set(keyed.map(l => l.fingerprint))
+  const earlier = format === 'csv' && added.length ? (await all(c.db, `SELECT id, posted_date, amount_cents, fingerprint FROM pt_bank_lines l WHERE bank_account_id = ? AND statement_id IS NOT NULL AND removed_at IS NULL AND ${notRepeated('l')} AND posted_date BETWEEN ? AND ? ORDER BY id`, bank.id, start, end)).filter(l => !shown.has(l.fingerprint)) : []
+  const repeats = new Map(added.flatMap((l): [string, string[]][] => {
+    const lines = earlier.filter(e => e.posted_date === l.date && e.amount_cents === l.amount).map(e => e.id)
+    return lines.length ? [[l.id, lines]] : []
+  }))
   const id = uid(), doc = await documentInsert(c, { name, mediaType: format === 'ofx' ? 'application/x-ofx' : 'text/csv', bytes: new TextEncoder().encode(content), linkedKind: 'statement', linkedId: id })
   if (c.actor.kind === 'agent') requireThat(!await one(c.db, "SELECT 1 FROM pt_periods WHERE status='locked' AND start_date<=? AND end_date>=?", end, start), 'The statement reaches into a locked month', 409)
   const statements: Sql[] = [authority(c.actor, 'record'),
@@ -117,22 +139,15 @@ const importStatement: Command = { need: 'record', async run(c, b) {
     ...doc.statements,
     q('INSERT INTO pt_statements (id, bank_account_id, format, source_name, source_sha256, start_date, end_date, opening_cents, closing_cents, line_count, duplicate_count, document_id, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, bank.id, format, name, hash, start, end, opening, closing, added.length, keyed.length - added.length, doc.id, c.actor.email, now()),
-    ...added.map(l => q("INSERT INTO pt_bank_lines (id, statement_id, bank_account_id, posted_date, amount_cents, description, reference, fingerprint, source, arrived_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'file', ?)", l.id, id, bank.id, l.date, l.amount, l.description, l.reference, l.fingerprint, now())),
+    ...added.map(l => q("INSERT INTO pt_bank_lines (id, statement_id, bank_account_id, posted_date, amount_cents, description, reference, fingerprint, source, arrived_at, rules_off) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'file', ?, ?)", l.id, id, bank.id, l.date, l.amount, l.description, l.reference, l.fingerprint, now(), repeats.has(l.id) ? 1 : 0)),
+    ...[...repeats].map(([line, lines]) => audit(who(c.actor), 'statement.possible-duplicate', 'bank-line', line, { lines })),
     ...fresh.filter(l => l.feedLineId).map(l => q('UPDATE pt_bank_lines SET statement_id = ?, fingerprint = ? WHERE id = ? AND statement_id IS NULL', id, l.fingerprint, l.feedLineId)),
     audit(who(c.actor), 'statement.import', 'statement', id, { file: name, sha256: hash, added: added.length, duplicates: keyed.length - fresh.length, fromFeed })]
   await run(c.db, statements)
   // Import permission alone never authorizes a posting or matching pass.
-  if (c.actor.kind === 'agent') return { statement: { id }, duplicate: false, added: added.length }
-  // Stripe payouts and Gusto payrolls already booked meet their bank lines; deposits that name exactly one
-  // open invoice of their amount match themselves, as do payments already recorded; rules then file what is left.
-  await matchConnected(c.db)
-  await matchTransfers(c.db)
-  const available = await transferAvailableLines(c.db, added.map(l => l.id))
-  const automatic = await matchDeposits(c.db, available), recorded = await matchRecorded(c.db, available)
-  const filed = await applyRulesAs(c, added.map(l => l.id))
-  await runStanding(c.db,added.map(l=>l.id))
-  await matchWaitingReceipts(c.db)
-  return { statement: await one(c.db, 'SELECT * FROM pt_statements WHERE id = ?', id), duplicate: false, added: added.length, automatic, recorded, duplicates: keyed.length - fresh.length, fromFeed, filedByRule: filed.filed, leftForOwner: filed.leftForOwner, fileBalances: { opening, closing, lineTotal: total, agrees: closing - opening === total } }
+  if (c.actor.kind === 'agent') return { statement: { id }, duplicate: false, added: added.length, possibleDuplicates: repeats.size }
+  const { automatic, recorded, filed } = await fileArrived(c, added.map(l => l.id).filter(line => !repeats.has(line)))
+  return { statement: await one(c.db, 'SELECT * FROM pt_statements WHERE id = ?', id), duplicate: false, added: added.length, possibleDuplicates: repeats.size, automatic, recorded, duplicates: keyed.length - fresh.length, fromFeed, filedByRule: filed.filed, leftForOwner: filed.leftForOwner, fileBalances: { opening, closing, lineTotal: total, agrees: closing - opening === total } }
 } }
 
 /** Correct balances typed from a CSV statement before it is reconciled; the lines stay as imported. */

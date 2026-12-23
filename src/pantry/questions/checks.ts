@@ -5,6 +5,7 @@
 // every answer naming exactly what it changes. Nothing here writes.
 import { addDays, daysBetween, longDay, monthBounds, moneyText, type Data } from '../core'
 import { all, one } from '../db'
+import { notRepeated } from '../bank-lines'
 import { payeeKey } from '../rules'
 import { missingReceipts } from '../receipts/attachments'
 import { bankDay } from '../cutover/opening-bank'
@@ -299,7 +300,7 @@ async function balances(c: Ctx): Promise<Issue[]> {
     if (!st || lockedOn(c, st.end_date)) continue
     const opening = Number((await one(c.db, `SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS n FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
       WHERE e.status = 'posted' AND l.account_id = ? AND ${bankDay} <= ?`, bank.account_id, bank.opening_date))?.n ?? 0)
-    const moved = Number((await one(c.db, 'SELECT COALESCE(SUM(amount_cents), 0) AS n FROM pt_bank_lines WHERE bank_account_id = ? AND removed_at IS NULL AND posted_date > ? AND posted_date <= ?', bank.id, bank.opening_date, st.end_date))?.n ?? 0)
+    const moved = Number((await one(c.db, `SELECT COALESCE(SUM(amount_cents), 0) AS n FROM pt_bank_lines l WHERE bank_account_id = ? AND removed_at IS NULL AND ${notRepeated('l')} AND posted_date > ? AND posted_date <= ?`, bank.id, bank.opening_date, st.end_date))?.n ?? 0)
     const gap = st.closing_cents - (opening + moved)
     if (gap === 0) continue
     const books = Number((await one(c.db, `SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS n FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id

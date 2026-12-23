@@ -40,7 +40,7 @@ const ACTIONS: Record<string, string> = {
   'receipt-address.create': 'Set up the receipt email address', 'receipt-address.remove': 'Removed the receipt email address',
   'receipt-rule.save': 'Saved a receipt rule', 'receipt-rule.remove': 'Removed a receipt rule',
   'reconciliation.complete': 'Finished a reconciliation',
-  'statement.import': 'Imported a statement', 'statement.correct-balances': "Corrected a statement's balances",
+  'statement.import': 'Imported a statement', 'statement.possible-duplicate': 'Asked whether a statement line repeats an earlier one', 'statement.correct-balances': "Corrected a statement's balances",
   'tax-code.create': 'Added a sales tax rate', 'tax-code.update': 'Changed a sales tax rate',
 }
 

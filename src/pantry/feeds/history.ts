@@ -4,7 +4,10 @@
 import { authority, who } from '../access'
 import { addDays, date, now, requireThat, text, uid, type Data } from '../core'
 import { all, audit, changed, guard, one, periodOpen, q, run, type Sql } from '../db'
-import type { Command } from '../context'
+import type { Command, Context } from '../context'
+import { bankAuthority } from '../access-policy/banks'
+import { fileArrived } from '../bank'
+import { possibleRepeats } from '../bank-lines'
 import { posted } from './line-write'
 import { protectedLine, transactionDetails, transactionException } from './transaction-exceptions'
 import type { PlaidTransaction } from './plaid'
@@ -121,10 +124,28 @@ export async function historyView(db: D1Database) {
     JOIN pt_bank_accounts b ON b.id = h.bank_account_id JOIN pt_feed_accounts f ON f.id = h.feed_account_id
     JOIN pt_feed_items i ON i.id = f.item_id ORDER BY h.posted_date, h.id`)
   const view = rows.map(r => ({ ...r, ...JSON.parse(r.details), candidates: JSON.parse(r.candidates) }))
-  return { references: view.filter(r => r.state === 'reference'), duplicates: view.filter(r => r.state !== 'reference') }
+  return { references: view.filter(r => r.state === 'reference'), duplicates: [...view.filter(r => r.state !== 'reference'), ...await possibleRepeats(db)] }
+}
+
+/** The same question for a line of a statement file: a repeat is excluded, a separate payment goes on to the matching and rules it waited for. */
+async function decideFileLine(c: Context, b: Data) {
+  const line = (await possibleRepeats(c.db)).find(l => l.id === b.id)
+  requireThat(line && line.revision === b.revision, 'This duplicate question changed or was already decided; reload it', 409)
+  requireThat(b.decision === 'duplicate' || b.decision === 'distinct', 'Choose the existing statement line or keep a separate transaction')
+  const same: Data | null = b.decision === 'duplicate' ? line.candidates.find((l: Data) => l.id === b.bankLineId) : null
+  requireThat(same || b.decision === 'distinct', 'Choose one of the statement lines shown for this transaction')
+  const waits = 'WHERE id = ? AND rules_off = 1 AND excluded_at IS NULL AND removed_at IS NULL AND COALESCE(exclusion_revision, id) = ? AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = pt_bank_lines.id AND m.active = 1)'
+  await run(c.db, [authority(c.actor, 'record'), ...bankAuthority(c.actor, [line.bank_account_id]),
+    ...(same ? [guard('EXISTS (SELECT 1 FROM pt_bank_lines WHERE id = ? AND removed_at IS NULL)', same.id),
+      q(`UPDATE pt_bank_lines SET excluded_at = ?, excluded_reason = ?, excluded_kind = 'duplicate', excluded_by = ?, exclusion_revision = ? ${waits}`, now(), `Same transaction as ${same.description}`.slice(0, 500), c.actor.email, uid(), line.id, line.revision)]
+      : [q(`UPDATE pt_bank_lines SET rules_off = 0 ${waits}`, line.id, line.revision)]), changed(),
+    audit(who(c.actor), 'feed.duplicate-decide', 'bank-line', line.id, { decision: b.decision, bankLineId: same?.id ?? null })])
+  if (!same) await fileArrived(c, [line.id])
+  return { history: await historyView(c.db) }
 }
 
 export const duplicateDecision: Command = { need: 'record', async run(c, b) {
+  if (await one(c.db, 'SELECT 1 FROM pt_bank_lines WHERE id = ?', text(b.id, 'Duplicate observation'))) return decideFileLine(c, b)
   const row = await one(c.db, 'SELECT * FROM pt_feed_history WHERE id = ?', text(b.id, 'Duplicate observation'))
   requireThat(row, 'Duplicate observation not found', 404)
   requireThat(row.state === 'doubtful' && row.revision === b.revision && !row.removed_at, 'This duplicate question changed or was already decided; reload it', 409)

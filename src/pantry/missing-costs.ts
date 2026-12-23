@@ -5,6 +5,7 @@
 // Nothing here writes.
 import { addDays, monthBounds, type Data } from './core'
 import { all } from './db'
+import { possibleRepeats } from './bank-lines'
 import { lineSuggestions } from './line-suggestions'
 import { clearingLedgers } from './processor-payouts/accounts'
 import { carriedByPayout } from './processor-payouts/carried'
@@ -207,7 +208,7 @@ export async function moneyOut(db: D1Database, span: Span) {
     FROM pt_payments p JOIN pt_journal_entries e ON e.id = p.journal_id JOIN pt_bank_accounts b ON b.id = p.bank_account_id JOIN pt_journal_lines j ON j.entry_id = e.id AND j.account_id = b.account_id AND j.credit_cents > 0
     JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'bill' JOIN pt_currency_documents d ON d.kind = 'bill' AND d.target_id = a.target_id JOIN pt_contacts v ON v.id = p.contact_id
     WHERE p.direction = 'paid' AND p.reversal_id IS NULL AND e.entry_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = j.id AND m.active = 1) ORDER BY e.entry_date, e.number`, addDays(span.from, -10), addDays(span.to, 10))
-  const known = await ownAccounts(db), payout = await payoutReader(db, known)
+  const known = await ownAccounts(db), payout = await payoutReader(db, known), repeats = await possibleRepeats(db)
   const byId = new Map(chart.map(a => [a.id, a])), expense =(id?: string | null) => { const a = byId.get(id ?? ''); return a?.active && a.type === 'expense' ? a : undefined }
   const label = (a: Data) => `${a.code} ${a.name}`
   const assigned = new Set(found.near.map(l => found.books(l).own?.id).filter(Boolean))
@@ -216,6 +217,9 @@ export async function moneyOut(db: D1Database, span: Span) {
   const classify = (line: Data): Omit<MoneyOut, 'line'> => {
     const text = words(`${line.payee ?? ''} ${line.description}`), name = wording(line), abs = -line.amount_cents
     if (locked.some(p => line.posted_date >= p.start_date && line.posted_date <= p.end_date)) return { kind: 'question', held: true, why: 'This month is locked. Ask the accountant how to record it in an open month.' }
+    const repeated = repeats.find(r => r.id === line.id)
+    if (repeated) return { kind: 'question', held: true, why: `An earlier statement file has a line of this day and amount in other words: ${repeated.candidates.map((l: Data) => l.description).join('; ')}. Is it the same payment?`, evidence: { bankLineId: repeated.candidates[0]?.id },
+      next: 'Ask the owner. If it is the same, a person answers Same transaction under Bank and card feeds. Book it only when the owner says it is a separate payment.' }
     const own = found.books(line).own
     if (own) return { kind: 'recorded', held: true, why: `The books already hold it, dated ${own.date}. Only the match is missing.`, evidence: { journalLineId: own.id } }
 
