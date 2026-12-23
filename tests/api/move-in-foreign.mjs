@@ -63,6 +63,10 @@ export async function moveInPaidAhead(t) {
   await adopt(autonomousPolicy())
   assert.match(h.mail.at(-1).subject, /€600\.00 due/)
   assert.match(h.mail.at(-1).text, /for €1,500\.00, due .+ €600\.00 of it is left to pay\./)
+  const [issued, copy] = h.mail.at(-1).attachments.map(a => Buffer.from(a.content, 'base64').toString('latin1')), euros = amount => '\\200' + amount + ')'
+  assert.ok(issued.includes(euros('1,500.00')) && !issued.includes('(Credited)'))
+  for (const words of ['(Copy of Invoice ' + sale.number + ')', '(Credited)', '(-' + euros('900.00'), '(' + euros('600.00')]) assert.ok(copy.includes(words), words)
+  assert.ok(!copy.includes('(Paid)'))
 
   // The last EUR 600.00 brings 515.40 before a 6.00 fee: 3.60 under the 519.00 the books still held.
   const bank = arrived.banks[0].id

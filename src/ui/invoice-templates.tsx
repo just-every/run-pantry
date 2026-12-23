@@ -3,13 +3,13 @@ import { Card, command, Field, Form, Loading, useShared, useView, type D } from 
 import { InvoiceTemplateEditor } from './invoice-template-editor'
 
 export function InvoiceDocumentPreview({ invoiceId, templateId }: { invoiceId: string; templateId?: string }) {
-  const query = templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''
+  const query = templateId ? `?templateId=${encodeURIComponent(templateId)}` : '?issued=1'
   const path = `invoice-documents/${encodeURIComponent(invoiceId)}`
   const { data, error } = useView<D>(`${path}/preview${query}`)
   if (!data) return <Loading error={error} what="invoice preview" />
   const doc = data.document
   return <Card title={data.basis === 'preview' ? 'Template preview on this invoice' : 'Retained issued document'}>
-    <p>{data.basis === 'preview' ? 'This preview uses the selected template. Save a draft with that template to use it when issuing.' : data.basis === 'upgrade' ? 'Retained during the document upgrade. Current payment status is shown separately on the customer page.' : 'The email attachment, hosted PDF and download use this retained file.'}</p>
+    <p>{data.basis === 'preview' ? 'This preview uses the selected template. Save a draft with that template to use it when issuing.' : data.basis === 'upgrade' ? 'Retained during the document upgrade. Current payment status is shown separately on the customer page.' : 'The email attachment, hosted PDF and download use this retained file. Once the invoice is part-paid, a copy beside it shows what is left to pay.'}</p>
     <p><strong>{doc.title}</strong> · {doc.templateName}</p>
     <dl className="facts">{doc.facts.map(([label, value]: string[], n: number) => <div key={n}><dt>{label}</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value || '—'}</dd></div>)}</dl>
     {doc.notes.map((note: string, n: number) => <p key={n} style={{ whiteSpace: 'pre-wrap' }}>{note}</p>)}

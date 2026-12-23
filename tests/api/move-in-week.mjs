@@ -122,6 +122,10 @@ export async function moveInWeek(t) {
     const { week } = c
     await write('receipt.record', { invoiceId: invoiceOf(week.paid.invoice), bankAccountId: checking.id, date: week.paid.date, amount: money(week.paid.amount), reference: 'Deposit' })
     const partly = await write('receipt.record', { invoiceId: invoiceOf(week.part.invoice),bankAccountId: checking.id, date: week.part.date, amount: money(week.part.amount), reference: 'ACH part' })
+    const part = (await h.view('sales')).invoices.find(i => i.id === invoiceOf(week.part.invoice)), balance = async query => (await h.send('/api/pantry/invoice-documents/' + part.id + '/pdf' + query, undefined, { cookie: h.owner })).value
+    const shown = cents => '($' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }) + ')'
+    for (const words of ['(Copy of Invoice ' + part.number + ')', 'The invoice you first', '(Paid)', '(-$500.00)', shown(week.part.invoice.open - week.part.amount)]) assert.ok((await balance('')).includes(words), words)
+    assert.ok((await balance('?issued=1')).includes('(Invoice ' + part.number + ')') && !(await balance('?issued=1')).includes('(Paid)'))
     const payable = await read('payables.aging', { asOf: '2026-12-01' })
     await write('bill.payment.record', { billId: payable.bills.find(b => b.open === week.billPaid.amount).billId, bankAccountId: checking.id, date: week.billPaid.date, amount: money(week.billPaid.amount), reference: '2301' })
     await write('bill.record', { supplier: week.bill.party, reference: week.bill.num, billDate: week.bill.date, dueDate: week.bill.due, lines: [{ accountId: account['5100'], amount: money(week.bill.amount), description: 'Linen, first week of December' }],

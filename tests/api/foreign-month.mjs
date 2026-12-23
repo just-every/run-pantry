@@ -89,6 +89,10 @@ export async function poundStudio(t) {
   assert.equal((await write('receipt.record', received('2026-11-12', { amount: '790', foreignAmount: '1000' }))).exchangeGain, -1000)
   const part = await write('receipt.record', received('2026-11-24', { amount: '650', foreignAmount: '800', fee: { amount: '4', accountId: acct['6400'] } }))
   assert.deepEqual([part.settled, part.bank, part.fee, part.exchangeGain, part.stillOpen], [64000, 65000, 400, 1400, { foreign: 60000, book: 48000 }])
+  const pdf = async query => Buffer.from(await (await fetch(h.origin + new URL(/https?:\S+\/i\/\S+/.exec(mail.text)[0]).pathname + '/invoice.pdf' + query)).arrayBuffer())
+  const copied = (await pdf('')).toString('latin1')
+  for (const words of ['(Copy of Invoice ' + sale.number + ')', '($2,400.00)', '(-$1,800.00)', '($600.00)']) assert.ok(copied.includes(words), words)
+  assert.deepEqual(await pdf('?issued=1'), Buffer.from(mail.attachments[0].content, 'base64'))
   assert.equal((await refused('receipt.record', received('2026-11-25', { amount: '500', foreignAmount: '600.01' }))).code, 'more_than_open')
   // The last USD 600.00 is credited at the invoice's own rate: 400.00 and 80.00 VAT.
   const credit = await write('credit.issue', { invoiceId: sale.id, date: '2026-11-26', reason: 'One page dropped', lines: line('500') })

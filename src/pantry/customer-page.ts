@@ -15,8 +15,8 @@ import { pantry } from './access'
 import { Fault, longDay, now, moneyText, type Data } from './core'
 import { all, audit, one, run } from './db'
 import { invoiceByLink, LINK_TOKEN } from './invoice-links'
-import { invoiceDocument } from './delivery'
-import { issuedDocument } from './invoice-documents'
+import { currentCopy, issuedDocument, pdfName } from './invoice-documents'
+import { invoicePdf } from './invoice-pdf'
 import { checkoutAmount, offeredMethods, startCheckout, stripeSettings, syncCheckout } from './stripe'
 import { percentLabel } from './discounts'
 import { unseal, verifySignature } from './stripe-api'
@@ -94,7 +94,7 @@ customer.get('/i/:token', async c => {
     const r = await db.prepare('UPDATE pt_invoices SET viewed_at = ? WHERE id = ? AND viewed_at IS NULL').bind(now(), inv.id).run()
     if (r.meta.changes === 1) await run(db, [audit(pantry('customer'), 'invoice.viewed', 'invoice', inv.id)])
   }
-  const doc = await invoiceDocument(db, inv), paid = inv.open_cents <= 0
+  const issued = await issuedDocument(db, inv.id), doc = issued.document, copy = await currentCopy(db, inv, issued), paid = inv.open_cents <= 0
   const processing = await one(db, "SELECT 1 FROM pt_stripe_payments WHERE invoice_id = ? AND status = 'processing'", inv.id)
   const overdue = !paid && inv.due_date < businessDay(await savedZone(db))
   const chip = inv.disputed_cents > 0 ? '<p class="status due">Payment disputed</p>' : paid ? '<p class="status paid">Paid</p>' : processing ? '<p class="status due">Payment processing</p>' : `<p class="status due">${overdue ? 'Overdue · was due' : 'Due'} ${escape(longDay(inv.due_date))}</p>`
@@ -123,14 +123,16 @@ customer.get('/i/:token', async c => {
     <div class="totals">${doc.totals.map(([k, v]) => `<span${k === 'Amount due' ? ' class="due"' : ''}>${escape(k)}</span><strong${k === 'Amount due' ? ' class="due"' : ''}>${escape(v)}</strong>`).join('')}</div>
     ${doc.notes.map(n => `<p>${escape(n)}</p>`).join('')}<p class="note">${money.open === null ? `Ask ${escape(doc.business)} for the current balance.` : `Current balance: ${escape(money.text(money.open))}.`} ${inv.opening ? 'It was brought over from earlier records. The invoice you first received has the details.' : 'The issued document is retained as originally issued.'}</p>${offerNote}${pay}
     ${history.length ? `<h2>Payments</h2><ul class="history">${history.map(([day, amount, words]) => `<li>${escape(longDay(day))}: ${amount === null ? '' : `${escape(amount)} · `}${escape(words)}</li>`).join('')}</ul>` : ''}
-    <iframe title="Issued invoice PDF" src="/i/${escape(token)}/invoice.pdf" class="invoice-pdf"></iframe><p class="note"><a href="/i/${escape(token)}/invoice.pdf">Download the invoice (PDF)</a></p>`
+    <iframe title="${copy ? 'Copy with what is left to pay' : 'Issued invoice PDF'}" src="/i/${escape(token)}/invoice.pdf" class="invoice-pdf"></iframe><p class="note"><a href="/i/${escape(token)}/invoice.pdf">Download ${copy ? 'a copy with what is left to pay' : 'the invoice'} (PDF)</a></p>
+    ${copy && !inv.opening ? `<p class="note"><a href="/i/${escape(token)}/invoice.pdf?issued=1">Download the invoice as issued (PDF)</a></p>` : ''}`
   return page(200, `${doc.title} · ${doc.business}`, body, doc.accentColor)
 })
 
 customer.get('/i/:token/invoice.pdf', async c => {
   const inv = await invoiceByLink(c.env.DB, c.req.param('token'))
   if (!inv) return notFound()
-  return new Response((await issuedDocument(c.env.DB, inv.id)).pdf, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${inv.number.replace(/[^\w.-]+/g, '_')}.pdf"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } })
+  const issued = await issuedDocument(c.env.DB, inv.id), copy = c.req.query('issued') ? null : await currentCopy(c.env.DB, inv, issued)
+  return new Response(copy ? invoicePdf(copy) : issued.pdf, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${pdfName(inv.number, !!copy)}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } })
 })
 
 customer.post('/i/:token/pay', async c => {

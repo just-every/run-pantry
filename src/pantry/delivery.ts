@@ -14,7 +14,8 @@ import { invoice } from './invoices'
 import { customerRecipients } from './customer-profile'
 import { ensureLink, invoiceLinkCommands } from './invoice-links'
 export { ensureLink } from './invoice-links'
-import { buildInvoiceDocument, issuedDocument } from './invoice-documents'
+import { buildInvoiceDocument, currentCopy, issuedDocument, pdfName } from './invoice-documents'
+import { invoicePdf } from './invoice-pdf'
 import { customerReminderDays, reminderDays, reminderWording, renderReminder } from './reminder-content'
 import { claimReminderBatch, reminderBatchClaim, reminderEligible, stillOwed, type ReminderBatch } from './reminder-claims'
 import { customerMoney, showsWrongCurrency } from './currency/own-invoice'
@@ -45,9 +46,9 @@ export async function invoiceDocument(db: D1Database, inv: Data) {
 
 /** The mail pantry.invoice.send would send now, for the owner to read. Its private link is the customer's alone. */
 export async function invoiceMail(env: Bindings, db: D1Database, inv: Data) {
-  const issued = await issuedDocument(db, inv.id), money = await customerMoney(db, inv, issued.document), { business } = issued.document
-  const { text } = await mailBody(env, db, inv, issued, money, { lead: invoiceLead(inv, business, money), link: '[the customer’s private link]', replyAddress: (await sendingSettings(db)).reply_to })
-  return { money, currency: issued.document.currency as string | undefined, attachment: mailRelayed(env) ? null : `${inv.number}.pdf`, text: `Subject: ${invoiceSubject(inv, business, money)}\n\n${text.trim()}` }
+  const issued = await issuedDocument(db, inv.id), money = await customerMoney(db, inv, issued.document), { business } = issued.document, copy = !!await currentCopy(db, inv, issued)
+  const { text } = await mailBody(env, db, inv, issued, money, { lead: invoiceLead(inv, business, money), link: '[the customer’s private link]', replyAddress: (await sendingSettings(db)).reply_to, copy })
+  return { money, currency: issued.document.currency as string | undefined, attachment: mailRelayed(env) ? null : `${inv.number}.pdf${copy ? ` and ${pdfName(inv.number, true)}` : ''}`, text: `Subject: ${invoiceSubject(inv, business, money)}\n\n${text.trim()}` }
 }
 
 /** Counted on the day it is sent. A late run sends a step whose own day has passed. */
@@ -108,7 +109,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
   if (mailControl?.row && mailControl.status === 'queued') return null
   const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
   const merge = (value: string) => renderReminder(value, inv, doc.business, customer.name, link)
-  const money = await customerMoney(db, inv, doc)
+  const money = await customerMoney(db, inv, doc), copy = await currentCopy(db, inv, retained)
   const reminderBatch = batch ?? { id: uid(), day: businessDay(settings.time_zone) }, late = daysBetween(inv.due_date, reminderBatch.day)
   const subject = approved?.subject ?? (kind === 'reminder' && settings.reminder_subject ? merge(settings.reminder_subject) : null) ?? (kind === 'invoice' ? invoiceSubject(inv, doc.business, money) : reminderSubject(inv.number, late, doc.business))
   const id = claimed ?? uid()
@@ -125,7 +126,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
     return one(db, 'SELECT * FROM pt_deliveries WHERE id=?', id)
   }
   const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? invoiceLead(inv, doc.business, money) : `This is a reminder that invoice ${inv.number} from ${doc.business} ${late < 0 ? `is due on ${longDay(inv.due_date)}` : late === 0 ?'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
-  const relayed = mailRelayed(env), { text: textBody, closing, replyTo } = await mailBody(env, db, inv, retained, money, { lead, link, replyAddress: settings.reply_to })
+  const relayed = mailRelayed(env), { text: textBody, closing, replyTo } = await mailBody(env, db, inv, retained, money, { lead, link, replyAddress: settings.reply_to, copy: !!copy })
   const html = `<p>${escapeHtml(lead)}</p><p><a href="${escapeHtml(link)}">View invoice ${escapeHtml(inv.number)}</a></p><p>${escapeHtml(closing)}</p>`
   const fromName = doc.business.replace(/[<>"\\,;:@()[\]]/g, '').trim()
   const from = String(env.MAIL_FROM ?? '').trim()
@@ -140,7 +141,8 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
       if (live?.row) await run(db, [noticeMailFence(inv.customer_id, recipient, live.row.revision)])
       result = await mailer.send({
       deliveryId: id, from: fromName ? `${fromName} <${from.replace(/^.*<([^>]+)>.*$/, '$1')}>` : from, to: [recipient], subject, text: textBody, html,
-      ...(relayed ? { messageKey: id } : { replyTo, attachments: [{ filename: `${inv.number}.pdf`, contentType: 'application/pdf', content: pdf }] }),
+      ...(relayed ? { messageKey: id } : { replyTo, attachments: [{ filename: `${inv.number}.pdf`, contentType: 'application/pdf', content: pdf },
+        ...(copy ? [{ filename: pdfName(inv.number, true), contentType: 'application/pdf', content: invoicePdf(copy) }] : [])] }),
       })
       detail = [result.code, result.reason].filter(Boolean).join(':')
     }

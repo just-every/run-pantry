@@ -24,10 +24,12 @@ export function invoiceLead(inv: Data, business: string, money: CustomerMoney) {
  *  holds the PDF and says where to write. */
 export const mailRelayed = (env: Bindings) => String(runtimeBindings(env).MAIL_PROVIDER) === 'rer'
 
-/** The whole text after its first paragraph, `lead`. */
-export async function mailBody(env: Bindings, db: D1Database, inv: Data, { document: { business }, basis }: Pick<Issued, 'document' | 'basis'>, money: CustomerMoney, { lead, link, replyAddress }: { lead: string; link: string; replyAddress: string }) {
+/** The whole text after its first paragraph, `lead`. `copy` says that a second PDF with what is left to pay goes along. */
+export async function mailBody(env: Bindings, db: D1Database, inv: Data, { document: { business }, basis }: Pick<Issued, 'document' | 'basis'>, money: CustomerMoney, { lead, link, replyAddress, copy }: { lead: string; link: string; replyAddress: string; copy: boolean }) {
   const replyTo = replyAddress || await ownerEmail(db, env)
-  const closing = mailRelayed(env) ? `Download the PDF from that page. Write to ${replyTo} to reach ${business}.` : `${basis === 'import' ? 'The open balance is attached as a PDF; the invoice you first received has the details.' : 'The invoice is attached as a PDF.'} Reply to this email to reach ${business}.`
+  const attached = basis === 'import' ? `The ${copy ? 'balance brought over is attached as a PDF, with a copy that shows what is left to pay' : 'open balance is attached as a PDF'}; the invoice you first received has the details.`
+    : `The invoice is attached as a PDF${copy ? ', with a copy that shows what is left to pay' : ''}.`
+  const closing = mailRelayed(env) ? `Download the PDF from that page. Write to ${replyTo} to reach ${business}.` : `${attached} Reply to this email to reach ${business}.`
   // The page takes a payment only for a sale in book money, with card or bank payments set up.
   const online = !money.foreign && (await offeredMethods(env, db, inv.customer_id)).some(method => method !== 'offline')
   return { replyTo, closing, text: `${lead}\n\nView the invoice${online ? ' and pay' : ''}: ${link}\n\n${closing}\n` }

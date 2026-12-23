@@ -642,6 +642,13 @@ test('INVOICE-010 discounts, delivery charges and deposits on the invoice: tax o
   assert.deepEqual(deposited.deposit, { amount: 30000, method: 'check', date: today_, bankAccountId: bank.id, reference: '1042' })
   const depositedIssued = await h.command('invoice.issue', { id: (await h.command('invoice.approve', { id: deposited.id, revision: deposited.revision })).id })
   assert.equal(depositedIssued.open_cents, 104000 + 8580 - 30000)
+  // The issued PDF already counts the deposit. After a later payment the copy counts both.
+  const depositPdf = async () => (await h.send(`/api/pantry/invoice-documents/${depositedIssued.id}/pdf`, undefined, { cookie: h.owner })).value
+  assert.ok((await depositPdf()).includes(`(Invoice ${depositedIssued.number})`))
+  await h.command('payment.record', { direction: 'received', contactId: customer, date: today_, amount: '100.00', bankAccountId: bank.id, allocations: [{ targetId: depositedIssued.id, amount: '100.00' }] })
+  const depositCopy = await depositPdf()
+  for (const shown of [`(Copy of Invoice ${depositedIssued.number})`, '($1,125.80)', '(Paid)', '(-$400.00)', '($725.80)']) assert.ok(depositCopy.includes(shown), shown)
+  assert.ok(!depositCopy.includes('Deposit received'))
   assert.equal(settings.revision.length > 0, true)
 })
 
@@ -789,6 +796,10 @@ test('INVOICE-012 / INVOICE-013 / INVOICE-014 / INVOICE-015 / INVOICE-016 early-
   // A5: partial payments in the window add up; a second part after the window gives no discount.
   const a5 = await issue(await draft(d0, [svc('1000.00', caB.id)], { earlyPayment: term }))
   await pay(a5, addDays(day, -3), '500.00')
+  // The copy asks for the rest of the early amount, not the whole of it again.
+  const a5Pdf = async () => (await h.send(`/api/pantry/invoice-documents/${a5.id}/pdf`, undefined, { cookie: h.owner })).value
+  for (const shown of ['($582.50)', `if paid by ${long(addDays(d0, 10))}. Pay $560.85 by then.)`]) assert.ok((await a5Pdf()).includes(shown), shown)
+  assert.ok(!(await a5Pdf()).includes('$1,060.85'))
   assert.equal((await discountOf(a5.id)).length, 0)
   await pay(a5, day, '560.85')
   assert.deepEqual([(await discountOf(a5.id))[0].issue_date, (await invoiceOf(h, a5.id)).open_cents], [day, 0])
