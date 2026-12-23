@@ -32,7 +32,7 @@ The synthetic files in [`fixtures/quickbooks-online`](fixtures/quickbooks-online
 
 ## Xero
 
-The Xero kit takes six of Xero's standard exports at a cutover date. Lists are Xero's CSV exports; report uploads accept either CSV or the original values-only Excel (.xlsx) workbook. Header names are read without case or the `*` Xero marks required columns with; columns Pantry does not read are ignored. Dates are read as MM/DD/YYYY (a US organisation's exports), YYYY-MM-DD or `31 Aug 2026`.
+The Xero kit takes six of Xero's standard exports at a cutover date. Lists are Xero's CSV exports; report uploads accept either CSV or the original values-only Excel (.xlsx) workbook. Header names are read without case or the `*` Xero marks required columns with; columns Pantry does not read are ignored. Dates are read as DD/MM/YYYY or MM/DD/YYYY, YYYY-MM-DD or `31 Aug 2026`. An organisation writes all its exports in one order, so a day above 12 anywhere in the invoices, bills and bank lines settles it for every file; without one, books in US or Canadian dollars read the month first and all others the day first. Files that show both orders are refused.
 
 | File | Xero export | What Pantry reads |
 | --- | --- | --- |

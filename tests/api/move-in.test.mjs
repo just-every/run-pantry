@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { read, utils, write } from 'xlsx'
 import { at, books, fixture, harness } from './harness.mjs'
 import { fakeXero, xeroExports } from './xero.mjs'
+import { australianXero } from './move-in-australia.mjs'
 import { spreadsheetPackage, spreadsheetWorkbook } from '../app/move-in-journey.mjs'
 
 const FILES = { accounts: 'account-list.csv', customers: 'customer-contact-list.csv', vendors: 'vendor-contact-list.csv', trialBalance: 'trial-balance.csv', openInvoices: 'open-invoices.csv', unpaidBills: 'unpaid-bills.csv', generalLedger: 'general-ledger.csv' }
@@ -276,6 +277,8 @@ async function migratePreviewsQuickbooksBankRulesImportsOnceDisabled(t) {
     ['Adobe allocation', 1], ['Adobe review first', 2],
   ])
 }
+
+test('XERO-001 an Australian organisation\'s Xero exports come in with their own dates', australianXero)
 
 test('XERO-001 Xero exports are previewed, imported, carry their attachments over, undone, and sign off to Xero\'s trial balance to the cent', async t => {
   const xero = await fakeXero()
