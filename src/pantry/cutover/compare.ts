@@ -73,6 +73,10 @@ export async function compareMoveIn(c: Pick<Context, 'db' | 'env'>, b: Data = {}
     all(db, 'SELECT account, SUM(amount_cents) AS n FROM pt_history_lines WHERE cutover_id = ? AND txn_date > ? GROUP BY account', cut.id, days.to),
   ])
 
+  // A card may come in as its balance alone. Without statement details it has no lines to replay, so here it is a debt like any other.
+  const bare = new Set(accounts.filter(a => a.subtype === 'bank' && a.type === 'liability' && !banks.some(b => b.account_id === a.id)))
+  for (const a of bare) a.subtype = 'other'
+
   // The ledger names an account by its full name, its number and name, or only the last part of a sub-account's name.
   const byId = new Map(accounts.map(a => [a.id, a])), ids = idsFor(PREFIX[cut.source] ?? 'sheet'), leaves = new Map<string, Data | null>(), numbered = new Map<string, Data>()
   for (const a of accounts) {
@@ -247,7 +251,7 @@ export async function compareMoveIn(c: Pick<Context, 'db' | 'env'>, b: Data = {}
   const headline = !history.n ? `Only the balances on ${longDay(cut.cutover_date)} can be compared, because the General Ledger did not come in with the move.`
     : !cases.length ? `${when} the old books hold no bank lines, so Pantry would have had none to file.`
       : `${when} Pantry would have filed ${filed.length} of ${plural(cases.length, 'bank line')} without a person${shares.length ? ` (${shares.join(', ')})` : ''} and left ${waiting} for a person to file${listed.some(r => r.active) || !waiting ? '' : ', because no bank rule is on yet'}${gap}.`
-  const unread = dated.filter(r => !account(r.account)).length, cards = accounts.filter(a => a.type === 'liability' && a.subtype === 'other' && /\b(card|visa|mastercard|amex)\b/i.test(a.name)).length
+  const unread = dated.filter(r => !account(r.account)).length, cards = accounts.filter(a => bare.has(a) || (a.type === 'liability' && a.subtype === 'other' && /\b(card|visa|mastercard|amex)\b/i.test(a.name))).length
   const missing = [
     asked.to > cut.cutover_date ? `The old books end on ${longDay(cut.cutover_date)}, so later days are left out.` : '',
     history.n && days.from < history.first ? `The history starts on ${longDay(history.first)}; earlier days are unknown.` : '',

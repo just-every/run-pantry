@@ -77,6 +77,12 @@ export async function moveInWeek(t) {
     const facts = rows => rows.map(r => [r.party, r.date, r.due || r.date, r.open].join('|')).sort()
     assert.deepEqual(facts(kept), facts(debts))
 
+    // The card has no statement details yet, so its lines are not replayed and its debt is no bank balance that differs.
+    const beside = await read('move_in.compare'), bank = beside.measures.find(m => m.label === 'Bank balances')
+    assert.deepEqual([bank.old, bank.new], Array(2).fill(`$${(cents(c.savings.statementBalance) + net('1000')) / 100}`.replace(/\B(?=(\d{3})+\.)/g, ',')))
+    assert.match(beside.not_compared[0], /and card accounts are not replayed/)
+    assert.doesNotMatch(JSON.stringify(beside.examples), /a bank account/)
+
     // Until a person signs, the books hold nothing. The importer cannot sign.
     assert.equal((await read('receivables.aging', { asOf: '2026-11-30' })).agrees, false)
     owner('Compares the staged trial balance with the accountant’s and signs off the opening balances on the Move in page.')
