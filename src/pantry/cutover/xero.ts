@@ -19,13 +19,15 @@ const XERO_TYPES: Record<string, [string, string]> = {
   'accounts payable': ['liability', 'payable'],
   'current liability': ['liability', 'other'], 'liability': ['liability', 'other'], 'non-current liability': ['liability', 'other'], 'credit card': ['liability', 'other'],
   'wages payable': ['liability', 'other'], 'unpaid expense claims': ['liability', 'other'], 'historical adjustment': ['liability', 'other'], 'rounding': ['liability', 'other'], 'tracking transfers': ['liability', 'other'],
-  'sales tax': ['liability', 'tax'],
+  'sales tax': ['liability', 'tax'], 'gst': ['liability', 'tax'], 'vat': ['liability', 'tax'],
+  // Payroll accounts an Australian organisation's chart starts with.
+  'payg': ['liability', 'other'], 'payg liability': ['liability', 'other'], 'superannuation liability': ['liability', 'other'], 'superannuation expense': ['expense', 'other'], 'wages expense': ['expense', 'other'],
   'equity': ['equity', 'other'], 'retained earnings': ['equity', 'retained'],
   'revenue': ['income', 'other'], 'sales': ['income', 'other'], 'other income': ['income', 'other'],
   'expense': ['expense', 'other'], 'direct costs': ['expense', 'other'], 'overhead': ['expense', 'other'], 'depreciation': ['expense', 'other'],
 }
 /** Xero's system accounts keep these names unless renamed; an export that shows only their broad type still gets the control role. */
-const SYSTEM: Record<string, [string, string]> = { 'accounts receivable': ['current asset', 'receivable'], 'accounts payable': ['current liability', 'payable'], 'retained earnings': ['equity', 'retained'], 'sales tax': ['current liability', 'tax'] }
+const SYSTEM: Record<string, [string, string]> = { 'accounts receivable': ['current asset', 'receivable'], 'accounts payable': ['current liability', 'payable'], 'retained earnings': ['equity', 'retained'], 'sales tax': ['current liability', 'tax'], 'gst': ['current liability', 'tax'], 'vat': ['current liability', 'tax'] }
 
 type Status = 'open' | 'paid' | 'draft' | 'voided'
 const STATUS: Record<string, Status> = { 'awaiting payment': 'open', 'authorised': 'open', 'paid': 'paid', 'draft': 'draft', 'awaiting approval': 'draft', 'submitted': 'draft', 'voided': 'voided', 'deleted': 'voided' }
