@@ -372,7 +372,16 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    money and cannot be taken back, so check the item and amount first. For a
    customer credit and invoice in the same other currency give \`foreignAmount\`.
 8. Set up each repeating invoice and bill from the list in step 1 with
-   \`pantry.recurring.record\`, from its first date after today.
+   \`pantry.recurring.record\`, from its first date after today. Ask the owner
+   for [what only they can set](/docs/move-in#what-only-the-owner-sets): the
+   next invoice number, the address and payment instructions on invoices, US
+   sales tax rates and the reminder days.
+
+   An open invoice that came in gets no reminder until you record with
+   \`pantry.invoice.delivered\` that its customer has it. Import the bank first.
+   Ask for one invoice before the rest: a yes to later ones too covers them
+   all. A payment link in an invoice from the old product keeps working there.
+   Record the full amount paid, and the fee when the bank line is matched.
 9. If \`pantry.move_in.items\` answers \`taxMethod\` \`undeclared\`, ask the owner or
    accountant which basis the tax is paid on. If it is \`cash\`, say what the open
    items are made of, best before sign-off or the first payment. Follow its
