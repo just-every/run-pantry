@@ -82,7 +82,10 @@ export async function poundStudio(t) {
   assert.equal(await drafts(), saved)
   const shown = await page()
   for (const words of ['$2,000.00', '$400.00', 'Current balance: $2,400.00', 'in GBP: £320.00, at 1 USD = 0.8 GBP']) assert.ok(shown.includes(words), words)
-  assert.doesNotMatch(shown.replace(/<p>[^<]*in GBP[^<]*<\/p>/, ''), /£/)
+  assert.doesNotMatch(shown.replace(/<p[^>]*>[^<]*in GBP[^<]*<\/p>/, ''), /£/)
+  // Looked at with a template, it asks for the same dollars.
+  const { document: sent } = await h.view(`invoice-documents/${sale.id}/preview`), { document: tried } = await h.view(`invoice-documents/${sale.id}/preview?templateId=standard`)
+  assert.deepEqual([tried.currency, tried.lines, tried.totals, tried.notes], [sent.currency, sent.lines, sent.totals, sent.notes])
   // USD 1,000.00 arrived as 790.00 against 800.00. USD 800.00 arrived as 650.00 after a 4.00 fee, against 640.00.
   const received = (date, more) => ({ invoiceId: sale.id, bankAccountId: bank.id, date, reference: 'WIRE ' + date, ...more })
   assert.equal((await refused('receipt.record', received('2026-11-12', { amount: '790' }))).code, 'foreign_amount_needed')

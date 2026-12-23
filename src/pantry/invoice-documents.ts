@@ -72,6 +72,18 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
       ...(inv.estimate_id ? [`Accepted estimate: previously billed ${moneyText(inv.estimate_billed_before_cents ?? 0)}; this invoice ${moneyText(inv.total_cents)}; remaining ${moneyText(inv.estimate_remaining_cents ?? 0)}.`] : []), template.paymentInstructions, template.footer].filter(Boolean),
   }
 }
+/**
+ * An invoice shown with a template to look at. The books keep a sale in another currency in book money,
+ * so once it is issued its amounts and its own notes come from the document the customer has.
+ */
+async function templatePreview(db: D1Database, inv: Data, templateId?: string): Promise<InvoiceDocument> {
+  const document = await buildInvoiceDocument(db, inv, undefined, templateId)
+  const issued = inv.status === 'issued' && templateId ? (await issuedDocument(db, inv.id)).document : null
+  if (!issued?.currency) return document
+  const shown = await selectedTemplate(db, {}, templateId), before = inv.document_template ? JSON.parse(inv.document_template) : shown
+  const own = issued.notes.filter(n => ![before.message, before.paymentInstructions, before.footer].includes(n))
+  return { ...document, currency: issued.currency, lines: issued.lines, totals: issued.totals, notes: [shown.message, ...own, shown.paymentInstructions, shown.footer].filter(Boolean) }
+}
 export async function issuedDocumentStatements(db: D1Database, inv: Data, revision: string, parsed?: Data): Promise<Sql[]> {
   const document = await buildInvoiceDocument(db, inv, parsed), pdf = invoicePdf(document), hash = await sha256(pdf)
   return [q('INSERT INTO pt_invoice_documents (invoice_id,issued_revision,document,pdf_base64,sha256,retained_at,basis) VALUES (?,?,?,?,?,?,\'issued\')', inv.id, revision, JSON.stringify(document), bytesBase64(pdf), hash, now()),
@@ -127,7 +139,7 @@ export function registerInvoiceDocumentRoutes(api: Hono<{ Bindings: Bindings }>,
       const saved = await issuedDocument(ctx.db, inv.id)
       return c.json({ document: saved.document, pdfBase64: bytesBase64(saved.pdf), sha256: saved.sha256, issuedRevision: saved.revision, basis: saved.basis })
     }
-    const document = await buildInvoiceDocument(ctx.db, inv, undefined, template), pdf = invoicePdf(document)
+    const document = await templatePreview(ctx.db, inv, template), pdf = invoicePdf(document)
     return c.json({ document, pdfBase64: bytesBase64(pdf), sha256: await sha256(pdf), issuedRevision: null, basis: 'preview' })
   })
   api.get('/api/pantry/invoice-documents/:id/pdf', async c => {
@@ -135,7 +147,7 @@ export function registerInvoiceDocumentRoutes(api: Hono<{ Bindings: Bindings }>,
     requireThat(!await one(ctx.db, 'SELECT 1 FROM pt_invoice_documents WHERE invoice_id=? AND erased_at IS NOT NULL', inv.id), 'This issued document was erased after retention expiry', 410)
     const issued = inv.status === 'issued' && !template ? await issuedDocument(ctx.db, inv.id) : null
     const copy = issued && !c.req.query('issued') ? await currentCopy(ctx.db, await invoice(ctx.db, inv.id), issued) : null
-    const pdf = copy ? invoicePdf(copy) : issued?.pdf ?? invoicePdf(await buildInvoiceDocument(ctx.db, inv, undefined, template))
+    const pdf = copy ? invoicePdf(copy) : issued?.pdf ?? invoicePdf(await templatePreview(ctx.db, inv, template))
     return new Response(pdf, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${pdfName(inv.number, !!copy)}"`, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" } })
   })
 }
