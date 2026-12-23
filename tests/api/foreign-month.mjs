@@ -97,6 +97,11 @@ export async function poundStudio(t) {
   await close(s, '2026-11', '2026-11-30')
   for (const [tool, args] of [['bill.record', bill('CT-4', '2026-11-28', '10', { rate: rate('0.78') })], ['currency.revalue', { month: '2026-11', currency: 'USD', rate: rate('0.78') }]])
     assert.equal((await refused(tool, args)).code, 'period_locked')
+  // USD 120.00 at 0.80 is 96.00, and 90.00 at the month end. What customers owe can still be read, with the 6.00 named.
+  await write('invoice.issue', { customerId, issueDate: '2026-12-01', currency: 'USD', rate: rate('0.80'), lines: line('100') })
+  await write('currency.revalue', { month: '2026-12', currency: 'USD', rate: rate('0.75') })
+  const owing = await read('receivables.aging', { asOf: '2026-12-31' })
+  assert.deepEqual([owing.openTotal, owing.valuation, owing.controlBalance, owing.agrees], [9600, -600, 9000, true])
   assert.equal(h.mail.length, 0)
   assert.ok((await ask('currency.inspect', { asOf: '2026-11-30' })).value.result)
 }
