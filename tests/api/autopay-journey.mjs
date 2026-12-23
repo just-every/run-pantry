@@ -183,7 +183,17 @@ export async function autopayJourney(t, factory = harness) {
   assert.equal((await state(unanswered)).attempts[0].status, 'succeeded', 'the charge Stripe holds is recorded once')
   assert.equal((await h.view('sales')).invoices.find(i => i.id === unanswered.invoice.id).open_cents, 0)
 
-  const changed = await approve(await scene('Autopay changed recipient'))
+  const recording = await approve(await scene('Autopay charge being recorded'))
+  await setup(recording, 'card'); provider.unanswered(); await due('2026-10-21')
+  const charge = [...provider.intents.values()].at(-1), pages = provider.writes.filter(path => path === '/checkout/sessions').length
+  await h.db.batch([h.db.prepare("UPDATE pt_autopay_attempts SET payment_intent=?,status='claiming' WHERE invoice_id=?").bind(charge.id, recording.invoice.id), h.db.prepare('UPDATE pt_stripe_payments SET payment_intent=? WHERE invoice_id=?').bind(charge.id, recording.invoice.id)])
+  assert.match((await h.send(recording.page, undefined, at)).value, /Payment processing/, 'a charge that due work is recording still counts as a payment on its way')
+  assert.match((await h.send(recording.page + '/pay', undefined, { raw: 'method=card', headers: { ...at.headers, 'content-type': 'application/x-www-form-urlencoded' } })).value, /already paid/)
+  assert.equal(provider.writes.filter(path => path === '/checkout/sessions').length, pages, 'no second payment page is asked for')
+  assert.equal((await state(recording)).attempts[0].status, 'succeeded')
+  assert.equal((await h.view('sales')).invoices.find(i => i.id === recording.invoice.id).open_cents, 0)
+
+  const changed= await approve(await scene('Autopay changed recipient'))
   await setup(changed, 'card'); await h.command('contact.save', { ...(await h.view(`customers/${changed.customer.id}`)).customer, kind: 'customer', email: 'changed-autopay@example.test' }); await due('2026-10-21')
   assert.equal((await state(changed)).attempts.length, 0, 'changed recipient requires purpose-bound consent again')
   const inside = await approve(await scene('Autopay early window', { early: true }))

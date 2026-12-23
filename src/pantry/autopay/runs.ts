@@ -55,15 +55,19 @@ export async function adoptCharge(env: Bindings, db: D1Database, pi: Data) {
 export async function findUnanswered(env: Bindings, db: D1Database, invoiceId: string) {
   const customers = await all(db, `SELECT DISTINCT s.stripe_customer FROM pt_autopay_attempts a JOIN pt_autopay_setups s ON s.id=a.setup_id WHERE ${UNANSWERED} AND a.invoice_id=?`, invoiceId)
   const settings = customers.length && !managedInstall(env) ? await stripeSettings(db) : null
-  if (!settings) return
-  const key = await unseal(env, settings.key_sealed)
-  for (const { stripe_customer } of customers)
-    for (const pi of (await stripeCall(key, 'GET', '/payment_intents', { customer: stripe_customer, limit: 100 })).data ?? []) await adoptCharge(env, db, pi)
+  if (settings) {
+    const key = await unseal(env, settings.key_sealed)
+    for (const { stripe_customer } of customers)
+      for (const pi of (await stripeCall(key, 'GET', '/payment_intents', { customer: stripe_customer, limit: 100 })).data ?? []) await adoptCharge(env, db, pi)
+  }
+  // Due work may be recording the charge at this very moment. Finish it here, so the invoice is read with its payment.
+  for (const a of await all(db, "SELECT id FROM pt_autopay_attempts WHERE invoice_id=? AND payment_intent IS NOT NULL AND status='claiming'", invoiceId)) await syncAutopayPayment(env, db, a.id)
 }
 
-/** For an hour a charge without an answer may still turn up at Stripe, so the customer is not asked to pay as well. */
+/** For an hour a charge without an answer may still turn up at Stripe, and one with an answer may still be on its way
+ * into the books, so the customer is not asked to pay as well. */
 export async function awaitingAutopay(db: D1Database, invoiceId: string) {
-  return !!await one(db, `SELECT 1 FROM pt_autopay_attempts a WHERE ${UNANSWERED} AND a.invoice_id=? AND a.created_at>?`, invoiceId, new Date(Date.now() - 3600000).toISOString())
+  return !!await one(db, "SELECT 1 FROM pt_autopay_attempts WHERE status IN('claiming','uncertain') AND invoice_id=? AND created_at>?", invoiceId, new Date(Date.now() - 3600000).toISOString())
 }
 
 /** The customer's authorization in force reaches this invoice: its recurring template, due on or after the day they accepted. */
