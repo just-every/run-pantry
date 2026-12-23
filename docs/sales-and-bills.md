@@ -45,7 +45,7 @@ Under **Recurring**, choose **New recurring invoice**: the customer, how often (
 
 Each invoice is either **created as a draft**, which is approved like any invoice, or **issued and emailed automatically**. Automatic sending starts only after someone other than the preparer, holding the post grant, approves the recurring invoice; any edit sends it back for approval. If a tax rate changes so an invoice no longer matches the approved amounts, that invoice waits as a draft instead. Pantry creates each occurrence once, whether it runs from its schedule or while people use the app, and lists every run with any reason it failed.
 
-A signed agent with the `recurring:record` grant sets up recurring invoices and bills with `pantry.recurring.record`. It makes drafts only. A person changes, pauses or ends one, and only a person can let one go out by itself.
+A signed agent with the `recurring:record` grant sets up recurring invoices and bills with `pantry.recurring.record`. It makes drafts only. A person changes, pauses or ends an invoice's schedule under **Recurring** and a bill's under **Bills**, in **Recurring bills**. Only a person can let an invoice go out by itself.
 
 ## Payments that match themselves
 
