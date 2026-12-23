@@ -34,8 +34,8 @@ The archive above is for another Pantry. Another product needs plain files. The 
 
 1. Under **Sales & bills → Customers & vendors**, choose **Download CSV** for names, email addresses and terms.
 2. Under **Sales & bills → Invoices**, choose **Download invoice CSV**. It holds the latest 500 invoices and credits. Open an invoice to download its PDF.
-3. Under **Reports**, set the dates and choose **Accountant package**. The ZIP holds the trial balance, profit and loss, balance sheet, general ledger, what customers owe, what you owe and an index of documents. Take one from your first day in Pantry to the last. The trial balance of the last day is where the other product starts.
-4. Save the receipts and bills you attached, from **Documents**.
+3. Under **Reports**, open **General ledger**, set **From** to your first day in Pantry and **To** to the last, and choose **Download CSV**. Do the same with **Trial balance**, **Receivables aging** and **Payables aging** for the last day. An [accountant package](/docs/close#hand-over-the-month) holds one month of all of these. The trial balance of the last day is where the other product starts. Add only the invoices and bills still open on that day; the paid ones are history, and entered again they would count twice.
+4. Save the receipts and bills you attached, from **Tools → Documents**.
 
 Pantry holds nothing from before your move-in day except its opening balances, so keep the old product's files too. Recurring invoices, reminder days and who gets no reminder are not in these files: write them down. Turn off recurring invoices and reminders in Pantry before the other product sends its first invoice. For a closed year and QuickBooks Online or Xero, use the [prepared package](/docs/move-in#export-a-closed-year-to-another-accounting-system).
 
