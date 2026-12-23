@@ -78,6 +78,6 @@ export function NeedsAttention({ home: h, onDone, beside }: { home: D; onDone: (
     {groups.length ? <div className="attention-board">
       <div className="attention-column">{lead && card(lead)}{columns[0].map(card)}</div>
       <div className="attention-column">{beside && <div className="attention-beside" style={{ order: lead ? 1 : 0 }}>{beside}</div>}{columns[1].map(card)}</div>
-    </div> : <>{beside}<p className="lead">Nothing needs attention.</p></>}
+    </div> : <>{beside}<p className="lead">{beside ? 'Nothing else needs attention.' : 'Nothing needs attention.'}</p></>}
   </section>
 }
