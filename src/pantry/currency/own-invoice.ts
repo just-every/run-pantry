@@ -1,6 +1,7 @@
 // The invoice a customer abroad reads: every amount in the currency the sale was
 // agreed in. The saved document names that currency, so an invoice saved before
 // this, or made by a billing tool or a move, is still known to show the books'.
+import { allocationPeriods } from '../allocation-dates'
 import { moneyText, requireThat, type Data } from '../core'
 import { all, one } from '../db'
 import { formatMoney, moneyForCurrency } from '../../money'
@@ -29,6 +30,14 @@ export async function customerMoney(db: D1Database, inv: Data, doc: InvoiceDocum
   const held = await currencyDocument(db, 'invoice', inv.id)
   requireThat(held?.currency === doc.currency, 'The invoice and its amount in another currency do not agree', 409)
   return { text: moneyForCurrency(doc.currency), total: held!.foreign_cents, open: (await foreignStanding(db, held!, inv)).foreign, foreign: true }
+}
+
+/** How much of what is no longer open was credited, in the currency the invoice shows. Payments took the rest. */
+export async function creditedMoney(db: D1Database, inv: Data, foreign: boolean): Promise<number> {
+  const credits = await all(db, `SELECT source_id, sum(amount_cents) AS amount FROM (${allocationPeriods('invoice')} AND a.target_id=?1)
+    WHERE supported AND source_kind='credit' AND starts<=?2 AND ends>?2 GROUP BY source_id`, inv.id, '9999-12-31')
+  if (!foreign) return credits.reduce((n, c) => n + c.amount, 0)
+  return (await settlements(db, inv.id)).filter(e => credits.some(c => c.source_id === e.source_id)).reduce((n, e) => n + e.foreign_cents, 0)
 }
 
 /** What a payment settled on this invoice and what it leaves, in the currency the customer pays. `home` is the payment in book money. */

@@ -1,5 +1,6 @@
 // One retained presentation and PDF per issued revision. All output doors read
 // this record; live payments never rewrite a document already sent to a customer.
+// Once one is part-paid, a marked copy beside it says what is left.
 import type { Hono } from 'hono'
 import type { Bindings } from '../auth.server'
 import type { Context } from './context'
@@ -9,10 +10,13 @@ import { invoicePdf, type InvoiceDocument } from './invoice-pdf'
 import { base64Bytes, bytesBase64 } from './invoice-logo'
 import { customValues, selectedTemplate } from './invoice-templates'
 import { depositLabel, type Deposit, type Discount } from './discounts'
-import { offerText, type Offer } from './early-payment'
+import { offerState, offerText, type Offer } from './early-payment'
+import { invoice } from './invoices'
+import { savedZone } from './settings'
+import { businessDay } from './time-zone'
 import { invoiceTitle, taxLabel } from './vat'
 import { moneyForCurrency } from '../money'
-import { homeTaxNote, type Written } from './currency/own-invoice'
+import { creditedMoney, customerMoney, homeTaxNote, type Written } from './currency/own-invoice'
 export { invoiceTemplateCommands as invoiceDocumentCommands, invoiceDocumentsView } from './invoice-templates'
 
 export async function documentInvoice(db: D1Database, id: string) {
@@ -90,11 +94,31 @@ export async function issuedDocument(db: D1Database, invoiceId: string) {
   }
   return { document, pdf: base64Bytes(row.pdf_base64), sha256: row.sha256 as string, revision: row.issued_revision as string, basis: row.basis as string }
 }
+/**
+ * A payment or credit changes what is left, and the issued document must not change with it. So a part-paid
+ * invoice also gets a copy, marked as one and made when it is asked for. Null when the issued document already
+ * says what is left, when nothing is left, and when what is left in its own currency is not known.
+ */
+export async function currentCopy(db: D1Database, inv: Data, issued: { document: InvoiceDocument; basis: string }): Promise<InvoiceDocument | null> {
+  if (inv.kind !== 'invoice' || inv.open_cents <= 0) return null
+  const doc = issued.document, money = await customerMoney(db, inv, doc), digits = (amount = '') => amount.replace(/\D/g, '')
+  if (money.open === null || digits(doc.totals.find(([label]) => label === 'Amount due')?.[1]) === digits(money.text(money.open))) return null
+  const today = businessDay(await savedZone(db)), credited = await creditedMoney(db, inv, money.foreign), paid = money.total - money.open - credited
+  // The offer as printed asks for the whole early amount. The copy asks for the rest of it, or drops an offer that has ended.
+  const early = await offerState(db, inv, today), printed: string[] = early ? offerText(early.offer) : []
+  const live: string[] = early?.state === 'live' && early.due > 0 && early.due <= inv.open_cents ? offerText({ ...early.offer, payBy: early.due }) : []
+  return { ...doc, title: `Copy of ${doc.title}`,
+    facts: [['This copy', `Shows what is left to pay on ${longDay(today)}. ${issued.basis === 'import' ? 'The invoice you first received has the details.' : 'It does not replace the invoice as issued.'}`], ...doc.facts],
+    totals: [...doc.totals.slice(0, doc.totals.findIndex(([label]) => label === 'Total') + 1), ...(paid ? [['Paid', '-' + money.text(paid)] as [string, string]] : []),
+      ...(credited ? [['Credited', '-' + money.text(credited)] as [string, string]] : []), ['Amount due', money.text(money.open)]],
+    notes: doc.notes.flatMap(note => printed.includes(note) ? live[printed.indexOf(note)] ?? [] : [note]) }
+}
 export function documentSelectionStatements(id: string, parsed: Data): Sql[] {
   const t = parsed.documentTemplate
   return [guard('EXISTS (SELECT 1 FROM pt_invoice_templates WHERE id = ? AND revision = ?)', t.id, t.revision),
     q('UPDATE pt_invoices SET document_template_id = ?, document_template_revision = ?, document_template = ?, document_values = ? WHERE id = ?', t.id, t.revision, JSON.stringify(t), JSON.stringify(parsed.documentValues), id)]
 }
+export const pdfName = (number: string, copy: boolean) => `${number.replace(/[^\w.-]+/g, '_')}${copy ? '-copy' : ''}.pdf`
 export function registerInvoiceDocumentRoutes(api: Hono<{ Bindings: Bindings }>, reader: (c: any) => Promise<Context>) {
   api.get('/api/pantry/invoice-documents/:id/preview', async c => {
     const ctx = await reader(c), inv = await documentInvoice(ctx.db, c.req.param('id')), template = c.req.query('templateId')
@@ -109,7 +133,9 @@ export function registerInvoiceDocumentRoutes(api: Hono<{ Bindings: Bindings }>,
   api.get('/api/pantry/invoice-documents/:id/pdf', async c => {
     const ctx = await reader(c), inv = await documentInvoice(ctx.db, c.req.param('id')), template = c.req.query('templateId')
     requireThat(!await one(ctx.db, 'SELECT 1 FROM pt_invoice_documents WHERE invoice_id=? AND erased_at IS NOT NULL', inv.id), 'This issued document was erased after retention expiry', 410)
-    const pdf = inv.status === 'issued' && !template ? (await issuedDocument(ctx.db, inv.id)).pdf : invoicePdf(await buildInvoiceDocument(ctx.db, inv, undefined, template))
-    return new Response(pdf, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${inv.number.replace(/[^\w.-]+/g, '_')}.pdf"`, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" } })
+    const issued = inv.status === 'issued' && !template ? await issuedDocument(ctx.db, inv.id) : null
+    const copy = issued && !c.req.query('issued') ? await currentCopy(ctx.db, await invoice(ctx.db, inv.id), issued) : null
+    const pdf = copy ? invoicePdf(copy) : issued?.pdf ?? invoicePdf(await buildInvoiceDocument(ctx.db, inv, undefined, template))
+    return new Response(pdf, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${pdfName(inv.number, !!copy)}"`, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" } })
   })
 }

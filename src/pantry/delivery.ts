@@ -14,7 +14,8 @@ import { invoice } from './invoices'
 import { customerRecipients } from './customer-profile'
 import { ensureLink, invoiceLinkCommands } from './invoice-links'
 export { ensureLink } from './invoice-links'
-import { buildInvoiceDocument, issuedDocument } from './invoice-documents'
+import { buildInvoiceDocument, currentCopy, issuedDocument, pdfName } from './invoice-documents'
+import { invoicePdf } from './invoice-pdf'
 import { customerReminderDays, reminderDays, reminderWording, renderReminder } from './reminder-content'
 import { claimReminderBatch, reminderBatchClaim, reminderEligible, stillOwed, type ReminderBatch } from './reminder-claims'
 import { customerMoney, showsWrongCurrency, type CustomerMoney } from './currency/own-invoice'
@@ -112,7 +113,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
   if (mailControl?.row && mailControl.status === 'queued') return null
   const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
   const merge = (value: string) => renderReminder(value, inv, doc.business, customer.name, link)
-  const money = await customerMoney(db, inv, doc)
+  const money = await customerMoney(db, inv, doc), copy = await currentCopy(db, inv, retained)
   const reminderBatch = batch ?? { id: uid(), day: businessDay(settings.time_zone) }, late = daysBetween(inv.due_date, reminderBatch.day)
   const subject = approved?.subject ?? (kind === 'reminder' && settings.reminder_subject ? merge(settings.reminder_subject) : null) ?? (kind === 'invoice' ? invoiceSubject(inv, doc.business, money) : reminderSubject(inv.number, late, doc.business))
   const id = claimed ?? uid()
@@ -132,7 +133,9 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
   // Pantry's relay sender passes neither an attachment nor a reply address, so its message points to the page that
   // holds the PDF and says where to write.
   const relayed = String(runtimeBindings(env).MAIL_PROVIDER) === 'rer', replyTo = settings.reply_to || await ownerEmail(db, env)
-  const closing = relayed ? `Download the PDF from that page. Write to ${replyTo} to reach ${doc.business}.` : `${retained.basis === 'import' ? 'The open balance is attached as a PDF; the invoice you first received has the details.' : 'The invoice is attached as a PDF.'} Reply to this email to reach ${doc.business}.`
+  const attached = retained.basis === 'import' ? `The ${copy ? 'balance brought over is attached as a PDF, with a copy that shows what is left to pay' : 'open balance is attached as a PDF'}; the invoice you first received has the details.`
+    : `The invoice is attached as a PDF${copy ? ', with a copy that shows what is left to pay' : ''}.`
+  const closing = relayed ? `Download the PDF from that page. Write to ${replyTo} to reach ${doc.business}.` : `${attached} Reply to this email to reach ${doc.business}.`
   // The page takes a payment only for a sale in book money, with card or bank payments set up.
   const online = !money.foreign && (await offeredMethods(env, db, inv.customer_id)).some(method => method !== 'offline')
   const textBody = `${lead}\n\nView the invoice${online ? ' and pay' : ''}: ${link}\n\n${closing}\n`
@@ -150,7 +153,8 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
       if (live?.row) await run(db, [noticeMailFence(inv.customer_id, recipient, live.row.revision)])
       result = await mailer.send({
       deliveryId: id, from: fromName ? `${fromName} <${from.replace(/^.*<([^>]+)>.*$/, '$1')}>` : from, to: [recipient], subject, text: textBody, html,
-      ...(relayed ? { messageKey: id } : { replyTo, attachments: [{ filename: `${inv.number}.pdf`, contentType: 'application/pdf', content: pdf }] }),
+      ...(relayed ? { messageKey: id } : { replyTo, attachments: [{ filename: `${inv.number}.pdf`, contentType: 'application/pdf', content: pdf },
+        ...(copy ? [{ filename: pdfName(inv.number, true), contentType: 'application/pdf', content: invoicePdf(copy) }] : [])] }),
       })
       detail = [result.code, result.reason].filter(Boolean).join(':')
     }

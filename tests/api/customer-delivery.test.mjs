@@ -245,7 +245,34 @@ test('INVOICE-001 branded templates, owner sequence, customer defaults and real-
   assert.ok(!(await h.send(path)).value.includes('Cedar renamed after issue'))
   await h.command('invoice.send', { id: issued.id })
   assert.deepEqual(Buffer.from(h.mail.at(-1).attachments[0].content, 'base64'), bytes)
-  config = await h.view('invoice-documents')
+  // Beside the issued file, a marked copy says what was paid, what was credited and what is left.
+  const staffPdf = `/api/pantry/invoice-documents/${issued.id}/pdf`
+  const pdfAt = async at => { const r = await fetch(h.origin + at, { headers: { cookie: h.owner } }); assert.equal(r.status, 200); return { name: /filename="([^"]+)"/.exec(r.headers.get('content-disposition'))[1], bytes: Buffer.from(await r.arrayBuffer()) } }
+  const totals = pdf => [...pdf.toString('latin1').matchAll(/\(([^()]*)\) Tj/g)].map(m => m[1]).join('|').match(/Total\|.*?Amount due\|[^|]*/)[0].split('|')
+  const says = async (...expected) => {
+    for (const at of [staffPdf, path + '/invoice.pdf']) {
+      const copy = await pdfAt(at)
+      assert.equal(copy.name, `${issued.number}-copy.pdf`); assert.deepEqual(totals(copy.bytes), expected)
+      assert.ok(copy.bytes.includes(`(Copy of Invoice ${issued.number})`)); assert.ok(copy.bytes.includes('(This copy)'))
+      assert.deepEqual(await pdfAt(at + '?issued=1'), { name: `${issued.number}.pdf`, bytes })
+    }
+  }
+  const partPaid = h.mail.at(-1)
+  assert.match(partPaid.text, /\$400\.00 of it is left to pay\.[^]*attached as a PDF, with a copy that shows what is left to pay\./)
+  assert.deepEqual(partPaid.attachments.map(a => a.filename), [`${issued.number}.pdf`, `${issued.number}-copy.pdf`])
+  assert.deepEqual(totals(Buffer.from(partPaid.attachments[1].content, 'base64')), ['Total', '$500.00', 'Paid', '-$100.00', 'Amount due', '$400.00'])
+  await says('Total', '$500.00', 'Paid', '-$100.00', 'Amount due', '$400.00')
+  assert.match((await h.send(path)).value, /Download a copy with what is left to pay \(PDF\)[^]*invoice\.pdf\?issued=1">Download the invoice as issued \(PDF\)/)
+  let credit = await h.command('invoice.save-draft', { ...body(customer.id), kind: 'credit', creditFor: issued.id, issueDate: '2026-09-16', lines: [{ description: 'Allowance', quantity: '1', rate: '50.00', accountId: acct['4000'], taxCode: 'exempt' }] })
+  credit = await h.command('invoice.issue', { id: (await h.command('invoice.approve', { id: credit.id, revision: credit.revision })).id })
+  const returned = await h.command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-09-17', amount: '200.00', bankAccountId: bank.id, allocations: [{ targetId: issued.id, amount: '200.00' }] })
+  await says('Total', '$500.00', 'Paid', '-$300.00', 'Credited', '-$50.00', 'Amount due', '$150.00')
+  await h.command('journal.reverse', { id: returned.journal_id, date: '2026-09-18', memo: 'Returned' })
+  await says('Total', '$500.00', 'Paid', '-$100.00', 'Credited', '-$50.00', 'Amount due', '$350.00')
+  await h.command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-09-19', amount: '350.00', bankAccountId: bank.id, allocations: [{ targetId: issued.id, amount: '350.00' }] })
+  for (const at of [staffPdf, path + '/invoice.pdf']) assert.deepEqual(await pdfAt(at), { name: `${issued.number}.pdf`, bytes })
+  assert.equal((await pdfAt(`/api/pantry/invoice-documents/${credit.id}/pdf`)).name, `${credit.number}.pdf`)
+  config =await h.view('invoice-documents')
   await h.command('invoice-document-settings.save', { revision: config.settings.revision, nextInvoice: 231, defaultTemplateId: projects.id }, h.owner, 400)
 })
 
