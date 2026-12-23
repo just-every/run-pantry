@@ -53,7 +53,7 @@ export function bankingTools(dispatch: Dispatch) {
         create: { type: 'array', items: schema({ type: { enum: ['fee', 'income'] }, accountId: id, amount, memo: reason }, ['type', 'accountId', 'amount']) },
       }, []),
       financial: true, command: matchRecord, evidence: ['statement', 'bank-line', 'journal'], receipt: row => row.statementId ? row : { id: row.id },
-      steps: [[/^Give statementId alone/, 'Send statementId alone to match the whole statement, or bankLineIds and journalLineIds together for chosen lines.']],
+      steps: [[/^Give statementId alone/, 'Send statementId alone to match the whole statement, or bankLineIds and journalLineIds together, without statementId, for chosen lines. When create alone explains the line, send journalLineIds as an empty list.']],
       async inspect(db, b, { scopes }) {
         requireThat(b.statementId ? Object.keys(b).length === 1 : b.bankLineIds && b.journalLineIds, 'Give statementId alone, or bankLineIds and journalLineIds')
         if (b.statementId) {
