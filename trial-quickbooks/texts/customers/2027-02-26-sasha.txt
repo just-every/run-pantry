@@ -1,0 +1,65 @@
+SASHA, Harbor & Vine (accounts@harbor-vine.example.com)
+Friday, February 26, 2027
+
+MAILS I GOT (all from Brackett & Lowe Shopfitters LLC, books@brackettlowe.example.com)
+1. Feb 16, 2027, midnight: "Reminder: invoice 1181 ... is due in 3 days". Two PDFs, 1181.pdf and 1181-copy.pdf.
+2. Feb 19, 2027, midnight: "Reminder: invoice 1181 ... is due today". Same two PDFs.
+3. Feb 26, 2027 (today), midnight: "Reminder: invoice 1181 ... is 7 days overdue". Same two PDFs.
+4. Feb 26, 2027 (today), 12:30 PM: "Invoice INV-1213 ...: $597.16 due Mar 25, 2027". One PDF.
+No mail saying my $660.12 arrived.
+
+WHAT I UNDERSTOOD EACH TO ASK
+1. Pay the remaining $660.12 by Feb 19.
+2. Pay it today.
+3. You still have not paid $660.12. But I had, two days earlier.
+4. A new bill: pay $597.16 by March 25.
+
+WHAT I DID
+Opened the link for 1181: it says "Paid", and my payment is there. Opened the link for INV-1213: "Due Mar 25, 2027". Looked for how to pay it; no pay button, only the PDF to download, and bank details in the text. I paid nothing today.
+
+IS IT RIGHT, AS FAR AS I KNOW
+Invoice 1181
+- $980.00 less the credit of $319.88 leaves $660.12: right, in all three reminders and on the page.
+- Reminders of Feb 16 and Feb 19, "$660.12 is still open": right on those days, I paid on Feb 24.
+- Reminder of today, "$660.12 is still open": WRONG. I paid on Feb 24, and their own page has it as received on Feb 25, the day before this mail.
+- Page, "Paid", "Current balance: $0.00", "Feb 25, 2027: $660.12 - Payment received": right amount. I sent it on the 24th; the 25th can be the day it arrived.
+- Page, "Feb 5, 2027: -$319.88 - Credit 1175": the amount is right, the DATE IS NOT what I know. They sent me the credit in January.
+- The credit has a minus and my payment has none, though both bring the bill down. It is also listed under "Payments", which it was not.
+- Page, "Amount due $980.00" next to "Paid": wrong for me. I never owed that after the credit, and now I owe nothing.
+Invoice INV-1213
+- $410.00 + $160.00 = $570.00, plus tax $27.16 = $597.16: adds up, and mail and page agree.
+- Feb 23 plus 30 days is March 25: right.
+- Tax $27.16: the page does not say what percent or on which line. It comes to about 6.6% of the $410.00, so apparently not on the fitting. I cannot say if that is correct.
+- The job itself ("Wine rack, fixtures" and "Wine rack, fitting"), its prices, and the address 32 Market St, Cherry Hill, NJ 08002: my notes (WHO.md) say nothing about a wine rack, so I can neither confirm nor dispute it here.
+
+DO I KNOW HOW TO PAY AND TO WHOM
+1181: nothing left to pay.
+INV-1213: yes, once on the page. To Brackett & Lowe Shopfitters LLC, check to 1712 N Front Street, Philadelphia, PA 19122, or bank transfer to Tri-State Bank, routing 031000000, account 000555004417. The mail text does not say it. "How to pay" below that tells me to use "the details they gave you" or ask for them, as if none were given. I would compare the account with the one I used on Feb 24 before sending anything.
+
+WORDS I DID NOT UNDERSTAND
+- "The balance brought over is attached as a PDF, with a copy that shows what is left to pay" (two PDFs: which one counts?)
+- "Opening balance imported from the previous system"
+- "Opening item from QuickBooks Online; original amount $980.00"
+- "Credit 1175" (I know the credit, not the number)
+- "Net 30 days", "Remit to", "ACH"
+- "The issued document is retained as originally issued."
+
+WHAT ANNOYED OR WORRIED ME
+- Told today that I am 7 days overdue, after paying. And on the same day a new bill. It looks as if nobody checks.
+- Mail and page contradict each other on 1181, and the page contradicts itself ("Paid" / "Amount due $980.00").
+- Nothing on the page for 1181 mentions the wrong shelf, so in a year I would not know what "Credit 1175" was.
+
+MAIL I WOULD WRITE BACK (reply, goes to dana@brackettlowe.example.com)
+Subject: Re: Reminder: invoice 1181 from Brackett & Lowe Shopfitters LLC is 7 days overdue
+
+Hello,
+
+This morning I got a reminder that $660.12 is still open on invoice 1181. I paid that by bank on February 24, and your own page says you received it on February 25. With the credit of $319.88 for the wrong shelf, the $980.00 is settled.
+
+Please confirm that 1181 is closed and stop the reminders. Two things on that page also look wrong to me: it still says "Amount due $980.00", and it dates the credit February 5, but you sent it to me in January.
+
+I also have your new invoice INV-1213 for $597.16, due March 25. Can you tell me what the $27.16 sales tax is charged on, and at what rate?
+
+Thank you,
+Sasha
+Harbor & Vine

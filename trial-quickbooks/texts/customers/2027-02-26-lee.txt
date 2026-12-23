@@ -1,0 +1,39 @@
+LEE, Heron Records (accounts@heron-records.example.com)
+Friday, February 26, 2027
+
+MAILS I GOT (from Brackett & Lowe Shopfitters LLC, books@brackettlowe.example.com)
+1. Feb 19, 2027, 12:31 PM: "Invoice INV-1209 ...: $3,232.00 due Mar 18, 2027". PDF attached (INV-1209.pdf).
+Nothing else.
+
+WHAT I UNDERSTOOD IT TO ASK
+Pay $3,232.00 for the record browsers by March 18. Nothing to do before then except file the invoice.
+
+WHAT I DID
+Opened the link. The page says "Due Mar 18, 2027". Read the lines, checked the tax, found the bank details. There is a link "Download the invoice (PDF)", and the PDF is also attached to the mail, so I have one for my file. I did not pay; I pay when it is due.
+
+IS IT RIGHT, AS FAR AS I KNOW
+- Record browsers $2,200.00: right.
+- Fitting $900.00: right.
+- Subtotal $3,100.00: right.
+- Sales tax $132.00: right, 6% of the $2,200.00 goods, none on the fitting. The page does not show the 6% or say which line it is on; I had to work it out.
+- Total $3,232.00: right, same in mail and on page.
+- Issued Feb 16, 2027, the day the work was finished: fits. The mail came three days later, on Feb 19.
+- Due March 18: 30 days after Feb 16, matches "Net 30 days". Counted from the day I got the mail it is only 27 days; fine for me.
+- Billing address 117 Market St, Ardmore, PA 19003: Pennsylvania is right; my notes (WHO.md) do not give the street.
+
+DO I KNOW HOW TO PAY AND TO WHOM
+Yes, from the page, not from the mail text. To Brackett & Lowe Shopfitters LLC, check to 1712 N Front Street, Philadelphia, PA 19122, or bank transfer to Tri-State Bank, routing 031000000, account 000555004417. I would put INV-1209 on it, though the page does not ask for that.
+The "How to pay" part under it ("Pay with the details they gave you ... or reply to the invoice email to ask for them") confused me for a moment, because the details are right above it.
+
+WORDS I DID NOT UNDERSTAND
+- "Net 30 days" (clear only because the due date is next to it)
+- "Remit to"
+- "ACH"
+- "The issued document is retained as originally issued."
+
+WHAT ANNOYED OR WORRIED ME
+- Not much. For an amount like this I would like the tax rate written out.
+- The mail itself could say how to pay.
+
+MAIL I WOULD WRITE BACK
+none

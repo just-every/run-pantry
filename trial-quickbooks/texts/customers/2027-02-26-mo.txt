@@ -1,0 +1,54 @@
+MO, Indigo Florist (accounts@indigo-florist.example.com)
+Friday, February 26, 2027
+
+MAILS I GOT (all from Brackett & Lowe Shopfitters LLC, books@brackettlowe.example.com)
+1. Feb 5, 2027, 4:01 PM: "Invoice INV-1204 ...: $380.00 due Feb 20, 2027". PDF attached.
+2. Feb 17, 2027, midnight: "Reminder: invoice INV-1204 ... is due in 3 days". PDF attached.
+3. Feb 20, 2027, midnight: "Reminder: invoice INV-1204 ... is due today". PDF attached.
+Nothing from "Pantry", and that word is not in the mails or on the page.
+
+WHAT I UNDERSTOOD EACH TO ASK
+1. Here is the bill for the fitting day. Pay $380.00 by Feb 20.
+2. Do not forget, three days left.
+3. Pay today.
+
+WHAT I DID
+Opened the link. The page says "Overdue - was due Feb 20, 2027". Looked for how to pay. There is no pay button; the only thing to press is "Download the invoice (PDF)". I pressed it and a file was saved. I did not pay; I pay on March 8.
+
+IS IT RIGHT, AS FAR AS I KNOW
+- $380.00 in every mail and on the page: right.
+- Issued Feb 5, a day of fitting in early February: fits. The page calls it "Cold room door refit" and does not give the day of the work.
+- Due Feb 20: that is 15 days after Feb 5, so it matches "Net 15 days". The reminders say the same date and came on the right days.
+- "Overdue" today: true, I have not paid.
+- Sales tax $0.00: I cannot tell whether that is right. It gives no reason.
+- Billing address 143 Market St, Cherry Hill, NJ 08002: my notes (WHO.md) do not give an address to check it against.
+
+DO I KNOW HOW TO PAY AND TO WHOM
+Yes, but only after opening the page; the mail text itself does not say how. To Brackett & Lowe Shopfitters LLC, by check to 1712 N Front Street, Philadelphia, PA 19122, or by bank transfer to Tri-State Bank, routing 031000000, account 000555004417.
+Then, right underneath, "How to pay" says "Pay with the details they gave you ... or reply to the invoice email to ask for them". That made me doubt whether the bank details above were the ones meant.
+It does not say what to write on the check or transfer. I would put INV-1204.
+
+WORDS I DID NOT UNDERSTAND
+- "Net 15 days"
+- "Remit to" (I guess: where to send it)
+- "ACH", "routing"
+- "The issued document is retained as originally issued."
+
+WHAT ANNOYED OR WORRIED ME
+- Money is short, and the red-flag word "Overdue" worries me. Nothing says what happens if I am late: a fee, or not.
+- Neither the mails nor the page say what to do if I need more time. I can only reply to the mail.
+- I expect more reminders before March 8.
+
+MAIL I WOULD WRITE BACK (reply, goes to dana@brackettlowe.example.com)
+Subject: Re: Reminder: invoice INV-1204 from Brackett & Lowe Shopfitters LLC is due today
+
+Hello,
+
+I have your invoice INV-1204 for $380.00 and I know it was due on February 20. Money is short here at the moment. I will pay the full $380.00 on March 8, I can't do it sooner.
+
+Is that all right with you, and is there any extra charge for being late? If it is fine, please stop the reminders until then.
+
+Sorry for the delay.
+
+Mo
+Indigo Florist

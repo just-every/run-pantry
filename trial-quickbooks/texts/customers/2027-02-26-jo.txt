@@ -1,0 +1,54 @@
+JO, Slate Hardware (accounts@slate-hardware.example.com)
+Friday, February 26, 2027
+
+MAILS I GOT (all from Brackett & Lowe Shopfitters LLC, books@brackettlowe.example.com)
+1. Feb 14, 2027, midnight: "Reminder: invoice 1178 ... is due in 3 days". PDF attached.
+2. Feb 17, 2027, midnight: "Reminder: invoice 1178 ... is due today". PDF attached.
+3. Feb 24, 2027, midnight: "Reminder: invoice 1178 ... is 7 days overdue". PDF attached.
+No mail thanking me for the money or saying it arrived.
+
+WHAT I UNDERSTOOD EACH TO ASK
+1. Pay $1,063.40 by Feb 17.
+2. Pay it today.
+3. You have not paid, pay $1,063.40 now. But I had paid.
+
+WHAT I DID
+Opened the link. The page says "Paid". I read it to the end and saw my payment listed. No pay button and nothing I need to press except "Download the invoice (PDF)".
+
+IS IT RIGHT, AS FAR AS I KNOW
+- $1,063.40 for invoice 1178: right.
+- Mails of Feb 14 and Feb 17, "$1,063.40 is still open": right on those days, I paid on Feb 18.
+- Mail of Feb 24, "$1,063.40 is still open" and "7 days overdue": WRONG. I sent all of it on Feb 18 and the bank says it arrived on Feb 19, five days before that mail.
+- Page, "Paid", "Current balance: $0.00", "Feb 19, 2027: $1,063.40 - Payment received": right, to the cent and the day.
+- Page, "Amount due $1063.40": does not fit with "Paid" and "$0.00" on the same page.
+- Page, issued 2027-01-18, due 2027-02-17: the due date matches the mails. The issue date I would have to check on the first invoice; my notes do not give it.
+- The page does not say what the work was, only "Opening balance imported from the previous system".
+
+DO I KNOW HOW TO PAY AND TO WHOM
+Nothing left to pay. The page (as it is now, paid) and the text of the reminders give no bank details; the mails point to "the invoice you first received". I had what I needed and paid by bank transfer on Feb 18.
+
+WORDS I DID NOT UNDERSTAND
+- "Opening balance imported from the previous system"
+- "Opening item from QuickBooks Online; original amount $1,063.40"
+- "The open balance is attached as a PDF"
+- "It was brought over from earlier records."
+
+WHAT ANNOYED OR WORRIED ME
+- Being told I am 7 days overdue when they had had my money for five days. No correction and no apology came after.
+- The mail says I owe it, the page says I do not, and the page also says "Amount due $1063.40". Which counts?
+- I worry the next reminder is already on its way.
+
+MAIL I WOULD WRITE BACK (reply, goes to dana@brackettlowe.example.com)
+Subject: Re: Reminder: invoice 1178 from Brackett & Lowe Shopfitters LLC is 7 days overdue
+
+Hello,
+
+On February 24 you wrote that invoice 1178 is 7 days overdue and that $1,063.40 is still open. That is not right. I paid the full $1,063.40 by bank transfer on February 18, and my bank says it reached you on February 19.
+
+Your own page for the invoice says "Paid" with that payment on it, but further up it still says "Amount due $1063.40".
+
+Please confirm that nothing is open and that I will get no more reminders for this invoice.
+
+Thanks,
+Jo
+Slate Hardware
