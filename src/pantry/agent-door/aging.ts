@@ -55,6 +55,8 @@ function agingTool(kind: 'receivables' | 'payables', title: string, description:
     ...aging,
     outputSchema: schema({
       ...fields,
+      // Receivables name it only when an invoice in another currency was revalued for this date.
+      valuation: amount,
       allocationExceptions: schema({ overappliedItems: count, overdrawnSources: count, unsupportedApplications: count }),
       ...(kind === 'receivables' ? { paidAndAppliedLater: schema({ invoices: { type: 'array', items: schema({ invoiceId: id, amount }) }, next: { type: 'string' } }) } : {}),
     }, Object.keys(fields)),
