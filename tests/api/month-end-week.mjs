@@ -64,7 +64,10 @@ export async function monthEndWeek(t) {
     const again = enter(week.bills.pike, 'pike parts supply', '6600', 'Door rollers and cable')
     assert.equal((await refused('bill.record', { ...again, idempotency_key: 'twice' })).code, 'bill_exists')
     assert.equal((await refused('bill.record', { ...again, supplier: 'Unknown Ltd', idempotency_key: 'unknown' })).code, 'supplier_unavailable')
-    await write('bill.payment.record', { billId: bills.brightwell.id, bankAccountId: checking, date: '2026-11-30', amount: '310.00', reference: 'BU-118' })
+    const paid = { billId: bills.brightwell.id, bankAccountId: checking, date: '2026-11-30', amount: '310.00', reference: 'BU-118' }
+    // The ledger account of the same bank is the wrong ID, and the answer says which one to give.
+    assert.match((await refused('bill.payment.record', { ...paid, bankAccountId: account['1000'], idempotency_key: 'ledger-id' })).next, /ID from banks in pantry\.books\.inspect/)
+    await write('bill.payment.record', paid)
 
     // Two customers paid, one of them short. The bookkeeper leaves the rest open.
     const receivable = await read('receivables.aging', { asOf: '2026-11-30' })
