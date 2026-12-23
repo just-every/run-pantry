@@ -1,7 +1,8 @@
-// Moving a company in. The agent reads the QuickBooks Online or Xero exports, or
-// writes the lists of any other product as tables, clears what does not agree,
-// stages the records and shows what arrived. Staging posts nothing: a person who
-// did not run the import signs off the opening balances on the Move in page.
+// Moving a company in from QuickBooks Online, Xero or any other product. The
+// agent reads the old product's own exports, or lays its records out as Pantry's
+// spreadsheet lists, clears what does not agree, stages the records and shows
+// what arrived. Staging posts nothing: a person who did not run the import
+// signs off the opening balances on the Move in page.
 import { live, moveInCommands, NAMESPACES, prepare } from '../cutover/commands'
 import { compareMoveIn } from '../cutover/compare'
 import { openingBalances } from '../cutover/opening'
@@ -18,14 +19,14 @@ const read = 'move-in:read', record = 'move-in:record'
 const label = { type: 'string', minLength: 1, maxLength: 200 }
 const LABELS: Data = { accounts: 'Account list', customers: 'Customer Contact List', vendors: 'Vendor Contact List', trialBalance: 'Trial Balance', openInvoices: 'Open Invoices', unpaidBills: 'Unpaid Bills', generalLedger: 'General Ledger',
   contacts: 'Contacts', invoices: 'Sales invoices', bills: 'Bills', bankTransactions: 'Account Transactions', items: SHEET_LABELS.items }
-const PRODUCTS: Data = { 'quickbooks-online': 'QuickBooks Online', xero: 'Xero', spreadsheet: 'tables written for the move' }
-const TABLES = (['accounts', 'customers', 'vendors', 'items', 'openInvoices', 'unpaidBills', 'trialBalance'] as const).map(key => `${key} (${SHEET_FIELDS[key].join(', ')})`).join('; ')
+const PRODUCTS: Data = { 'quickbooks-online': 'QuickBooks Online', xero: 'Xero', spreadsheet: 'spreadsheet lists' }
+const lists = Object.entries(SHEET_FIELDS).map(([key, fields]) => `${key} (${fields.join(', ')})`).join('; ')
 const input = {
-  source: { enum: Object.keys(PRODUCTS), description: 'spreadsheet is for a company leaving any other product.' },
-  cutoverDate: { ...day, description: 'With spreadsheet only, and needed there: the last day of the old books. The other exports state their own.' },
+  source: { enum: Object.keys(PRODUCTS), description: 'The old product. Use spreadsheet for any other one, such as Wave or FreshBooks, and lay its records out as the lists files describes.' },
+  cutoverDate: { ...day, description: 'With spreadsheet only, and needed there: the last day in the old books. The other exports carry their own date.' },
   files: { ...schema(Object.fromEntries(Object.keys(LABELS).map(key => [key, { type: 'string', minLength: 1 }])), ['accounts', 'trialBalance']),
     description: 'The unedited CSV text of each export. QuickBooks Online: accounts (inactive ones included), customers, vendors, trialBalance, openInvoices, unpaidBills, and generalLedger if the history should come. Xero: accounts, contacts, trialBalance, invoices, bills, bankTransactions. Together the files can hold up to 500 KB. If they are refused as too large, leave out generalLedger and keep it with the old records. '
-      + `Spreadsheet: CSV tables you write from the old product’s own records, one row per account, contact or open item, with these headers; leave a column out when nothing fills it: ${TABLES}. The guide under “Move a company in” says what each column takes.` },
+      + `Spreadsheet: CSV text you write from the old product’s own records, one row per account, contact or open item, with these headers in the first row; leave a column out when nothing fills it: ${lists}. The guide under “Move a company in” says what each column takes.` },
   banks: { type: 'array', maxItems: 50, items: schema({ account: label, institution: { ...label, maxLength: 120 }, last4: { type: 'string', pattern: '^[0-9]{4}$' }, statementBalance: balance, statementDate: day,
     outstanding: { type: 'array', maxItems: 1000, items: schema({ date: day, amount: { ...balance, description: 'Money out is negative.' }, type: { type: 'string', maxLength: 60 }, number: { type: 'string', maxLength: 60 }, name: { type: 'string', maxLength: 200 } }, ['date', 'amount']) },
   }, ['account', 'institution', 'last4', 'statementBalance']),
@@ -37,9 +38,13 @@ const FILES_LIMIT = 500_000
 // The page and the agent share one import. Its files carry a name as well as text.
 const body = (b: Data): Data => {
   const size = Object.values(b.files as Record<string, string>).reduce((n, content) => n + content.length, 0)
+  if (b.source === 'spreadsheet') {
+    requireThat(b.cutoverDate, 'Give cutoverDate, the last day in the old books')
+    const strange = Object.keys(b.files).filter(key => !Object.hasOwn(SHEET_FIELDS, key))
+    requireThat(!strange.length, `Spreadsheets do not take ${strange.join(', ')}. The lists are ${Object.keys(SHEET_FIELDS).join(', ')}.`)
+  } else requireThat(!b.cutoverDate, 'cutoverDate goes with spreadsheet only. These exports carry their own date.')
   requireThat(size <= FILES_LIMIT, `These files hold ${size} characters together. A move takes up to ${FILES_LIMIT}. Leave out generalLedger and keep it with the old records.`)
-  requireThat((b.source === 'spreadsheet') === !!b.cutoverDate, b.cutoverDate ? 'Leave cutoverDate out: these exports state their own date' : 'Give cutoverDate, the last day of the old books')
-  return { ...b, files: Object.fromEntries(Object.entries(b.files).map(([key, content]) => [key, { name: LABELS[key] + '.csv', content }])) }
+  return { ...b, files: Object.fromEntries(Object.entries(b.files).map(([key, content]) => [key, { name: (b.source === 'spreadsheet' ? (SHEET_LABELS as Data)[key] : LABELS[key]) + '.csv', content }])) }
 }
 const context = (ctx: ToolContext, dispatch: Dispatch): Context => ({ db: ctx.db, env: dispatch.env, request: dispatch.request,
   actor: { kind: 'agent', id: ctx.agent.id, email: 'agent:' + ctx.agent.id, name: ctx.agent.name, tokenHash: '' } })
@@ -77,7 +82,7 @@ export function moveInTools(dispatch: Dispatch) {
   return [
     readTool({
       name: 'move_in.preview', scope: read, clause: 'PAN-16', title: 'Check a move from the old books',
-      description: 'Dry run of the QuickBooks Online or Xero exports, or of tables written from any other product’s records. Returns counts, tie-outs, refused rows with reasons, what will not come in, and the fingerprint pantry.move_in.stage needs. ready true means it can be staged. Changes nothing. Record the company first. Run every export for the same last day, after the old books stop.',
+      description: 'Dry run of the old product’s exports, or of its records laid out as spreadsheet lists. Returns counts, tie-outs, refused rows with reasons, what will not come in, and the fingerprint pantry.move_in.stage needs. ready true means it can be staged. Changes nothing. Record the company first. Run every export for the same last day, after the old books stop.',
       input: schema(input, ['source', 'files', 'banks', 'stop']),
     }, async (b, ctx) => {
       try {
@@ -111,7 +116,7 @@ export function moveInTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'move_in.continue', scope: record, clause: 'PAN-16', title: 'Continue a staged move',
-      description: 'Bring in the next records of a staged import, about a hundred a call, or ten from tables. Repeat with a new idempotency_key until the state is completed. A completed import is returned unchanged.',
+      description: 'Bring in the next records of a staged import, about a hundred a call. Repeat with a new idempotency_key until the state is completed. A completed import is returned unchanged.',
       input: schema({ id }), receipt: progress,
       command: { need: 'record', async run(c, b) {
         const row = await job(c.db, b.id)

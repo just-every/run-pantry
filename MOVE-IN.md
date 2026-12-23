@@ -63,7 +63,7 @@ The synthetic files in [`fixtures/xero`](fixtures/xero) are written in these lay
 
 ## What happens (both kits)
 
-A signed agent runs steps 1 to 3 through `pantry.move_in.preview`, `stage`, `continue`, `undo` and `inspect`, on the same code. Step 4 stays with a person who did not run the import. An import takes about a hundred records a call. An unfinished one is continued with `move-in.continue` or taken back with `move-in.undo`.
+A signed agent runs steps 1 to 3 through `pantry.move_in.preview`, `stage`, `continue`, `undo` and `inspect`, on the same code, for spreadsheets too (`source: "spreadsheet"` with a `cutoverDate`). Step 4 stays with a person who did not run the import. An import takes about a hundred records a call. An unfinished one is continued with `move-in.continue` or taken back with `move-in.undo`.
 
 `pantry.move_in.compare` and the Move in page answer what would have happened in a past month had the company already switched (`src/pantry/cutover/compare.ts`). They read the staged or accepted history lines and pass each bank line through the live transfer, deposit and bank-rule code. They write nothing.
 

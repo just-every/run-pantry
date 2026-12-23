@@ -12,6 +12,7 @@ import { moveInCompare } from './move-in-compare.mjs'
 import { moveInExports, moveInHolds } from './move-in-guards.mjs'
 import { moveInForeign, moveInPaidAhead } from './move-in-foreign.mjs'
 import { moveInTables } from './move-in-tables.mjs'
+import { moveInOtherBooks } from './move-in-other-books.mjs'
 import { moveInWeek } from './move-in-week.mjs'
 import { depositMonth } from './deposit-month.mjs'
 import { dollarSupplier, poundStudio } from './foreign-month.mjs'
@@ -488,6 +489,7 @@ export const bookkeepingJourneys = [
   ['PAN-06 / PAN-08 a Stripe payout the bookkeeper recorded before the switch is not booked again by Pantry', cardSaleOnceRecorded],
   ['PAN-06 / API-001 an equal cost, a typed fee, a second half by check and a long shop page each leave a card sale booked once', cardSaleOnceFaults],
   ['PAN-16 signed bookkeeper moves a company out of QuickBooks Online and keeps its first week, each item once', moveInWeek],
+  ['PAN-16 signed bookkeeper moves a company out of a product without a report kit, from spreadsheet lists', moveInOtherBooks],
   ['PAN-16 a move refuses exports of another day, a second import and a bank balance that would be dropped', moveInExports],
   ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],
   ['PAN-16 an owner sees a past month of the old books beside what Pantry would have done, to a hand-made table, and nothing changes', moveInCompare],

@@ -1,8 +1,31 @@
-Pantry's move-in kits bring your books across from QuickBooks Online or Xero at a cutover date: the chart of accounts, customers and vendors, an accountant-approved trial balance, the open invoices and unpaid bills behind it, and a read-only history. From Xero, the files attached to those open invoices and bills come too. Zoho Books and FreshBooks have no kit of their own yet; [From FreshBooks](#from-freshbooks) says how to bring those books in as tables.
+Pantry's move-in kits bring your books across at a cutover date. From QuickBooks Online and Xero they read the product's own exports: the chart of accounts, customers and vendors, an accountant-approved trial balance, the open invoices and unpaid bills behind it, and a read-only history. From Xero, the files attached to those open invoices and bills come too. From any other product, such as Wave, FreshBooks or Zoho Books, the records come in as [spreadsheet lists](#from-wave-or-another-product) that you or your agent lay out.
 
 Open **Move in from another product** under **More** and choose your old system.
 
 For your own CSV or Excel files, choose the **Spreadsheet** tab. This tested route brings in lists and an opening, without claiming support for another provider's export package or API. A signed agent can write those lists from any other product's records and bring them in the same way: see [From a product other than QuickBooks Online or Xero](/docs/agents#from-a-product-other-than-quickbooks-online-or-xero).
+
+## From Wave or another product
+
+Pantry does not read the export files of other products. It takes their records as the [spreadsheet lists](#from-spreadsheets-templates-and-mappings) below. Your agent can lay them out and bring them in, or you can upload them under **Spreadsheet**. Past transactions do not come in, so keep the old files.
+
+1. **Choose the last day in the old books.** The last day of a month is best, because your bank and card statements end on it too.
+2. **Download everything while you still can.** Take all transactions, the customers and vendors, and the trial balance, unpaid invoices and unpaid bills as of that day. Take the year's profit and loss, and the PDFs and receipts you may need for tax.
+3. **Chart of accounts.** If the old product exports no account list, take the names from its trial balance and give each a code. A bank account and a credit card both have type `asset` and role `bank`, or their statements cannot be reconciled. What you owe on the card is a credit in the trial balance and a negative statement balance.
+4. **Open invoices and bills.** List only what is still owed. If the export has no due dates, read them on the invoices themselves. [From FreshBooks](#from-freshbooks) lists what to check in that product's reports.
+5. **Opening trial balance.** The balances of that day. Receivables equal the open invoices, payables the open bills, and each bank or card account its statement.
+
+An invoice your customer already has from the old product keeps its payment link there. Money paid through it still arrives through the old product, less its fee. Record the full amount as the payment and the difference as a fee. Stop recurring invoices and reminders in the old product on the last day.
+
+## Books nobody ever compared with the bank
+
+The old balances are then what somebody typed, not what is there. A move does not need years of reconciling. It needs one day on which every figure is true.
+
+- **Bank and cards:** open with the balance the bank's own statement shows on the last day. Enter that as the reconciled statement. Add **Not on that statement yet** only for a check or deposit you know is still on its way.
+- **Customers and suppliers:** go through each old unpaid invoice and bill with the owner. It is still owed, already paid, or never was owed. Bring only what is still owed.
+- **This year's income and costs:** take them from the bank and card statements, without private spending, transfers and card payments. Bring them only as far as you have checked them.
+- **The difference:** put what is left over in the owner's equity in one line, and keep a note of what it is made of: income counted twice, costs never entered, a payment never recorded.
+
+Do not change the old books to make them agree. A tax return for an earlier year may rest on the wrong figures. Ask your accountant before you correct one. From the first day in Pantry, reconcile each statement as it arrives.
 
 ## QuickBooks Online bank rules
 
@@ -60,7 +83,7 @@ Spreadsheets do not bring provider history or original attachments. Upload suppo
 
 ## From FreshBooks
 
-Pantry has no kit that reads FreshBooks files as they are. Use the **Spreadsheet** tab, or let a signed agent write the tables from your exports. Choose the last day of a month as the cutover date and export, for that day and in every currency you use: **Invoice Details**, **Accounts Aging**, **Credit Balance** and **Trial Balance**. Export your clients, bills and chart of accounts too.
+Follow the steps [for Wave or another product](#from-wave-or-another-product). Export, for the last day and in every currency you use: **Invoice Details**, **Accounts Aging**, **Credit Balance** and **Trial Balance**. Export your clients, bills and chart of accounts too.
 
 Check these before the preview:
 

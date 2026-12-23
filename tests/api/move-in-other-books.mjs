@@ -1,0 +1,73 @@
+// A signed bookkeeper moves an invented photographer out of a product Pantry
+// has no report kit for. Its records are laid out as the spreadsheet lists the
+// tool names. Nobody ever reconciled the old books, so the opening is what the
+// bank and the card really showed, and the lists say what the owner confirmed.
+import assert from 'node:assert/strict'
+import { autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { businessInstallation } from './business-installation.mjs'
+
+const error = r => r.value.error?.data ?? r.value.result?._meta?.['com.runeditrun/error']
+const csv = rows => rows.map(r => r.join(',')).join('\n') + '\n'
+const last = '2027-03-31'
+const people = Array.from({ length: 60 }, (_, i) => [`Sitter ${i + 1}`, `sitter-${i + 1}@example.com`])
+const files = {
+  accounts: csv([['name', 'code', 'type', 'subtype'], ['Checking', '1000', 'asset', 'bank'], ['Studio Card', '1050', 'asset', 'bank'], ['Accounts Receivable', '1200', 'asset', 'receivable'],
+    ['Accounts Payable', '2000', 'liability', 'payable'], ['Owner Investment / Drawings', '3000', 'equity', 'other'], ['Retained Earnings', '3900', 'equity', 'retained'],
+    ['Sales', '4000', 'income', 'other'], ['Rent', '6100', 'expense', 'other']]),
+  customers: csv([['name', 'email'], ...people, ['Brightside Dental', 'office@example.com']]),
+  vendors: csv([['name', 'email'], ['Foldwell Albums', 'albums@example.com']]),
+  openInvoices: csv([['number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'], ['1117', 'Brightside Dental', '2027-01-25', '2027-02-24', '450.00', '900.00', 'Accounts Receivable', 'non-taxable'],
+    ['1119', 'Sitter 3', '2027-03-20', '2027-04-03', '480.00', '480.00', 'Accounts Receivable', 'non-taxable']]),
+  unpaidBills: csv([['number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'], ['FA-2291', 'Foldwell Albums', '2027-03-27', '2027-04-10', '310.00', '310.00', 'Accounts Payable', 'non-taxable']]),
+  trialBalance: csv([['account', 'debit', 'credit'], ['Checking', '6683.95', ''], ['Studio Card', '', '623.57'], ['Accounts Receivable', '930.00', ''], ['Accounts Payable', '', '310.00'], ['Owner Investment / Drawings', '', '6680.38'], ['Sales', '', '1260.00'], ['Rent', '1260.00', '']]),
+}
+const banks = [{ account: 'Checking', institution: 'River Bank', last4: '4821', statementBalance: '6683.95' }, { account: 'Studio Card', institution: 'Cascade', last4: '7730', statementBalance: '-623.57' }]
+const move = { source: 'spreadsheet', cutoverDate: last, files, banks, stop: ['Brightside Dental'] }
+
+export async function moveInOtherBooks(t) {
+  const { h, pair, adopt, mcp } = await businessInstallation(t, { entry: t.entry })
+  await pair()
+  await adopt(autonomousPolicy())
+  let writes = 0
+  const read = async (name, args = {}) => {
+    const r = await mcp('tools/call', { name: 'pantry.' + name, arguments: args })
+    assert.equal(error(r)?.code, undefined, name + ' ' + JSON.stringify(error(r)))
+    return r.value.result.structuredContent
+  }
+  const write = (name, args) => read(name, { ...args, idempotency_key: 'other-' + ++writes })
+  const until = async (name, state, id) => { let r, calls = 0; do { r = await write(name, { id }); calls++ } while (r.next.startsWith('Call ')); assert.equal(r.state, state); return calls }
+  await write('company.record', { legalName: 'Larkspur Lane Photography', entityType: 'sole-proprietorship', state: 'OR', currency: 'USD', fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2027-04-01' })
+
+  // What cannot be read is said, never dropped.
+  const problem = async change => { const r = await read('move_in.preview', { ...move, ...change }); assert.equal(r.ready, false); return r.problem }
+  assert.match(await problem({ cutoverDate: undefined }), /cutoverDate/)
+  assert.match(await problem({ files: { ...files, generalLedger: 'x\n' } }), /do not take generalLedger/)
+  assert.match(await problem({ stop: ['Nobody'] }), /not in the customer list/)
+  const short = await read('move_in.preview', { ...move, files: { ...files, openInvoices: files.openInvoices.split('\n').slice(0, 2).join('\n') + '\n' } })
+  assert.deepEqual([short.ready, short.checks.filter(c => !c.ok).map(c => c.key)], [false, ['ar']])
+
+  const preview = await read('move_in.preview', move)
+  assert.deepEqual([preview.ready, preview.refusedCount, preview.cutoverDate, preview.counts.customers.accepted, preview.counts.remindersOff.accepted], [true, 0, last, 61, 1], JSON.stringify(preview.checks))
+  const left = preview.notImported.map(n => n.what + ' ' + n.why).join('\n')
+  assert.match(left, /1099 totals .*Add the ones the old product shows from 1 January to 2027-03-31/)
+  assert.match(left, /Recurring invoices .*turn them off there/)
+
+  // Take it out again, then bring it in for good, in a handful of calls.
+  const first = await write('move_in.stage', { ...move, fingerprint: preview.fingerprint })
+  await until('move_in.continue', 'completed', first.id)
+  await until('move_in.undo', 'undone', first.id)
+  assert.equal((await read('move_in.inspect')).status, 'none')
+  const staged = await write('move_in.stage', { ...move, fingerprint: preview.fingerprint })
+  assert.ok(await until('move_in.continue', 'completed', staged.id) <= 3)
+  const arrived = await read('move_in.inspect')
+  assert.deepEqual([arrived.status, arrived.receivables.net, arrived.receivables.agrees, arrived.payables.net, arrived.payables.agrees, arrived.remindersOff], ['waiting-for-sign-off', 93000, true, 31000, true, ['Brightside Dental']])
+  assert.deepEqual(arrived.banks.map(b => [b.last4, b.statementBalance, b.books, b.firstStatementStarts]).sort(), [['4821', 668395, 668395, '2027-04-01'], ['7730', -62357, -62357, '2027-04-01']])
+  assert.match(arrived.leftOut.map(l => l.what).join('\n'), /Recurring invoices/)
+
+  // Only a person opens the books.
+  const [cut] = (await h.view('move-in')).cutovers
+  await h.command('move-in.accept', { id: cut.id, revision: cut.revision })
+  const { accounts } = await read('balances.inspect', { asOf: last })
+  assert.equal(accounts.find(a => a.code === '1000').balance, 668395)
+  assert.deepEqual(h.mail, [])
+}

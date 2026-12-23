@@ -276,7 +276,10 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
 2. Ask for every export run as of that day, the last bank reconciliation
    report, and the customers who asked not to be reminded. No export names
    those customers.
-3. Call \`pantry.move_in.preview\` with the unedited CSV text. For each bank
+3. Call \`pantry.move_in.preview\` with the unedited CSV text. For any other
+   product, write its records out as
+   [the tables below](#from-a-product-other-than-quickbooks-online-or-xero).
+   For each bank
    account give the last reconciled statement's date and balance, and list in
    \`outstanding\` whatever the books hold that no reconciled statement shows.
    Fix each failed check or refused row in the old product, export again and
@@ -314,8 +317,10 @@ nothing, and \`pantry.move_in.undo\` removes it.
 
 The steps are the same with \`source\` \`spreadsheet\` and a \`cutoverDate\`, the
 last day of the old books. In step 3 write the CSV tables yourself from the old
-product's records. Keep each figure as the old records have it. For FreshBooks,
-read [what to export and check first](/docs/move-in#from-freshbooks).
+product's records. Keep each figure as the old records have it. Read
+[what to take out of the old product](/docs/move-in#from-wave-or-another-product)
+first, and for FreshBooks also
+[what to check in its reports](/docs/move-in#from-freshbooks).
 
 - \`trialBalance\` is the whole trial balance on the last day, in the book
   currency, one row per account in \`accounts\`. A year in progress keeps its
