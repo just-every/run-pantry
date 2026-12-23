@@ -24,6 +24,7 @@ import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { books } from './books.mjs'
 import { worker, TOKEN } from './worker.mjs'
+import { runJourneys } from '../related-journeys.mjs'
 import { vendorCreditJourney } from './vendor-credit-journey.mjs'
 import { taxformJourney } from './taxform-journey.mjs'
 import { businessCarryJourney } from './business-carry-journey.mjs'
@@ -46,9 +47,10 @@ test('SEARCH-001 current transaction search and exact records at 1440 and 390', 
 
 test('INVOICE-006 / INVOICE-017 estimates, customer acceptance, progress invoices and advance deposits at 1440 and 390', estimatesJourney)
 
-test('MIGRATE-007 spreadsheet mapping, preview, undo, reimport and sign-off at 1440 and 390', moveInJourney)
-
-test('MIGRATE-007 the spreadsheet page takes an uncleared payment and a customer without reminders at 390', moveInReviewJourney)
+test('MIGRATE-007 spreadsheet mapping, preview, undo, reimport and sign-off at 1440 and 390', t => runJourneys(t, [
+  ['mapping, preview, undo, reimport and sign-off', moveInJourney],
+  ['an uncleared payment, a customer without reminders and the opening figures', moveInReviewJourney],
+]))
 
 test('AGENT-003 locked correction effects and exact approval at 1440 and 390', effectsJourney)
 
