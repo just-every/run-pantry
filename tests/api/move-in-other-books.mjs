@@ -71,6 +71,9 @@ export async function moveInOtherBooks(t) {
   const { accounts } = await read('balances.inspect', { asOf: last })
   assert.equal(accounts.find(a => a.code === '1000').balance, 668395)
 
+  // What the old books held is not a purchase. Nobody is asked for a receipt for it.
+  assert.deepEqual((await h.view('close/2027-03')).receipts.missing, [])
+
   // The card is a card everywhere else: its own statement file goes in, and it is a debt, not cash.
   const card = arrived.banks.find(b => b.last4 === '7730')
   const ofx = '<OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><CURDEF>USD<CCACCTFROM><ACCTID>00007730</CCACCTFROM><BANKTRANLIST><DTSTART>20270401<DTEND>20270430<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20270403<TRNAMT>-54.99<FITID>c1<NAME>PIXELDESK</STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>-678.56<DTASOF>20270430</LEDGERBAL></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>'
