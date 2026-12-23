@@ -53,12 +53,13 @@ export async function overdueBalances(db: D1Database, asOf: string) {
   return { receivables: overdue(await ageing(db, 'receivable', asOf)), payables: overdue(await ageing(db, 'payable', asOf)) }
 }
 
-/** Costs and posted bills still without their receipt or bill document, by month. The old books keep those of a bill that came with a move. */
+/** Costs and posted bills still without their receipt or bill document, by month. The old books keep those of a bill that came with a move, and a locked month takes neither a document nor a reason, so its Receipts card lists them. */
 export async function missingSources(db: D1Database, booksStart: string, asOf: string) {
+  const locked = await all(db, "SELECT start_date, end_date FROM pt_periods WHERE status = 'locked'")
   const sources = [
     ...await missingReceipts(db, booksStart, asOf),
     ...await all(db, `SELECT b.id, b.bill_date AS entry_date FROM pt_bills b WHERE b.status = 'posted' AND b.opening = 0 AND b.bill_date <= ? AND b.evidence_waived IS NULL AND NOT EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind = 'bill' AND d.linked_id = b.id)`, asOf),
-  ]
+  ].filter(s => !locked.some(p => s.entry_date >= p.start_date && s.entry_date <= p.end_date))
   const missingByMonth = new Map<string, number>()
   for (const item of sources) { const month = item.entry_date.slice(0, 7); missingByMonth.set(month, (missingByMonth.get(month) ?? 0) + 1) }
   return { missingReceipts: sources.length, missingByMonth: [...missingByMonth].sort().map(([month, count]) => ({ month, count })) }

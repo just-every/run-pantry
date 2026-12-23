@@ -607,9 +607,17 @@ test('REPORT-008 dashboard figures tie to reports, waiting work has destinations
   // for reconciliation, advances the reported date only after the lock.
   const fresh = await harness(); t.after(() => fresh.close()); const freshBooks = await books(fresh)
   assert.equal((await fresh.view('dashboard?to=2026-10-31')).currentThrough, null)
+  // A purchase without its receipt waits for one until its month locks. From then on nobody can add it, so nobody is asked.
+  for (const [memo, debit, credit] of [['Owner money', '1000', '3000'], ['Stamps', '6200', '1000']]) {
+    const entry = await fresh.command('journal.save-draft', { date: '2026-09-10', memo, lines: [{ accountId: freshBooks.acct[debit], debit: '12' }, { accountId: freshBooks.acct[credit], credit: '12' }] })
+    await fresh.command('journal.post', { id: entry.id, revision: entry.revision })
+  }
+  const asked = async () => (await fresh.view('home?to=2026-10-31')).missingByMonth
+  assert.deepEqual(await asked(), [{ month: '2026-09', count: 1 }])
   let close = await fresh.command('close.tasks', { period: '2026-09' })
   for (const task of close.tasks) close = await fresh.command('close.task', { id: task.id, revision: task.revision, done: true, note: 'Reviewed' })
   await fresh.command('period.lock', { period: '2026-09' })
+  assert.deepEqual([await asked(), (await fresh.view('close/2026-09')).receipts.missing.length], [[], 1])
   assert.deepEqual([(await fresh.view('dashboard?to=2026-10-31')).currentThrough, (await fresh.view('dashboard?to=2026-10-31')).currentSource], ['2026-09-30', 'locked'])
   const bank = await fresh.command('bank-account.save', { name: 'Checking', institution: 'Community Bank', accountId: freshBooks.acct['1000'], numberLast4: '1234', openingDate: '2026-09-30', openingBalance: '0' })
   const statement = await fresh.command('statement.import', { bankAccountId: bank.id, fileName: 'october.csv', content: 'Posting Date,Description,Amount\n10/15/2026,INTEREST,1.00\n', opening: '0', closing: '1', start: '2026-10-01', end: '2026-10-31', confirmLast4: '1234' })
