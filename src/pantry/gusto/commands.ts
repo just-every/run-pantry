@@ -52,7 +52,7 @@ const decidePayroll: Command = { need: 'record', async run(c, b) {
   requireThat(!!entryId !== (b.post === true), 'Choose the entry that records this payroll, or post it now')
   const payroll = (await payrollQuestions(c.db)).find(p => p.uuid === uuid)
   requireThat(payroll, 'Nothing about this payroll waits for an answer; reload', 409)
-  return readNow(c, { payroll, entryId, statements: [authority(c.actor, 'record'), audit(who(c.actor), 'gusto.payroll-decide', 'gusto-payroll', uuid, entryId ? { entryId } : { post: true })] })
+  return readNow(c, { payroll, entryId, actor: c.actor })
 } }
 
 const disconnect: Command = { need: 'owner', async run(c) {

@@ -283,6 +283,16 @@ async function reportCloseClosePayrollAGustoPayrollPosts(t) {
   await h.command('gusto.payroll-decide', { payroll: p2.uuid, post: true }, h.owner, 409)
   assert.equal((await entriesFor(h, p2.uuid)).length, 2, 'the reversed entry and the one posted now')
   assert.ok((await h.view('year-end/2026')).payroll.every(p => p.ties))
+  // A posted payroll that changes in Gusto, or is no longer listed, keeps its entry and asks until the two agree.
+  const posted = payrolls[0].totals.gross_pay
+  payrolls[0].totals.gross_pay = '5450.00'; await h.command('gusto.sync', {})
+  assert.match((await waiting(p1.uuid)).question, /gross pay \$5,450\.00, posted \$9,450\.00/)
+  assert.deepEqual((await h.view('year-end/2026')).payroll.filter(p => !p.ties).map(p => p.uuid), [p1.uuid])
+  await h.command('gusto.payroll-decide', { payroll: p1.uuid, post: true }, h.owner, 409)
+  payrolls[0].totals.gross_pay = posted; payrolls[0].processed = false; await h.command('gusto.sync', {})
+  assert.match((await waiting(p1.uuid)).question, /no longer lists this payroll.*gross pay \$9,450\.00/)
+  payrolls[0].processed = true; await h.command('gusto.sync', {})
+  assert.equal((await waiting(p1.uuid)).question, undefined); assert.equal((await entriesFor(h, p1.uuid)).length, 1)
 
   // RER Managed cannot reach Gusto yet: one plain line, and connecting is refused.
   const m = await harness({ bindings: { ...GUSTO, ...MANAGED } }); t.after(() => m.close())

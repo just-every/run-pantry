@@ -3,7 +3,7 @@
 import { missingW9 } from './w9'
 import { all } from './db'
 import { contractors } from './contractors'
-import { namedEntry } from './gusto/questions'
+import { cancelled, namedEntry } from './gusto/questions'
 import { isQuarterEnd, payrollTieOut } from './payroll-tie-out'
 import { prevDay } from './reports'
 import { requireThat, type Data } from './core'
@@ -31,16 +31,16 @@ export async function yearEndChecks(db: D1Database, year: number, startMonth: nu
   const missing = tax.contractors.filter(c => filingVendors.has(c.id) && c.missing.length)
   const unknown = tax.contractors.filter(c => c.unrecorded > 0)
   const withholding = tax.contractors.filter(c => c.backupWithholding)
-  const payrolls = await all(db, `SELECT p.*, e.status AS entry_status, e.reversed_by_id, ${namedEntry} AS named FROM pt_gusto_payrolls p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.check_date BETWEEN ? AND ? ORDER BY p.check_date, p.uuid`, bounds.start, bounds.end)
+  const payrolls = await all(db, `SELECT p.*, e.status AS entry_status, e.reversed_by_id, ${namedEntry} AS named, ${cancelled} AS cancelled FROM pt_gusto_payrolls p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.check_date BETWEEN ? AND ? ORDER BY p.check_date, p.uuid`, bounds.start, bounds.end)
   const lines = await all(db, `SELECT l.*, p.uuid FROM pt_journal_lines l JOIN pt_gusto_payrolls p ON p.entry_id = l.entry_id WHERE p.check_date BETWEEN ? AND ?`, bounds.start, bounds.end)
   const payroll: Data[] = payrolls.map(p => {
     const own = lines.filter(l => l.uuid === p.uuid), net = (where: (l: Data) => boolean) => own.filter(where).reduce((sum, l) => sum + l.debit_cents - l.credit_cents, 0)
     const gross = net(l => l.memo === 'Gross wages'), employerTax = net(l => l.memo === 'Employer payroll taxes'), bankDebit = -net(l => l.memo.startsWith('Gusto '))
     return { ...p, journalGross: gross, journalEmployerTax: employerTax, journalDebit: bankDebit,
-      ties: p.status === 'booked' && p.entry_status === 'posted' && !p.reversed_by_id && (!!p.named || gross === p.gross_cents && employerTax === p.employer_tax_cents && bankDebit === p.debit_cents) && net(() => true) === 0 }
+      ties: !!p.cancelled || p.status === 'booked' && p.entry_status === 'posted' && !p.reversed_by_id && !p.reason && (!!p.named || gross === p.gross_cents && employerTax === p.employer_tax_cents && bankDebit === p.debit_cents) && net(() => true) === 0 }
   })
   const totals = { gross: 0, employerTax: 0, withheld: 0, net: 0, debit: 0 }
-  for (const p of payroll) { totals.gross += p.gross_cents; totals.employerTax += p.employer_tax_cents; totals.withheld += p.withheld_cents; totals.net += p.net_cents; totals.debit += p.debit_cents }
+  for (const p of payroll.filter(p => !p.cancelled)) { totals.gross += p.gross_cents; totals.employerTax += p.employer_tax_cents; totals.withheld += p.withheld_cents; totals.net += p.net_cents; totals.debit += p.debit_cents }
   const w9 = await missingW9(db,taxYear)
   const payrollQuarters = currency === 'USD' ? await Promise.all(bounds.periods.filter(isQuarterEnd).map(period => payrollTieOut(db, period))) : []
   const payrollExceptions = payrollQuarters.filter(q => !q.check.ok)
@@ -54,7 +54,7 @@ export async function yearEndChecks(db: D1Database, year: number, startMonth: nu
         ...missing.map(c => ({ kind: 'vendor', id: c.id, label: `${c.name} (${c.taxBox}): missing ${c.missing.join(' and ')}` })),
         ...unknown.map(c => ({ kind: 'vendor', id: c.id, label: `${c.name}: payment methods unknown` }))] },
     { key: 'year-end-payroll', title: 'Payroll year-end totals tied to journals', ok: payroll.every(p => p.ties),
-      detail: payroll.length ? `${payroll.length} imported Gusto payrolls; ${payroll.filter(p => !p.ties).length} held, reversed or not tied.${payroll.some(p => p.named) ? ` ${payroll.filter(p => p.named).length} recorded by an entry a person named.` : ''} Compare these recorded totals with the provider’s year-end reports; no external filing is certified.` : 'No imported payroll records in this fiscal year. Review any payroll outside Pantry against provider reports; this is not verification that no payroll occurred.',
+      detail: payroll.length ? `${payroll.length} imported Gusto payrolls; ${payroll.filter(p => !p.ties).length} held, reversed, changed in Gusto or not tied.${payroll.some(p => p.named) ? ` ${payroll.filter(p => p.named).length} recorded by an entry a person named.` : ''} Compare these recorded totals with the provider’s year-end reports; no external filing is certified.` : 'No imported payroll records in this fiscal year. Review any payroll outside Pantry against provider reports; this is not verification that no payroll occurred.',
       items: payroll.filter(p => !p.ties).map(p => ({ kind: 'gusto-payroll', id: p.uuid, label: p.reason || 'Posted payroll does not tie to its imported totals' })) },
   ]
   if (activeQuarters.length) checks.push({
