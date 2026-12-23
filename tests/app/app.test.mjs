@@ -13,6 +13,7 @@ import { estimatesJourney } from './estimates-journey.mjs'
 import { access001Browser } from './access001-journey.mjs'
 import { effectsJourney } from './effects-journey.mjs'
 import { moveInJourney } from './move-in-journey.mjs'
+import { moveInReviewJourney } from './move-in-review-journey.mjs'
 import { captureJourney } from './capture-journey.mjs'
 import { data001Browser } from './data001-journey.mjs'
 // The built app in a browser, on the emitted Worker and its own migrated D1: the owner
@@ -46,6 +47,8 @@ test('SEARCH-001 current transaction search and exact records at 1440 and 390', 
 test('INVOICE-006 / INVOICE-017 estimates, customer acceptance, progress invoices and advance deposits at 1440 and 390', estimatesJourney)
 
 test('MIGRATE-007 spreadsheet mapping, preview, undo, reimport and sign-off at 1440 and 390', moveInJourney)
+
+test('MIGRATE-007 the spreadsheet page takes an uncleared payment and a customer without reminders at 390', moveInReviewJourney)
 
 test('AGENT-003 locked correction effects and exact approval at 1440 and 390', effectsJourney)
 

@@ -2,12 +2,12 @@
 // source-specific kits, with editable headers and an inspectable preview of all rows.
 import { useState } from 'react'
 import { Action, Card, Chip, command, Field, Table, useShared, moneyText, type D } from './kit'
+import { blankReviewBank, NoReminders, ReviewBankFields, stopNames } from './move-in-review'
 import { uploadSpreadsheet } from './move-in-sources'
 
 const LISTS = [['customers', 'Customers'], ['vendors', 'Vendors'], ['items', 'Items'], ['accounts', 'Chart of accounts'], ['openInvoices', 'Open invoices'], ['unpaidBills', 'Open bills'], ['trialBalance', 'Opening trial balance']] as const
 const LABELS = Object.fromEntries(LISTS)
 type Upload = { file: D; headers: string[]; fields: string[]; mapping: D; saved: boolean; rows: number }
-const blankBank = () => ({ account: '', institution: '', last4: '', statementBalance: '' })
 
 async function downloadTemplate(dataset: string) {
   const template = await command('move-in.spreadsheet.template', { dataset }), url = URL.createObjectURL(new Blob([template.content], { type: template.contentType }))
@@ -16,7 +16,7 @@ async function downloadTemplate(dataset: string) {
 
 export function MoveInSpreadsheets({ status, reload }: { status: D; reload: () => Promise<void> }) {
   const shared = useShared(), [uploads, setUploads] = useState<Record<string, Upload>>({}), [cutoverDate, setDate] = useState('')
-  const [banks, setBanks] = useState([blankBank()]), [preview, setPreview] = useState<D | null>(null), [pkg, setPkg] = useState<D | null>(null)
+  const [banks, setBanks] = useState([blankReviewBank()]), [stop, setStop] = useState(''), [preview, setPreview] = useState<D | null>(null), [pkg, setPkg] = useState<D | null>(null)
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [progress, setProgress] = useState(''), [leaveOut, setLeaveOut] = useState(false)
   const [rowPage, setRowPage] = useState(0), [rowFilter, setRowFilter] = useState('all')
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
@@ -56,12 +56,14 @@ export function MoveInSpreadsheets({ status, reload }: { status: D; reload: () =
       </Card>
     })}</div>
     <Card title="Bank balances (if your opening includes a bank account)">
-      {banks.map((b, i) => <div key={i} className="grid-form line">{[['account', 'Account name'], ['institution', 'Bank'], ['last4', 'Last four digits'], ['statementBalance', 'Reconciled statement balance']].map(([field, label]) => <Field key={field} label={`${label} ${i + 1}`} name={`sheet-bank-${i}-${field}`} value={b[field as keyof typeof b]} onChange={(e: any) => { const value = e.target.value; setBanks(current => current.map((bank, j) => i === j ? { ...bank, [field]: value } : bank)); invalidate() }} />)}</div>)}
-      <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setBanks(current => [...current, blankBank()])}>Add spreadsheet bank account</button>
+      <p className="hint">Enter the balance of the last reconciled statement. If the books hold a payment or deposit that statement does not show, give its date and list them. The balance plus that list must equal the opening trial balance.</p>
+      {banks.map((b, i) => <ReviewBankFields key={i} bank={b} index={i} accountLabel="Account name" nth={` ${i + 1}`} onChange={next => { setBanks(current => current.map((bank, j) => i === j ? next : bank)); invalidate() }} />)}
+      <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setBanks(current => [...current, blankReviewBank()])}>Add spreadsheet bank account</button>
+      <NoReminders value={stop} onChange={value => { setStop(value); invalidate() }} />
     </Card>
     <div className="row-actions"><button className="btn btn-primary" disabled={busy || !cutoverDate || Object.keys(uploads).length === 0 || !!pending || !!undoing} onClick={() => run(async () => {
       for (const [key, upload] of Object.entries(uploads)) await saveMapping(key, upload)
-      const data = { source: 'spreadsheet', cutoverDate, files: Object.fromEntries(Object.entries(uploads).map(([key, u]) => [key, u.file])), banks: banks.filter(b => b.account) }
+      const data = { source: 'spreadsheet', cutoverDate, files: Object.fromEntries(Object.entries(uploads).map(([key, u]) => [key, u.file])), banks: banks.filter(b => b.account), stop: stopNames(stop) }
       setPkg(data); setPreview(await command('move-in.preview', data)); setRowPage(0); setRowFilter('all'); setLeaveOut(false)
     })}>{busy ? 'Checking…' : 'Preview spreadsheets'}</button>{progress && <span role="status">{progress}</span>}</div>
     {preview && <>
