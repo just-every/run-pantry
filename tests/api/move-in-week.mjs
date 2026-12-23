@@ -88,6 +88,7 @@ export async function moveInWeek(t) {
       const early = await read(report, { asOf: '2026-11-30' })
       assert.deepEqual([early.agrees, early.moveWaiting.lastDayInOldBooks], [false, '2026-11-30'], report)
     }
+    assert.equal((await read('balances.inspect', { asOf: '2026-11-30' })).moveWaiting.lastDayInOldBooks, '2026-11-30')
     owner('Compares the staged trial balance with the accountant’s and signs off the opening balances on the Move in page.')
     const cut = (await h.view('move-in')).cutovers[0]
     await h.command('move-in.accept', { id: cut.id, revision: cut.revision })

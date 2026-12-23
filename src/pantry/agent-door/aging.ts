@@ -4,6 +4,7 @@ import { all, one } from '../db'
 import { unsentInvoices } from '../outside-delivery'
 import { BUCKETS } from '../reports'
 import { isInstallationOwner } from './invoice-evidence'
+import { waitingMove } from './move-waiting'
 import { payables } from './payables'
 import { receivables } from './receivables'
 import { checked, day, id, readTool, schema } from './tools'
@@ -21,13 +22,6 @@ const invoice = schema({ invoiceId: id, number: { type: ['string', 'null'] }, cu
 const bill = schema({ billId: id, billDate: optionalDay, ...balance })
 const heldDeposit = schema({ depositId: id, customer: { type: ['string', 'null'] }, date: day, reference: { type: 'string' }, remaining: amount, currency: { type: 'string' }, foreignRemaining: amount, rate: { type: 'string' } }, ['depositId', 'date', 'reference', 'remaining'])
 const evidence = (ctx: ToolContext, result: unknown) => sha256(JSON.stringify([ctx.consent, result]))
-
-/** Moved-in items stay out of these balances until somebody signs the opening off, so the report is short until then. */
-async function waitingMove(db: ToolContext['db']) {
-  const cut = await one(db, "SELECT cutover_date FROM pt_cutovers WHERE status <> 'accepted' LIMIT 1")
-  return cut ? { moveWaiting: { lastDayInOldBooks: cut.cutover_date,
-    next: 'A move from the old books waits for sign-off at /app/move-in. Its open items are missing here and the balances cannot agree until then. Read them with pantry.move_in.inspect.' } } : {}
-}
 
 function agingTool(kind: 'receivables' | 'payables', title: string, description: string) {
   const targetKind = kind + '-aging'

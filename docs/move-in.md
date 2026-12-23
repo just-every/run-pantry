@@ -150,7 +150,7 @@ An agent has no tool for these. Set them before the first new invoice:
 - **The next invoice number**, under **Sales & bills → Invoice templates → Next invoice sequence number**. Pantry's own invoices start at INV-0001. To go on from the old numbers, type the first unused one.
 - **Your address and how customers pay you**, under **Sales & bills → Invoice templates**. Both start empty and are printed on every invoice.
 - **US sales tax rates**, under **Books → Sales tax**, each with the account that holds the tax.
-- **The reminder days**, under **Settings → Invoices and reminders**.
+- **The reminder days**, under **Settings → Invoices and reminders**. Without a connected bank, a customer who has paid is still reminded until the payment is in Pantry. If you load the bank's file once a week, choose days that leave time for it, such as `8`.
 
 ### If you keep the old service too
 
