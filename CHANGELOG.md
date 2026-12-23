@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.3.34 — 2026-12-23
+
+A locked month now stays as it is, also when something is dated before your books start. A company can take a whole year to its accountant, or back to Xero or QuickBooks Online, with what moved in open and with its VAT or GST. An agent can say what repeats, what a customer was sent for an invoice, and what is on one supplier bill. There are two new tools, one new record address and three new grants, which no existing grant gains. One migration adds a view and renews two triggers. Ask each client to list tools again: tools were added, and titles, descriptions and answers changed.
+
+### What the owner has to do or decide
+
+- **Who may read more.** An agent gets `recurring:read`, `deliveries:read` and `bills:read` only when you add them. Without them it works as before.
+- **Lock the first month too.** After a move that is the month of the cutover date, with only the opening balances in it. Once it is locked, nothing dated earlier is taken any more. While it is open, an entry there still changes the balances that later locked months start from. **Close** says so.
+- **Look at entries dated before your books start.** **Close** names each one on the first month, and on a locked month whose balances it changed after the lock. Pantry never moves them. Ask your accountant whether they belong there. To take one out, reopen the first month, reverse the entry on its own date and record it on a day your books cover.
+- **Complete what moved in open before you hand the year over.** An item whose lines are not known goes out as one amount without tax, and the package names it. Give the lines on **Move in**, or look them up on the original. An item completed after the first month is locked waits for you: let it count, which changes the cash-basis balances of locked months, or leave it waiting to keep them.
+- **Where the year goes.** If the books return to the Xero or QuickBooks company they came from, skip each request marked `"opening": true`, because that company already has it. In QuickBooks Online put each credit against its invoice or bill by hand. A person matches the accounts and tax types.
+- **Check one thing once.** If someone changed how often a recurring invoice repeats after it had made invoices, look in **Sales & bills** for invoices dated in weeks that were billed already, and void or credit those.
+- **Reminders that someone stopped** start again only when a person starts them. The receivables report now names these invoices.
+- As before: answer each request before its wait runs out, sign off the opening balances, post the bills and approve the invoices that a schedule drafts, send credit notes from your own mailbox, allocate or refund an overpayment in Xero before you export from it, ring or write to customers who get no reminder, lock each month where the policy keeps that for a person, file every tax return, and ask the card processor for its tax invoice.
+
+### Money faults that are left, and who each touches
+
+None is new in this version. The one of 0.3.32 about entries dated before the books start is mended.
+
+1. **Companies that moved in with a reverse-charge bill open.** Its tax is not taken. Work it out from the bill and add it on both sides before you file.
+2. **Companies that post VAT, GST or sales tax by journal.** Tax without its tax code is left out of the tax due. `pantry.tax.inspect` lists it under `ledger`. Count it as [the journal guide](docs/journals.md) describes before you file. A reverse charge by journal is refused: record it as a bill.
+3. **Companies that moved a card in before 0.3.29.** The card stays an ordinary liability, and its statements cannot be loaded. Add a new account of type liability and role bank, move the balance to it with one journal, and add the card under **Bank**.
+4. **Companies that load bank files and send reminders.** A customer who pays between two files is still reminded. Load the latest file before the day Pantry names.
+5. **Companies that sell by card without an invoice.** A sale in a month you lock before its payout is recorded is booked on the first open day. Record the payouts of the first days of the new month before you lock. If you must lock first, post the two entries that [the agent guide](docs/agents.md) describes.
+6. **Companies that used Stripe before 0.3.28.** Entries can sit in the wrong month beside a month end. The notes of 0.3.28 say how to find them.
+7. **Companies whose billing tool sends payments.** A payment that someone also types in can be booked twice when the two are more than five days apart or under different customers, or when an unrelated bank line has the same amount. Do not type in payments the tool sends. Compare receipts with the tool each month and reverse the extra one with `pantry.receipt.reverse`.
+8. **Companies that type in card payments.** One without its Stripe payment ID can be booked twice when it is a part payment or a sale dated more than five days from the Stripe date. Give the `pi_…` ID, or reverse the typed entry, and compare the income account with Stripe each month.
+9. **Companies with an integration that posts journals.** One that repeats a Stripe sale is listed as booked twice, not refused. Answer it under **Settings → Online payments (Stripe)**.
+10. **Companies that pay bills from the bank.** A bank line that pays an open bill for another amount and without the supplier's name can be proposed as a new cost. Compare proposals with the open bills first. If one was booked, undo its match with `pantry.match.undo` and record the bill payment.
+11. **Companies with invoices or bills in another currency.** A payment entered in book money, from the payment screen or the integration API, posts no exchange difference. Reverse it and record it again with `amount` and `foreignAmount`.
+12. **Companies that use a currency for the first time without a rate list.** An upside-down rate is accepted. Check the book amount of that first record. Reverse the bill, or credit the sale in full, and record it again.
+13. **Companies that revalue a currency at month end.** A wrong closing rate cannot be taken back, but it reverses on the 1st. Before you lock, correct the month end with a journal dated the last day and its opposite dated the 1st.
+14. **Companies that take bank debits through Stripe.** One that Stripe returns after its payout was booked opens the invoice again, but the return waits as a line in a later payout. Settle that line to any income or expense account with `pantry.payout.resolve`, then move the amount to **Stripe balance** with a journal.
+15. **Companies that take card payments online.** A card page left open after an invoice is settled another way can take a payment until Stripe confirms that the page has ended. The money stays unapplied. Refund it. A failed read of Stripe is shown on the payments page but does not by itself hold a month open, so check that the last read succeeded before you lock.
+
+WHAT AN AGENT CAN NOW DO:
+
+- `pantry.recurring.inspect` lists every invoice, bill and journal that repeats: for whom, how often, how much, when next, and what the latest date made. It needs `recurring:read`.
+- `pantry.deliveries.inspect` lists the emails and texts sent about one invoice, what is known about each, and the next reminder or why none goes. Recipients are numbers. Addresses stay in Pantry. It needs `deliveries:read`.
+- `pantry://bill/{id}` reads one supplier bill by its ID or reference, with its lines, payments and what is open. It needs `bills:read`, which `pantry.investigation.inspect` and `pantry.tax.inspect` now also accept.
+- `pantry.receivables.aging` names the open invoices whose reminders someone stopped.
+- `pantry.close.inspect` names entries dated before the books start. An entry there is refused once the first month is locked, and the answer says why and what to do instead.
+- A record or one of these reads that waits for the owner carries `business_request` with a title and a summary, so the owner reads on their Business's Today what would be shown.
+
+THE YEAR FOR AN ACCOUNTANT, XERO OR QUICKBOOKS ONLINE: opening balances go to Xero as conversion balances and to QuickBooks Online as one journal. What moved in open goes as opening documents for the amount that was open, each once, with the payments and credits since. Items with known lines keep their accounts, amounts before tax, tax and tax types. VAT and GST stand beside the amount they were charged on. The package says what it does not know, and works no tax out from a rate. [The move guide](docs/move-in.md#export-a-closed-year-to-another-accounting-system) has the steps. Nothing was loaded into a real Xero or QuickBooks company: the column names, field names and tax types come from their public documentation. Try one small file first.
+
+FAULTS FIXED:
+
+1. An entry dated before the books start posted into locked books, and moved the opening balances and those of every locked month. The lock of the first month now covers those days, in the database too.
+2. A tax name matched after the first month was locked made an unpaid moved-in item count at once. In one invented company that moved June's cash-basis payables from 825.00 to 525.00. The item now waits for the owner.
+3. The year's export stopped on every item that had moved in open, and on every payment made on one. The VAT or GST of a bill went out as a separate line marked "No Tax".
+4. A company outside the United States that had paid a supplier could not lock the last month of its year, because Pantry asked for a US form W-9.
+5. Changing how often a recurring invoice repeats, after it had made invoices, could bill past weeks again. The first date and the rhythm now stay once an invoice was made: end the schedule and start a new one.
+6. A schedule whose rhythm an agent had set could not be saved in the form without choosing another rhythm. Every three weeks is now on the list too.
+7. A record that waited for the owner was shown as "Read", and its answer did not carry the request the agent was told to pass on.
+8. A draft invoice did not show, beside **Approve**, what its template puts on it, or that the template had changed since.
+
+UPDATING FROM FAR BEHIND: [UPGRADING.md](UPGRADING.md) is the one page to read first when a company is several versions behind. Answer waiting requests before the update. The first invoice mail of an agent waits for a yes. After going back below 0.3.19, agents stop until the owner saves the policy again.
+
+MOVING IN: none of the three ways in was tried with a real export. Not from QuickBooks Online, not from Xero and not from tables. All were tried with invented ones. Compare every balance, open invoice and open bill, and the tax of the first few items, with the old service before you sign off. You can keep the old service beside Pantry [for as long as you like](docs/move-in.md#if-you-keep-the-old-service-too).
+
+All of this was tested with invented companies, never with a real one, a real bank or a real mail.
+
+### Before you update or undo
+
+Update from signed v0.3.33. First answer every request that waits on the **Agents** page. Back up the database, documents, identity, configuration, keys and erasure journal together. For a deployed copy see [the backup guide](docs/backup.md#before-an-update-of-a-hosted-pantry). Keep rer 0.2.278. Apply migration 0141 once, with all old writers stopped and before the new version runs. It adds the view `pt_locked_days` and renews the two triggers that keep a locked month closed. It changes no record, no balance and no tax figure. Existing keys and grants keep working and gain nothing.
+
+To undo, first take the files of any year you want to hand over, and decide every held call, above all reads of schedules, deliveries and bills, which the older version does not have. Take back the three new grants. Then pause jobs, drain requests, freeze writers and back up again. Run the signed previous release, v0.3.33, on the same stores and keep migration 0141. While it runs:
+
+- The days before the books start stay locked with the first month, because the database keeps that rule.
+- Do not match a tax name or complete a moved-in item while the first month is locked. That version can count it at once and change the cash-basis balances of locked months.
+- A yes to a held read of schedules, deliveries or a bill runs nothing. The page gives a wrong reason, that the person the agent works for is unavailable. Other held calls can be answered and run once.
+- The year's export stops again on what moved in open.
+- Do not change how often a recurring invoice repeats once it has made invoices.
+- Schedules, also those that repeat every three weeks, go on from the same dates. Stopped reminders stay stopped.
+
+This was tried there and back on local stores with v0.3.33 built from its source, not on a hosted one or the signed package. One store held an entry dated before the books start, posted by the older version, a first month locked here, an invoice and a bill that repeat every three weeks, an invoice whose reminders were stopped, and calls that waited on each side: journals, a schedule and both new reads. The other held a company moved in from Xero, with its first month locked and an item that waited for the owner. The older version showed the same cash and accrual balances for the locked month, refused the entry dated before the start, ran each held journal and schedule once and drafted each document once. Back on this version every figure agreed again. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
+
 ## 0.3.32 — 2026-12-23
 
 A company that moved in with open invoices and bills, and pays VAT, GST or sales tax when money moves, can now get the right figure from Pantry without adding anything by hand. An agent new to Pantry finds one order for a month's work, also where Nectar bills the customers. There are two new tools and one migration that adds a table. There are no new grants. A key that already holds `move-in:read` or `move-in:record` can use the new tools with it, and no key gains anything else. Ask each client to list tools again: there are two new tools, and titles, descriptions and answers changed.
