@@ -40,7 +40,8 @@ export async function yearEndChecks(db: D1Database, year: number, startMonth: nu
   })
   const totals = { gross: 0, employerTax: 0, withheld: 0, net: 0, debit: 0 }
   for (const p of payroll) { totals.gross += p.gross_cents; totals.employerTax += p.employer_tax_cents; totals.withheld += p.withheld_cents; totals.net += p.net_cents; totals.debit += p.debit_cents }
-  const w9 = await missingW9(db,taxYear)
+  // A W-9 is a US form. Other companies have no supplier who could sign one.
+  const w9 = currency === 'USD' ? await missingW9(db,taxYear) : []
   const payrollQuarters = currency === 'USD' ? await Promise.all(bounds.periods.filter(isQuarterEnd).map(period => payrollTieOut(db, period))) : []
   const payrollExceptions = payrollQuarters.filter(q => !q.check.ok)
   const activeQuarters = payrollQuarters.filter(q => q.active)
