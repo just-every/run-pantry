@@ -7,8 +7,9 @@ import { usDate } from '../statement-files'
 import { bankRecords, collector, idsFor, type Account, type Package, type Parsed, type Source, type TbRow } from './source'
 import { DATASETS, SHEET_LABELS, type Dataset, type SheetMappings } from './spreadsheet-schema'
 import type { Sheet } from './spreadsheet-files'
+import { foreignRow } from './spreadsheet-foreign'
 
-export type SpreadsheetPackage = Package & { spreadsheet: { sheets: Partial<Record<Dataset, Sheet>>; mappings: SheetMappings; keys: Data[]; native: Record<string, Data[]> } }
+export type SpreadsheetPackage = Package & { spreadsheet: { currency: string; sheets: Partial<Record<Dataset, Sheet>>; mappings: SheetMappings; keys: Data[]; native: Record<string, Data[]> } }
 const ids = idsFor('sheet')
 const KIND: Record<Dataset, string> = { accounts: 'account', customers: 'customer', vendors: 'vendor', items: 'item', openInvoices: 'invoice', unpaidBills: 'bill', trialBalance: 'trial-balance' }
 export const TARGET: Record<string, string> = { account: 'chart', customer: 'counterparty', vendor: 'counterparty', item: 'item', invoice: 'invoice', bill: 'bill' }
@@ -121,7 +122,7 @@ function parse(p: SpreadsheetPackage): Parsed {
     const open = cents(x.open, 'Open balance'), original = cents(x.original || x.open, 'Original amount')
     requireThat(open <= original, 'Open balance exceeds the original amount')
     const tax = taxDecision(x), name = kind === 'invoice' ? num : `${party}|${num}`
-    return { party, num, date: day, due, open, original, account: account.name, taxDecision: tax, ...identify(key, kind, x, name, kind === 'invoice' ? ids.invoice(num) : ids.bill(party, num)) }
+    return { party, num, date: day, due, open, original, account: account.name, taxDecision: tax, ...foreignRow(x, open, cutoverDate, p.spreadsheet.currency), ...identify(key, kind, x, name, kind === 'invoice' ? ids.invoice(num) : ids.bill(party, num)) }
   })
   bankRecords(c, p.banks, accountNames, 'spreadsheet', cutoverDate)
   const opening = !!sheets.trialBalance

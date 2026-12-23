@@ -5,8 +5,8 @@ export const SHEET_FIELDS = {
   customers: ['externalId', 'name', 'email', 'termsDays'],
   vendors: ['externalId', 'name', 'email', 'termsDays'],
   items: ['externalId', 'name', 'kind', 'sku', 'description', 'rate', 'account', 'taxDecision', 'taxCode'],
-  openInvoices: ['externalId', 'number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'],
-  unpaidBills: ['externalId', 'number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'],
+  openInvoices: ['externalId', 'number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision', 'currency', 'foreignOpen', 'rate', 'rateSource'],
+  unpaidBills: ['externalId', 'number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision', 'currency', 'foreignOpen', 'rate', 'rateSource'],
   trialBalance: ['account', 'debit', 'credit', 'className', 'locationName', 'projectName'],
 } as const
 export type Dataset = keyof typeof SHEET_FIELDS
@@ -38,8 +38,8 @@ const EXAMPLES: Record<Dataset, string[]> = {
   customers: ['synthetic-pantry-1', 'Customer One', 'customer@example.test', '30'],
   vendors: ['synthetic-pantry-1', 'Vendor One', 'vendor@example.test', '30'],
   items: ['synthetic-pantry-1', 'Consulting', 'service', '', 'Hourly advice', '150.00', 'Consulting income', 'non-taxable', ''],
-  openInvoices: ['synthetic-pantry-1', 'INV-1', 'Customer One', '2026-08-01', '2026-08-31', '100.00', '100.00', 'Accounts receivable', 'included'],
-  unpaidBills: ['synthetic-pantry-1', 'BILL-1', 'Vendor One', '2026-08-01', '2026-08-31', '75.00', '75.00', 'Accounts payable', 'included'],
+  openInvoices: ['synthetic-pantry-1', 'INV-1', 'Customer One', '2026-08-01', '2026-08-31', '100.00', '100.00', 'Accounts receivable', 'included', '', '', '', ''],
+  unpaidBills: ['synthetic-pantry-1', 'BILL-1', 'Vendor One', '2026-08-01', '2026-08-31', '75.00', '75.00', 'Accounts payable', 'included', '', '', '', ''],
   trialBalance: ['Accounts receivable', '100.00', '0.00', '', '', ''],
 }
 export const spreadsheetTemplate = (key: Dataset): Data => ({ name: `${key}-template.csv`, contentType: 'text/csv;charset=utf-8', content: SHEET_FIELDS[key].join(',') + '\r\n' + EXAMPLES[key].join(',') + '\r\n' })

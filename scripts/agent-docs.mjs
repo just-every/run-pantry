@@ -324,6 +324,12 @@ product's records. Keep each figure as the old records have it.
   left of it, \`account\` the receivable or payable account. \`taxDecision\` is
   \`included\` when the amount holds tax and \`non-taxable\` when it does not.
   Write dates as YYYY-MM-DD.
+- An open item written in another currency keeps \`open\` and \`original\` in the
+  book currency and adds \`currency\`, \`foreignOpen\` (what is left in that
+  currency), \`rate\` (book currency for one unit of it, as the old books or the
+  accountant hold it on the last day) and \`rateSource\`. If the old product
+  shows no rate, ask the accountant for theirs. Never estimate one, and never
+  enter the item as if it were in the book currency.
 
 A failed check names both figures. Find the item behind the difference in the
 old records. Never add a row to make the totals meet.
