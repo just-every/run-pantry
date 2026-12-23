@@ -7,6 +7,7 @@ import { invoice } from './invoices'
 import { allocations } from './payables'
 import { withdrawalStatements } from './early-payment'
 import type { Command, Context } from './context'
+import type { CreditShare } from './currency/credit-application'
 
 export async function creditAllocationPlan(c: Pick<Context, 'db' | 'actor'>, b: Data) {
   const credit = await invoice(c.db, text(b.creditId, 'Customer credit'))
@@ -34,10 +35,13 @@ export async function creditAllocationPlan(c: Pick<Context, 'db' | 'actor'>, b: 
   return { id: credit.id as string, day, applied: amount, remaining: credit.total_cents - used - amount, statements }
 }
 
-const apply: Command = { need: 'record', async run(c, b) {
+/** `share` is what an application in another currency adds to the same batch. */
+export async function applyCustomerCredit(c: Context, b: Data, share?: CreditShare | null) {
   requireThat(c.actor.kind === 'person' ? ['owner', 'accountant', 'bookkeeper'].includes(c.actor.role) : c.actor.kind === 'agent' && 'delegated' in c.actor, 'A financial team member applies customer credits', 403)
   const plan = await creditAllocationPlan(c, b)
-  await run(c.db, plan.statements)
+  const [granted, ...rest] = plan.statements
+  await run(c.db, [granted, ...share?.fence ?? [], ...rest, ...share?.statements(who(c.actor), plan.day) ?? []])
   return { id: plan.id, applied: plan.applied, remaining: plan.remaining }
-} }
+}
+const apply: Command = { need: 'record', run: (c, b) => applyCustomerCredit(c, b) }
 export const customerCreditCommands = { 'customer-credit.allocate': apply }
