@@ -124,7 +124,7 @@ export async function authResponse(request: Request, original: Bindings): Promis
  // the same session. Signed-out visitors sign in and return to the page they asked for.
  if (url.pathname === '/app' || url.pathname.startsWith('/app/')) {
   const session = await operatorAuth(env).getSession(request)
-  if (!session) return new Response(null, { status: 303, headers: { ...privateHeaders, location: `/signin?returnTo=${encodeURIComponent(url.pathname)}` } })
+  if (!session) return new Response(null, { status: 303, headers: { ...privateHeaders, location: `/signin?returnTo=${encodeURIComponent(url.pathname + url.search)}` } })
  }
  return null
 }
