@@ -44,7 +44,7 @@ const billPayment = `EXISTS (SELECT 1 FROM pt_payments p JOIN pt_allocations x
 const outgoingBankLines = `FROM pt_journal_entries e JOIN pt_journal_lines l ON l.entry_id = e.id
   JOIN pt_accounts a ON a.id = l.account_id AND a.subtype = 'bank'`
 const spendingWithoutReceipt = `${needsReceipt('e')} AND l.credit_cents > 0 AND NOT ${billPayment}
-  AND EXISTS (SELECT 1 FROM pt_journal_lines o JOIN pt_accounts oa ON oa.id = o.account_id WHERE o.entry_id = e.id AND oa.subtype <> 'bank')`
+  AND EXISTS (SELECT 1 FROM pt_journal_lines o JOIN pt_accounts oa ON oa.id = o.account_id WHERE o.entry_id = e.id AND oa.subtype <> 'bank' AND oa.type <> 'equity')`
 const receiptThreshold = '(SELECT receipt_cents FROM pt_books_agent WHERE id = 1)'
 
 export const expenseReceiptOutstanding = (id: string) => `EXISTS (SELECT e.id ${outgoingBankLines}
@@ -63,7 +63,7 @@ export async function entryDocuments(db: D1Database) {
 
 /**
  * Spending in the period that keeps no receipt: posted entries that take money
- * out of a bank or card account, other than transfers between them and bills'
+ * out of a bank or card account, other than transfers between them, an owner's own draw and bills'
  * payments (the bill holds the receipt; the bill check covers it), with no
  * document and no recorded reason.
  */

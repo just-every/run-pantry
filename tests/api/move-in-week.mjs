@@ -199,6 +199,12 @@ export async function moveInWeek(t) {
     assert.ok((await h.view('reconciliation/' + december)).completed)
     assert.deepEqual((await h.view('reconciliation/' + returned)).outstanding.map(o => o.amount), [-14500])
     assert.equal((await read('receivables.aging', { asOf: '2026-12-09' })).invoices.find(i => i.invoiceId === invoiceOf(week.part.invoice)).open, week.part.invoice.open)
+
+    // An owner's own draw is no expense, so the month asks for no receipt. A fee booked beside it still does.
+    const taken = await write('journal.record', { date: '2026-12-10', memo: 'Members draw', lines: [{ accountId: account['3100'], debit: '1500.00' }, { accountId: account['1000'], credit: '1500.00' }] })
+    const fee = await write('journal.record', { date: '2026-12-10', memo: 'Returned item fee', lines: [{ accountId: account['6400'], debit: '12.00' }, { accountId: account['1000'], credit: '12.00' }] })
+    const asked = (await h.view('close/2026-12')).receipts.missing.map(e => e.id)
+    assert.deepEqual([asked.includes(taken.id), asked.includes(fee.id)], [false, true])
   } finally {
     if (process.env.PANTRY_TRACE) await writeFile(process.env.PANTRY_TRACE, JSON.stringify(trace, null, 2) + '\n')
   }
