@@ -243,8 +243,8 @@ A signed bookkeeper can take a month from its supplier bills to the lock. Grant 
 
 1. Call `pantry.bill.record` with the supplier's name as it appears in Pantry or the ID from `pantry.contact.record`, the reference, dates, the lines and the document as `source`. A cost that belongs to a later month goes to an asset account such as prepaid expenses. Supplier terms set the due date when you leave it out.
 2. If the answer is `awaiting-owner`, one of your approval rules covers the bill. Approve and post it in **Sales & bills**. Pantry sends no alert for it, so the agent should tell you.
-3. After a bill has been paid outside Pantry, call `pantry.bill.payment.record` with the `billId`, the account it was paid from, the date, amount and reference. This moves no money.
-4. For a card or bank cost without a bill, include the receipt as `source` in `pantry.journal.record`. An `evidence` answer of `duplicate` means Pantry already holds the same document elsewhere, so a person should review it in **Documents**.
+3. After a bill has been paid outside Pantry, call `pantry.bill.payment.record` with the `billId`, the ID of the account it was paid from, from `banks` in `pantry.books.inspect`, the date, amount and reference. This moves no money.
+4. For a card or bank cost without a bill, include the receipt as `source` in `pantry.journal.record`. Record cash sales and purchases from a cash tin that is not under `banks` the same way, not as an invoice or a bill. `pantry.tax.inspect` lists the VAT or GST in journals under `ledger` and leaves it out of `owed`. An `evidence` answer of `duplicate` means Pantry already holds the same document elsewhere, so a person should review it in **Documents**.
 5. Read `stops` in `pantry.close.inspect`. Each stop names the check, its open items, who can clear it and how. Dates and amounts appear with `journals:read`, `statements:read` or `bank-lines:read`. The agent should ask you about a bank line nothing explains.
 6. Call `pantry.period.lock` once `stops` is empty. Before then it answers `close_not_ready` and lists the checks that remain.
 
