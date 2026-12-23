@@ -10,7 +10,7 @@ import { base64Bytes, bytesBase64 } from './invoice-logo'
 import { customValues, selectedTemplate } from './invoice-templates'
 import { depositLabel, type Deposit, type Discount } from './discounts'
 import { offerText, type Offer } from './early-payment'
-import { taxLabel } from './vat'
+import { invoiceTitle, taxLabel } from './vat'
 import { moneyForCurrency } from '../money'
 import { homeTaxNote, type Written } from './currency/own-invoice'
 export { invoiceTemplateCommands as invoiceDocumentCommands, invoiceDocumentsView } from './invoice-templates'
@@ -51,7 +51,7 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const advanceDiscount = advance && offer && advance.amount_cents >= offer.settle ? offer.total-offer.settle : 0
   const advanceApplied = advance ? Math.min(advance.amount_cents,inv.total_cents-advanceDiscount) : 0
   return {
-    ...(written ? { currency: written.currency } : {}), business: entity?.legal_name ?? 'Pantry', title: inv.early_for_number ? `Early-payment discount on ${inv.early_for_number} (${inv.number})` : `${inv.kind === 'credit' ? 'Credit' : 'Invoice'} ${inv.number}`,
+    ...(written ? { currency: written.currency } : {}), business: entity?.legal_name ?? 'Pantry', title: inv.early_for_number ? `Early-payment discount on ${inv.early_for_number} (${inv.number})` : `${inv.kind === 'credit' ? 'Credit' : await invoiceTitle(db, lines.map(l => l.tax_code ?? l.taxCode), tax)} ${inv.number}`,
     templateId: template.id, templateName: template.name, layout: template.layout, accentColor: template.accentColor, textColor: template.textColor, logo: template.logo,
     facts: [['Billed to', inv.customer_name ?? customer.name], ...(customer.billing_address ? [['Billing address', customer.billing_address] as [string, string]] : []),
       ['Issued', longDay(inv.issue_date)], ['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`],

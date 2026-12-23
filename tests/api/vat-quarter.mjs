@@ -113,7 +113,7 @@ export async function irishQuarter(t) {
 }
 
 export async function australianQuarter(t) {
-  const { read, write, contact, sell, buy, paidBy, paid } = await studio(t, { legalName: 'Banksia Clinic Pty Ltd', currency: 'AUD', taxMethod: 'cash', timeZone: 'Australia/Sydney' })
+  const { h, read, write, contact, sell, buy, paidBy, paid } = await studio(t, { legalName: 'Banksia Clinic Pty Ltd', currency: 'AUD', taxMethod: 'cash', timeZone: 'Australia/Sydney' })
   const { timeZone, today } = await read('books.inspect')
   assert.equal(timeZone, 'Australia/Sydney')
   assert.match(today, /^\d{4}-\d{2}-\d{2}$/)
@@ -125,6 +125,9 @@ export async function australianQuarter(t) {
   await paidBy(await sell(patient, '2026-07-03', ['Consultations', '800', free]), '2026-07-20', '800')
   const report = await sell(patient, '2026-07-08', ['Medical report', '330', gst])
   await paidBy(report, '2026-08-01', '181.50')
+  // An Australian customer reclaims the GST only from a document that says it is a tax invoice. A GST-free sale charges none.
+  const titles = (await h.db.prepare("SELECT i.number, json_extract(d.document, '$.title') AS title FROM pt_invoice_documents d JOIN pt_invoices i ON i.id = d.invoice_id ORDER BY i.number").all()).results
+  assert.deepEqual(titles.map(d => d.title), [`Invoice ${titles[0].number}`, `Tax invoice ${report.number}`])
   await paidBy(await sell(patient, '2026-08-10', ['Braces', '99.99', gst]), '2026-08-12', '109.99')
   // Purchases paid in the quarter: 440.00 plus 44.00, half of 1500.00 plus 150.00, and 60.00 GST-free.
   await paid(await buy('Medical Supplies', 'M-1', '2026-07-05', ['Dressings', '440', gst]), '2026-07-30', '484')
