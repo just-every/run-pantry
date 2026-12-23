@@ -68,6 +68,12 @@ export async function rateFor(db: D1Database, currency: string, home: string, da
   const saved = await one(db, `SELECT r.* FROM pt_currency_rates r WHERE r.currency=? AND r.rate_date=? AND ${ATTESTED} ORDER BY r.created_at DESC,r.id LIMIT 1`, currency, day)
   return saved && { id: saved.id, value: saved.usd_per_unit, source: saved.source, day, currency, statements: () => [] }
 }
+/** The rate the bank really used, read from its own two amounts. */
+export async function movedRate(db: D1Database, currency: string, day: string, home: number, foreign: number): Promise<Rate> {
+  const rate = newRate(currency, day, impliedRate(home, foreign), 'Worked out from what the bank moved')
+  plausible(rate.value, await nearRate(db, currency, day))
+  return rate
+}
 export const needRate = () => new CurrencyRefusal('rate_needed', 'This needs a rate for its date, and no rate list holds one.',
   'Give rate with its value, the book currency one foreign unit costs, and its source, such as the central bank or tax office table and its date. If the bank already took or paid in the money, give the amount it shows instead. Never estimate a rate.')
 

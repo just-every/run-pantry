@@ -659,7 +659,7 @@ Separately, with no model configured, upload two synthetic PDFs with selectable 
 
 **Acceptance.**
 1. Send a $12,000 estimate, accept it from the link, and invoice 30%, then 40%, then the balance.
-2. Collect a $3,000 deposit before work starts, see it held as a liability and applied to the first invoice, with the balance sheet correct at each step.
+2. Collect a $3,000 deposit before work starts, see it held as a liability and applied to the first invoice, with the balance sheet correct at each step. A signed agent records and applies one with `pantry.deposit.record` and `pantry.deposit.apply`. A deposit paid in another currency keeps the amount the customer paid and the rate its bank used, meets only an invoice in the same currency, and the difference between the two rates is an exchange gain or loss.
 3. an estimate shows an INVOICE-012 early-payment term as text only; the offer exists on the converted invoice.
 
 #### INVOICE-007 — Billable time and expenses on invoices
@@ -1907,7 +1907,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.invoice.recurring_invoices_005` | Recurring invoices | INVOICE-005 | standard or external or money or commitment or live | No MCP tool |
 
-| `pantry.invoice.estimates_deposits_and_progress_006` | Estimates, deposits and progress invoicing | INVOICE-006 | standard or external or money or commitment | No MCP tool |
+| `pantry.invoice.estimates_deposits_and_progress_006` | Estimates, deposits and progress invoicing | INVOICE-006 | standard or external or money or commitment | `pantry.deposit.record`, `pantry.deposit.apply` |
 
 | `pantry.invoice.billable_time_and_expenses_007` | Billable time and expenses on invoices | INVOICE-007 | standard or external or money or commitment | No MCP tool |
 

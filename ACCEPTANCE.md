@@ -754,7 +754,7 @@ Core · target · **partial** · From INVOICE-006 · Rules D-1, D-2, D-4, D-5, D
 
 **Acceptance.**
 1. Send a $12,000 estimate, accept it from the link, and invoice 30%, then 40%, then the balance.
-2. Collect a $3,000 deposit before work starts, see it held as a liability and applied to the first invoice, with the balance sheet correct at each step.
+2. Collect a $3,000 deposit before work starts, see it held as a liability and applied to the first invoice, with the balance sheet correct at each step. A signed agent records and applies one with `pantry.deposit.record` and `pantry.deposit.apply`. A deposit paid in another currency keeps the amount the customer paid and the rate its bank used, meets only an invoice in the same currency, and the difference between the two rates is an exchange gain or loss.
 3. an estimate shows an INVOICE-012 early-payment term as text only; the offer exists on the converted invoice.
 
 **Evidence.** `tests/api/invoices-out.test.mjs`, `tests/api/estimates-journey.mjs`, `tests/app/app.test.mjs`, `tests/app/estimates-journey.mjs`, `tests/restore/restore.test.mjs`, `tests/restore/estimates.mjs`, `tests/api/estimate-siblings.mjs`, `tests/siblings/estimates.test.mjs`
