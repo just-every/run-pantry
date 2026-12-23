@@ -75,6 +75,11 @@ export async function poundStudio(t) {
   const mail = h.mail.at(-1), page = async () => (await fetch(h.origin + new URL(/https?:\S+\/i\/\S+/.exec(mail.text)[0]).pathname)).text()
   assert.match(mail.subject, /\$2,400\.00 due/)
   assert.match(mail.text, /for \$2,400\.00, due/)
+  // A draft holds book money. One that asks for dollars is not saved as so many pounds.
+  const draft = { customerId, issueDate: '2026-11-05', lines: [{ description: 'Design', qty: '1', rate: '100', accountId: acct['4000'] }] }
+  const drafts = async () => (await h.db.prepare("SELECT count(*) AS n FROM pt_invoices WHERE status='draft'").first()).n, saved = await drafts()
+  await h.command('invoice.save-draft', { ...draft, currency: 'USD' }, h.owner, 400)
+  assert.equal(await drafts(), saved)
   const shown = await page()
   for (const words of ['$2,000.00', '$400.00', 'Current balance: $2,400.00', 'in GBP: £320.00, at 1 USD = 0.8 GBP']) assert.ok(shown.includes(words), words)
   assert.doesNotMatch(shown.replace(/<p>[^<]*in GBP[^<]*<\/p>/, ''), /£/)

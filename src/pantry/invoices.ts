@@ -27,6 +27,7 @@ import { paymentStatements } from './payables'
 import { computeOffer, offerRefusal, parseTerms, treatmentFence, withdrawalStatements, type Offer } from './early-payment'
 import { addressKey, addressMatches, ADDRESS_TAX, jurisdictionAmounts, postalKey, type Jurisdiction, type TaxAddress } from './address-tax'
 import { ROUNDING, taxLabel } from './vat'
+import { homeCurrency } from '../money'
 
 const parsed = <T>(value: unknown, fallback: T): T => typeof value === 'string' ? JSON.parse(value) : (value as T) ?? fallback
 
@@ -166,6 +167,7 @@ export async function nextNumber(db: D1Database, kind: 'invoice' | 'credit') {
 }
 
 const saveDraft: Command = { need: 'record', async run(c, b) {
+  requireThat(!b.currency || b.currency === homeCurrency(), `A draft is priced in ${homeCurrency()}. A sale agreed in another currency is posted by a signed agent with pantry.invoice.issue, with its currency and rate.`)
   const kind = b.kind === 'credit' ? 'credit' : 'invoice'
   const previous = b.id ? await invoice(c.db, text(b.id, 'Invoice')) : null
   requireThat(!previous?.early_detail?.honoredAfterWindow, 'A late honor keeps the approved offer calculation; prepare a new honor instead', 409)
