@@ -63,7 +63,10 @@ const importStatement: Command = { need: 'record', async run(c, b) {
   requireThat(typeof content === 'string' && content.trim().length > 0 && content.length <= 1_400_000, 'Choose a statement file (up to 1.4 MB)')
   const format = /\.(ofx|qfx|qbo)$/i.test(name) || /<OFX>/i.test(content) ? 'ofx' : 'csv'
   const hash = await sha256(content)
-  const existing = await one(c.db, 'SELECT * FROM pt_statements WHERE bank_account_id = ? AND source_sha256 = ?', bank.id, hash)
+  // The same lines up to a later day are not a repeat: they show that nothing more moved until then. A CSV file does not
+  // name its last day, so the one given decides; an OFX file does.
+  const until = format === 'csv' && b.end ? date(b.end, 'Statement end') : ''
+  const existing = await one(c.db, "SELECT * FROM pt_statements WHERE bank_account_id = ?1 AND source_sha256 = ?2 AND (?3 = '' OR ?3 BETWEEN start_date AND end_date) ORDER BY end_date LIMIT 1", bank.id, hash, until)
   if (existing) return { statement: existing, duplicate: true, added: 0, duplicates: existing.line_count }
   const parsed = parse(format, content)
   // Identity: an OFX file names its account; a CSV does not, so the person confirms it.
@@ -75,7 +78,9 @@ const importStatement: Command = { need: 'record', async run(c, b) {
   const dates = parsed.lines.map(l => l.date).sort()
   const start = b.start ? date(b.start, 'Statement start') : parsed.start ?? dates[0]
   const end = b.end ? date(b.end, 'Statement end') : parsed.end ?? dates[dates.length - 1]
-  requireThat(start <= end && dates[0] >= start && dates[dates.length - 1] <= end, `Statement lines run ${dates[0]} to ${dates[dates.length - 1]}, outside the statement period ${start} to ${end}`)
+  requireThat(start && end, 'The file has no transactions. Enter the first and last day it covers')
+  requireThat(start <= end, `The statement starts ${start}, after it ends ${end}`)
+  requireThat(!dates.length || dates[0] >= start && dates[dates.length - 1] <= end, `Statement lines run ${dates[0]} to ${dates[dates.length - 1]}, outside the statement period ${start} to ${end}`)
   // Duplicates are recognised within a format (OFX FITID, or identical CSV rows); a
   // statement in the other format covering the same days could double them, so it is refused.
   const overlap = await one(c.db, 'SELECT source_name, format FROM pt_statements WHERE bank_account_id = ? AND format <> ? AND start_date <= ? AND end_date >= ?', bank.id, format, end, start)
@@ -86,6 +91,7 @@ const importStatement: Command = { need: 'record', async run(c, b) {
   // OFX carries a closing ledger balance but no opening one; without a stated opening it is derived from the file.
   const opening = b.opening !== undefined && b.opening !== '' ? cents(b.opening, 'Opening balance', { signed: true, zero: true }) : parsed.format === 'ofx' ? closing - total : undefined
   requireThat(opening !== undefined, 'Enter the opening balance printed on the statement')
+  requireThat(dates.length || opening === closing, 'The file has no transactions, but its opening and closing balances differ. Download it again for these days')
   const seen = new Map<string, number>(), keyed = await Promise.all(parsed.lines.map(async l => {
     const base = l.fitid ? `fitid:${l.fitid}` : `csv:${await sha256([l.date, l.amount, l.description, l.reference].join('|'))}`
     const n = (seen.get(base) ?? 0) + 1

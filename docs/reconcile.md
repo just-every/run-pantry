@@ -7,7 +7,9 @@ Your bank statement is the bank's record. Reconciling proves that your books agr
 3. For a CSV file, enter the opening and closing balances printed on the statement, its start and end dates, and the account's last four digits, because a CSV file does not name the account. When the download shows no balance, as many card downloads do not, take it from the bank's or card's app or statement for that day. A balance added up from the lines proves nothing, because it always agrees with them. An OFX file carries its own account and closing balance. Load the file as the bank gave it. Pantry reads **Amount**, **Debit** and **Credit**, or **Paid out** and **Paid in**, and dates written day first or month first. A day above 12 settles which. When no date does, books in US or Canadian dollars are read month first and all others day first.
 4. Choose **Import statement**.
 
-Importing the same file again adds nothing, and an overlapping download adds only the lines Pantry does not already have. Downloads that all start on the first of the month can each be reconciled, oldest first. Statement lines never post anything by themselves.
+Importing the same file again adds nothing, and an overlapping download adds only the lines Pantry does not already have. A download that starts on the 1st every week can be reconciled each week, oldest first: give the opening balance the bank shows on its first day. The lines already reconciled stay with the statement that proved them first. Statement lines never post anything by themselves.
+
+When nothing moved in the last days of a month, download the file again and enter the last day of the month as its end, with the balance on that day. The lines are the same, but the statement now covers those days, so the month can close. A CSV file with only its header row is taken for a month in which nothing moved, when the opening and closing balances are equal.
 
 ## Match each line
 

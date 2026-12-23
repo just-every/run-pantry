@@ -1,5 +1,6 @@
 // Statement reconciliation: deterministic balance proof, never a confidence score.
-// A statement reconciles when its opening follows the last reconciled closing,
+// A statement reconciles when its opening follows the last reconciled closing
+// (or, when it starts inside days already reconciled, the balance on its first day),
 // its lines add up to its balances, every line is matched, and the ledger's
 // bank balance less items not yet on a statement equals the closing balance.
 import { authority, who, type Actor } from './access'
@@ -43,11 +44,10 @@ export async function reconciliationState(db: D1Database, statementId: string): 
   if (earlier) blockers.push({ kind: 'order', message: `Reconcile the statement ending ${earlier.end_date} first` })
   const lines = await all(db, `SELECT l.*, m.match_id, mt.automatic, mt.payment_id, mt.note AS match_note FROM pt_bank_lines l LEFT JOIN pt_match_bank_lines m ON m.bank_line_id = l.id AND m.active = 1 LEFT JOIN pt_matches mt ON mt.id = m.match_id
     WHERE l.bank_account_id = ? AND l.posted_date BETWEEN ? AND ? AND (l.removed_at IS NULL OR m.match_id IS NOT NULL) ORDER BY l.posted_date, l.description, l.id`, bank.id, statement.start_date, statement.end_date)
-  // A download that starts inside the last reconciled one follows it when its own lines bring its opening to that closing.
-  const overlaps = previous && statement.start_date <= previous.end_date
-  const opening = statement.opening_cents + (overlaps ? lines.filter(l => l.posted_date <= previous.end_date).reduce((s, l) => s + l.amount_cents, 0) : 0)
-  const expectedOpening = previous ? previous.closing_cents : bank.opening_cents
-  if (opening !== expectedOpening) blockers.push({ kind: 'opening', amount: opening - expectedOpening, message: `${overlaps ? `Statement balance on ${previous.end_date}` : 'Statement opening'} ${moneyText(opening)} differs from the ${previous ? 'last reconciled closing' : 'opening statement balance'} ${moneyText(expectedOpening)}` })
+  // A bank's download can start on the 1st again. The lines it shares with the last reconciled statement lead back to its own opening.
+  const shared = previous && statement.start_date <= previous.end_date
+  const expectedOpening = !previous ? bank.opening_cents : previous.closing_cents - (shared ? lines.filter(l => !l.removed_at && l.posted_date <= previous.end_date).reduce((s, l) => s + l.amount_cents, 0) : 0)
+  if (statement.opening_cents !== expectedOpening) blockers.push({ kind: 'opening', amount: statement.opening_cents - expectedOpening, message: `Statement opening ${moneyText(statement.opening_cents)} differs from the ${!previous ? 'opening statement balance' : shared ? `balance the last reconciled statement gives before ${statement.start_date},` : 'last reconciled closing'} ${moneyText(expectedOpening)}` })
   const lineTotal = lines.reduce((s, l) => s + l.amount_cents, 0)
   if (lineTotal !== statement.closing_cents - statement.opening_cents) blockers.push({ kind: 'statement', amount: statement.closing_cents - statement.opening_cents - lineTotal, message: `Statement lines total ${moneyText(lineTotal)} but the balances move by ${moneyText(statement.closing_cents - statement.opening_cents)}: a line is missing or the balances were entered wrongly` })
   const gone = lines.filter(l => l.removed_at)

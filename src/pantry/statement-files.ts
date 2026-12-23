@@ -77,7 +77,7 @@ export function parseCsvStatement(source: string): ParsedStatement {
   // The order of the company's own banks, used only when no date in the file settles it.
   const usual = ['USD', 'CAD'].includes(homeCurrency()) ? 'MDY' : 'DMY'
   const rows = csvRows(source)
-  requireThat(rows.length >= 2, 'The CSV file has no transactions')
+  requireThat(rows.length, 'The CSV file is empty')
   // "Amount (GBP)" and "Paid in £" are the same columns as without their currency.
   const head = rows[0].map(h => h.trim().toLowerCase().replace(/\s*(\([a-z£$€]+\)|[£$€])$/, ''))
   const find = (names: string[]) => head.findIndex(h => names.includes(h))
@@ -95,9 +95,8 @@ export function parseCsvStatement(source: string): ParsedStatement {
     return { label, amount, balance, line: { date: dates[i], amount, description: (r[col.description] ?? '').trim() || '(no description)', reference: col.reference >= 0 ? (r[col.reference] ?? '').trim() : '' } }
   })
   read.forEach((row, i) => requireThat(row.amount !== 0 || onlyBalance(read, i), `${row.label} has no amount, but the balance moves there`))
-  const lines = read.filter(row => row.amount !== 0).map(row => row.line)
-  requireThat(lines.length, 'The CSV file has no transactions')
-  return { format: 'csv', lines }
+  // No lines is a fact too: the bank's file for a month in which nothing moved holds its header alone.
+  return { format: 'csv', lines: read.filter(row => row.amount !== 0).map(row => row.line) }
 }
 
 type PrintedRow = { label: string; amount: number; balance: number | null; line: ParsedLine }
@@ -123,9 +122,9 @@ export function parseOfxStatement(source: string): ParsedStatement {
   const card = accountTag.toUpperCase() === 'CCACCTFROM'
   const accountId = tag(from, 'ACCTID')
   requireThat(accountId, 'The OFX statement is missing its account ID')
-  const list = /<BANKTRANLIST>([\s\S]*?)<\/BANKTRANLIST>/i.exec(source)?.[1] ?? ''
+  const list = /<BANKTRANLIST>([\s\S]*?)<\/BANKTRANLIST>/i.exec(source)?.[1]
+  requireThat(list !== undefined, 'The OFX file has no list of transactions')
   const blocks = [...list.matchAll(/<STMTTRN>([\s\S]*?)(?=<\/STMTTRN>|<STMTTRN>|$)/gi)].map(m => m[1])
-  requireThat(blocks.length, 'The OFX file has no transactions')
   const lines = blocks.map((b, i) => {
     const label = `Transaction ${i + 1}`, fitid = tag(b, 'FITID')
     requireThat(fitid, `${label} has no FITID`)

@@ -82,13 +82,41 @@ export async function bankFileTwice(t) {
   const n4 = '03/08/2026,MARLOW SCHOOL N-4,,120.00,355.00', next = { ...july, start: '2026-08-01', opening: '235.00' }
   const closed = await refused('statement.import', { ...next, start: '2026-07-07', end: '2026-08-14', opening: '180.00', closing: '355.00', content: file(...rows.slice(2), n4) })
   assert.deepEqual([closed.code, /only the open days/.test(closed.next)], ['period_locked', true])
-  assert.equal((await write('statement.import', { ...next, end: '2026-08-14', closing: '355.00', content: file(n4) })).added, 1)
+  const half = await write('statement.import', { ...next, end: '2026-08-14', closing: '355.00', content: file(n4) })
+  assert.equal(half.added, 1)
   const second = await write('statement.import', { ...next, end: '2026-08-31', closing: '350.00', content: file(n4, '20/08/2026,BANK CHARGES,5.00,,350.00') })
   assert.equal(second.added, 1)
   const august = await write('match.record', { statementId: second.id })
   assert.deepEqual([august.matched.map(m => m.date), august.waitingCount], [['2026-08-03'], 1])
   assert.deepEqual(await balances(h, to), books)
   assert.deepEqual(await balances(h, '2026-08-31'), { 1000: 35500, 4000: -30000, 2200: -6000, 6400: 500 })
+
+  // The bank's download always starts on the 1st. The half month is signed off first, then the whole month from the same first day.
+  await write('match.record', { bankLineIds: [august.waiting[0].bankLineId], journalLineIds: [], create: [{ type: 'fee', accountId: acct['6400'], amount: '5' }] })
+  await write('reconciliation.complete', { statementId: half.id })
+  await write('statement.correct', { id: second.id, opening: '234.00', closing: '349.00', reason: 'Typed from the paper statement' })
+  assert.deepEqual((await h.view('reconciliation/' + second.id)).blockers.map(b => [b.kind, b.amount]), [['opening', -100], ['difference', -100]])
+  await write('statement.correct', { id: second.id, opening: '235.00', closing: '350.00', reason: 'The bank shows 235.00 on 1 August' })
+  await write('reconciliation.complete', { statementId: second.id })
+  const kept = await h.view('reconciliation/' + half.id)
+  assert.deepEqual([kept.completed.closing_cents, kept.lines.map(l => l.amount_cents)], [35500, [12000]])
+
+  // Nothing moved after 20 August. The same lines up to the end of September cover those days, and only once.
+  const bankWaits = async period => (await read('close.inspect', { period })).stops.some(s => s.check === 'bank')
+  assert.equal(await bankWaits('2026-09'), true)
+  const quiet = { ...next, end: '2026-09-30', closing: '350.00', content: file(n4, '20/08/2026,BANK CHARGES,5.00,,350.00') }, still = await write('statement.import', quiet)
+  assert.deepEqual([still.duplicate, still.added, still.id === second.id], [false, 0, false])
+  assert.deepEqual(await write('statement.import', quiet), { id: still.id, duplicate: true, added: 0 })
+  assert.equal((await write('statement.import', { ...quiet, end: '2026-08-31' })).id, second.id)
+  await write('reconciliation.complete', { statementId: still.id })
+  assert.equal(await bankWaits('2026-09'), false)
+  // A month in which nothing moved at all downloads as a header alone.
+  const empty = { ...next, start: '2026-10-01', end: '2026-10-31', opening: '350.00', closing: '350.00', content: file() }
+  await refused('statement.import', { ...empty, closing: '340.00' })
+  const october = await write('statement.import', empty), november = await write('statement.import', { ...empty, start: '2026-11-01', end: '2026-11-30' })
+  assert.notEqual(october.id, november.id)
+  for (const { id } of [october, november]) await write('reconciliation.complete', { statementId: id })
+  assert.equal(await bankWaits('2026-11'), false)
 
   // Money of August is put against its bill in September. August's list still has the bill open, and says it was paid.
   const later = [bill('n5', 'N-5', '2026-08-10', 5000, 1000), entry('p5', 'payment', '2026-08-25', { amount: 6000, reference: 'MARLOW SCHOOL', applied: [] }),
