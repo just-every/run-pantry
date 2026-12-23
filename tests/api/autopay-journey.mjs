@@ -26,8 +26,9 @@ export function autopayProvider() {
       if (path === '/checkout/sessions' && request.method === 'POST') {
         const b = new URLSearchParams(await request.text())
         assert.equal(b.get('mode'), 'setup')
-        const row = { id: id(), mode: 'setup', status: 'open', livemode: false, customer: b.get('customer'), client_reference_id: b.get('client_reference_id'), method: b.get('allowed_payment_method_types[0]') }
-        sessions.set(row.id, row); return Response.json({ ...row, url: `https://checkout.stripe.com/c/pay/${row.id}` })
+        const row = { id: id(), mode: 'setup', status: 'open', livemode: false, customer: b.get('customer'), client_reference_id: b.get('client_reference_id'), method: b.get('allowed_payment_method_types[0]'), success_url: b.get('success_url'), expires_at: Date.parse('2026-10-21T16:00:00Z') / 1000 }
+        row.url = `https://checkout.stripe.com/c/pay/${row.id}`
+        sessions.set(row.id, row); return Response.json(row)
       }
       if (path.startsWith('/checkout/sessions/')) return Response.json(sessions.get(path.split('/').at(-1)))
       if (path.startsWith('/mandates/')) return Response.json(mandates.get(path.split('/').at(-1)))
@@ -200,7 +201,12 @@ export async function autopayJourney(t, factory = harness) {
   const [past, present] = await Promise.all(['2026-09-21', '2026-10-21'].map(async dueDate => (await h.view('sales')).invoices.find(i => i.recurring_id === later.recurring.id && i.due_date === dueDate)))
   later.page = `/i/${past.link_token}`
   assert.match((await h.send(later.page)).value, /an invoice already past due is not charged/)
-  await setup(later, 'card'); provider.outcome('requires_payment_method'); await due('2026-10-20'); await due('2026-10-21')
+  const start = async method => (await h.send(later.page + '/autopay/setup', { method, policyRevision: later.policy.revision, accepted: true }, { headers: { 'cf-connecting-ip': '192.0.2.10' } })).value
+  const made = provider.writes.length, [one, two] = await Promise.all([start('us_bank_account'), start('us_bank_account')])
+  assert.equal(one.url, two.url, 'pressing again leads to the page already open')
+  assert.notEqual((await setup(later, 'card')).url, one.url)
+  assert.equal(provider.writes.slice(made).filter(path => path === '/customers').length, 1, 'the customer is made once at Stripe')
+  provider.outcome('requires_payment_method'); await due('2026-10-20'); await due('2026-10-21')
   const tried = async () => (await state(later)).attempts.map(a => [a.invoice_id, a.attempted_on]).reverse()
   assert.deepEqual(await tried(), [[present.id, '2026-10-21']], 'charges start with the invoice due after the customer accepted')
   const pastPage = (await h.send(later.page)).value

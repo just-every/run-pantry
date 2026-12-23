@@ -3,6 +3,7 @@ import { runtimeBindings } from '../../auth.server'
 import { pantry } from '../access'
 import { now, requireThat, text, uid, type Data } from '../core'
 import { audit, changed, guard, one, q, run } from '../db'
+import { inTurn, stillOpen } from '../checkout-pages'
 import { customerLink, sendingSettings } from '../delivery'
 import { invoiceByLink } from '../invoice-links'
 import { stripeCall, unseal } from '../stripe-api'
@@ -39,16 +40,26 @@ export async function startAutopaySetup(env: Bindings, db: D1Database, token: st
   requireThat((method === 'card' || method === 'us_bank_account') && state.methods.includes(method), 'That payment method is not offered for this customer', 409)
   const ip = request.headers.get('cf-connecting-ip')
   requireThat(ip && ip.length <= 64 && /^[0-9a-f:.]+$/i.test(ip), 'The platform did not supply a trusted customer IP address; authorization cannot be recorded', 409)
-  const key = await unseal(env, state.stripe!.key_sealed), id = uid(), at = now(), wording = await mandateText(db, state)
-  const stripeCustomer = await stripeCall(key, 'POST', '/customers', { name: state.c.name, ...(state.c.email ? { email: state.c.email } : {}), metadata: { pantry_customer: state.c.id } }, `pantry-autopay-customer-${id}`)
+  return inTurn(db, state.c.id, () => openSetup(env, db, token, inv, state, method, ip))
+}
+
+async function openSetup(env: Bindings, db: D1Database, token: string, inv: Data, state: Awaited<ReturnType<typeof policyState>>, method: string, ip: string) {
+  const key = await unseal(env, state.stripe!.key_sealed), id = uid(), at = now(), wording = await mandateText(db, state), link = customerLink(env, token), back = `${link}?autopay_setup={CHECKOUT_SESSION_ID}`
+  // A page opened today under this approval already has its customer at Stripe, and the same choice goes back to the same page.
+  const last = await one(db, "SELECT * FROM pt_autopay_setups WHERE customer_id=? AND policy_revision=? AND stripe_account=? AND accepted_at>? AND status='open' ORDER BY rowid DESC LIMIT 1", state.c.id, state.policy!.revision, state.stripe!.account_id, new Date(Date.now() - 86400000).toISOString())
+  const opened = last?.method === method && last.mandate_text === wording ? stillOpen(await stripeCall(key, 'GET', `/checkout/sessions/${encodeURIComponent(last.session_id)}`), back) : null
+  if (opened) {
+    await run(db, [policyFence(state), q("UPDATE pt_autopay_setups SET accepted_at=?,accepted_ip=? WHERE id=? AND status='open'", at, ip, last!.id), changed(), audit(pantry('customer'), 'autopay.setup', 'customer', state.c.id, { setupId: last!.id, policyRevision: state.policy!.revision, method, acceptedAt: at })])
+    return { url: opened, sessionId: last!.session_id }
+  }
+  const stripeCustomer = last ? { id: last.stripe_customer } : await stripeCall(key, 'POST', '/customers', { name: state.c.name, ...(state.c.email ? { email: state.c.email } : {}), metadata: { pantry_customer: state.c.id } }, `pantry-autopay-customer-${id}`)
   requireThat(stripeCustomer.id, 'Stripe did not return the customer identity', 502)
   await run(db, [policyFence(state), q("INSERT INTO pt_autopay_setups(id,customer_id,policy_revision,stripe_account,stripe_customer,method,mandate_text,accepted_at,accepted_ip,status) VALUES(?,?,?,?,?,?,?,?,?,'creating')", id, state.c.id, state.policy!.revision, state.stripe!.account_id, stripeCustomer.id, method, wording, at, ip)])
   let session: Data
   try {
-    const link = customerLink(env, token)
     session = await stripeCall(key, 'POST', '/checkout/sessions', { mode: 'setup', currency: 'usd', customer: stripeCustomer.id, allowed_payment_method_types: [method], client_reference_id: id,
       setup_intent_data: { metadata: { pantry_autopay_setup: id, pantry_customer: state.c.id, pantry_policy: state.policy!.revision } }, metadata: { pantry_autopay_setup: id },
-      custom_text: { submit: { message: `Save this method for automatic payment of recurring invoices, under the purpose, address, due dates and retry schedule you accepted on the Pantry invoice page. You may revoke future submissions from that page. For bank debits, also accept Stripe's mandate displayed here.` } }, success_url: `${link}?autopay_setup={CHECKOUT_SESSION_ID}`, cancel_url: link }, `pantry-autopay-setup-${id}`)
+      custom_text: { submit: { message: `Save this method for automatic payment of recurring invoices, under the purpose, address, due dates and retry schedule you accepted on the Pantry invoice page. You may revoke future submissions from that page. For bank debits, also accept Stripe's mandate displayed here.` } }, success_url: back, cancel_url: link }, `pantry-autopay-setup-${id}`)
     requireThat(session.id && session.url, 'Stripe did not return hosted Checkout', 502)
   } catch (error) {
     await run(db, [q("UPDATE pt_autopay_setups SET status='uncertain' WHERE id=? AND status='creating'", id)])
@@ -66,7 +77,7 @@ export async function confirmAutopaySetup(env: Bindings, db: D1Database, token: 
   requireThat(state.valid && setup && setup.policy_revision === state.policy!.revision && ['open', 'succeeded'].includes(setup.status), 'This authorization expired or was revoked; start again', 409)
   if (setup.status === 'succeeded') return publicAutopay(env, db, token)
   const key = await unseal(env, state.stripe!.key_sealed)
-  const session = await stripeCall(key, 'GET', `/checkout/sessions/${encodeURIComponent(sessionId)}`, { expand: ['setup_intent.payment_method', 'setup_intent.mandate'] })
+  const session = await inTurn(db, `return:${state.c.id}`, () => stripeCall(key, 'GET', `/checkout/sessions/${encodeURIComponent(sessionId)}`, { expand: ['setup_intent.payment_method', 'setup_intent.mandate'] }))
   const intent = typeof session.setup_intent === 'object' ? session.setup_intent : await stripeCall(key, 'GET', `/setup_intents/${encodeURIComponent(objectId(session.setup_intent) ?? '')}`, { expand: ['payment_method', 'mandate'] })
   requireThat(session.mode === 'setup' && session.status === 'complete' && session.client_reference_id === setup.id && objectId(session.customer) === setup.stripe_customer && Number(session.livemode) === state.stripe!.livemode, 'Stripe has not completed this setup for this customer', 409)
   requireThat(intent.status === 'succeeded' && intent.usage === 'off_session' && objectId(intent.customer) === setup.stripe_customer && intent.metadata?.pantry_autopay_setup === setup.id, 'Stripe has not confirmed this saved method', 409)

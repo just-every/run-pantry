@@ -14,6 +14,7 @@ import branding from '../branding.json'
 import { pantry } from './access'
 import { Fault, longDay, now, moneyText, type Data } from './core'
 import { all, audit, one, run } from './db'
+import { inTurn } from './checkout-pages'
 import { invoiceByLink, LINK_TOKEN } from './invoice-links'
 import { currentCopy, issuedDocument, pdfName } from './invoice-documents'
 import { invoicePdf } from './invoice-pdf'
@@ -82,7 +83,7 @@ customer.get('/i/:token', async c => {
   if (returned && /^cs_[A-Za-z0-9_]+$/.test(returned)) {
     const owned = await one(db, 'SELECT id FROM pt_stripe_payments WHERE id = ? AND invoice_id = ?', returned, inv.id)
     if (owned) {
-      const r = await syncCheckout(c.env, db, returned).catch(error => { if (error instanceof Fault) return null; throw error })
+      const r = await inTurn(db, `return:${inv.id}`, () => syncCheckout(c.env, db, returned)).catch(error => { if (error instanceof Fault) return null; throw error })
       outcome = r?.status === 'succeeded' ? '<p class="status paid" role="status">Thank you: your payment was received.</p>'
         : r?.status === 'processing' ? '<p class="status due" role="status">Your bank payment is processing. Banks usually take a few business days; this page shows it as paid when it clears.</p>'
         : '<p class="status due" role="status">Stripe has not confirmed a payment yet. If you paid, this page updates when it does.</p>'
