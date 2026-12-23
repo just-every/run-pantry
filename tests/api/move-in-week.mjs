@@ -181,6 +181,8 @@ export async function moveInWeek(t) {
     const last = (await h.view('reconciliation/' + december)).outstanding
     assert.deepEqual(last.map(o => o.amount), [-14500])
     assert.match(last[0].memo, /1987 Fern Florals · dated 2026-08-14/)
+    // Checks on their way at a reconciled month end leave nothing to put right.
+    assert.equal((await read('close.inspect', { period: '2026-11' })).bank, undefined)
 
     // Nobody outside heard from Pantry during the move. The owner now sends two
     // December invoices. Only the customer who never said stop has a reminder ahead.
