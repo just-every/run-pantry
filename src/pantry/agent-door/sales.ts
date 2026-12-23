@@ -92,7 +92,7 @@ export function salesTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'invoice.send', scope: 'invoices:send', clause: 'PAN-04', title: 'Email an issued invoice to its customer',
-      description: 'Send one issued, unpaid invoice to the customer’s billing contacts, at most once each. Refused when the invoice is void, paid, being paid or disputed, or when someone stopped its reminders. You never see or choose the addresses. For each contact returns accepted, not_sent with the reason and next step, or unknown. Accepted means the mail provider took it, not that it was delivered, read or paid. After a lost answer call again with the same idempotency_key. Never send the same invoice another way.',
+      description: 'Send one issued invoice to the customer’s billing contacts, at most once each. One paid before it was sent goes out too and says that it is paid. Refused when the invoice is void, sent and paid, being paid or disputed, or when someone stopped its reminders. You never see or choose the addresses. For each contact returns accepted, not_sent with the reason and next step, or unknown. Accepted means the mail provider took it, not that it was delivered, read or paid. After a lost answer call again with the same idempotency_key. Never send the same invoice another way.',
       input: schema({ invoiceId: id }), external: true, command: sendInvoiceOnce, resource: { kind: 'invoice', scope: 'invoices:read' },
       receipt(row) {
         const deliveries = row.deliveries.map(outcome)
@@ -116,11 +116,11 @@ export function salesTools(dispatch: Dispatch) {
         }
         const customer = (await one(db, 'SELECT name, revision FROM pt_contacts WHERE id = ?', current.customer_id))!
         // The approver decides on this alone, so it says what the customer is asked to pay, in the currency the mail names, and in which words.
-        const mail = await invoiceMail(dispatch.env, db, current), asked = (mail.money.open! / 100).toFixed(2) + ' ' + (mail.currency ?? await bookCurrency(db))
-        const reminded = (await remindersOf(db, { ...current, sent_at: now() })).state === 'on'
+        const mail = await invoiceMail(dispatch.env, db, current), { open, total } = mail.money, asked = ((open || total) / 100).toFixed(2) + ' ' + (mail.currency ?? await bookCurrency(db))
+        const reminded = open !== 0 && (await remindersOf(db, { ...current, sent_at: now() })).state === 'on'
         return { count: 1, body: { id: current.id }, recipients: { count: ready.length, known: ready.every(s => s.known) },
           source: [current.revision, current.open_cents, mail.money.open, customer.revision, standing.map(s => s.state)],
-          description: 'Email invoice ' + current.number + ', ' + asked + ' due ' + current.due_date + ', to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's'), party: customer.name,
+          description: 'Email invoice ' + current.number + ', ' + asked + (open === 0 ? ' and already paid' : ' due ' + current.due_date) + ', to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's'), party: customer.name,
           facts: [mail.attachment && 'Attached: ' + mail.attachment, reminded && 'Payment reminders then follow the schedule in Settings until it is paid'],
           mail: { to: ready.map(s => s.recipient), text: mail.text } }
       },

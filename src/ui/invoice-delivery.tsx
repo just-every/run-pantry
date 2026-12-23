@@ -45,7 +45,7 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
         <Help label="When the link expires"><p>0 expires as soon as the invoice is fully paid. A payment reversal restores access while money is owed.</p></Help>
       </Form>
     </>}
-    {i.open_cents > 0 && state.actor.can.record && <Form label={i.sent_at ? 'Send again' : 'Send invoice'} submit={b => command('invoice.send', { id: i.id, ...(b.to === defaultTo ? {} : { to: b.to }) })} onDone={onChange}>
+    {(i.open_cents > 0 || !i.sent_at && !i.opening) && state.actor.can.record && <Form label={i.sent_at ? 'Send again' : 'Send invoice'} submit={b => command('invoice.send', { id: i.id, ...(b.to === defaultTo ? {} : { to: b.to }) })} onDone={onChange}>
       <Field label="Send to" name="to" type="email" multiple defaultValue={defaultTo} required hint="The PDF is attached and the email links to the customer page. Separate several addresses with commas." />
     </Form>}
     {i.open_cents > 0 && !i.sent_at && state.actor.can.record && <details><summary>The customer already has it</summary>

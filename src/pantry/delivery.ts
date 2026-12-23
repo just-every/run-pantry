@@ -17,7 +17,7 @@ export { ensureLink } from './invoice-links'
 import { buildInvoiceDocument, currentCopy, issuedDocument, pdfName } from './invoice-documents'
 import { invoicePdf } from './invoice-pdf'
 import { customerReminderDays, reminderDays, reminderWording, renderReminder } from './reminder-content'
-import { claimReminderBatch, reminderBatchClaim, reminderEligible, stillOwed, type ReminderBatch } from './reminder-claims'
+import { claimReminderBatch, PAID_AHEAD, reminderBatchClaim, reminderEligible, stillToSend, type ReminderBatch } from './reminder-claims'
 import { customerMoney, showsWrongCurrency } from './currency/own-invoice'
 import { invoiceLead, invoiceSubject, mailBody, mailRelayed } from './invoice-mail'
 import type { Command } from './context'
@@ -64,20 +64,22 @@ async function stoppedBy(db: D1Database, recipient: string): Promise<string> {
   return (await one(db, 'SELECT detail FROM pt_deliveries WHERE lower(recipient) = ? AND detail IN (SELECT value FROM json_each(?)) LIMIT 1', recipient, JSON.stringify(NEVER_AGAIN)))?.detail ?? ''
 }
 
-function sendable(inv: Data) {
+async function sendable(db: D1Database, inv: Data) {
   requireThat(inv.status !== 'void', 'This invoice is void; there is nothing to send', 409)
   requireThat(inv.kind === 'invoice' && inv.status === 'issued', 'Issue the invoice before sending it', 409)
-  requireThat(inv.open_cents > 0, 'This invoice is paid; there is nothing to send', 409)
+  // A customer who paid ahead still needs the invoice, so it goes out once, saying that it is paid.
+  // One that a credit settled does not: the customer paid less than it asks.
+  requireThat(inv.open_cents > 0 || !inv.sent_at && await one(db, `SELECT 1 FROM pt_invoices i WHERE i.id = ? AND ${PAID_AHEAD}`, inv.id), 'This invoice is paid; there is nothing to send', 409)
 }
 
-const STILL_OWED = `${stillOwed} AND EXISTS (SELECT 1 FROM pt_invoices WHERE id = ? AND reminders_paused = 0)`
+const STILL_TO_SEND = `${stillToSend} AND EXISTS (SELECT 1 FROM pt_invoices WHERE id = ? AND reminders_paused = 0)`
 
-/** What an agent may email: an invoice still owed that nobody is paying, disputing or has asked to leave alone. */
+/** What an agent may email: an invoice still owed, or paid before it was sent, that nobody is paying, disputing or has asked to leave alone. */
 export async function agentSendable(db: D1Database, inv: Data) {
-  sendable(inv)
+  await sendable(db, inv)
   requireThat(!inv.reminders_paused, 'Reminders for this invoice are stopped; a person decides whether to send it', 409)
   requireThat(!inv.sent_at || await one(db, "SELECT 1 FROM pt_deliveries WHERE invoice_id = ? AND kind = 'invoice' AND status = 'accepted' LIMIT 1", inv.id), 'The customer already has this invoice another way', 409)
-  requireThat(await one(db, `SELECT 1 WHERE ${STILL_OWED}`, inv.id, inv.id), 'This invoice is being paid, is disputed or is no longer pursued', 409)
+  requireThat(await one(db, `SELECT 1 WHERE ${STILL_TO_SEND}`, inv.id, inv.id), 'This invoice is being paid, is disputed or is no longer pursued', 409)
 }
 
 function sendingMail(env: Bindings) {
@@ -95,7 +97,7 @@ function sendingMail(env: Bindings) {
 export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, invoiceId: string, recipient: string, kind: 'invoice' | 'reminder', step: number | null = null, approved?:{subject:string;body:string;claim:Sql[];onClaim:(id:string)=>Sql[]}, batch?: ReminderBatch, claimed?: string): Promise<Data | null> {
   recipient = recipient.trim().toLowerCase()
   const mailer = sendingMail(env)
-  if (claimed && !await one(db, `SELECT 1 WHERE ${STILL_OWED}`, invoiceId, invoiceId)) {
+  if (claimed && !await one(db, `SELECT 1 WHERE ${STILL_TO_SEND}`, invoiceId, invoiceId)) {
     // Voided, paid or stopped since the claim. Nothing was asked of the provider, so the delivery ends here.
     await run(db, [q("UPDATE pt_deliveries SET status='failed',detail=?,finished_at=? WHERE id=? AND status='sending'", 'The invoice changed before it was sent', now(), claimed),
       audit(actor, 'invoice.send', 'invoice', invoiceId, { recipient, status: 'failed', step })])
@@ -173,7 +175,7 @@ function recipients(raw: unknown, defaults: string[]) {
 
 const sendInvoice: Command = { need: 'record', async run(c, b) {
   const inv = await invoice(c.db, text(b.id, 'Invoice'))
-  sendable(inv)
+  await sendable(c.db, inv)
   requireThat(!await showsWrongCurrency(c.db, inv.id), 'Pantry’s copy of this invoice shows the book currency only, and the sale was made in another one. Send the customer your own document', 409)
   const customer = (await one(c.db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
   const to = recipients(b.to, customerRecipients(customer))
@@ -220,7 +222,7 @@ export const sendInvoiceOnce: Command = { need: 'record', async run(c, b) {
   const issued = await issuedDocument(c.db, inv.id), at = now()
   const subject = invoiceSubject(inv, issued.document.business, await customerMoney(c.db, inv, issued.document))
   const claims = ready.map(s => ({ id: uid(), recipient: s.recipient }))
-  await run(c.db, [authority(c.actor, 'record'), guard(STILL_OWED, inv.id, inv.id), ...claims.flatMap(d => [
+  await run(c.db, [authority(c.actor, 'record'), guard(STILL_TO_SEND, inv.id, inv.id), ...claims.flatMap(d => [
     guard(`NOT EXISTS (SELECT 1 FROM pt_deliveries WHERE invoice_id = ? AND kind = 'invoice' AND lower(recipient) = ? AND ${ANSWERED_OR_OPEN})`, inv.id, d.recipient),
     q(`INSERT INTO pt_deliveries (id, invoice_id, kind, recipient, subject, status, attachment_sha256, sent_by, at, reminder_cycle)
       VALUES (?, ?, 'invoice', ?, ?, 'sending', ?, ?, ?, (SELECT reminder_cycle FROM pt_invoices WHERE id = ?))`,
