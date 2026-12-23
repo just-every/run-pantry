@@ -48,7 +48,9 @@ decides each call. Setup sends nothing and connects to no bank or provider.
 3. Find or add customers and vendors with \`pantry.contact.record\`. Issue
    agreed sales with \`pantry.invoice.issue\` and credits with
    \`pantry.credit.issue\`. Each line needs a tax code ID or \`exempt\`. Ask the
-   owner which applies. Issuing does not send the invoice.
+   owner which applies. An issued invoice keeps its document, so read
+   \`invoicePrints\` in \`pantry.books.inspect\` first and give each customer’s
+   address with the contact. Issuing does not send the invoice.
    \`pantry.invoice.send\` emails it.
 4. Enter bills with \`pantry.bill.record\`, naming the supplier or giving the
    ID from step 3. Send the document with the bill, attach it later with
