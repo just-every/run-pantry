@@ -17,7 +17,7 @@ import type { Command, Context } from './context'
 
 export type Split = { accountId: string; share?: number; amountCents?: number }
 export type Rule = Data & { id: string; name: string; splits: Split[] }
-/** Who files: the person who triggered it, or for a feed sync, the rule's author. `overLimit` names the lines above that person's journal approval limit. */
+/** Who files: the person who triggered it, or for a feed sync, who last saved the rule. `overLimit` names the lines above that person's journal approval limit. */
 export type Filer = { actor: AuditActor; authority: Sql; permission?: Data; overLimit?: (line: Data) => boolean }
 
 const NOISE = new Set(['POS', 'DEBIT', 'CREDIT', 'CARD', 'CHECKCARD', 'PURCHASE', 'ACH', 'ONLINE', 'RECURRING', 'VISA', 'THE', 'WWW', 'COM', 'INC', 'LLC', 'CO', 'PAYMENT', 'TO', 'FROM'])
@@ -217,7 +217,7 @@ export async function applyRules(db: D1Database, lineIds: string[], filer: (rule
   return result
 }
 
-/** A rule's author still holding the record capability, for filing with no one signed in. */
+/** The person who last saved the rule, still holding the record capability, for filing with no one signed in. */
 export const authorFiler = (rule: Rule): Filer => ({
   actor: { email: rule.created_by, kind: 'person' },
   authority: standingFence(standingAuthority(rule.created_by, 'bank', rule.bank_account_id ? [rule.bank_account_id] : [])),
@@ -277,7 +277,7 @@ const saveRule: Command = { need: 'record', async run(c, b) {
     requireThat(current.revision === b.revision, 'This rule changed since you opened it; reload', 409)
     id = current.id
     await run(c.db, [authority(c.actor, 'record'), ...bankAuthority(c.actor, input.bankAccountId ? [input.bankAccountId] : []),
-      q('UPDATE pt_bank_rules SET name = ?, bank_account_id = ?, direction = ?, payee = ?, description_contains = ?, amount_min_cents = ?, amount_max_cents = ?, splits = ?, contact_id = ?, tax_code_id = ?, memo = ?, mode = ?, description_mode = ?, split_mode = ?,dimension_conditions=?,dimension_actions=?, priority = COALESCE(?, priority), revision = ? WHERE id = ? AND revision = ?', ...fields, input.priority, uid(), id, b.revision), changed(),
+      q('UPDATE pt_bank_rules SET name = ?, bank_account_id = ?, direction = ?, payee = ?, description_contains = ?, amount_min_cents = ?, amount_max_cents = ?, splits = ?, contact_id = ?, tax_code_id = ?, memo = ?, mode = ?, description_mode = ?, split_mode = ?,dimension_conditions=?,dimension_actions=?, priority = COALESCE(?, priority), created_by = ?, revision = ? WHERE id = ? AND revision = ?', ...fields, input.priority, c.actor.email, uid(), id, b.revision), changed(),
       audit(who(c.actor), 'bank-rule.edit', 'bank-rule', id, { name: input.name })])
   } else {
     id = uid()
