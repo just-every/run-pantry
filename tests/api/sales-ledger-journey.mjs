@@ -164,7 +164,9 @@ export async function openingInvoicePaid(t) {
   assert.equal((await send([{ ...bill, id: 'usd', currency: 'USD', books: { rate: '0.79', source: 'HMRC monthly rate, September 2026' } }]))[0].code, 'other_currency')
   // The opening balance is what the 120.00 of September left open, so that money is not booked again.
   const counted = entry('p0', 'payment', '2026-09-20', { amount: 12000, reference: 'OLD MILL 1', applied: [{ invoice: 'b1', amount: 12000 }] })
-  assert.deepEqual((await send([bill, counted, ...later])).map(r => r.code ?? r.status), ['already', 'before_books', 'recorded', 'recorded'])
+  const answers = await send([bill, counted, ...later])
+  assert.deepEqual(answers.map(r => r.code ?? r.status), ['already', 'before_books', 'recorded', 'recorded'])
+  assert.match(answers[1].next, /settled by then, nothing is missing.*still owed on it, tell the accountant/)
   assert.deepEqual((await send([bill, ...later])).map(r => r.status), ['already', 'already', 'already'])
   assert.equal((await h.send('/api/pantry/integration/v1/sales-ledger', undefined, { headers: { authorization: `Bearer ${credential.token}` } })).value.booksStart, '2026-10-02')
   // The opening invoice in euros is settled by euros. The bank paid in 870.00, which is 10.00 more than the books hold it at.

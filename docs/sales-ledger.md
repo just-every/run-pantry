@@ -174,7 +174,7 @@ Never type a customer's payment into Pantry when the billing tool sends it. If t
 | `rate_unlikely`, `amounts_disagree` | The rate or the bank amount does not fit the others. Read `message`, and correct it at its source. |
 | `foreign_open_unknown` | Someone settled part of this invoice in Pantry without its foreign amount. Ask the owner to correct that first. |
 | `month_closed` | Ask the accountant for an open date and send again with `recordLateOn`, or ask for the month to be reopened. |
-| `before_books` | The entry is from before `booksStart`, and no opening invoice has its number. It belongs in the opening balances. If the old books missed it, tell the accountant, who records it by hand. |
+| `before_books` | The entry is from before `booksStart`, and no opening invoice has its number. The opening balances count everything from before then. If it was settled by then, nothing is missing: do not send it again. If money is still owed on it, tell the accountant, who adds it by hand. |
 | `tax_code_missing`, `tax_differs` | Add the rate to Pantry, or correct the bill in the tool. |
 | `choose_account` | Send the account the owner chose. |
 | `waits_for` | The entry it names is not in the books yet. Clear that one first. |

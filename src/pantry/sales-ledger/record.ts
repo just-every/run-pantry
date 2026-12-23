@@ -68,7 +68,7 @@ async function recordOne(c: C, call: Call, raw: Data): Promise<Result> {
   }
   if (e.date < call.books.booksStart) {
     const opening = e.kind === 'invoice' ? await openingInvoice(c, call.source, e, call.books.currency) : null
-    if (!opening) throw new Refusal('before_books', `These books start on ${call.books.booksStart}.`, 'It belongs in the opening balances.')
+    if (!opening) throw new Refusal('before_books', `These books start on ${call.books.booksStart}.`, 'The opening balances count everything from before then. If this was settled by then, nothing is missing: do not send it again. If money is still owed on it, tell the accountant, who adds it by hand.')
     await run(c.db, [authority(c.actor, 'post'), ...call.fence, ...claim(who(c.actor), call.source, e, { kind: 'invoice', id: opening }, e.date, true)])
     return { id: e.id, status: 'already' }
   }
