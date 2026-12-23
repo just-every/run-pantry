@@ -65,7 +65,7 @@ export async function bankFileTwice(t) {
   // The owner says who R Kemp is, and what the charge was.
   const [kemp, charge] = once.waiting
   await write('match.record', { bankLineIds: [kemp.bankLineId], journalLineIds: [kemp.candidates[0].journalLineId] })
-  await write('match.record', { bankLineIds: [charge.bankLineId], journalLineIds: [], create: [{ type: 'fee', accountId: acct['6400'], amount: '5' }] })
+  await write('match.record', { bankLineIds: [charge.bankLineId], create: [{ type: 'fee', accountId: acct['6400'], amount: '5' }] })
   assert.deepEqual([(await write('match.record', { statementId })).waitingCount, (await write('statement.import', july)).duplicate], [0, true])
   // Billed 360.00 with 60.00 of VAT, 240.00 received, 5.00 charged.
   const books = { 1000: 23500, 1200: 12000, 4000: -30000, 2200: -6000, 6400: 500 }

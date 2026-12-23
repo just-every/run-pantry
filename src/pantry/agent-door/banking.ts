@@ -55,14 +55,16 @@ export function bankingTools(dispatch: Dispatch) {
         create: { type: 'array', items: schema({ type: { enum: ['fee', 'income'] }, accountId: id, amount, memo: reason }, ['type', 'accountId', 'amount']) },
       }, []),
       financial: true, command: matchRecord, evidence: ['statement', 'bank-line', 'journal'], receipt: row => row.statementId ? row : { id: row.id },
-      steps: [[/^Give statementId alone/, 'Send statementId alone to match the whole statement, or bankLineIds and journalLineIds together, without statementId, for chosen lines. When create alone explains the line, send journalLineIds as an empty list.']],
-      async inspect(db, b, { scopes }) {
-        requireThat(b.statementId ? Object.keys(b).length === 1 : b.bankLineIds && b.journalLineIds, 'Give statementId alone, or bankLineIds and journalLineIds')
-        if (b.statementId) {
-          const found = await statementMatches(db, b.statementId), pairs = found.pairs.slice(0, MATCHED_PER_CALL)
-          return { count: pairs.length, value: pairs.reduce((n, p) => n + Math.abs(p.amount), 0), source: pairs, body: { statementId: b.statementId, pairs, words: scopes.includes('bank-lines:read') },
-            description: `Match ${pairs.length} lines of statement ${b.statementId} to recorded money: ` + pairs.map(p => `${p.date} ${(p.amount / 100).toFixed(2)} ${p.from}`).join('; ') }
+      steps: [[/^Give statementId alone/, 'Send statementId alone to match the whole statement. For chosen lines send bankLineIds with journalLineIds, create or both.']],
+      async inspect(db, sent, { scopes }) {
+        requireThat(sent.statementId ? Object.keys(sent).length === 1 : sent.bankLineIds && (sent.journalLineIds || sent.create?.length), 'Give statementId alone, or bankLineIds with journalLineIds or create')
+        if (sent.statementId) {
+          const found = await statementMatches(db, sent.statementId), pairs = found.pairs.slice(0, MATCHED_PER_CALL)
+          return { count: pairs.length, value: pairs.reduce((n, p) => n + Math.abs(p.amount), 0), source: pairs, body: { statementId: sent.statementId, pairs, words: scopes.includes('bank-lines:read') },
+            description: `Match ${pairs.length} lines of statement ${sent.statementId} to recorded money: ` + pairs.map(p => `${p.date} ${(p.amount / 100).toFixed(2)} ${p.from}`).join('; ') }
         }
+        // A bank fee has no posting yet, so a line may be explained by new items alone.
+        const b: Data = sent.journalLineIds ? sent : { ...sent, journalLineIds: [] }
         const lines = await all(db, 'SELECT * FROM pt_bank_lines WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id', JSON.stringify(b.bankLineIds))
         const postings = await all(db, `SELECT id, debit_cents-credit_cents AS amount_cents FROM pt_journal_lines
           WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id`, JSON.stringify(b.journalLineIds))
@@ -73,7 +75,7 @@ export function bankingTools(dispatch: Dispatch) {
           requireThat(account?.type === (item.type === 'fee' ? 'expense' : 'income'), 'Wrong account type')
           value += cents(item.amount, 'New item')
         }
-        return { count: lines.length + postings.length + (b.create?.length ?? 0), value: Math.max(gross(lines), value),
+        return { count: lines.length + postings.length + (b.create?.length ?? 0), value: Math.max(gross(lines), value), body: b,
           source: [lines, postings], description: 'Match ' + JSON.stringify(b) }
       },
     }),
