@@ -143,6 +143,13 @@ export async function australianQuarter(t) {
   // Billed instead of paid: 33.00 + 10.00 less 44.00 + 150.00 + 200.00.
   const accrual = await read('tax.inspect', { ...quarter, basis: 'accrual' })
   assert.deepEqual([totals(accrual), accrual.ledger.ties], [[4300, 0, 39400, -35100], true])
+  // While no basis is declared the answer is on the accrual basis and says so. A basis given is a choice and needs no such word.
+  const undecided = /declared no tax basis.*basis cash/
+  await h.db.prepare("UPDATE pt_entity SET tax_method = 'undeclared'").run()
+  const open = await read('tax.inspect', quarter)
+  assert.deepEqual([totals(open), undecided.test(open.next)], [totals(accrual), true])
+  assert.doesNotMatch((await read('tax.inspect', { ...quarter, basis: 'cash' })).next ?? '', undecided)
+  await h.db.prepare("UPDATE pt_entity SET tax_method = 'cash'").run()
 
   // A credit with GST in it is the adjustment note the customer's own return needs.
   await write('credit.issue', { invoiceId: report.id, date: '2026-10-05', reason: 'Two pages left out', lines: [{ description: 'Medical report', rate: '100', accountId: acct['4000'], taxCode: gst }] })
