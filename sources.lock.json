@@ -217,7 +217,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "392bdca3730d0b5e9a1435a4432343d9f0399e70908a069022aa5cf2e2bbb471",
+      "sha256": "2e2c04cb7df68d6a55620010b273126682318fe22d9b07c27497458ef75605fc",
       "executable": false
     },
     "docs/people.md": {
@@ -5037,7 +5037,7 @@
       "executable": false
     },
     "src/pantry/basis.ts": {
-      "sha256": "5f39eab1a0907971e3f9bb66e8820746cb9223ee06f497e9cdb6075a1e7d0c4d",
+      "sha256": "1e33b2d45b54730f296728046f540b2835e3b8bcef5962a15a9280773c76a3c8",
       "executable": false
     },
     "src/pantry/bill-approval.ts": {
@@ -5489,7 +5489,7 @@
       "executable": false
     },
     "src/pantry/dimensions/open-items.ts": {
-      "sha256": "0cc8c21077be2cb139982c278a2d6318b5bca00435e16d6cb13ad1add0f41c42",
+      "sha256": "038b07bbe9b141649bfbb4b51d32dc75794d3d57719695aa714a855b9cb280c7",
       "executable": false
     },
     "src/pantry/dimensions/processor.ts": {
@@ -6021,7 +6021,7 @@
       "executable": false
     },
     "src/pantry/opening-splits/documents.ts": {
-      "sha256": "0d9749265347cd3c6b4b2672f232a442610f1bbac5d611b68100f2a44e4e9bb0",
+      "sha256": "af2338a5e7e3848548bc5243470b651ddee3b3ec5037b8e54ac4bf28cf97e2c6",
       "executable": false
     },
     "src/pantry/opening-splits/lines.ts": {
