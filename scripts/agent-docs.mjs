@@ -97,7 +97,8 @@ changes it later. \`pantry.books.inspect\` returns it with the company's
 ## Explain a card payout
 
 A payout is one bank line made of sales, refunds, disputes and fees. Pantry
-books each of them. Never write a journal for one.
+books each of them. Never write a journal for one, except for charges from
+before the books start: see step 6.
 
 1. Get the sales in first. For a shop, pass each page its tool returns to
    \`pantry.sales.record\` unchanged, such as the answer of
@@ -120,6 +121,15 @@ books each of them. Never write a journal for one.
 5. An open dispute sits in its own account. If it is won, the money returns in
    a later payout. If it is lost, issue the credit and give its ID to
    \`pantry.payout.resolve\`.
+6. The opening balances already hold what the processor owed on the day before
+   the books start, with its fees taken off. When every line of a payout is
+   from before the books start, do not send it to \`pantry.payout.record\`,
+   which would book those fees again. Post one \`pantry.journal.record\` entry
+   for what arrived: debit the bank, credit the account that holds that
+   opening balance. When only some lines are that old, record the payout and
+   settle each of them to that account with \`pantry.payout.resolve\` and
+   \`accountId\`. Then take their fees back with one entry: debit that
+   account, credit the fee account.
 
 Refused by name, with nothing recorded: \`other_currency\`,
 \`payout_does_not_add_up\`, \`test_payout\`, \`payout_not_paid\` and
