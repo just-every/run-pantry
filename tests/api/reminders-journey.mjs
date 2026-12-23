@@ -77,6 +77,15 @@ export async function remindersJourney(t) {
   assert.deepEqual((await count(behind.inv.id)).map(d => d.step), [0])
   const sent = h.mail.find(m => m.subject.startsWith(`Reminder: invoice ${behind.inv.number} `))
   assert.match(sent.subject, /is 4 days overdue$/); assert.match(sent.text, /was due on Oct 20, 2026/)
+  // A schedule changed afterwards does not repeat what went out four days late; a later day still goes.
+  const schedule = async reminderDays => {
+    const c = (await h.view('state')).contacts.find(c => c.id === behind.customer.id)
+    await call('contact.save', { id: c.id, revision: c.revision, kind: 'customer', name: c.name, email: c.email, reminderDays })
+  }
+  await schedule('0,3'); await tick('2026-10-25')
+  assert.deepEqual((await count(behind.inv.id)).map(d => d.step), [0])
+  await schedule('0,3,5'); await tick('2026-10-25')
+  assert.deepEqual((await count(behind.inv.id)).map(d => d.step).sort((a,b)=>a-b), [0,5])
   // Due on receipt: the invoice itself says it is due today. No second mail says so; the later step still goes.
   const receipt = await make('Due on receipt', '-3,0,7', { issueDate: '2026-10-17', dueDate: '2026-10-17' })
   await tick('2026-10-17'); await tick('2026-10-18')
