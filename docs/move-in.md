@@ -110,7 +110,9 @@ In QuickBooks Online, run each report for the cutover date, export it, and save 
 6. Unpaid Bills, as of the cutover date, grouped by vendor
 7. General Ledger, for the history you want kept, grouped by account. This one is optional
 
-Include inactive accounts in the Account List. A balance on an account that is not in the list is refused.
+Run them all in one sitting, and change nothing in QuickBooks, names included, until the opening balances are signed off. The lists carry no date: a customer renamed between two exports no longer matches their invoices, and Pantry refuses those.
+
+Include inactive accounts in the Account List. A balance on an account that is not in the list is refused. QuickBooks marks an inactive account "(deleted)". It comes in with that name and its balance, so you need not make it active again.
 
 Upload the files as QuickBooks wrote them. Pantry also brings in each contact's phone, address, extra emails and terms when the lists show them. Credit memos, payments not yet applied and vendor credits arrive as credits. An invoice or bill with no number, or a number used twice, comes in under a distinct number that the preview lists.
 
