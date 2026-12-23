@@ -39,6 +39,7 @@ export async function paymentStatusBrowser(t) {
       await cardPanel.locator('summary',{hasText:'Payment receipts and notices'}).click()
       if(name==='returned'){
         await cardPanel.getByText(/R01/).waitFor()
+        await cardPanel.getByText(/Reversed on [A-Z][a-z]{2} \d{1,2}, \d{4}, so it is owed again/).waitFor()
         await cardPanel.getByRole('link',{name:'View payment reversal',exact:true}).waitFor()
         await cardPanel.getByText('Payment returned — invoice open again',{exact:true}).first().waitFor()
       }

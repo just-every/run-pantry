@@ -405,7 +405,9 @@ test('PAY-004 invoice-named deposits clear automatically, amount-only wires awai
   assert.equal((await invoiceOf(h, referenced.id)).open_cents, 37500)
   await h.command('match.undo', { id: confirmed.id })
   assert.equal((await invoiceOf(h, north.id)).open_cents, 50000)
-  assert.ok(at((await h.view('sales')).payments, p => p.contact_name === 'Cedar Studio').reversal_id)
+  const takenBack = at((await h.view('sales')).payments, p => p.contact_name === 'Cedar Studio')
+  assert.ok(takenBack.reversal_id)
+  assert.match(takenBack.reversed_on, /^\d{4}-\d{2}-\d{2}$/, 'an invoice can say when its payment was reversed')
   assert.ok((await h.view('reports/trial-balance?to=2026-10-31&basis=accrual')).balanced)
   assert.equal((await h.command('statement.import', input)).duplicate, true)
 

@@ -77,6 +77,7 @@ test('INVOICE-009 customer records edit contacts and defaults, show every curren
     await command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-09-15', amount: '500.00', bankAccountId: bank.id, reference: `CEDAR-${width}`, allocations: [{ targetId: inv.id, amount: '500.00' }] })
     await page.goto(`${app.origin}/app/sales`)
     await page.getByRole('row').filter({ has: page.getByText(inv.number, { exact: true }) }).click()
+    await page.locator('.invoice-detail').getByRole('cell', { name: new RegExp(`CEDAR-${width}`) }).waitFor()
     assert.deepEqual((await page.getByLabel('Send to', { exact: true }).inputValue()).split(',').map(s => s.trim()).sort(), [`jordan-${width}@example.test`, `maya-${width}@example.test`])
     await page.getByRole('button', { name: 'Send invoice', exact: true }).click()
     await page.getByText('Not sent: local run', { exact: true }).first().waitFor()
