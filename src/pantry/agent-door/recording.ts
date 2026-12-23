@@ -62,12 +62,13 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'receipt.reverse', scope: 'receipts:reverse', clause: 'PAN-06', title: 'Correct an outside receipt',
-      description: 'Reverse an unmatched receipt recorded through this door or an integration credential by payment ID, such as a returned payment. Reopens the invoice and retains both entries. No funds move.',
+      description: 'Reverse an unmatched receipt recorded through this door or an integration credential by payment ID, such as a returned payment, or a deposit set against an invoice here. Reopens the invoice and retains both entries. No funds move.',
       input: schema({ paymentId: id, date: day, reason }), evidence: ['invoice', 'payment'], financial: true, command: journalCommands['journal.reverse'],
       resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
         const payment = await one(db, `SELECT p.journal_id,p.payment_date,p.amount_cents,p.reversal_id FROM pt_payments p
           JOIN pt_audit a ON a.subject_kind='payment' AND a.subject_id=p.id AND a.action='payment.record'
+            OR a.subject_kind='customer-deposit' AND a.subject_id=p.customer_deposit_id AND a.action='customer-deposit.apply' AND json_extract(a.detail,'$.paymentId')=p.id
           WHERE p.id=? AND p.direction='received'
             AND (a.actor_kind='integration' OR a.actor_kind='agent' AND json_extract(a.detail,'$.business.operation') IS NOT NULL)`, b.paymentId)
         requireThat(payment, 'Outside receipt unavailable', 409)

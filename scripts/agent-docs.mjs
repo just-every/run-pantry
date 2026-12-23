@@ -346,6 +346,12 @@ old records. Never add a row to make the totals meet.
    read shows \`notCovered\`, say with the profit what it leaves out.
    [Record supplier bills](/docs/agent-work#keep-supplier-bills-and-close-the-month)
    and their completed payments with the document each came from.
+   Hold money a customer paid before any invoice with
+   \`pantry.deposit.record\`, in the currency they paid. It is not a sale. When
+   the work is billed, set it against the invoice with
+   \`pantry.deposit.apply\`. \`depositsHeld\` in \`pantry.receivables.aging\`
+   lists what is still held. Never post it as a plain journal: no invoice can
+   take it from there.
    Customers, invoices, credits and receipts from another billing tool enter
    through a scoped [integration credential](/docs/integrations#bring-in-a-month-of-sales),
    which the owner creates. That guide gives the order for a whole month.

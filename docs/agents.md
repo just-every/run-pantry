@@ -40,6 +40,8 @@ company may block sensitive and still allow masked investigation.
 | `pantry.currency.revalue` | `currency:revalue` | Write | standard + commitment | CURRENCY-001 |
 | `pantry.credit.issue` | `credits:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.credit.apply` | `credits:apply` | Write | standard + commitment | PAN-06 |
+| `pantry.deposit.record` | `deposits:record` | Write | standard + commitment | INVOICE-006 |
+| `pantry.deposit.apply` | `deposits:apply` | Write | standard + commitment | INVOICE-006 |
 | `pantry.refund.send` | `refunds:send` | Write | standard + money | INVOICE-008 |
 | `pantry.invoice.void` | `invoices:void` | Write | standard + commitment | PAN-04 |
 | `pantry.reminders.stop` | `reminders:stop` | Write | standard | INVOICE-004 |
@@ -403,6 +405,12 @@ old records. Never add a row to make the totals meet.
    read shows `notCovered`, say with the profit what it leaves out.
    [Record supplier bills](/docs/agent-work#keep-supplier-bills-and-close-the-month)
    and their completed payments with the document each came from.
+   Hold money a customer paid before any invoice with
+   `pantry.deposit.record`, in the currency they paid. It is not a sale. When
+   the work is billed, set it against the invoice with
+   `pantry.deposit.apply`. `depositsHeld` in `pantry.receivables.aging`
+   lists what is still held. Never post it as a plain journal: no invoice can
+   take it from there.
    Customers, invoices, credits and receipts from another billing tool enter
    through a scoped [integration credential](/docs/integrations#bring-in-a-month-of-sales),
    which the owner creates. That guide gives the order for a whole month.

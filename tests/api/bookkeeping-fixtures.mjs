@@ -2,7 +2,7 @@
 // undone and the next is left staged, so both can be read and called again.
 const csv = (title, header, rows = []) => 'Fixture LLC\n' + title + '\n"As of December 31, 2023"\n' + [header, ...rows].map(r => r.join(',')).join('\n') + '\n'
 const chart = [['1000', 'Checking', 'Bank', 'Checking'], ['1200', 'Accounts receivable', 'Accounts receivable (A/R)', 'Accounts Receivable (A/R)'], ['1500', 'Equipment', 'Fixed Assets', 'Machinery & Equipment'],
-  ['2000', 'Accounts payable', 'Accounts payable (A/P)', 'Accounts Payable (A/P)'], ['2200', 'Sales tax payable', 'Other Current Liabilities', 'Sales Tax Payable'], ['3000', "Owner's equity", 'Equity', "Owner's Equity"], ['3900', 'Retained earnings', 'Equity', 'Retained Earnings'],
+  ['2000', 'Accounts payable', 'Accounts payable (A/P)', 'Accounts Payable (A/P)'], ['2200', 'Sales tax payable', 'Other Current Liabilities', 'Sales Tax Payable'], ['2300', 'Customer deposits', 'Other Current Liabilities', 'Other Current Liabilities'], ['3000', "Owner's equity", 'Equity', "Owner's Equity"], ['3900', 'Retained earnings', 'Equity', 'Retained Earnings'],
   ['4000', 'Service revenue', 'Income', 'Service/Fee Income'], ['6100', 'Rent', 'Expenses', 'Rent or Lease of Buildings'], ['6200', 'Software and subscriptions', 'Expenses', 'Office/General Administrative Expenses'], ['6400', 'Bank fees', 'Expenses', 'Bank Charges']]
 const files = {
   accounts: csv('Account List', ['Account #', 'Full name', 'Type', 'Detail type'], chart),
@@ -95,7 +95,7 @@ export default async function prepare({ request, cookie, origin }) {
   await command('journal.post', { id: typed.id, revision: typed.revision })
   const cardSale = { item: found, journal: typed.id }
   const period = new Date(Date.UTC(2024, month(phase), 1)).toISOString().slice(0, 7)
-  return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], customer: customer.id,
+  return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], deposits: acct['2300'], customer: customer.id,
     newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
     order: 'ORDER-' + index, orderPayment: 'pi_fixture' + index, payout: 'po_' + index, payoutSale: 'po_' + index + '_sale', payoutOther: 'po_' + index + '_rent',
     billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, cardCredit: cardCredit.id, cardSale, mistake: mistake.id, spare, period, routinePeriod, packetId: packet.id } } }

@@ -1,4 +1,5 @@
 import { all } from '../db'
+import { heldDeposits } from '../customer-deposits/held'
 import { agingBalances } from './aging-balances'
 
 // Issued opening items exist before sign-off. Only an accepted, posted opening
@@ -24,5 +25,6 @@ export async function receivables(db: D1Database, asOf: string) {
   const { header, items, valuation, totals } = await agingBalances(db, 'receivable', asOf, postedInvoices)
   // Preserve field order for the evidence digests of existing approvals.
   const invoices = items.map(({ id, docDate, ...balance }) => ({ invoiceId: id, issueDate: docDate, ...balance }))
-  return { ...header, invoices, ...totals, ...(valuation ? { valuation } : {}) }
+  const depositsHeld = await heldDeposits(db, asOf)
+  return { ...header, invoices, ...totals, ...(valuation ? { valuation } : {}), ...(depositsHeld.length ? { depositsHeld } : {}) }
 }

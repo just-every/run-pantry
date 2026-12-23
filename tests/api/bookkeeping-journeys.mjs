@@ -10,6 +10,7 @@ import { moveInExports, moveInHolds } from './move-in-guards.mjs'
 import { moveInForeign, moveInPaidAhead } from './move-in-foreign.mjs'
 import { moveInTables } from './move-in-tables.mjs'
 import { moveInWeek } from './move-in-week.mjs'
+import { depositMonth } from './deposit-month.mjs'
 import { dollarSupplier, poundStudio } from './foreign-month.mjs'
 import { dollarCardStatements } from './foreign-statement-month.mjs'
 import { taxCorrections } from './tax-corrections.mjs'
@@ -486,6 +487,7 @@ export const bookkeepingJourneys = [
   ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
   ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
   ['CURRENCY-001 a signed bookkeeper keeps a UK month of dollar bills and a dollar sale to its hand-made ledger', poundStudio],
+  ['INVOICE-006 / CURRENCY-001 money paid ahead in euros and pounds is held, set against the invoice for the work and put back when that was wrong', depositMonth],
   ['CURRENCY-001 a signed bookkeeper carries a dollar bill over an Australian month end and pays it the next month', dollarSupplier],
   ['CURRENCY-001 / PAN-08 a dollar bill paid by card meets its statement line at the bank’s rate, and nothing foreign is told as missing', dollarCardStatements],
   ['PAN-12 a New Zealand 15% GST code needs no state and reaches a bill, an invoice and the return figures', newZealandQuarter],
