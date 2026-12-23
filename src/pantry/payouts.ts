@@ -27,6 +27,8 @@ async function bookingPlan(db: D1Database, b: Data) {
   const sales = await one(db, 'SELECT * FROM pt_accounts WHERE id = ?', text(b.salesAccountId, 'Sales account'))
   requireThat(sales && sales.active && sales.type === 'income', 'Choose an income account for sales through Stripe')
   const from = date(b.from, 'Book payouts arriving from'), since = await waitingSince(db), leaveOutEarlier = b.leaveOutEarlier === true
+  const opened = (await one(db, 'SELECT MAX(cutover_date) AS day FROM pt_cutovers'))?.day
+  requireThat(!opened || from > opened, `The opening balances already count everything up to ${opened}. Start the day after, so no card sale is counted twice.`, 409)
   // A recorded payout Stripe can list is covered line by line. One it cannot list is only kept apart by its date.
   const recorded = await one(db, "SELECT MAX(p.arrival_date) AS day FROM pt_stripe_payouts p WHERE p.id NOT GLOB 'po_*' AND p.id IN (SELECT payout_id FROM pt_stripe_clearing_items WHERE account_id = 'payouts:stripe')")
   requireThat(!recorded?.day || from > recorded.day, `Your agent already recorded Stripe payouts up to ${recorded?.day}. Start the day after, so none is booked twice.`, 409)

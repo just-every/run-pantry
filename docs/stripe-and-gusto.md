@@ -13,6 +13,12 @@ Pantry reads Stripe’s balance transactions independently of paid payouts. Each
 
 Prior payout entries stay immutable and their constituent provider IDs are associated with those entries before new recognition. Native invoice receipts are adopted once. The configured activity start date keeps otherwise-unowned earlier activity in a named historical review queue; use the accountant’s existing correction/opening-entry process to resolve a historical difference. Locked event dates remain held until an approved reopening permits their posting.
 
+#### After a move from another system
+
+The opening balances already count every card sale, fee and payout up to the last day in the old books. Pantry does not list those as missing, does not book them, and refuses an earlier activity start date. Choose the first day in Pantry as the start date. In **Stripe clearing** the earlier items read **covered** and hold nothing up.
+
+Money that Stripe still held on the last day in the old books is paid out after the move. Stripe clearing then shows a difference of that amount. Record one journal entry dated on the first day in Pantry: debit **Stripe balance** and credit the account that held the money in the old books. If the old books did not hold it, ask your accountant which account to credit.
+
 #### Entries booked before Pantry used the company's day
 
 Earlier versions of Pantry dated Stripe receipts, fees, refunds and clearing items by the day in UTC. Entries already booked keep that day, and reading Stripe again does not move or repeat them. Only an entry next to a month end can be in the wrong month:

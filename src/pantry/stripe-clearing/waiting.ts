@@ -8,7 +8,7 @@ import { stripeSettings } from '../stripe'
 import { unseal } from '../stripe-api'
 import { listAll, sourceOf } from './provider'
 import { CASE_TYPES, lookalikes, PAYOUT_TYPES, REFUND_TYPES } from './lookalikes'
-import { observe } from './store'
+import { observe, OPENED } from './store'
 
 const KIND = `CASE WHEN i.type IN ('charge','payment') THEN 'sale' WHEN i.type IN ${REFUND_TYPES} THEN 'refund' WHEN i.type IN ${CASE_TYPES} THEN 'dispute'
   WHEN i.type IN ${PAYOUT_TYPES} THEN 'payout' ELSE 'other' END`
@@ -17,7 +17,7 @@ const LOCKED = "EXISTS (SELECT 1 FROM pt_periods p WHERE p.status='locked' AND i
 // Invoice, card reader and Pantry refund money has its own record. A card
 // dispute on an invoice moves money of its own, so it counts until posted.
 const UNRECORDED = `FROM pt_stripe_clearing_items i JOIN pt_stripe s ON s.id=1 AND s.account_id=i.account_id JOIN pt_entity n ON n.id=1
-  WHERE i.entry_id IS NULL AND i.event_date>=n.books_start
+  WHERE i.entry_id IS NULL AND i.event_date>=n.books_start AND NOT ${OPENED}
   AND NOT EXISTS (SELECT 1 FROM pt_stripe_event_movements m WHERE m.account_id=i.account_id AND m.balance_transaction=i.id)
   AND NOT EXISTS (SELECT 1 FROM pt_customer_refunds r WHERE r.provider_account=i.account_id AND r.provider_id=i.source_id)
   AND (i.payment_intent IS NULL OR i.type IN ${CASE_TYPES} OR NOT EXISTS (SELECT 1 FROM pt_stripe_payments x WHERE x.payment_intent=i.payment_intent)

@@ -38,6 +38,7 @@ const steps: NextStep[] = [
   [/^Choose the bank account Stripe pays out to/, 'Use a bank account ID from pantry.books.inspect that receives the payouts. The Stripe balance account itself cannot.'],
   [/^Choose an income account/, 'Use an active account ID of type income from pantry.books.inspect.'],
   [/^Card sales not in the books start/, 'Read since with pantry.card_sales.inspect and use that date or an earlier one. Set leaveOutEarlier only when the owner says earlier sales stay out of the books.'],
+  [/^The opening balances already count/, 'Use firstDayInPantry from pantry.move_in.inspect, or a later date.'],
   [/^Choose where Stripe payouts land first/, 'Booking is off, so only sameAs can be answered now. Propose the accounts and date with pantry.card_sales.propose, and decide this one after the owner approves.'],
   [/^Give either/, 'Send sameAs with one journal ID, or separateFrom with every lookalike ID. Not both.'],
   [/^Stripe item is already booked/, 'Nothing to decide. If an earlier answer was wrong, a person reverses its correction entry in Books first. A sale booked twice is put right by reversing the typed entry with pantry.journal.reverse.'],
@@ -66,7 +67,7 @@ export function cardSalesTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'card_sales.propose', scope: 'card-sales:propose', clause: 'PAN-19', title: 'Propose booking Stripe card sales',
-      description: 'Propose the bank account Stripe pays into, the income account and the start date. The owner confirms them under Online payments, or in /agents when company policy holds this call. Pantry then books every Stripe sale, refund, dispute, fee and payout from that date once, on its own date, and keeps doing so. Use since from pantry.card_sales.inspect as the date. Moves no money.',
+      description: 'Propose the bank account Stripe pays into, the income account and the start date. The owner confirms them under Online payments, or in /agents when company policy holds this call. Pantry then books every Stripe sale, refund, dispute, fee and payout from that date once, on its own date, and keeps doing so. Use since from pantry.card_sales.inspect as the date, or after a move from another system firstDayInPantry from pantry.move_in.inspect.Moves no money.',
       input: schema({ bankAccountId: id, salesAccountId: id, from: day,
         leaveOutEarlier: { type: 'boolean', description: 'Only when the owner says earlier card sales stay out. They stay listed and keep months from closing.' } }, ['bankAccountId', 'salesAccountId', 'from']),
       command: proposeBooking, steps, receipt: ({ booking }) => booking === 'on'

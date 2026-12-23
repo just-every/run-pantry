@@ -3,6 +3,10 @@ import { q, run } from '../db'
 import { daysOfInstant, instantDay } from '../time-zone'
 import { categoryOf, intentOf, isPayout, objectId } from './provider'
 
+/** An item no entry records, from a day the opening balances already count. The comparison with Stripe's balance still
+ *  names money that was on its way at the switch. */
+export const OPENED = "(i.entry_id IS NULL AND COALESCE(i.event_date,'9999')<=COALESCE((SELECT MAX(cutover_date) FROM pt_cutovers),''))"
+
 /** Observation happens before posting, so locks and unsupported types remain visible. An item is dated by the company's day.
  *  One saved under another zone's day is the same item: once booked it keeps that day, and until then it takes the
  *  company's, unless that would move it into a locked month. */
