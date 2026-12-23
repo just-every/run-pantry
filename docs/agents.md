@@ -350,7 +350,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
 
 The steps are the same with `source` `spreadsheet` and a `cutoverDate`, the
 last day of the old books. In step 3 write the CSV tables yourself from the old
-product's records. Keep each figure as the old records have it.
+product's records. Keep each figure as the old records have it. For FreshBooks,
+read [what to export and check first](/docs/move-in#from-freshbooks).
 
 - `trialBalance` is the whole trial balance on the last day, in the book
   currency, one row per account in `accounts`. A year in progress keeps its
