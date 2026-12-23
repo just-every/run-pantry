@@ -110,7 +110,7 @@ Every POST below needs its own `Idempotency-Key`.
 | `journals` | `date`, `memo`, `post`, `lines[{accountId, debit}]` and `lines[{accountId, credit}]`, optional `separateFrom`; debits and credits must balance. A line for tax also takes `taxCode`, `taxSide` (`sales` or `purchases`) and `taxNet`, the amount before tax, together: the tax reports then count it. |
 | `documents` | `name`, `mediaType`, `base64`, `linkedKind` (for example `bill`), `linkedId`, `note` |
 | `bills/:id/readiness` | `received` and `readyToPay` booleans |
-| `payments` | `direction` (`received` or `paid`), `contactId`, `date`, `amount`, `bankAccountId`, `reference`, `allocations[{targetId, amount}]`; optional `method`, `memo`, `post: true` |
+| `payments` | `direction` (`received` or `paid`), `contactId`, `date`, `amount`, `bankAccountId`, `reference`, `allocations[{targetId, amount}]`; optional `method`, `memo`, `post: true`. The customer sees the memo of a received payment on the invoice page; keep internal notes elsewhere |
 | `payments/:id/allocations` | Nonempty `allocations[{targetId, amount}]`; optional `date` (default payment date), `post: true`. Applies money already recorded, such as an advance, under `payments:write` and `post`. |
 | `vendor-credits` | `vendorId`, `date`, `amount`, `reference`, `accountId`; optional `allocations[{targetId, amount}]`, `post: true` |
 | `vendor-credits/:id/allocations` | Nonempty `allocations[{targetId, amount}]`; optional `date` (default credit date), `post: true` |
