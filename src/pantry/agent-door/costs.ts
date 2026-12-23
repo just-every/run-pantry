@@ -10,7 +10,7 @@ import { moneyOut, notCovered, type MoneyOut } from '../missing-costs'
 import { requireEntity } from '../settings'
 import { PAIRED } from '../transfers'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
-import { plain } from './owner-words'
+import { contactNames, plain } from './owner-words'
 import { day, id, readTool, reason, schema, writeTool, type Dispatch, type NextStep } from './tools'
 
 const many = (n: number, one: string) => `${n} ${n === 1 ? one : one + 's'}`
@@ -124,11 +124,11 @@ export function costTools(dispatch: Dispatch) {
         const stops = mine.filter(m => m.item.held && !m.cost.ownerSays).map(({ item }) => ({ bankLineId: item.line.id, kind: item.kind, why: item.why, ...(item.evidence ? { evidence: item.evidence } : {}), next: item.next ?? instead[item.kind] ?? held }))
         if (stops.length) throw new ToolRefusal(stops.some(s => s.kind === 'recorded') ? 'already_recorded' : 'not_a_new_cost', `Nothing was booked. ${many(stops.length, 'line')} may not be a new cost.`,
           { lines: stops, next: 'Leave these lines out and send the rest again. Follow next on each. Only when the owner answers that a line is a separate cost, add their answer as ownerSays.' })
-        const value = lines.reduce((n, l) => n - l.amount_cents, 0), account = (id: string) => { const a = accounts.find(x => x.id === id)!; return a.code + ' ' + a.name }
+        const value = lines.reduce((n, l) => n - l.amount_cents, 0), supplier = await contactNames(db, costs.map(c => c.supplierId)), account = (id: string) => { const a = accounts.find(x => x.id === id)!; return a.code + ' ' + a.name }
         return { count: lines.length, value, source: [lines, accounts, mine.map(m => [m.item.kind, m.item.evidence ?? null])],
           body: { costs: mine.map(({ line, cost }) => ({ ...cost, amount: -line.amount_cents })) },
           description: `Book ${many(lines.length, 'cost')} from the bank statement`, sumLabel: 'Together',
-          facts: mine.flatMap(({ line, cost }) => [`${line.posted_date} ${plain(-line.amount_cents)} ${line.payee || line.description}, account ${account(cost.accountId)}`, cost.memo && 'For: ' + cost.memo, cost.ownerSays && 'The agent says you answered: ' + cost.ownerSays]) }
+          facts: mine.flatMap(({ line, cost }) => [`${line.posted_date} ${plain(-line.amount_cents)} ${line.payee || line.description}, account ${account(cost.accountId)}`, cost.supplierId && 'Supplier: ' + supplier(cost.supplierId), cost.memo && 'For: ' + cost.memo, cost.ownerSays && 'The agent says you answered: ' + cost.ownerSays]) }
       },
     }),
   ]

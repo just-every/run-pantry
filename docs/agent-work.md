@@ -321,6 +321,8 @@ A signed bookkeeper can turn each card payout into the sales, refunds, disputes 
 4. A line nothing names waits in the processor's clearing account, such as **Stripe payouts**, with what is missing. It does not hold up the other lines or the month. The close checklist lists it.
 5. The agent settles a waiting line by recording what was missing and sending the payout again, or with `pantry.payout.resolve`. A receipt or refund someone typed in by hand is named in the line but not taken on its own. The agent gives its ID as `receiptId` or `refundId` once it is sure.
 
+When a payout or a waiting line needs your yes, the request names each invoice, credit, bill or receipt it settles, with its amount and its customer or supplier. Compare them with your sales before you approve.
+
 A receipt already matched to a bank line is not used. Undo that match first, because the bank shows the payout and not the single payment.
 
 Sending the same payout or page again records nothing twice. A sale in a locked month is booked on the first open day, at the latest on the day the payout arrived.

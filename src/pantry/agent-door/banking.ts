@@ -7,14 +7,14 @@ import { reconciliationUndoPreview } from '../reconciliation-undo'
 import { parseCsvStatement, parseOfxStatement } from '../statement-files'
 import { MATCHED_PER_CALL, matchRecord, statementMatches } from '../statement-matching'
 import { importedCosts } from './costs'
-import { accountNames, bankName, plain, statementName, written } from './owner-words'
+import { accountNames, bankName, PARTY, plain, statementName, written } from './owner-words'
 import { amount, balance, day, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 const ids = { type: 'array', items: id, uniqueItems: true }
 const gross = (rows: Data[]) => rows.reduce((sum, r) => sum + Math.abs(r.amount_cents), 0)
-/** Posted lines as the owner knows them: the day, the sum and what the entry says. */
-const recorded = async (db: D1Database, lineIds: string[]) => (await all(db, `SELECT e.entry_date, e.memo, l.debit_cents-l.credit_cents AS amount_cents FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id=l.entry_id
-  WHERE l.id IN (SELECT value FROM json_each(?)) ORDER BY e.entry_date, l.id`, JSON.stringify(lineIds))).map(l => `Books: ${l.entry_date} ${plain(l.amount_cents)} ${l.memo}`)
+/** Posted lines as the owner knows them: the day, the sum, what the entry says and whom it concerns. */
+const recorded = async (db: D1Database, lineIds: string[]) => (await all(db, `SELECT e.entry_date, e.memo, ${PARTY} AS party, l.debit_cents-l.credit_cents AS amount_cents FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id=l.entry_id
+  WHERE l.id IN (SELECT value FROM json_each(?)) ORDER BY e.entry_date, l.id`, JSON.stringify(lineIds))).map(l => `Books: ${l.entry_date} ${plain(l.amount_cents)} ${l.memo}${l.party}`)
 async function added(db: D1Database, items: Data[]) {
   const account = await accountNames(db, items.map(i => i.accountId))
   return items.map(i => `New ${i.type}: ${written(i.amount)}, account ${account(i.accountId)}${i.memo ? ', ' + i.memo : ''}`)

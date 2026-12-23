@@ -3,6 +3,7 @@
 // with the tax the shop charged, and each refund a credit against its sale. No
 // money is recorded: that comes from the payout. What does not fit is listed.
 import { authority } from './access'
+import { contactName } from './agent-door/owner-words'
 import type { Command, Context } from './context'
 import { date, Fault, requireThat, type Data } from './core'
 import { all, run, type Sql } from './db'
@@ -116,7 +117,7 @@ export const recordSales: Command = { need: 'post', async run(c, b) {
 export async function describeSales(c: Context, b: Data) {
   const plan = await planSales({ ...c, db: planningReads(c.db) }, b), of = (kind: string) => plan.recorded.filter(r => r.kind === kind)
   return { count: Math.max(1, plan.recorded.length), value: sum(plan.recorded, r => r.total), source: [plan.recorded.map(r => [r.number, r.total, r.tax]), plan.existing.length, plan.refused],
-    description: 'Record a shop’s sales and refunds', sumLabel: 'Sales and refunds together',
-    facts: ['Shop: ' + (b.sales.seller ?? 'not named'), `Sales: ${of('sale').length}, ${plain(sum(of('sale'), r => r.total))}`, `Refunds: ${of('refund').length}, ${plain(sum(of('refund'), r => r.total))}`,
+    description: 'Record a shop’s sales and refunds', party: await contactName(c.db, b.customerId), sumLabel: 'Sales and refunds together',
+    facts: [b.sales.seller ? `The file names its shop “${b.sales.seller}”` : 'The file names no shop', `Sales: ${of('sale').length}, ${plain(sum(of('sale'), r => r.total))}`, `Refunds: ${of('refund').length}, ${plain(sum(of('refund'), r => r.total))}`,
       `Already recorded: ${plan.existing.length}, left out: ${plan.refused.length}`, plan.remaining && `For the next call: ${plan.remaining}`, 'Nothing is sent and no money moves'] }
 }
