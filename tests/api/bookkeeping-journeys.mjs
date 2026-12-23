@@ -2,6 +2,7 @@ import { courseMonth } from './course-month.mjs'
 import { paymentLinkMonth } from './payment-link-month.mjs'
 import { heldCardSales } from './held-card-sales.mjs'
 import { moneyDay, moneyDayFile } from './money-day-journey.mjs'
+import { firstMonthAfterAMove } from './first-month-after-a-move.mjs'
 import { cardSaleOnceMonth } from './card-sale-once-month.mjs'
 import { cardSaleOnceRecorded } from './card-sale-once-recorded.mjs'
 import { cardSaleOnceFaults } from './card-sale-once-faults.mjs'
@@ -485,6 +486,7 @@ export const bookkeepingJourneys = [
   ['PAN-16 a move refuses exports of another day, a second import and a bank balance that would be dropped', moveInExports],
   ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],
   ['PAN-16 an owner sees a past month of the old books beside what Pantry would have done, to a hand-made table, and nothing changes', moveInCompare],
+  ...['America/New_York', 'Pacific/Auckland'].map(zone => ['PAN-16 / PAN-19 a signed bookkeeper moves a company in ' + zone + ' in, keeps its first month with late card money, old invoices and euros, and locks it, each amount once', t => firstMonthAfterAMove(t, zone)]),
   ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
   ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
   ['CURRENCY-001 a signed bookkeeper keeps a UK month of dollar bills and a dollar sale to its hand-made ledger', poundStudio],

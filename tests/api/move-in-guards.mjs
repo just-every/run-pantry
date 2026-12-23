@@ -9,8 +9,8 @@ import { xeroExports } from './xero.mjs'
 
 const error = r => r.value.error?.data ?? r.value.result?._meta?.['com.runeditrun/error']
 
-export async function door(t) {
-  const installation = await businessInstallation(t, { entry: t.entry })
+export async function door(t, { outbound, ...company } = {}) {
+  const installation = await businessInstallation(t, { entry: t.entry, outbound })
   await installation.pair()
   await installation.adopt(autonomousPolicy())
   let writes = 0
@@ -24,7 +24,7 @@ export async function door(t) {
   const write = (name, args) => read(name, keyed(args))
   const refused = async (name, args) => { const refusal = error(await ask(name, keyed(args))); assert.ok(refusal, name + ' was not refused'); return refusal }
   const untilDone = async (name, state, id) => { let r = await write(name, { id }); while (r.next.startsWith('Call ')) r = await write(name, { id }); assert.equal(r.state, state); return r }
-  await write('company.record', { legalName: 'Invented Trading LLC', entityType: 'partnership', state: 'NY', currency: 'USD', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-08-01' })
+  await write('company.record', { legalName: 'Invented Trading LLC', entityType: 'partnership', state: 'NY', currency: 'USD', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-08-01', ...company })
   return { ...installation, ask, read, write, refused, untilDone }
 }
 
