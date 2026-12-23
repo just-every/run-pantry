@@ -55,6 +55,20 @@ export async function australianXero(t) {
   const roles = (await h.db.prepare("SELECT name, type, subtype FROM pt_accounts WHERE code IN ('220', '477', '478', '825', '826') ORDER BY code").all()).results
   assert.deepEqual(roles.map(a => [a.name, a.type, a.subtype]), [['GST', 'liability', 'tax'], ['Wages and Salaries', 'expense', 'other'], ['Superannuation', 'expense', 'other'], ['PAYG Withholdings Payable', 'liability', 'other'], ['Superannuation Payable', 'liability', 'other']])
 
+  // On the cash basis, the GST in an old invoice is due when it is paid. Xero's report has stopped by then, so Pantry names the money and the move says how much tax is in it.
+  assert.match(preview.notImported.find(n => n.what === 'Tax inside open invoices').why, /period of each payment: INV-0118 A\$453\.45 of A\$5,933\.45\./)
+  const [move] = (await h.view('move-in')).cutovers
+  await h.command('move-in.accept', { id: move.id, revision: move.revision })
+  const id = async sql => (await h.db.prepare(sql).first()).id
+  const customerId = await id("SELECT customer_id AS id FROM pt_invoices WHERE number = 'INV-0118'"), targetId = await id("SELECT id FROM pt_invoices WHERE number = 'INV-0118'"), bankAccountId = await id("SELECT id FROM pt_bank_accounts WHERE number_last4 = '4821'")
+  const september = { from: '2026-09-01', to: '2026-09-30' }, report = basis => h.view(`tax-owed?from=${september.from}&to=${september.to}&basis=${basis}`)
+  assert.equal((await report('cash')).movedIn, null)
+  await h.command('payment.record', { direction: 'received', contactId: customerId, bankAccountId, date: '2026-09-04', method: 'ach', amount: '2000.00', reference: 'Part of INV-0118', allocations: [{ targetId, amount: '2000.00' }] })
+  const cash = await report('cash')
+  assert.deepEqual([cash.owed, cash.movedIn.received, cash.movedIn.paid, cash.movedIn.items.map(i => [i.number, i.date, i.amount])], [0, 200000, 0, [['INV-0118', '2026-09-04', 200000]]])
+  assert.ok(cash.restsOn.some(line => /tax inside A\$2,000\.00 received on invoices that came in.*not in these figures/.test(line)))
+  assert.equal((await report('accrual')).movedIn, null, 'billed before the move, so the old report has it')
+
   // Two orders in one move cannot both be right. Nothing is guessed.
   const mixed = await australian()
   mixed.files.bills = (await xeroExports()).files.bills

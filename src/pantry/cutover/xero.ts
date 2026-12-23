@@ -110,7 +110,7 @@ function parse(p: Package): Parsed {
   const exportDate = exportDates([...reports.invoices.rows, ...reports.bills.rows, ...at.rows].flatMap(r => [r.cells['invoicedate'], r.cells['duedate'], r.cells['date']].filter(Boolean)))
   const items = (file: 'invoices' | 'bills', kind: 'invoice' | 'bill') => {
     const what = kind === 'invoice' ? 'invoices' : 'bills', rep = reports[file]
-    const count: Record<string, number> = { paid: 0, draft: 0, voided: 0, after: 0, credits: 0 }
+    const count: Record<string, number> = { paid: 0, draft: 0, voided: 0, after: 0, credits: 0 }, taxInside: string[] = []
     for (const d of documents(rep.rows, kind === 'bill')) attempt(kind, file, d.first.row, () => {
       const cell = (k: string) => d.first.cells[k] ?? ''
       requireThat(d.party, `${kind === 'invoice' ? 'Invoice' : 'Bill'} on row ${d.first.row} names no contact`)
@@ -127,12 +127,15 @@ function parse(p: Package): Parsed {
       requireThat(known.has(d.party.toLowerCase()), `Contact "${d.party}" is not in the Contacts export`)
       requireThat(due > 0 && due <= total, `Amount due ${moneyText(due)} must be above zero and at most the total ${moneyText(total)}`)
       const num = text(d.num || `${day} ${moneyText(total)}`, `${kind === 'invoice' ? 'Invoice' : 'Bill'} number`, 80)
+      const tax = Math.round(amount(cell('taxtotal'), 'Tax total') * due / total)
+      if (tax) taxInside.push(`${kind === 'bill' ? `${d.party} ` : ''}${num} ${moneyText(credit ? -tax : tax)} of ${moneyText(due)}`)
       return { party: d.party, num, date: day, due: cell('duedate') ? exportDate(cell('duedate'), 'Due date') : day, open: due, original: total, ...(credit ? { credit: 'Credit note' } : {}) }
     }, () => d.key)
     leave(`Paid ${what}`, count.paid, 'Settled before you moved; their effect is in the trial balance, and they stay in Xero.')
     leave(`Draft ${what}`, count.draft, 'Never approved in Xero, so not in its books; create any you still need in Pantry.')
     leave(`Voided ${what}`, count.voided, 'Voided or deleted in Xero.')
     leave(`${what[0].toUpperCase()}${what.slice(1)} dated after the cutover date`, count.after, 'Not part of the books at cutover; enter them in Pantry.')
+    leave(`Tax inside open ${what}`, taxInside.length, `It is part of the balances, and Pantry’s tax reports leave it out. A company that counts tax when it is paid adds it to the return for the period of each payment: ${taxInside.slice(0, 200).join('; ')}${taxInside.length > 200 ? '; the rest are in the export' : ''}.`)
     leave(`Credit notes on ${what}`, count.credits, 'Fully applied or refunded in Xero; their effect is in the trial balance.')
   }
   items('invoices', 'invoice')

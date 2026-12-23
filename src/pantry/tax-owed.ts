@@ -4,9 +4,10 @@
 // Some countries count sales when paid and purchases when billed, so purchases
 // can take their own basis. These are the books' figures, not a tax return.
 import { cashLines, reportBasis, sameOnCash, type Basis } from './basis'
-import { addDays, date, requireThat, type Data } from './core'
+import { addDays, date, moneyText, requireThat, type Data } from './core'
 import { all, one } from './db'
 import { COUNT_LATER } from './journal-tax'
+import { movedInPayments } from './moved-in-cash'
 import { FEE_BILL } from './processor-payouts/fees'
 import { balances, prevDay } from './reports'
 import { FROM_ITEM_REFUNDS, FROM_SALES, FROM_SALES_RECEIPTS, figureParts, salesTaxContributions } from './sales-tax'
@@ -85,10 +86,12 @@ export async function taxOwed(db: D1Database, input: Data) {
   const onSales = sum(kept, 'tax') - sum(kept.filter(e => e.side === 'purchases'), 'tax'), reverseChargeDue = sum(kept, 'reverseChargeDue'), onPurchases = sum(kept.filter(e => e.side === 'purchases'), 'tax')
   const gaps = await uncoded(db, from, to), tie = sales === purchases ? await ledger(db, from, to, sales, byCode, lines) : null
   const left = tie ? tie.accounts.map(a => a.otherEntries) : await Promise.all((await all(db, TAX_ACCOUNTS)).map(a => otherEntries(db, a.id, from, to, 'accrual')))
+  // On the cash basis the tax inside such a payment belongs to this period. The earlier books know it and these do not, so the money is named and never counted.
+  const moved = await movedInPayments(db, from, to, [...(sales === 'cash' ? ['invoice'] : []), ...(purchases === 'cash' ? ['bill'] : [])])
   const uncodedTax = left.some(rows => rows.some(e => !e.countsEarlierTax) && rows.reduce((n, e) => n + e.amount, 0) !== 0)
   return {
     from, to, basis: { sales, purchases }, unit: 'minor' as const, taxOnSales: onSales, reverseChargeDue, taxOnPurchases: onPurchases, owed: onSales + reverseChargeDue - onPurchases,
-    codes: byCode, entries: kept, withoutCode: { sales: salesWithoutCode, ...gaps },
+    codes: byCode, entries: kept, withoutCode: { sales: salesWithoutCode, ...gaps }, movedIn: moved,
     ledger: tie,
     restsOn: [
       sales === 'cash' ? 'Sales and credits count when they are settled.' : 'Sales and credits count on their issue date.',
@@ -98,6 +101,7 @@ export async function taxOwed(db: D1Database, input: Data) {
       ...(gaps.processorFees ? ['Some card processor fees have no VAT or GST code, so no tax inside them is reclaimed. The processor’s tax invoice says whether there is any.'] : []),
       ...(salesWithoutCode ? ['Sales marked exempt without a VAT or GST code are outside these figures. See withoutCode.'] : []),
       ...(gaps.bills.length || gaps.otherExpenses ? ['Some purchases carry no VAT or GST code, so no tax is reclaimed on them. See withoutCode.'] : []),
+      ...(moved ? [`The tax inside ${[moved.received && `${moneyText(moved.received)} received on invoices`, moved.paid && `${moneyText(moved.paid)} paid on bills`].filter(Boolean).join(' and ')} that came in from the earlier books is not in these figures. Reports from those books stop before these payments, so add it from their invoices and bills. See movedIn.`] : []),
       'Bad debts, partial recovery, thresholds, rounding rules and return boxes are not worked out.',
       'These are figures from the books, not a tax return. The owner or accountant decides what to file.',
     ],
