@@ -64,6 +64,7 @@ const HEADERS = {
   debit: ['debit', 'debit amount', 'withdrawal', 'withdrawals', 'paid out', 'money out'],
   credit: ['credit', 'credit amount', 'deposit', 'deposits', 'paid in', 'money in'],
   reference: ['check or slip #', 'check number', 'reference', 'ref', 'check #'],
+  balance: ['balance', 'running balance', 'account balance'],
 }
 
 export function parseCsvStatement(source: string): ParsedStatement {
@@ -74,19 +75,32 @@ export function parseCsvStatement(source: string): ParsedStatement {
   // "Amount (GBP)" and "Paid in £" are the same columns as without their currency.
   const head = rows[0].map(h => h.trim().toLowerCase().replace(/\s*(\([a-z£$€]+\)|[£$€])$/, ''))
   const find = (names: string[]) => head.findIndex(h => names.includes(h))
-  const col = { date: find(HEADERS.date), description: find(HEADERS.description), amount: find(HEADERS.amount), debit: find(HEADERS.debit), credit: find(HEADERS.credit), reference: find(HEADERS.reference) }
+  const col = { date: find(HEADERS.date), description: find(HEADERS.description), amount: find(HEADERS.amount), debit: find(HEADERS.debit), credit: find(HEADERS.credit), reference: find(HEADERS.reference), balance: find(HEADERS.balance) }
   if (col.date < 0 || col.description < 0 || (col.amount < 0 && (col.debit < 0 || col.credit < 0)))
     throw new Fault(400, `Unrecognized statement columns (${rows[0].join(', ')}). Pantry reads a header with a date (Date, Posting Date), a description (Description, Payee) and either Amount or Debit and Credit columns, also as Paid out and Paid in.`)
   const dates = bankDates(rows.slice(1).map(r => r[col.date] ?? ''), usual), plain = (value: string) => value?.trim().replace(/^(-?)£/, '$1')
-  const lines = rows.slice(1).map((r, i) => {
-    const label = `Row ${i + 2}`
-    const amount = col.amount >= 0
+  const read = rows.slice(1).map((r, i): PrintedRow => {
+    const label = `Row ${i + 2}`, stated = col.balance >= 0 ? r[col.balance]?.trim() : ''
+    const balance = stated ? cents(plain(stated), `${label} balance`, { signed: true, zero: true }) : null
+    const amount = balance !== null && [col.amount, col.debit, col.credit].every(n => n < 0 || !r[n]?.trim()) ? 0 : col.amount >= 0
       ? cents(plain(r[col.amount]), `${label} amount`, { signed: true })
       : (r[col.credit]?.trim() ? cents(plain(r[col.credit]), `${label} credit`) : 0) - (r[col.debit]?.trim() ? cents(plain(r[col.debit]), `${label} debit`) : 0)
-    requireThat(amount !== 0, `${label}: amount is zero`)
-    return { date: dates[i], amount, description: (r[col.description] ?? '').trim() || '(no description)', reference: col.reference >= 0 ? (r[col.reference] ?? '').trim() : '' }
+    requireThat(amount !== 0 || balance !== null, `${label}: amount is zero`)
+    return { label, amount, balance, line: { date: dates[i], amount, description: (r[col.description] ?? '').trim() || '(no description)', reference: col.reference >= 0 ? (r[col.reference] ?? '').trim() : '' } }
   })
+  read.forEach((row, i) => requireThat(row.amount !== 0 || onlyBalance(read, i), `${row.label} has no amount, but the balance moves there`))
+  const lines = read.filter(row => row.amount !== 0).map(row => row.line)
+  requireThat(lines.length, 'The CSV file has no transactions')
   return { format: 'csv', lines }
+}
+
+type PrintedRow = { label: string; amount: number; balance: number | null; line: ParsedLine }
+/** Banks print rows such as "Balance brought forward" that hold a balance and no money. One is
+ *  left out only when the balances around it, oldest or newest first, show that nothing moved. */
+function onlyBalance(rows: PrintedRow[], i: number) {
+  const row = rows[i], follows = (later: PrintedRow | undefined, earlier: PrintedRow | undefined) =>
+    !later || !earlier || later.balance === null || earlier.balance === null || later.balance === earlier.balance + later.amount
+  return follows(row, rows[i - 1]) && follows(rows[i + 1], row) || follows(row, rows[i + 1]) && follows(rows[i - 1], row)
 }
 
 const tag = (block: string, name: string) => new RegExp(`<${name}>([^<\\r\\n]*)`, 'i').exec(block)?.[1]?.trim() ?? ''
