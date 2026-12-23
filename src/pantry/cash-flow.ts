@@ -7,6 +7,7 @@ import { requireThat, text, type Data } from './core'
 import type { Command } from './context'
 import { balances, prevDay } from './reports'
 import { FIRST_DAY, reportSourceRows } from './report-sources'
+import { reportText } from './portability/format'
 import { homeCurrency } from '../money'
 
 export const FLOW_CLASSES = ['cash', 'operating', 'investing', 'financing'] as const
@@ -125,7 +126,7 @@ export async function cashFlowDetail(db: D1Database, from: string, to: string, i
   return detail(total?.[0] ?? line!.name, sum(rows), rows, from, to)
 }
 
-const cell = (v: unknown) => `"${String(v).replaceAll('"', '""')}"`
+const cell = (v: unknown) => `"${reportText(v).replaceAll('"', '""')}"`
 export function cashFlowCsv(r: Awaited<ReturnType<typeof cashFlow>>) {
   const money = (v: number) => (v / 100).toFixed(2)
   const rows: unknown[][] = [[`Statement of cash flows${r.dimension?` · ${r.dimension.label}`:''}`, 'Indirect method · starts from accrual net income', r.from, r.to], ['Section', 'Code', 'Line', `Amount (${homeCurrency()})`]]

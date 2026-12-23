@@ -2,8 +2,9 @@
 // amounts in the CSV are exact integer cents; nested source evidence is JSON.
 import type { Data } from './core'
 import { BASIS_LABEL } from './basis'
+import { reportText } from './portability/format'
 
-const cell = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`
+const cell = (v: unknown) => `"${reportText(v).replaceAll('"', '""')}"`
 export function figureExport(detail: Data, context: Record<string, unknown>) {
   // A derived percentage has no source lines of its own: its explanation (value, unit, rule and operands) is the export.
   if (detail.unit === 'percent') return Response.json({ context, figure: detail }, { headers: { 'content-disposition': 'attachment; filename="report-figure.json"', 'cache-control': 'no-store' } })

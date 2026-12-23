@@ -5,8 +5,9 @@ import { BASIS_LABEL } from './basis'
 import { reportPdf } from './report-pdf'
 import type { StatementColumns } from './statement-columns'
 import { homeCurrency } from '../money'
+import { reportText } from './portability/format'
 
-const cell = (v: unknown) => `"${String(v).replaceAll('"', '""')}"`
+const cell = (v: unknown) => `"${reportText(v).replaceAll('"', '""')}"`
 export function statementExport(r: StatementColumns, business: string, format: string) {
   const title = (r.kind === 'profit-and-loss' ? 'Profit and loss' : 'Balance sheet') + (r.dimension ? ` · ${r.dimension.label}` : '')
   const basis = BASIS_LABEL[r.basis], lines = [...r.rows, ...r.totals]

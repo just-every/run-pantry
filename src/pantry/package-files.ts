@@ -3,14 +3,13 @@ import type { DimensionScope } from './dimensions/scope'
 // checklist, the reconciliations and the documents list, a README saying what is where,
 // and the same package as JSON for software. Every figure comes from accountantPackage.
 import type { Data } from './core'
-import { accountantPackage, ledgerCsv } from './package'
+import { accountantPackage, cell, ledgerCsv } from './package'
 import { cashFlowCsv } from './cash-flow'
 import { zip } from './zip'
 import type { Basis } from './basis'
 import { movedInLines } from './moved-in-cash'
 import { homeCurrency } from '../money'
 
-const cell = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
 const csv = (rows: unknown[][]) => rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n'
 const money = (c: number | null | undefined) => c === null || c === undefined ? '' : (c / 100).toFixed(2)
 

@@ -10,6 +10,9 @@ export function decimal(minor: number, scale = 2): string {
 /** Quoting alone does not stop spreadsheets evaluating formulas. JSON retains exact text. */
 export const spreadsheetText = (text: string) => /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? `'${text}` : text
 
+/** A cell of a report download: an amount stays a number, any other text stays text. */
+export const reportText = (value: unknown) => { const s = String(value ?? ''); return /^[-+]?[\d.,]*%?$/.test(s) ? s : spreadsheetText(s) }
+
 const numericCell = Symbol('trusted CSV decimal')
 export const csvNumber = (minor: number, scale = 2) => ({ [numericCell]: decimal(minor, scale) })
 export function csv(rows: unknown[][]) {

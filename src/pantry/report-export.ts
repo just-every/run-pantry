@@ -7,6 +7,7 @@ import { Fault, requireThat, type Data } from './core'
 import { one } from './db'
 import { BASIS_LABEL, type Basis } from './basis'
 import { movedInLines } from './moved-in-cash'
+import { reportText } from './portability/format'
 import { balanceSheet, generalLedger, profitAndLoss, trialBalance } from './reports'
 import { salesTax } from './sales-tax'
 import { contactTotals } from './contact-totals'
@@ -18,7 +19,7 @@ import { homeCurrency } from '../money'
 
 type Row = { description: string; amount: number }
 const money = (n: number) => (n / 100).toFixed(2)
-const cell = (v: unknown) => `"${String(v).replaceAll('"', '""')}"`
+const cell = (v: unknown) => `"${reportText(v).replaceAll('"', '""')}"`
 
 export async function reportExport(db: D1Database, kind: string, from: string, to: string, basis: Basis, format: string, columns?: string, account?: string,dimension?:string,dimensionValue?:string) {
   requireThat(!dimension||['general-ledger','trial-balance','profit-and-loss','balance-sheet','sales-by-customer','expenses-by-vendor','sales-by-item','cash-flow','receivables','payables','sales-tax','transactions','journal'].includes(kind),'This report does not yet support a dimension filter',409)
