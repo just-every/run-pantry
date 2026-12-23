@@ -73,6 +73,11 @@ export function Close() {
       </div>
       <div className="stack">
         <Card title={<><Icon name="lock" /> Period lock</>}>
+          {s.openBefore.length > 0 && <div className="callout callout-warn">
+            <strong>{s.openBefore.length === 1 ? `${monthName(s.openBefore[0])} is still open` : `${s.openBefore.length} earlier months are still open, from ${monthName(s.openBefore[0])}`}</strong>
+            <span>Anything dated there changes the balances {monthName(period)} starts from. Lock {s.openBefore.length === 1 ? 'it' : 'them'} too.</span>
+            <button type="button" className="btn btn-link" onClick={() => setPeriod(s.openBefore[0])}>Open {monthName(s.openBefore[0])}</button>
+          </div>}
           {s.status === 'locked' ? <>
             <div className="lock-note"><span className="lock-disc"><Icon name="lock" /></span><p><strong>Locked by {who(s.period.locked_by)} on {day(s.period.locked_at)}.</strong> Nothing dated {day(s.start)} to {day(s.end)} can change.</p></div>
             <p><a className="btn btn-secondary" href={`/api/pantry/package/${period}/accountant-package.zip?basis=${basis}`} download>Download the accountant package for {monthName(period)} · {basis} basis</a></p>

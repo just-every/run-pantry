@@ -196,4 +196,14 @@ export async function firstMonthAfterAMove(t, timeZone) {
   assert.equal((await refused('currency.revalue', { ...revalue, rate: { value: '1.16', source: 'Synthetic closing table' } })).code, 'period_locked')
   assert.deepEqual(await send(paid('p9', lastDay, 'Ada Quill', 1000, 'ACH LATE', null)), ['month_closed'])
   assert.deepEqual(await state(), settled)
+
+  // The month of the opening balances is still open under the locked one: it is named, and the same tools lock it.
+  const { openBefore } = await read('close.inspect', { period: kept }), [first] = openBefore.months
+  assert.deepEqual(openBefore.months, (await view(`close/${kept}`)).openBefore)
+  assert.ok(first < kept)
+  await write('close.prepare', { period: first })
+  for (const task of (await read('close.inspect', { period: first })).tasks) await write('close.task', { id: task.id, revision: task.revision, done: true, note: 'Agrees to the signed opening balances' })
+  await write('period.lock', { period: first })
+  assert.equal((await read('close.inspect', { period: kept })).openBefore, undefined)
+  assert.deepEqual(await state(), settled)
 }
