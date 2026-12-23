@@ -51,6 +51,18 @@ const instead: Record<string, string> = {
 }
 const held = 'Settle it with the owner first.'
 
+/** Money out about to be booked as a new cost, read the way pantry.costs.inspect reads it. Refuses a line that is something else until the owner has answered for it. */
+export async function newCosts(db: D1Database, lines: Data[], answered: (lineId: string) => string | undefined) {
+  const days = lines.map(l => l.posted_date as string).sort(), { items } = await moneyOut(db, { from: days[0]!, to: days.at(-1)! })
+  const mine = items.filter(i => lines.some(l => l.id === i.line.id))
+  const stops = mine.filter(i => i.held && !answered(i.line.id)).map(item => ({ bankLineId: item.line.id, kind: item.kind, why: item.why, ...(item.evidence ? { evidence: item.evidence } : {}), next: item.next ?? instead[item.kind] ?? held }))
+  if (stops.length) throw new ToolRefusal(stops.some(s => s.kind === 'recorded') ? 'already_recorded' : 'not_a_new_cost', `Nothing was booked. ${many(stops.length, 'line')} may not be a new cost.`,
+    { lines: stops, next: 'Leave these lines out and send the rest again. Follow next on each. Only when the owner answers that a line is a separate cost, add their answer as ownerSays.' })
+  return mine
+}
+export const ownerSays = { ...reason, description: 'Only after a refusal: the owner’s own answer that makes this line a separate cost' }
+export const answeredBy = (says?: string) => says && 'The agent says you answered: ' + says
+
 function shown(item: MoneyOut, accounts: Map<string, Data>) {
   const { line, accountId, options, evidence, why, next } = item, named = (id: string) => ({ accountId: id, account: accounts.get(id)!.code + ' ' + accounts.get(id)!.name })
   return { bankLineId: line.id, date: line.posted_date, amount: -line.amount_cents, bankAccountId: line.bank_account_id, bankSays: line.payee ? line.payee + ' · ' + line.description : line.description,
@@ -107,7 +119,7 @@ export function costTools(dispatch: Dispatch) {
       description: `Book up to ${BATCH} statement lines from pantry.costs.inspect as costs in one call, all or none: each line’s own amount, on its own date, to the expense account you give, matched to the line. A line the books already hold is refused by name, and so is a transfer, a card settlement, an open bill’s payment, the owner’s own money and anything else that waits for the owner. It takes no receipt and no tax code: record a cost whose receipt you hold with pantry.journal.record and the receipt as source, then match it, or the close asks a person for it. Where VAT or GST is reclaimed the cost goes to pantry.bill.record with its taxCode, or the tax is missing from the report. Moves no money.`,
       input: schema({ costs: { type: 'array', minItems: 1, maxItems: BATCH, items: schema({ bankLineId: id, accountId: { ...id, description: 'An expense account' },
         memo: { ...reason, description: 'What was bought. The bank’s wording is used when left out' }, supplierId: { ...id, description: 'Supplier ID from pantry.contact.record' },
-        ownerSays: { ...reason, description: 'Only after a refusal: the owner’s own answer that makes this line a separate cost' } }, ['bankLineId', 'accountId']) } }),
+        ownerSays }, ['bankLineId', 'accountId']) } }),
       financial: true, command: bookCosts, steps, receipt: row => row,
       async inspect(db, b) {
         const costs = b.costs as Data[], wanted = JSON.stringify(costs.map(c => c.bankLineId))
@@ -119,16 +131,13 @@ export function costTools(dispatch: Dispatch) {
         requireThat(lines.every(l => !l.matched), 'A statement line is already matched', 409)
         const accounts = await all(db, "SELECT id, code, name FROM pt_accounts WHERE active = 1 AND type = 'expense' AND id IN (SELECT value FROM json_each(?)) ORDER BY id", JSON.stringify(costs.map(c => c.accountId)))
         requireThat(accounts.length === new Set(costs.map(c => c.accountId)).size, 'Choose an active expense account')
-        const { items } = await moneyOut(db, { from: lines[0].posted_date, to: lines.at(-1)!.posted_date })
-        const mine = lines.map(line => ({ line, item: items.find(i => i.line.id === line.id)!, cost: costs.find(c => c.bankLineId === line.id)! }))
-        const stops = mine.filter(m => m.item.held && !m.cost.ownerSays).map(({ item }) => ({ bankLineId: item.line.id, kind: item.kind, why: item.why, ...(item.evidence ? { evidence: item.evidence } : {}), next: item.next ?? instead[item.kind] ?? held }))
-        if (stops.length) throw new ToolRefusal(stops.some(s => s.kind === 'recorded') ? 'already_recorded' : 'not_a_new_cost', `Nothing was booked. ${many(stops.length, 'line')} may not be a new cost.`,
-          { lines: stops, next: 'Leave these lines out and send the rest again. Follow next on each. Only when the owner answers that a line is a separate cost, add their answer as ownerSays.' })
+        const costOf = (lineId: string) => costs.find(c => c.bankLineId === lineId)!, items = await newCosts(db, lines, lineId => costOf(lineId).ownerSays)
+        const mine = lines.map(line => ({ line, item: items.find(i => i.line.id === line.id)!, cost: costOf(line.id) }))
         const value = lines.reduce((n, l) => n - l.amount_cents, 0), supplier = await contactNames(db, costs.map(c => c.supplierId)), account = (id: string) => { const a = accounts.find(x => x.id === id)!; return a.code + ' ' + a.name }
         return { count: lines.length, value, source: [lines, accounts, mine.map(m => [m.item.kind, m.item.evidence ?? null])],
           body: { costs: mine.map(({ line, cost }) => ({ ...cost, amount: -line.amount_cents })) },
           description: `Book ${many(lines.length, 'cost')} from the bank statement`, sumLabel: 'Together',
-          facts: mine.flatMap(({ line, cost }) => [`${line.posted_date} ${plain(-line.amount_cents)} ${line.payee || line.description}, account ${account(cost.accountId)}`, cost.supplierId && 'Supplier: ' + supplier(cost.supplierId), cost.memo && 'For: ' + cost.memo, cost.ownerSays && 'The agent says you answered: ' + cost.ownerSays]) }
+          facts: mine.flatMap(({ line, cost }) => [`${line.posted_date} ${plain(-line.amount_cents)} ${line.payee || line.description}, account ${account(cost.accountId)}`, cost.supplierId && 'Supplier: ' + supplier(cost.supplierId), cost.memo && 'For: ' + cost.memo, answeredBy(cost.ownerSays)]) }
       },
     }),
   ]
