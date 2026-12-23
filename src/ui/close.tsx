@@ -45,6 +45,7 @@ export function Close() {
   const validPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period)
   const { data: s, error, reload } = useView<D>(validPeriod ? `close/${period}` : null)
   const can = shared.state.actor.can
+  const [basis, otherBasis] = shared.state.settings?.entity?.tax_method === 'cash' ? ['cash', 'accrual'] : ['accrual', 'cash']
   const { data: board, reload: reloadBoard } = useView<D>(validPeriod ? `close-board?year=${period.slice(0, 4)}` : null)
   const refresh = async () => { await reload(); await reloadBoard(); await shared.reload() }
   const pending = s?.requests.find((r: D) => r.status === 'pending')
@@ -74,7 +75,8 @@ export function Close() {
         <Card title={<><Icon name="lock" /> Period lock</>}>
           {s.status === 'locked' ? <>
             <div className="lock-note"><span className="lock-disc"><Icon name="lock" /></span><p><strong>Locked by {who(s.period.locked_by)} on {day(s.period.locked_at)}.</strong> Nothing dated {day(s.start)} to {day(s.end)} can change.</p></div>
-            <p><a className="btn btn-secondary" href={`/api/pantry/package/${period}/accountant-package.zip`} download>Download the accountant package for {monthName(period)}</a></p>
+            <p><a className="btn btn-secondary" href={`/api/pantry/package/${period}/accountant-package.zip?basis=${basis}`} download>Download the accountant package for {monthName(period)} · {basis} basis</a></p>
+            <p><a href={`/api/pantry/package/${period}/accountant-package.zip?basis=${otherBasis}`} download>Your accountant reads {otherBasis} reports? Download it on the {otherBasis} basis</a></p>
             <p className="hint">A ZIP your accountant opens in any spreadsheet program: the trial balance, profit and loss, balance sheet, general ledger, agings, reconciliations and this checklist, each as a CSV, with a README.</p>
             {pending ? <div className="callout callout-warn"><strong>Reopening requested</strong><span>{who(pending.requested_by)}: “{pending.reason}”</span>
               {can.reopen && (shared.state.actor.role === 'owner' || pending.requested_by !== shared.state.actor.email) ? <div className="row-actions"><Action tone="primary" run={async () => { await command('period.decide-reopen', { id: pending.id, decision: 'approve' }); await refresh() }}>Approve reopening</Action><Action run={async () => { await command('period.decide-reopen', { id: pending.id, decision: 'reject' }); await refresh() }}>Decline</Action></div> : <span className="hint">Someone with the reopen grant, other than the requester, decides.</span>}</div>
