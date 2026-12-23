@@ -7,15 +7,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Action, Card, Chip, command, Details, Field, Loading, PageHead, Table, Tabs, day, useShared, useView, useWho, type D } from './kit'
 import { Icon } from './icons'
 import { COUNT_LABEL, SOURCES, sourceName, uploadSpreadsheet, type SourceKey } from './move-in-sources'
+import { blankReviewBank, NoReminders, ReviewBankFields, stopNames } from './move-in-review'
 import { MoveInSpreadsheets } from './move-in-spreadsheets'
 import { XeroAttachments } from './move-in-xero'
 import { MoveInQboRules } from './move-in-qbo-rules'
 import { Portability } from './portability'
 
-type Bank = { account: string; institution: string; last4: string; statementBalance: string; statementDate: string; outstanding: string }
 const moveInName = (key: string) => key === 'spreadsheet' ? 'Spreadsheet' : sourceName(key)
 const countLabel = (key: string) => key === 'items' ? 'Items' : COUNT_LABEL[key]
-const blank = (): Bank => ({ account: '', institution: '', last4: '', statementBalance: '', statementDate: '', outstanding: '' })
 
 /** What came in (or will), and what did not, each with why. */
 function Outcome({ counts, left }: { counts: D; left: D[] }) {
@@ -33,7 +32,7 @@ export function MoveIn() {
   const shared = useShared(), who = useWho(), status = useView<D>('move-in'), inputs = useRef<Record<string, HTMLInputElement | null>>({})
   const [source, setSource] = useState<SourceKey | 'spreadsheet'>('quickbooks-online')
   const [stop, setStop] = useState('')
-  const [banks, setBanks] = useState<Bank[]>([blank()])
+  const [banks, setBanks] = useState([blankReviewBank()])
   const [preview, setPreview] = useState<D | null>(null), [pkg, setPkg] = useState<D | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => { if (status.data?.jobs.some((j: D) => j.source === 'spreadsheet' && ['queued', 'applying', 'failed', 'undoing'].includes(j.state))) setSource('spreadsheet') }, [status.data])
   const kit = SOURCES.find(s => s.key === source) ?? SOURCES[0]
@@ -45,7 +44,7 @@ export function MoveIn() {
       if (!file) throw new Error(`Choose the ${label} export`)
       files[key] = await uploadSpreadsheet(file)
     }
-    return { source, files, banks: banks.filter(b => b.account), stop: stop.split('\n').map(s => s.trim()).filter(Boolean) }
+    return { source, files, banks: banks.filter(b => b.account), stop: stopNames(stop) }
   }
   const run = async (f: () => Promise<void>) => { setBusy(true); setError(''); try { await f() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
   const refresh = async () => { await status.reload(); await shared.reload() }
@@ -56,9 +55,8 @@ export function MoveIn() {
   // Each request moves about a hundred records; keep going until the import is whole.
   const advance = async (command_: string, next: D) => { while (['queued', 'applying', 'undoing', 'rolling_back'].includes(next.state)) next = (await command(command_, { jobId: next.id })).job; await refresh() }
   const report = job && status.data?.reports.find((r: D) => r.jobId === job.id)
-  const bank = (i: number, key: keyof Bank) => (e: any) => setBanks(bs => bs.map((x, j) => j === i ? { ...x, [key]: e.target.value } : x))
   return <>
-    <PageHead title="Move in" lead="Bring your books from QuickBooks Online or Xero. Preview the exports before anything changes; imported records stay staged until someone signs off the trial balance, open items and bank balances." />
+    <PageHead title="Move in" lead="Bring your books from QuickBooks Online or Xero, or from any other product as spreadsheets. Preview the files before anything changes; imported records stay staged until someone signs off the trial balance, open items and bank balances." />
     {status.data && cut && <Card title={`Cutover from ${moveInName(cut.source)}`} actions={accepted ? <Chip tone="good">Signed off</Chip> : <Chip tone="warn">Waiting for sign-off</Chip>}>
       <p>{cut.summary}.</p>
       {accepted ? <p>Signed off by {who(accepted.accepted_by)} on {day(accepted.accepted_at)}. Corrections now go through reversing or adjusting entries; the import can no longer be undone.</p> : <>
@@ -81,16 +79,9 @@ export function MoveIn() {
         </Card>
         <Card title="2. Bank accounts at cutover">
           <p className="hint">For each bank account on the trial balance, enter the balance of its last reconciled statement. If the books hold checks or deposits that statement does not show, give its date and list them from the reconciliation report. The balance plus that list must equal the trial balance.</p>
-          {banks.map((b, i) => <div className="grid-form line" key={i}>
-            <Field label={kit.bankName} name={`b-account-${i}`} value={b.account} onChange={bank(i, 'account')} />
-            <Field label="Bank" name={`b-inst-${i}`} value={b.institution} onChange={bank(i, 'institution')} />
-            <Field label="Last four digits" name={`b-last4-${i}`} value={b.last4} inputMode="numeric" onChange={bank(i, 'last4')} />
-            <Field label="Reconciled statement balance" name={`b-bal-${i}`} value={b.statementBalance} inputMode="decimal" onChange={bank(i, 'statementBalance')} />
-            <Field label="Statement date" name={`b-date-${i}`} type="date" value={b.statementDate} hint="Leave empty if the statement ends on the cutover date." onChange={bank(i, 'statementDate')} />
-            <Field label="Not on that statement yet" name={`b-out-${i}`} value={b.outstanding} type="textarea" hint="One per line: date, description, amount. Money out is negative." onChange={bank(i, 'outstanding')} />
-          </div>)}
-          <button type="button" className="btn btn-secondary" onClick={() => setBanks(bs => [...bs, blank()])}>Add bank account</button>
-          <Field label="Customers who asked for no reminders" name="stop" value={stop} type="textarea" hint="One name per line, as in the customer list. The exports do not carry this." onChange={(e: any) => setStop(e.target.value)} />
+          {banks.map((b, i) => <ReviewBankFields key={i} bank={b} index={i} accountLabel={kit.bankName} onChange={next => setBanks(bs => bs.map((x, j) => j === i ? next : x))} />)}
+          <button type="button" className="btn btn-secondary" onClick={() => setBanks(bs => [...bs, blankReviewBank()])}>Add bank account</button>
+          <NoReminders value={stop} onChange={setStop} />
           <div className="form-end"><button type="button" className="btn btn-primary" disabled={busy} onClick={() => run(async () => { const p = await read(); setPkg(p); setPreview(await command('move-in.preview', p)) })}>{busy ? 'Checking…' : 'Preview (dry run)'}</button>{error && !preview && <p role="alert" className="error">{error}</p>}</div>
         </Card>
       </div>
