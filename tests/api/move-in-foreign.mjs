@@ -51,6 +51,11 @@ export async function moveInPaidAhead(t) {
   assert.deepEqual(open.filter(o => o.number === sale.number).map(o => [o.foreignOpen, o.bookOpen]), [[60000, 51900]])
   assert.equal(open.some(o => o.number === 'AHEAD-1'), false)
 
+  // The customer's mail names the whole sale and what is left of it, and asks only for that.
+  assert.equal((await write('invoice.send', { invoiceId: sale.id })).accepted, 1)
+  assert.match(h.mail.at(-1).subject, /€600\.00 due/)
+  assert.match(h.mail.at(-1).text, /for €1,500\.00, due .+ €600\.00 of it is left to pay\./)
+
   // The last EUR 600.00 brings 515.40 before a 6.00 fee: 3.60 under the 519.00 the books still held.
   const bank = arrived.banks[0].id
   await write('receipt.record', { invoiceId: sale.id, bankAccountId: bank, date: '2026-11-26', amount: '509.40', foreignAmount: '600.00', fee: { amount: '6.00', accountId: account('6400') }, exchangeAccountId: account('4950'), reference: 'MORVAN' })
