@@ -72,10 +72,14 @@ export async function matchDeposits(db: D1Database, lineIds: string[]) {
   return { matched, proposed: Object.values(proposals), needsPerson: remaining.filter(l => !proposals[l.id]).flatMap(l => { const reason = judge(l, invoices).reason; return reason ? [{ lineId: l.id, description: l.description, reason }] : [] }) }
 }
 
-/** The one open invoice each deposit names and pays in full, by line. */
+/** The one open invoice each deposit names, by line. `whole` says that it brings exactly what is left on it. */
 export async function invoicesNamed(db: D1Database, lines: Data[]) {
   const invoices = lines.length ? await openInvoices(db) : []
-  return new Map(lines.flatMap(line => { const decision = judge(line, invoices); return decision.invoice && decision.namedInvoice ? [[line.id as string, decision.invoice.id]] : [] }))
+  return new Map(lines.flatMap((line): [string, { id: string; whole: boolean }][] => {
+    const decision = judge(line, invoices), numbered = invoices.filter(i => names(`${line.description} ${line.reference}`, i.number))
+    if (decision.invoice && decision.namedInvoice) return [[line.id, { id: decision.invoice.id, whole: true }]]
+    return numbered.length === 1 ? [[line.id, { id: numbered[0].id, whole: false }]] : []
+  }))
 }
 
 /** Current suggestions, shared by the transaction queue and reconciliation. */

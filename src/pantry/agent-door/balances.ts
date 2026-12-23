@@ -1,4 +1,5 @@
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { bankStanding } from '../bank-standing'
 import { date, type Data } from '../core'
 import { all } from '../db'
 import { balances as ledgerBalances, trialBalanceTotals } from '../reports'
@@ -17,14 +18,15 @@ async function bankPositions(db: D1Database, asOf: string, granted: readonly str
       (SELECT max(r.end_date) FROM pt_reconciliations r WHERE r.bank_account_id=b.id AND r.end_date<=?) AS through
     FROM pt_bank_accounts b LEFT JOIN pt_statements s ON s.id=(SELECT id FROM pt_statements
       WHERE bank_account_id=b.id AND end_date<=? ORDER BY end_date DESC, id DESC LIMIT 1)`, asOf, asOf)
+  const standing = granted.includes(statement.scope) ? await bankStanding(db, asOf) : null
   return new Map(rows.map(r => [r.account_id, { id: r.id,
-    ...(granted.includes(statement.scope) ? { statement: r.statement ? { id: r.statement, start: r.start_date, end: r.end_date, closing: r.closing_cents } : null } : {}),
+    ...(granted.includes(statement.scope) ? { statement: r.statement ? { id: r.statement, start: r.start_date, end: r.end_date, closing: r.closing_cents, difference: standing?.accounts.find(a => a.bankAccountId === r.id)?.difference ?? null } : null } : {}),
     ...(granted.includes(reconciled.scope) ? { reconciledThrough: r.through } : {}) }]))
 }
 
 export const balances = readTool({
   name: 'balances.inspect', scope: 'reports:inspect', clause: 'PAN-12', title: 'Read every account balance',
-  description: `Read the balance of every ledger account at the end of a day in one call, straight from the trial balance. balance is debits less credits in book currency minor units, so assets and expenses are normally positive and liabilities, equity and income negative. debit and credit are the trial balance totals of the whole chart. Basis is accrual unless you ask for cash. With books:inspect each account has its name and ID, accounts at zero are listed too and bank accounts have a bank entry. With statements:read that shows the latest statement ending by then, whose closing has the same sign as balance, and with reconciliations:read the day it is reconciled through. A chart over ${PAGE} accounts comes in pages: while next is present, call again with after set to it.`,
+  description: `Read the balance of every ledger account at the end of a day in one call, straight from the trial balance. balance is debits less credits in book currency minor units, so assets and expenses are normally positive and liabilities, equity and income negative. debit and credit are the trial balance totals of the whole chart. Basis is accrual unless you ask for cash. The receivable account is what customers owe after money held for them; pantry.receivables.aging gives both sums. With books:inspect each account has its name and ID, accounts at zero are listed too and bank accounts have a bank entry. With statements:read that shows the latest statement ending by then, whose closing has the same sign as balance and whose difference is that closing less the books on the statement’s last day, and with reconciliations:read the day it is reconciled through. A chart over ${PAGE} accounts comes in pages: while next is present, call again with after set to it.`,
   input: schema({ asOf: day, basis: { enum: ['accrual', 'cash'] }, after: { ...id, description: 'next from the page before' } }, ['asOf']),
 }, async (b, { db, scopes: granted }) => {
   const { book_currency: currency } = await requireEntity(db)

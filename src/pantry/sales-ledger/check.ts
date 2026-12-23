@@ -6,7 +6,8 @@ import { homeAmount } from '../currency/worksheets'
 import { firstDay } from './books'
 import { linkCurrency, linksOf, type Link } from './links'
 import { entryId, facts, follows, MAX_CHECK, owes, parseEntry, source as sourceOf, type Entry, type Of } from './shape'
-import { abroad, currencyFigures, pantryFigures, records } from './standing'
+import { bankStanding } from '../bank-standing'
+import { abroad, currencyFigures, owedParts, pantryFigures, records } from './standing'
 
 type Status = 'recorded' | 'late' | 'waiting' | 'changed' | 'reversed' | 'missing'
 type Problem = Exclude<Status, 'recorded'> | 'not_sent' | 'other_currency' | 'only_in_pantry' | 'figures_differ'
@@ -41,7 +42,7 @@ export async function checkEntries(db: D1Database, b: Data) {
   const foreign = entries.filter(e => e.currency !== entity.book_currency), joined = new Set(foreign.filter(e => e.books || links.has(e.id)).map(e => e.id))
   for (const e of foreign) { const first = follows(e); if (first && (joined.has(first) || links.has(first))) joined.add(e.id) }
   const others = [...links.values()].filter(l => linkCurrency(l) !== entity.book_currency)
-  const pantry = await pantryFigures(db, from, to, held, await abroad(db, others, held))
+  const apart = await abroad(db, others, held), pantry = await pantryFigures(db, from, to, held, apart), parts = await owedParts(db, to, apart), bank = await bankStanding(db, to)
   const differences = [...entries.flatMap(e => problem(e, e.currency === entity.book_currency || joined.has(e.id) ? status(e) : 'other_currency', links.get(e.id), from, to, entity.book_currency)),
     ...[...links.values()].filter(l => !sent.has(l.entry) && l.date <= to && counts(l.due, l)).map((l): Difference => ({ problem: 'only_in_pantry', id: l.entry, kind: l.kind, date: l.due, number: null, customer: null, amount: null,
       message: 'Pantry recorded this from the tool, and the tool no longer lists it.' }))]
@@ -50,7 +51,7 @@ export async function checkEntries(db: D1Database, b: Data) {
     message: `The tool says customers owe ${owe - before} more than when the books started. Its entries add up to ${moved}.` })
   const tool = { customersOwe: owe as number, ...periodTotals(ours.filter(e => e.date >= from)) }
   const figure = (key: keyof typeof tool, start = 0) => ({ tool: tool[key], pantry: pantry.mine[key] + pantry.other[key], elsewhere: pantry.other[key], difference: tool[key] - start - pantry.mine[key] })
-  const figures = { customersOwe: figure('customersOwe', before), taxOnSales: figure('taxOnSales'), sales: figure('sales'), money: figure('money') }
+  const figures = { customersOwe: { ...figure('customersOwe', before), ...parts, ...(parts.heldForCustomers ? { note: afterHeld(parts) } : {}) }, taxOnSales: figure('taxOnSales'), sales: figure('sales'), money: figure('money') }
   const currencies = []
   for (const currency of [...new Set([...foreign.filter(e => joined.has(e.id)).map(e => e.currency), ...others.map(linkCurrency)])].sort()) {
     const own = foreign.filter(e => e.currency === currency && joined.has(e.id)), given = (b.figures.currencies as Data[] | undefined)?.find(c => c?.currency === currency), sum = own.reduce((n, e) => n + owes(e), 0)
@@ -66,8 +67,12 @@ export async function checkEntries(db: D1Database, b: Data) {
   }
   return { source, from, to, currency: entity.book_currency as string, unit: 'minor' as const, agrees: !differences.length && Object.values(figures).every(f => f.difference === 0)
       && currencies.every(c => c.customersOwe.difference === 0 && c.inBooks.billed.difference === 0 && c.inBooks.money.difference === 0),
-    figures, ...(currencies.length ? { currencies } : {}), differences, elsewhere: pantry.elsewhere.slice(0, 200), elsewhereCount: pantry.elsewhere.length }
+    ...(bank ? { bank } : {}), figures, ...(currencies.length ? { currencies } : {}), differences, elsewhere: pantry.elsewhere.slice(0, 200), elsewhereCount: pantry.elsewhere.length }
 }
+
+const decimal = (cents: number) => (cents / 100).toFixed(2)
+const afterHeld = (p: { openBills: number; heldForCustomers: number }) =>
+  `This is after money held for customers: ${decimal(p.openBills)} is open on bills, less ${decimal(p.heldForCustomers)} that customers paid or were credited and no bill has used yet.`
 
 /** What the bank moved for an entry in another currency, as the tool sent it. */
 function bankMoved(e: Of<'payment'> | Of<'refund'>, sign: 1 | -1) {

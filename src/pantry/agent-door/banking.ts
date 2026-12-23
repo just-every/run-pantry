@@ -33,6 +33,7 @@ export function bankingTools(dispatch: Dispatch) {
       } }, nextReads: ['statement', 'bank-line', 'journal'],
       steps: [[/^Unrecognized statement columns/, 'Nothing was imported. The first row of a CSV file names its columns: a date (Date, Posting Date), a description (Description, Details, Payee) and either Amount or Debit and Credit, also as Paid out and Paid in. In a copy, change only the headings that differ, keep every line as the bank gave it, and import that.'],
         [/ is not a date \(|^Some dates in this file/, 'Nothing was imported. Every line needs a date, all written the same way round: 31/08/2026, 31 Aug 2026 or 2026-08-31. Compare the rows with the bank’s own page. Leave out only a row that is no transaction, such as a total.'],
+        [/^Bank mismatch/, 'Nothing was imported. confirmLast4 is not the last four digits of this account. Compare the digits the bank shows on the statement with number_last4 under banks in pantry.books.inspect.'],
         [/^Row \d+/,'Nothing was imported. A row in the file has a date or amount Pantry cannot read, or no amount where the balance moves. Compare the rows with the bank’s own page and ask the owner to download the file again. Do not leave a row out.'],
         [/^The statement reaches into a locked month/,'Nothing was imported and the locked month stays as it is. Import only the open days: start on the first day after that month, with the balance at that point as opening and without the earlier lines in content.']],
       receipt: r => ({ id: r.statement.id, duplicate: r.duplicate, added: r.added, ...r.left, ...(r.duplicate ? {} : {
@@ -40,7 +41,8 @@ export function bankingTools(dispatch: Dispatch) {
       async inspect(db, b) {
         const file = /\.(ofx|qfx|qbo)$/i.test(b.fileName) || /<OFX>/i.test(b.content) ? parseOfxStatement(b.content) : parseCsvStatement(b.content)
         const bank = await one(db, 'SELECT revision, number_last4 FROM pt_bank_accounts WHERE id=?', b.bankAccountId)
-        requireThat(bank && bank.number_last4 === b.confirmLast4, 'Bank mismatch', 409)
+        requireThat(bank, 'Bank account not found', 404)
+        requireThat(bank.number_last4 === b.confirmLast4, 'Bank mismatch', 409)
         return { count: file.lines.length, source: bank.revision, description: 'Import a bank statement, ' + b.start + ' to ' + b.end,
           facts: ['Account: ' + await bankName(db, b.bankAccountId), 'File: ' + b.fileName, 'Lines in it: ' + file.lines.length, `Balance from ${written(b.opening)} to ${written(b.closing)}`] }
       },

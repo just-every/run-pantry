@@ -161,7 +161,7 @@ export async function shopPayoutMonth(t) {
 
 /** Stripe's itemised payout reconciliation report, with the columns it exports. */
 const report = (...rows) => ['automatic_payout_id,automatic_payout_effective_at,balance_transaction_id,created,reporting_category,currency,gross,fee,net,description,charge_id,payment_intent_id,customer_facing_amount,customer_facing_currency',
-  ...rows.map(([payoutId, arrives, id, date, category, amount, fee, description, paid]) => [payoutId, arrives, id, date + ' 09:15:00', category, 'eur', cents(amount), cents(fee), cents(amount - fee), description, 'ch_' + id, 'pi_3Course' + id, paid ?? cents(amount), paid ? 'gbp' : 'eur'].join(','))].join('\n') + '\n'
+  ...rows.map(([payoutId, arrives, id, date, category, amount, fee, description, paid, of = id]) => [payoutId, arrives, id, date + ' 09:15:00', category, 'eur', cents(amount), cents(fee), cents(amount - fee), description, 'ch_' + of, 'pi_3Course' + of, paid ?? cents(amount), paid ? 'gbp' : 'eur'].join(','))].join('\n') + '\n'
 
 export async function coursePayoutMonth(t) {
   const seller = await studio(t, { legalName: 'Shannon Courses Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'Europe/Dublin' })
@@ -174,8 +174,8 @@ export async function coursePayoutMonth(t) {
     ['po_1', '2026-07-08', 'txn_1', day(2), 'charge', 12300, 210, `Payment for ${one.number}`], ['po_1', '2026-07-08', 'txn_2', day(5), 'charge', 24600, 394, `Payment for ${two.number}`],
     // The student paid in pounds. Stripe settled 120.40 for an invoice of 123.00.
     ['po_2', '2026-07-16', 'txn_3', day(12), 'charge', 12040, 226, `Payment for ${abroad.number}`, '104.20'],
-    // 61.50 - 1.18 - 246.00 - 20.00, so the bank pays 205.68.
-    ['po_3', '2026-07-23', 'txn_4', day(20), 'charge', 6150, 118, `Payment for ${three.number}`], ['po_3', '2026-07-23', 'txn_5', day(21), 'dispute', -24600, 2000, `Chargeback of ${two.number}`],
+    // 61.50 - 1.18 - 246.00 - 20.00, so the bank pays 205.68. Stripe names the disputed sale only by the payment the first payout booked.
+    ['po_3', '2026-07-23', 'txn_4', day(20), 'charge', 6150, 118, `Payment for ${three.number}`], ['po_3', '2026-07-23', 'txn_5', day(21), 'dispute', -24600, 2000, 'Chargeback withdrawal', undefined, 'txn_2'],
     ['po_4', '2026-08-04', 'txn_6', day(30), 'charge', 12300, 210, `Payment for ${four.number}`], ['po_4', '2026-08-04', 'txn_7', '2026-08-02', 'charge', 12300, 210, `Payment for ${five.number}`])
   const send = (id, arrivalDate, amount) => ({ bankAccountId: bank.id, payout: { id, provider: 'stripe', arrivalDate, currency: 'EUR', amount }, file, fees: { supplier: 'Stripe', accountId: acct['6400'] } })
 

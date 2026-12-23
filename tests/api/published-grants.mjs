@@ -91,7 +91,7 @@ export async function publishedGrants(t) {
   const balances = await run('balances.inspect', { asOf })
   assert.deepEqual([balances.basis, balances.next, balances.missingGrants, balances.accounts.length], ['accrual', undefined, undefined, Object.keys(acct).length])
   const checking = balances.accounts.find(a => a.id === acct['1000'])
-  assert.deepEqual([checking.balance, checking.bank], [1018475, { id: bank, statement: { id, start: '2026-11-01', end: asOf, closing: 1018475 }, reconciledThrough: asOf }])
+  assert.deepEqual([checking.balance, checking.bank], [1018475, { id: bank, statement: { id, start: '2026-11-01', end: asOf, closing: 1018475, difference: 0 }, reconciledThrough: asOf }])
   assert.deepEqual((await run('balances.inspect', { asOf: '2026-11-29' })).accounts[0].bank, { id: bank, statement: null, reconciledThrough: null })
 
   // reports:inspect alone still gives figures by account code and nothing about the chart or the bank.

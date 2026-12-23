@@ -19,6 +19,32 @@ declared for a resource before reading the record. For the original seven
 templates, provide explicit answers for both standard and sensitive. A
 company may block sensitive and still allow masked investigation.
 
+## A month, in order
+
+Each amount is booked once when you keep this order. Skip what the company does
+not have. The [notes on each step](/docs/agent-work#the-order-of-a-month) say more.
+
+1. \`pantry.books.inspect\`: the accounts, banks and tax codes with their IDs.
+2. Where Nectar bills the customers: \`nectar.statement.record\` with the bank's
+   file, \`nectar.card_payments.propose\` for card money Nectar did not take,
+   then \`nectar.books.send\`. Enter none of those payments in Pantry.
+3. \`pantry.payout.record\` for each card payout, with the processor's own list.
+4. \`pantry.bill.record\` and \`pantry.bill.payment.record\` for supplier bills.
+5. \`pantry.statement.import\` for each bank and card file, then
+   \`pantry.match.record\` with only its \`statementId\`.
+6. For each line under \`waiting\`, follow its \`why\` and \`next\`. A receipt for
+   Pantry's own invoice is \`pantry.receipt.record\`. Book the costs with
+   \`pantry.costs.inspect\` and \`pantry.costs.record\`. Then call
+   \`pantry.match.record\` with the \`statementId\` again.
+7. \`pantry.currency.revalue\` for each other currency still open.
+8. \`nectar.books.check\`, \`pantry.reconciliation.complete\` for each statement
+   and \`pantry.close.inspect\`. The month is right when the tools agree, no
+   \`bank\` or \`notCovered\` is left and \`stops\` is empty. Then
+   \`pantry.period.lock\`.
+
+A refund, receipt or line that turns up later goes in at its own step. Then do
+the steps after it again: nothing is booked twice.
+
 ## Tools
 
 | Tool | Scope | Access | Classes | Contract |
@@ -110,6 +136,9 @@ books each of them. Never write a journal for one, except as steps 6 and 7 say.
    \`stall.sales.export\`. Read \`refused\` and settle each reason. While
    \`remaining\` is above 0, send the page again with a new key. For invoices
    issued here, use the invoice number or keep the payment ID in the memo.
+   A billing tool such as Nectar needs
+   [the card payments it did not take itself](/docs/agent-work#card-payments-the-billing-tool-did-not-take)
+   from the same list.
 2. Give the payout and its lines to \`pantry.payout.record\`: Stripe's own
    objects as \`stripe\`, its itemised reconciliation report as \`file\`, or
    \`lines\` for any other processor. Name the processor as the supplier in
@@ -128,7 +157,9 @@ books each of them. Never write a journal for one, except as steps 6 and 7 say.
    neither the payout nor the month.
 5. An open dispute sits in its own account. If it is won, the money returns in
    a later payout. If it is lost, issue the credit and give its ID to
-   \`pantry.payout.resolve\`.
+   \`pantry.payout.resolve\`. When a billing tool made the bill, record
+   the money back there and send it here. Then give that credit's ID: its
+   refund settles the dispute, and you write no journal.
 6. The opening balances already hold what the processor owed on the day before
    the books start, with its fees taken off. When every line of a payout is
    from before the books start, do not send it to \`pantry.payout.record\`,
@@ -413,7 +444,7 @@ old records. Never add a row to make the totals meet.
    Read every account's balance on a day in one call with
    \`pantry.balances.inspect\`, not one account at a time. It agrees with the
    trial balance and shows each bank account's latest statement beside it.
-2. Keep to [the order of a month](/docs/agent-work#the-order-of-a-month). Use
+2. Keep to [the order of a month](#a-month-in-order). Use
    \`pantry.statement.import\` for evidence only. Read the statement with
    \`statements:read\` and add \`bank-lines:read\` and \`journals:read\` to see
    the line and posting IDs. Call \`pantry.match.record\` with only

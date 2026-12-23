@@ -63,12 +63,26 @@ With `from` and `to`, send every entry dated from `booksStart` up to `to`, plus 
 
 `customersOwe` is what the tool itself reports customers owe at the end of `to`, less money and credit it holds for them. `customersOweBefore` is the same at the end of the day before `booksStart`. They come from the tool's own balances, not from adding up the entries, so an entry the tool forgot to send shows as a difference.
 
-The answer has `agrees`, `figures` with `customersOwe`, `taxOnSales`, `sales` and `money` (received less refunded) as `{ "tool", "pantry", "elsewhere", "difference" }`, `differences` and `elsewhere`:
+The answer has `agrees`, `bank`, `figures` with `customersOwe`, `taxOnSales`, `sales` and `money` (received less refunded) as `{ "tool", "pantry", "elsewhere", "difference" }`, `differences` and `elsewhere`:
 
 - `differences` names each entry that is not equal on both sides. Each has `problem`, `id`, `kind`, `date`, `number`, `customer`, `amount` and `message`. The `problem` is `missing`, `changed`, `late`, `waiting`, `reversed`, `not_sent`, `other_currency`, `only_in_pantry` or `figures_differ`. `figures_differ` has no entry. It says the tool's own figure is not what its entries add up to.
 - `elsewhere` lists records made in Pantry itself, or by another tool, that move what customers owe, the sales or the money. An invoice issued in Pantry and an opening balance are examples. They are part of Pantry's figures and are never matched to this tool. At most 200 are listed, and `elsewhereCount` counts them all.
 
 `difference` is the tool's figure less Pantry's, once `elsewhere` and the tool's own `customersOweBefore` are taken off. `agrees` is true only when there are no differences and all four are 0.
+
+`agrees` speaks of the tool's own entries. It can be true while a bank line nobody entered leaves the month wrong, so `bank` says whether the books hold what the bank does on `to`. Pass it on to whoever asks whether a month is right. An agent whose billing tool does not show it reads the same in `pantry.close.inspect`. Books without a bank or card account have no `bank`:
+
+```json
+{
+  "agrees": false,
+  "message": "On 2026-11-30 the books hold 93.50 less than the bank in Everyday account …2210. 2 statement lines not in the books, 93.50 in on balance.",
+  "accounts": [{ "bankAccountId": "…", "name": "Everyday account", "last4": "2210", "statementEnd": "2026-11-30", "difference": 9350, "linesNotInBooks": { "count": 2, "amount": 9350 } }]
+}
+```
+
+Each `difference` is the bank's balance less the books' on `statementEnd`, the last day a loaded statement covers by `to`. `agrees` is `null` when nothing differs but an account has no statement up to `to`.
+
+`figures.customersOwe` also has `openBills` and `heldForCustomers`. `pantry` is the first less the second, so one customer's open bill and another's money paid ahead do not hide each other. When customers have money held, `note` says so with both sums.
 
 All of these figures are in the currency of the books, and leave out what the tool billed in another one. The answer then also has `currencies`, with one item for each. Leave amounts in another currency out of `customersOwe` and send them in `figures.currencies`, as `[{ "currency": "USD", "customersOwe": 70000, "customersOweBefore": 0 }]`. Without it Pantry compares with what the entries add up to.
 
@@ -157,7 +171,7 @@ A currency has two decimals here. A payment must be applied in full to its invoi
 
 A bank file and a card payout both show money the billing tool knows already. Use one [order for the month](/docs/agent-work#the-order-of-a-month) each month:
 
-1. Give the bank's file to the billing tool, such as Nectar with `nectar.statement.record`. It marks the bills paid and asks about transfers it cannot place.
+1. Give the bank's file to the billing tool, such as Nectar with `nectar.statement.record`. It marks the bills paid and asks about transfers it cannot place. Bring it [the card payments it did not take itself](/docs/agent-work#card-payments-the-billing-tool-did-not-take).
 2. Send everything to Pantry with `nectar.books.send`, and compare with `nectar.books.check`.
 3. Give Pantry each card payout with [`pantry.payout.record`](/docs/agent-work#explain-card-payouts). It takes the card payments and refunds the tool sent and books only the fees.
 4. Import the same bank file with `pantry.statement.import`, then call `pantry.match.record` with only its `statementId`. The transfers and payouts match by what the line says.

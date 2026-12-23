@@ -8,8 +8,11 @@ import { requireThat, type Data } from './core'
 import { all, one, run, type Sql } from './db'
 import { matchCommands, matchPlan } from './matching'
 import { moneyOut } from './missing-costs'
+import { payoutReader } from './processor-payouts/wording'
 import { recordedEntries } from './questions/recorded'
 import { namesMoney, recordedPaymentCandidates } from './recorded-payments'
+import { toolInvoices } from './sales-ledger/links'
+import { ownAccounts, ownTransfer, PAIRED } from './transfers'
 
 type Offer = { kind: 'payment' | 'payout'; id: string; journalLineId: string; date: string; from: string; named: boolean; byReference: boolean; review?: boolean }
 export type Pair = { bankLineId: string; journalLineId: string; date: string; amount: number; kind: Offer['kind']; id: string; from: string }
@@ -70,12 +73,15 @@ async function otherwiseKnown(db: D1Database, statement: Data, waiting: { line: 
   if (!bare.length) return known
   const out = new Map((await moneyOut(db, { from: statement.start_date, to: statement.end_date })).items.map(i => [i.line.id as string, i]))
   const into = bare.filter(l => l.amount_cents > 0), books = into.length ? await recordedEntries(db, into) : null, named = await invoicesNamed(db, into)
+  const elsewhere = await toolInvoices(db, [...named.values()].map(n => n.id), { adopted: true }), accounts = await ownAccounts(db), payout = await payoutReader(db, accounts)
   for (const line of bare) {
-    const item = out.get(line.id), own = line.amount_cents > 0 ? books!(line).own : null
+    const item = out.get(line.id), bill = named.get(line.id), received = line.amount_cents > 0, own = received ? books!(line).own : null, paidOut = received ? payout(line) : null, from = received ? ownTransfer(line, accounts)?.other : null
     if (own) known.set(line.id, { why: `The books already hold it, dated ${own.date}. Only the match is missing.`, entry: { journalLineId: own.id, date: own.date } })
-    else if (named.has(line.id)) known.set(line.id, { why: 'It names an open invoice and brings exactly what is left on it. The payment is not recorded yet.', next: `Record it with pantry.receipt.record, invoiceId ${named.get(line.id)}, on this line’s date. Then match the statement again.` })
-    else if (item && (item.kind === 'recorded' || item.kind === 'transfer' || item.evidence?.billId || item.evidence?.journalId))
-      known.set(line.id, { why: item.why, ...(item.next ? { next: item.next } : {}), ...(item.evidence?.journalLineId ? { entry: { journalLineId: item.evidence.journalLineId } } : {}) })
+    else if (bill && (bill.whole || elsewhere.has(bill.id))) known.set(line.id, { why: bill.whole ? 'It names an open invoice and brings exactly what is left on it. The payment is not recorded yet.' : 'It names an invoice and brings another amount than is left on it. The payment is not recorded yet.', next: elsewhere.has(bill.id) ? 'A billing tool such as Nectar made this invoice. Give it this same file, then send from there. Do not enter the payment here.' : `Record it with pantry.receipt.record, invoiceId ${bill.id}, on this line’s date. Then match the statement again.` })
+    else if (paidOut) known.set(line.id, paidOut)
+    else if (from) known.set(line.id, { why: `Money moved from ${from.name}, one of the company’s own accounts. It is no income.`, next: PAIRED })
+    else if (item && (item.kind === 'recorded' || item.kind === 'transfer' || item.next || item.evidence?.billId || item.evidence?.journalId))
+      known.set(line.id, { why: item.why, ...(item.next || item.kind === 'transfer' ? { next: item.next ?? PAIRED } : {}), ...(item.evidence?.journalLineId ? { entry: { journalLineId: item.evidence.journalLineId } } : {}) })
   }
   return known
 }
@@ -92,7 +98,7 @@ const matchStatement = async (c: Parameters<Command['run']>[0], b: Data) => {
     ...(any(w => w.could.length > 0 || !!known.get(w.line.id)?.entry) ? ['For a line with candidates, match it with bankLineIds and that journalLineId once you know it is the same money. Ask the owner when you do not.'] : []),
     ...(any(w => bare(w) && w.line.amount_cents > 0) ? ['Money in that nothing names: a customer paying a bill from a billing tool such as Nectar is recorded there, from this same file, and sent here. Then call this again. Never enter it here as well. Ask the owner about the rest.'] : []),
     ...(any(w => bare(w) && w.line.amount_cents < 0) ? ['Money out that the books do not hold is a cost, a bill payment or a transfer: book it once as what it is, the costs with pantry.costs.inspect and pantry.costs.record. Ask the owner when the words do not say.'] : []),
-    ...(any(w => !w.could.length && !!known.get(w.line.id) && !known.get(w.line.id)!.entry) ? ['Follow why and next on a line that names an invoice, a bill or another account: record it as that, never as new income or a new cost.'] : []),
+    ...(any(w => !w.could.length && !!known.get(w.line.id) && !known.get(w.line.id)!.entry) ? ['Follow why and next on a line that names an invoice, a bill, a payout or another account: record it as that, never as new income or a new cost.'] : []),
     ...(rest.pairs.length || rest.waiting.length ? [] : ['Every line is matched. Check the difference with pantry.statement.inspect, then pantry.reconciliation.complete.'])]
   return { statementId: b.statementId, unit: 'minor',
     matched: (b.pairs as Pair[]).map((p, i) => ({ matchId: plans[i].id, bankLineId: p.bankLineId, date: p.date, amount: p.amount, [p.kind + 'Id']: p.id })), more: rest.pairs.length,

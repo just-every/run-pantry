@@ -3,6 +3,7 @@ import type { Data } from '../core'
 import { settlements } from '../currency/foreign'
 import { openForeign } from '../currency/month-end'
 import { all } from '../db'
+import { ageingEvidence } from '../reports'
 import { salesTaxContributions } from '../sales-tax'
 import type { Link } from './links'
 
@@ -52,6 +53,14 @@ export async function currencyFigures(db: D1Database, currency: string, from: st
     sum.fees += e.fee_cents; sum.gain += e.gain_cents
   }
   return sum
+}
+
+/** The two sums behind what customers owe: what is open on bills, and the money and credits held for customers and not used yet.
+ *  The balance alone hides that one customer owes while another is ahead. */
+export async function owedParts(db: D1Database, to: string, apart: { ids: Set<string> }) {
+  const { report, adjustments } = await ageingEvidence(db, 'receivable', to), here = (...ids: string[]) => !ids.some(id => apart.ids.has(id))
+  return { openBills: (report.items as Data[]).reduce((n, i) => n + (here(i.id) ? i.open : 0), 0),
+    heldForCustomers: (adjustments as Data[]).reduce((n, a) => n + (here(a.id, a.sourceId, a.target) ? a.amount : 0), 0) }
 }
 
 /** Pantry's own four figures, split between this tool's records and everything else. */

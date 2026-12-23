@@ -7,11 +7,13 @@ import { addDays, monthBounds, type Data } from './core'
 import { all } from './db'
 import { lineSuggestions } from './line-suggestions'
 import { clearingLedgers } from './processor-payouts/accounts'
+import { carriedByPayout } from './processor-payouts/carried'
+import { payoutReader } from './processor-payouts/wording'
 import { recordedEntries } from './questions/recorded'
 import { ruleMatches, rules } from './rules'
 import { requireEntity, savedZone } from './settings'
 import { businessDay } from './time-zone'
-import { ownTransfer } from './transfers'
+import { notOwn, ownAccounts, ownTransfer } from './transfers'
 
 export type Span = { from: string; to: string }
 /** `held` waits for the owner's word. A `question` without it only lacks an account. */
@@ -40,7 +42,7 @@ const samePayee = (a: string[], b: string[]) => a.length > 0 && a[0] === b[0]
   && (SEVERAL.has(a[0]) ? a.join(' ') === b.join(' ') : a[0].length > 4 && !COMMON.has(a[0]) || a[1] === b[1])
 
 /** Accounts a bank or card company sends statements for. Money a processor holds has none. */
-const statementAccounts = (db: D1Database) => all(db, `SELECT b.id, b.name, b.number_last4, b.opening_date, b.account_id FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
+export const statementAccounts =(db: D1Database) => all(db, `SELECT b.id, b.name, b.number_last4, b.opening_date, b.account_id FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id
   WHERE a.active = 1 AND b.account_id NOT IN (${clearingLedgers}) AND NOT EXISTS (SELECT 1 FROM pt_stripe_clearing_snapshot s WHERE s.ledger_account_id = b.account_id)
     AND NOT EXISTS (SELECT 1 FROM pt_stripe s WHERE s.bank_account_id = b.id) ORDER BY b.name, b.id`)
 
@@ -159,7 +161,7 @@ async function enteredOnly(db: D1Database, accounts: Data[], near: Data[], books
   return (await all(db, `SELECT l.id, e.id AS journal, e.entry_date AS date, l.credit_cents - l.debit_cents AS amount FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id JOIN pt_bank_accounts b ON b.account_id = l.account_id
     WHERE b.id IN (SELECT value FROM json_each(?)) AND l.credit_cents > l.debit_cents AND e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.source_kind <> 'opening' AND e.entry_date BETWEEN ? AND ?
       AND EXISTS (SELECT 1 FROM pt_statements s WHERE s.bank_account_id = b.id AND e.entry_date BETWEEN s.start_date AND s.end_date)
-      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) ORDER BY e.entry_date, e.number`, JSON.stringify(accounts.map(a => a.id)), from, to)).filter(p => !taken.has(p.id))
+      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) AND e.id NOT IN (${carriedByPayout}) ORDER BY e.entry_date, e.number`, JSON.stringify(accounts.map(a => a.id)), from, to)).filter(p => !taken.has(p.id))
 }
 
 const OWNER = /\b(OWNERS?|DRAWS?|DRAWINGS?|DISTRIBUTION|DIVIDENDS?|DIRECTORS? LOAN|SHAREHOLDER)\b/
@@ -205,6 +207,7 @@ export async function moneyOut(db: D1Database, span: Span) {
     FROM pt_payments p JOIN pt_journal_entries e ON e.id = p.journal_id JOIN pt_bank_accounts b ON b.id = p.bank_account_id JOIN pt_journal_lines j ON j.entry_id = e.id AND j.account_id = b.account_id AND j.credit_cents > 0
     JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'bill' JOIN pt_currency_documents d ON d.kind = 'bill' AND d.target_id = a.target_id JOIN pt_contacts v ON v.id = p.contact_id
     WHERE p.direction = 'paid' AND p.reversal_id IS NULL AND e.entry_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = j.id AND m.active = 1) ORDER BY e.entry_date, e.number`, addDays(span.from, -10), addDays(span.to, 10))
+  const known = await ownAccounts(db), payout = await payoutReader(db, known)
   const byId = new Map(chart.map(a => [a.id, a])), expense =(id?: string | null) => { const a = byId.get(id ?? ''); return a?.active && a.type === 'expense' ? a : undefined }
   const label = (a: Data) => `${a.code} ${a.name}`
   const assigned = new Set(found.near.map(l => found.books(l).own?.id).filter(Boolean))
@@ -217,13 +220,16 @@ export async function moneyOut(db: D1Database, span: Span) {
     if (own) return { kind: 'recorded', held: true, why: `The books already hold it, dated ${own.date}. Only the match is missing.`, evidence: { journalLineId: own.id } }
 
     // Money between the company's own accounts, which one of the two sides names.
-    const half = halves.find(h => h.bank_line_id === line.id), own_ = ownTransfer(line, banks)
+    const half = halves.find(h => h.bank_line_id === line.id), own_ = ownTransfer(line, known), theirs = notOwn(line, known)
     const mirror = found.near.find(o => o.bank_account_id !== line.bank_account_id && o.amount_cents === abs && o.posted_date >= addDays(line.posted_date, -5) && o.posted_date <= addDays(line.posted_date, 5))
     // The company's own card, paid from its bank account: the card is named, or its statement shows the same money arriving.
     const card = (b: Data) => b.id !== line.bank_account_id && byId.get(b.account_id)?.type === 'liability'
     const paidCard = SETTLES.test(text) ? banks.find(b => card(b) && naming(b.name).length > 0 && (' ' + text + ' ').includes(' ' + words(b.name) + ' ')) ?? banks.find(b => card(b) && b.id === mirror?.bank_account_id) : undefined
-    const other = half?.other ?? own_?.other?.id ?? (mirror && (own_ || ownTransfer(mirror, banks)) ? mirror.bank_account_id : paidCard?.id ?? null)
+    const other = half?.other ?? own_?.other?.id ?? (theirs ? null : mirror && (own_ || ownTransfer(mirror, known)) ? mirror.bank_account_id : paidCard?.id ?? null)
     if (other) return { kind: 'transfer', held: true, why: `Money moved to ${banks.find(b => b.id === other)!.name}, one of the company’s own accounts. A card settlement is one too: its costs are the purchases on the card.`, evidence: { bankAccountId: other, ...(mirror?.bank_account_id === other ? { bankLineId: mirror!.id } : {}) } }
+
+    const takenBack = payout(line)
+    if (takenBack) return { kind: 'question', held: true, ...takenBack }
 
     const named = (vendor: string) => { const v = naming(vendor); return v.length > 0 && (v[0] === name[0] || (' ' + text + ' ').includes(' ' + words(vendor) + ' ')) }
     // Close in time and amount, or in time under the supplier's name.

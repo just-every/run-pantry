@@ -89,6 +89,9 @@ export async function salesLedgerJourney(t) {
   const both = await call('/check', tool({ from: '2026-12-01', to: '2026-12-31', figures: { customersOwe: 77999, customersOweBefore: 0 }, entries: [...month.slice(1), late, odd[7], odd[8], odd[0]] }))
   assert.deepEqual(new Set(both.differences.map(d => `${d.id} ${d.problem}`)), new Set(['i9 late', 'b2 waiting', 'i4 other_currency', 'i1 only_in_pantry', 'null figures_differ']))
   assert.deepEqual(both.elsewhere.map(e => [e.date, e.customersOwe, e.money]), [['2026-12-04', -1000, 1000]])
+  // Fern Cafe is 10.00 ahead while others owe. What customers owe shows both sums, not only what is left between them.
+  const { pantry, openBills, heldForCustomers, note } = both.figures.customersOwe
+  assert.deepEqual([openBills - heldForCustomers, heldForCustomers, note.includes('10.00')], [pantry, 1000, true], JSON.stringify(both.figures))
 
   // Dollar work brings its rate and where it comes from. The same studio, another tool.
   // D-1: USD 2,400.00 at 0.80 is 1,920.00. USD 1,000.00 arrives as 790.00 (800.00 of the bill, a loss of 10.00),
