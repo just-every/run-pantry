@@ -184,25 +184,35 @@ export async function twoToolsMonth(t) {
   assert.equal((await write('payout.record', payout)).existing, true)
   assert.equal((await write('sales.record', page)).existing.length, 2)
 
-  // A later bill is paid by transfer. The clearing account the payout opened is not mistaken for the bank.
+  // A later bill is paid by transfer. The clearing account the payout opened is not mistaken for the bank, and neither is a card sale the payout carried:
+  // the van costs what the hotel paid by card, and the school pays its first bill again by transfer and gets that back.
   const third = [bill('n3', 'N-3', '2026-07-10', 5000, 1000), entry('p3', 'payment', '2026-07-14', { amount: 6000, reference: 'N-3', applied: [{ invoice: 'n3', amount: 6000 }] })]
   assert.deepEqual(await send(...third), ['recorded', 'recorded'])
 
-  const { id: statementId } = await write('statement.import', { bankAccountId: bank.id, fileName: 'july.csv', confirmLast4: '1234', start: from, end: to, opening: '0', closing: '473.74',
-    content: 'Date,Description,Amount\n2026-07-13,STRIPE PAYOUT,413.74\n2026-07-14,MARLOW SCHOOL,60.00\n' })
+  const { id: statementId } = await write('statement.import', { bankAccountId: bank.id, fileName: 'july.csv', confirmLast4: '1234', start: from, end: to, opening: '0', closing: '425.74',
+    content: 'Date,Description,Amount\n2026-07-06,MARLOW SCHOOL,120.00\n2026-07-08,TARN VAN HIRE,-48.00\n2026-07-13,STRIPE PAYOUT,413.74\n2026-07-14,MARLOW SCHOOL,60.00\n2026-07-15,MARLOW SCHOOL PAID TWICE,-120.00\n' })
   await write('payout.record', payout)
-  const seen = await read('statement.inspect', { id: statementId })
-  for (const line of seen.lines.filter(l => !l.match_id)) await write('match.record', { bankLineIds: [line.id], journalLineIds: [seen.postings.find(p => p.amount === line.amount_cents && !p.match_id).id] })
+  const whole = await write('match.record', { statementId }), [again, van, back] = whole.waiting
+  assert.deepEqual([whole.matched.map(m => m.amount), whole.waiting.map(w => [w.amount, w.candidates?.length ?? 0])], [[41374, 6000], [[12000, 0], [-4800, 0], [-12000, 0]]], JSON.stringify(whole))
+  const unpaid = await read('costs.inspect', { from, to })
+  assert.deepEqual([unpaid.notCosts?.some(l => l.bankLineId === van.bankLineId) ?? false, unpaid.enteredNotOnStatement], [false, undefined], JSON.stringify(unpaid))
+  await write('costs.record', { costs: [{ bankLineId: van.bankLineId, accountId: acct['6200'] }] })
+  // The billing tool sends the second payment and its return. Each meets its own line.
+  const twice = [entry('p4', 'payment', '2026-07-06', { amount: 12000, reference: 'MARLOW SCHOOL', applied: [] }), entry('r4', 'refund', '2026-07-15', { of: 'p4', amount: 12000, reason: 'Paid twice' })]
+  assert.deepEqual(await send(...twice), ['recorded', 'recorded'])
+  const rest = await write('match.record', { statementId })
+  assert.deepEqual([rest.matched.map(m => m.bankLineId), rest.waiting.map(w => [w.bankLineId, w.candidates?.length])], [[again.bankLineId], [[back.bankLineId, 1]]], JSON.stringify(rest))
+  await write('match.record', { bankLineIds: [back.bankLineId], journalLineIds: [rest.waiting[0].candidates[0].journalLineId] })
 
   // By hand. Sales 100 - 20 + 200 + 50 + 50 + 30 + 40 = 450.00. VAT 90.00 on them less 1.71 on fees.
-  // The bank holds the payout and the transfer, 36.00 is disputed and nobody owes anything.
-  const july = { 1000: 47374, 'Disputed payments': 3600, 4000: -45000, 2200: -8829, 6400: 2855 }
+  // The bank holds the payout and the transfer less the van, 36.00 is disputed and nobody owes anything.
+  const july = { 1000: 42574, 'Disputed payments': 3600, 4000: -45000, 2200: -8829, 6200: 4800, 6400: 2855 }
   assert.deepEqual(await balances(h, to), july)
   await close(pottery, statementId)
 
   // July is locked. The late payment is the receipt the payout already booked, and both sides agree.
   assert.deepEqual(await send(late), ['already'])
-  const entries = [...first, late, ...third], check = await ledger('/check', { from, to, figures: { customersOwe: 0, customersOweBefore: 0 }, entries })
+  const entries = [...first, late, ...third, ...twice], check = await ledger('/check', { from, to, figures: { customersOwe: 0, customersOweBefore: 0 }, entries })
   assert.deepEqual([check.agrees, check.differences], [true, []], JSON.stringify(check))
   assert.deepEqual([check.figures.taxOnSales.tool, check.figures.sales.tool, check.figures.money.tool], [6600, 33000, 39600])
 
@@ -212,5 +222,5 @@ export async function twoToolsMonth(t) {
   const credit = await write('credit.issue', { invoiceId: lost.id, date: '2026-08-10', reason: 'Dispute lost', lines: [{ description: 'Bowl', rate: '30', accountId: acct['4000'], taxCode: code }] })
   await write('payout.resolve', { lineId: 'txn_d1', creditId: credit.id, date: '2026-08-10', reason: 'Dispute lost' })
   assert.deepEqual(await balances(h, to), july)
-  assert.deepEqual(await balances(h, '2026-08-31'), { 1000: 47374, 4000: -42000, 2200: -8229, 6400: 2855 })
+  assert.deepEqual(await balances(h, '2026-08-31'), { 1000: 42574, 4000: -42000, 2200: -8229, 6200: 4800, 6400: 2855 })
 }

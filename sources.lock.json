@@ -5969,7 +5969,7 @@
       "executable": false
     },
     "src/pantry/missing-costs.ts": {
-      "sha256": "420e850aed43e2a8dba25d1f0810c59216c62e3bda5260cb00d81c5f07de4071",
+      "sha256": "defe43e71e868823be11311ee98a47cf98227f3b6cc49d2294a6ba3ff9a34689",
       "executable": false
     },
     "src/pantry/month-close-actions.ts": {
@@ -6088,6 +6088,10 @@
       "sha256": "22c47eab250f60fdde7404f051c52f969d802e9616ee9aeb33375a5f86abda16",
       "executable": false
     },
+    "src/pantry/processor-payouts/carried.ts": {
+      "sha256": "6c40c849ba4c943149fb8394fade397aa42cce971b30f0a83aeac18c3bd206b7",
+      "executable": false
+    },
     "src/pantry/processor-payouts/fees.ts": {
       "sha256": "2d2944a957bbeb15002a366fefc64d24dbe06fb6ec9e7d0490a99a5d3683802f",
       "executable": false
@@ -6181,7 +6185,7 @@
       "executable": false
     },
     "src/pantry/questions/recorded.ts": {
-      "sha256": "34616bae9d174a3da0f4cde78b7bd1667a3c55fa653b24ff20e76f30b67d1d60",
+      "sha256": "2e3f0d981973620327d9f6a34890b0ca0c9aa4eb1c1334590ad4c2bc7b144125",
       "executable": false
     },
     "src/pantry/questions/report-source.ts": {
@@ -6329,7 +6333,7 @@
       "executable": false
     },
     "src/pantry/recorded-payments.ts": {
-      "sha256": "46f40d67a5d8ad8606db302f4604fa806fcd572987bdcc3b8e71e754b1d2dd7e",
+      "sha256": "e0f3f19804a7d01161e85f63b20257a4b9eb4484f2ca7c30a1e64629025287d3",
       "executable": false
     },
     "src/pantry/records.ts": {
@@ -8557,7 +8561,7 @@
       "executable": false
     },
     "tests/api/two-tools-month.mjs": {
-      "sha256": "31a5dd1aae07daa488065f12f3824ee6649a513fbb9d0a85f49d434fda6a69d8",
+      "sha256": "5a383d866902e5924a43e7ef7b504681d15cc7f9f561949e2287d1456ce8ef8f",
       "executable": false
     },
     "tests/api/vat-quarter.mjs": {

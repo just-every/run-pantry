@@ -7,6 +7,7 @@ import { addDays, monthBounds, type Data } from './core'
 import { all } from './db'
 import { lineSuggestions } from './line-suggestions'
 import { clearingLedgers } from './processor-payouts/accounts'
+import { carriedByPayout } from './processor-payouts/carried'
 import { recordedEntries } from './questions/recorded'
 import { ruleMatches, rules } from './rules'
 import { requireEntity, savedZone } from './settings'
@@ -159,7 +160,7 @@ async function enteredOnly(db: D1Database, accounts: Data[], near: Data[], books
   return (await all(db, `SELECT l.id, e.id AS journal, e.entry_date AS date, l.credit_cents - l.debit_cents AS amount FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id JOIN pt_bank_accounts b ON b.account_id = l.account_id
     WHERE b.id IN (SELECT value FROM json_each(?)) AND l.credit_cents > l.debit_cents AND e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.source_kind <> 'opening' AND e.entry_date BETWEEN ? AND ?
       AND EXISTS (SELECT 1 FROM pt_statements s WHERE s.bank_account_id = b.id AND e.entry_date BETWEEN s.start_date AND s.end_date)
-      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) ORDER BY e.entry_date, e.number`, JSON.stringify(accounts.map(a => a.id)), from, to)).filter(p => !taken.has(p.id))
+      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) AND e.id NOT IN (${carriedByPayout}) ORDER BY e.entry_date, e.number`, JSON.stringify(accounts.map(a => a.id)), from, to)).filter(p => !taken.has(p.id))
 }
 
 const OWNER = /\b(OWNERS?|DRAWS?|DRAWINGS?|DISTRIBUTION|DIVIDENDS?|DIRECTORS? LOAN|SHAREHOLDER)\b/

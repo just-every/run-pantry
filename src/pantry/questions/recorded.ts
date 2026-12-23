@@ -6,6 +6,7 @@ import { addDays, type Data } from '../core'
 import { all, one } from '../db'
 import { bankDay } from '../cutover/opening-bank'
 import { checkPaymentCandidates } from '../checks/matching'
+import { carriedByPayout } from '../processor-payouts/carried'
 
 export type Entry = { id: string; date: string; memo: string }
 export type Recorded = {
@@ -37,7 +38,7 @@ async function candidates(db: D1Database, lines: Data[]): Promise<Map<string, Ca
     FROM pt_bank_lines x JOIN pt_bank_accounts b ON b.id = x.bank_account_id JOIN pt_journal_lines l ON l.account_id = b.account_id AND l.debit_cents - l.credit_cents = x.amount_cents
     JOIN pt_journal_entries e ON e.id = l.entry_id
     WHERE x.id IN (SELECT value FROM json_each(?)) AND e.status = 'posted' AND e.reversed_by_id IS NULL AND ${bankDay} BETWEEN date(x.posted_date, '-10 days') AND date(x.posted_date, '+10 days')
-      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) ORDER BY distance, e.number`, JSON.stringify(lines.map(l => l.id))))
+      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) AND e.id NOT IN (${carriedByPayout}) ORDER BY distance, e.number`, JSON.stringify(lines.map(l => l.id))))
     add(r.line_id, { id: r.id, date: r.date, memo: r.memo, distance: r.distance, reversal: !!r.reversal })
   return out
 }
