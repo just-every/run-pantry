@@ -90,6 +90,17 @@ export async function moveInOtherBooks(t) {
   const april = (await read('balances.inspect', { asOf: '2027-04-07' })).accounts
   assert.deepEqual(['1000', '1200', '6200'].map(code => april.find(a => a.code === code)?.balance), [714979, 40000, 1416])
 
+  // Next week's download starts on the first of the month again. Both weeks are reconciled, and the first stays proved.
+  await write('reconciliation.complete', { statementId })
+  const week2 = await write('statement.import', { bankAccountId: checking.id, fileName: 'april-2.csv', confirmLast4: '4821', start: '2027-04-01', end: '2027-04-14', opening: '6683.95', closing: '6839.79', content: 'Date,Description,Amount\n04/05/2027,WAVE PAYMENTS,465.84\n04/09/2027,FOLDWELL ALBUMS,-310.00\n' })
+  assert.equal(week2.added, 1)
+  const bill = await h.db.prepare("SELECT id FROM pt_bills WHERE reference = 'FA-2291'").first()
+  await write('bill.payment.record', { billId: bill.id, bankAccountId: checking.id, date: '2027-04-09', amount: '310.00', reference: 'FA-2291' })
+  await write('match.record', { statementId: week2.id })
+  await write('reconciliation.complete', { statementId: week2.id })
+  const proofs = (await h.db.prepare('SELECT r.closing_cents AS closing, COUNT(m.id) AS matches FROM pt_reconciliations r JOIN pt_matches m ON m.reconciliation_id = r.id GROUP BY r.id ORDER BY r.end_date').all()).results
+  assert.deepEqual(proofs.map(p => [p.closing, p.matches]), [[714979, 1], [683979, 1]])
+
   // Money a customer paid too much is theirs, and goes against their next invoice.
   const [credit] = arrived.credits
   assert.deepEqual([credit.party, credit.number, credit.remaining], ['Sitter 9', '1118', 5000])
