@@ -20,6 +20,7 @@ export function Portability({ initialYear = new Date().getFullYear()-1, endpoint
       <Field label="Destination accounting system" name="destination" value={destination} options={[{value:'qbo',label:'QuickBooks Online'},{value:'xero',label:'Xero'}]} onChange={(e:any)=>{setDestination(e.target.value);setPreview(null)}}/>
       <Field label="Fiscal year ending in" name="year" type="number" value={year} required onChange={(e:any)=>{setYear(e.target.value);setPreview(null)}}/>
       <p className="hint">Every operating month in the selected fiscal year must be locked. Exporting does not send records to the destination.</p>
+      <p className="hint">Before the year is closed, or for any other product, <a href="https://run-pantry.com/docs/backup#take-your-records-to-another-product" target="_blank" rel="noreferrer">take your records as plain files</a> at any day.</p>
       <button className="btn btn-primary" type="submit" disabled={busy}>{busy?'Preparing export…':'Review destination export'}</button>
       {error&&<p role="alert">{error}</p>}
     </form></Card>
