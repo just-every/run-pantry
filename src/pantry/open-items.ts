@@ -2,7 +2,7 @@
 // each invoice or bill, and the money received, paid or credited but not yet
 // applied. Ageing sums these rows; its drill-through lists them.
 import { all } from './db'
-import { allocationPeriods } from './allocation-dates'
+import { allocationPeriods, cutover } from './allocation-dates'
 import type { Data } from './core'
 
 type Kind = 'receivable' | 'payable'
@@ -20,6 +20,14 @@ export function ageingDueDate(item: Data, opening: number) {
   return bookDay(item.doc_date) && bookDay(item.due_date) && item.due_date >= item.doc_date
     && !(opening && item.due_date === item.doc_date) ? item.due_date : null
 }
+
+/** Documents that came with a move. The opening entry holds them as one amount
+ * with no contact, so a balance per contact has to add them itself. */
+export const movedInDocuments = (db: D1Database, kind: Kind, asOf: string) => all(db, kind === 'receivable'
+  ? `SELECT i.id, i.number AS ref, i.issue_date AS doc_date, i.due_date, c.id AS contact_id, c.name AS contact, CASE i.kind WHEN 'credit' THEN -i.total_cents ELSE i.total_cents END AS open
+    FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id WHERE i.opening = 1 AND i.status = 'issued' AND ${cutover} <= ? ORDER BY i.issue_date, i.number, i.id`
+  : `SELECT b.id, b.reference AS ref, b.bill_date AS doc_date, b.due_date, c.id AS contact_id, c.name AS contact, b.total_cents AS open
+    FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE b.opening = 1 AND b.status <> 'void' AND ${cutover} <= ? ORDER BY b.bill_date, b.reference, b.id`, asOf)
 
 /** Keep a later-voided bill open on historical dates before its reversal. */
 export const billOpenAt = `(b.status = 'posted' OR (b.opening = 1 AND b.status <> 'void') OR

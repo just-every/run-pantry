@@ -2,6 +2,7 @@ import type { DimensionScope } from '../dimensions/scope'
 import { type Data } from '../core'
 import { all } from '../db'
 import { ageing } from '../reports'
+import { movedInDocuments } from '../open-items'
 import type { LibraryReport } from './types'
 import { homeCurrency } from '../../money'
 
@@ -14,9 +15,14 @@ export async function openItems(db: D1Database, kind: string, from: string, to: 
     // Control lines carry the contact, including unapplied payments and credits.
     const rows = await all(db, `SELECT c.id, c.name, SUM(l.debit_cents-l.credit_cents) AS net
       FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id=l.entry_id JOIN pt_accounts a ON a.id=l.account_id
-      JOIN pt_contacts c ON c.id=l.contact_id WHERE e.status='posted' AND e.entry_date <= ? AND a.subtype=? ${dimension?`AND l.${dimension.kind}_name=?`:''} GROUP BY c.id HAVING net <> 0 ORDER BY c.name`, to, receivable ? 'receivable' : 'payable',...(dimension?[dimension.value]:[]))
+      JOIN pt_contacts c ON c.id=l.contact_id WHERE e.status='posted' AND e.entry_date <= ? AND a.subtype=? ${dimension?`AND l.${dimension.kind}_name=?`:''} GROUP BY c.id ORDER BY c.name`, to, receivable ? 'receivable' : 'payable',...(dimension?[dimension.value]:[]))
+    const balances = new Map(rows.map(r => [r.id, { name: r.name, amount: (receivable ? 1 : -1) * Number(r.net) }]))
+    for (const d of dimension?.value ? [] : await movedInDocuments(db, receivable ? 'receivable' : 'payable', to)) {
+      const balance = balances.get(d.contact_id) ?? { name: d.contact, amount: 0 }
+      balance.amount += d.open; balances.set(d.contact_id, balance)
+    }
     return { note: 'Balances as of the end date include all earlier activity and unapplied payments and credits. The start date does not discard opening balances.',
-      columns: [receivable ? 'Customer' : 'Vendor', 'Balance'], moneyColumns: [1], rows: rows.map(r => ({ id: r.id, cells: [r.name, (receivable ? 1 : -1) * Number(r.net)] })),
+      columns: [receivable ? 'Customer' : 'Vendor', 'Balance'], moneyColumns: [1], rows: [...balances].filter(([, b]) => b.amount).sort(([, a], [, b]) => a.name < b.name ? -1 : 1).map(([id, b]) => ({ id, cells: [b.name, b.amount] })),
       totals: [{ label: 'Control account balance', amount: report.control?.balance ?? 0 }] }
   }
   const total = items.reduce((n, i) => n + i.open, 0)

@@ -5,7 +5,7 @@ import { assertOpen, guard, one, periodOpen, type Sql } from './db'
 
 type Target = 'invoice' | 'bill'
 
-const cutover = `(SELECT c.cutover_date FROM pt_cutovers c
+export const cutover = `(SELECT c.cutover_date FROM pt_cutovers c
   JOIN pt_journal_entries j ON j.id=c.opening_entry_id
   WHERE c.status='accepted' AND j.status='posted' AND j.source_kind='opening'
     AND j.source_id=c.id AND j.entry_date=c.cutover_date)`
