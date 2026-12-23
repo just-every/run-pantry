@@ -36,7 +36,8 @@ async function settledBy(db: D1Database, qn: Question): Promise<string> {
     const waiver = qn.subject_kind === 'journal' ? await one(db, 'SELECT waived_by FROM pt_receipt_waivers WHERE entry_id = ?', qn.subject_id) : null
     if (waiver) return `${waiver.waived_by} recorded that no receipt is needed.`
     if (qn.subject_kind === 'journal') {
-      const entry = await one(db, 'SELECT status, reversed_by_id, reverses_id FROM pt_journal_entries WHERE id = ?', qn.subject_id)
+      const entry = await one(db, 'SELECT status, source_kind, reversed_by_id, reverses_id FROM pt_journal_entries WHERE id = ?', qn.subject_id)
+      if (entry?.source_kind === 'opening') return 'These are opening balances, not a purchase. They need no receipt.'
       if (!entry || entry.status !== 'posted' || entry.reversed_by_id || entry.reverses_id) return 'The original expense is no longer posted on its own.'
       return await one(db, `SELECT 1 WHERE ${journalReceiptOutstanding('?')}`, qn.subject_id)
         ? 'The expense is outside the current receipt check.' : 'The receipt is now attached to the entry or its record.'
