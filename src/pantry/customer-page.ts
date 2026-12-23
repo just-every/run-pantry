@@ -119,7 +119,7 @@ customer.get('/i/:token', async c => {
     <div class="facts">${doc.facts.map(([k, v]) => `<div><span>${escape(k)}</span><strong>${escape(v)}</strong></div>`).join('')}</div>
     <table><thead><tr><th>Description</th><th class="fig">Quantity</th><th class="fig">Amount</th></tr></thead><tbody>${doc.lines.map((l: Data) => `<tr><td>${escape(l.description)}</td><td class="fig">${escape(l.quantity)}</td><td class="fig">${escape(l.amount)}</td></tr>`).join('')}</tbody></table>
     <div class="totals">${doc.totals.map(([k, v]) => `<span${k === 'Amount due' ? ' class="due"' : ''}>${escape(k)}</span><strong${k === 'Amount due' ? ' class="due"' : ''}>${escape(v)}</strong>`).join('')}</div>
-    ${doc.notes.map(n => `<p>${escape(n)}</p>`).join('')}<p class="note">Current balance: ${escape(moneyText(inv.open_cents))}. The issued document is retained as originally issued.</p>${offerNote}${pay}
+    ${doc.notes.map(n => `<p>${escape(n)}</p>`).join('')}<p class="note">Current balance: ${escape(moneyText(inv.open_cents))}. ${inv.opening ? 'It was brought over from earlier records. The invoice you first received has the details.' : 'The issued document is retained as originally issued.'}</p>${offerNote}${pay}
     ${history.length ? `<h2>Payments</h2><ul class="history">${history.map(h => `<li>${escape(longDay(h.payment_date))}: ${escape(moneyText(h.amount_cents))} · ${escape(h.memo || 'Payment received')}</li>`).join('')}</ul>` : ''}
     <iframe title="Issued invoice PDF" src="/i/${escape(token)}/invoice.pdf" class="invoice-pdf"></iframe><p class="note"><a href="/i/${escape(token)}/invoice.pdf">Download the invoice (PDF)</a></p>`
   return page(200, `${doc.title} · ${doc.business}`, body, doc.accentColor)
