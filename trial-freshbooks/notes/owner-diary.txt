@@ -1,0 +1,275 @@
+# Diary, Maren Achterberg
+
+## Friday 1 January 2027
+
+**Saw**
+- One mail from Bookkeeper (001): something to do in FreshBooks, seven questions, a list of hours, a job in Pantry.
+- Today: "Nothing waits for you."
+- Pantry: almost empty. "Money in this month CA$0.00", "Money out CA$0.00", "Books up to date through: Not yet", setup 1 of 5 complete. No questions, no notifications, no invoices.
+
+**Pressed**
+- Sales, Invoice templates: next invoice number from 1 to 1091, then "Save invoice defaults". It now says "Next automatic number: INV-1091".
+- Opened "Edit invoice template", did not understand which box was for what, pressed "Cancel template edit". Nothing changed there.
+- Nothing approved, no yes and no no.
+
+**Answered**
+- One mail to Bookkeeper with all seven questions, as far as I know the answers.
+- I said I don't know: where the pounds went, hours from before December, whether Tobias's 5 hours and the 64.00 Mailworks were charged, automatic card charges, the "Retainer" projects of Otter Creek and Pemberton, why Kestrel was overdue.
+- I promised to ask Aline for the exchange rates and send on what she gives me.
+
+**Did not understand**
+- Where the GST/HST number goes on the invoice template, and "Remit to" against "Payment instructions". Asked.
+- Bookkeeper says "Pantry does not keep time", but Pantry has a Time page. Asked.
+- The empty request 80d7e8e4: it is not on my Today.
+- Pantry says my fiscal year starts in April. I don't know where that came from. I saw it only in passing and did not ask yet.
+
+**Told about money, word for word**
+- "The chequing account holds 10,570.00 dollars more than FreshBooks says. I think that is the same money" (as the 5,500.00 pounds: "3,500.00 in October and 2,000.00 since").
+- "HOURS I PLAN TO BILL, 60 in all, before tax": Harrow Coffee 8.25 h 990.00 CAD "plus the 480.00 photo licence at cost"; Cedar & Pine 12.5 h 1,500.00 CAD; Northgate Museum 10 h 1,350.00 CAD; Lumen Yoga 6 h 660.00 CAD; Maple Row 6 h 720.00 CAD "on top of the 6,400.00 packaging job"; Blue Heron 9.5 h 1,045.00 USD; Thistle & Thorn 7.75 h 658.75 GBP.
+- Left out: my "1.5 hours for Cedar & Pine on 23 December, because they are marked non-billable".
+- Not visible on an invoice: Tobias's 5 hours for Juniper Dental (600.00) and "the 64.00 Mailworks posting for Northgate Museum".
+
+**What I believe tonight**
+- "Nothing is in the books yet except our company details." No invoice has gone out this year, not from FreshBooks and not from Pantry. The December hours are listed but not billed.
+
+## Saturday 2 January 2027, morning
+
+**Saw**
+- Aline's sheet: a trial balance in Canadian dollars, 31 December 2026.
+- No new mail from Bookkeeper, no answer yet to yesterday's questions. Today: "Nothing waits for you." Pantry looks the same as yesterday, still CA$0.00 and setup 1 of 5.
+
+**Pressed**
+- Nothing.
+
+**Sent**
+- Aline's sheet to Bookkeeper, with a few lines of my own.
+
+**Did not understand**
+- Most of the sheet itself, I am not a bookkeeper. I passed it on without checking it.
+- Aline says the pounds came in as 9,930.00, Bookkeeper wrote 10,570.00 too much in chequing. I don't know why they differ. I told Bookkeeper so.
+
+**Told about money, word for word (Aline's sheet)**
+- "USD at 1.3700 and GBP at 1.8200, Bank of Canada style closing rates used by Ledgerwood CPA."
+- "GBP cash of 5,500.00 cleared: it landed in chequing as 9,930.00. Difference to Exchange differences."
+- Chequing 47,572.37, US dollar account 13,494.50 (in Canadian dollars), customers owe us 48,703.39, Visa 2,318.46, GST/HST payable 6,418.22. Total both sides 219,361.35.
+
+**What I believe this morning**
+- The pounds are not lost, they are in chequing. Still nothing in the books in Pantry, and nothing invoiced this year.
+
+## Saturday 2 January 2027, evening
+
+**Saw**
+- One mail from Bookkeeper (002): the 640.00, Kestrel and Blue Heron, the autumn invoices, two invoices to open, older hours, and answers to my two questions.
+- Today: "Nothing waits for you." Pantry overview still CA$0.00, setup 1 of 5.
+
+**Pressed**
+- Sales, Invoice templates, "Save invoice template": address "Larkspur Lane Design Inc., Ottawa, Ontario" and in the footer "GST/HST No. 81234 5678 RT0001". Looked again afterwards, it is saved.
+- Left empty: "Remit to" and "Payment instructions". Street and postal code are missing too.
+
+**Answered**
+- The 640.00 is cheque 118 to Volunteer Print, 29 December, not cashed.
+- The autumn months on Bookkeeper's list were all sent and paid. No unbilled hours or costs from before December.
+- FB-1077 prints December 20. FB-1074 has one line, "Design work", and the 64.00 was in that price.
+- Not sure: whether Kestrel (5th) and Blue Heron (10th) are really off in FreshBooks, and automatic card charges. Said so.
+- Don't know: Tobias's 5 hours for Juniper, when the four repeating ones started.
+
+**Did not understand, or had wrong**
+- I had said 30 days for everybody. FB-1077 was not 30 days. I don't know why.
+- "Waiting hours join that customer's next invoice": does that happen by itself, and can it charge twice? Asked.
+- Only I am in the list of persons on the Time page. Asked.
+- Why Pantry says the fiscal year starts in April. Asked now.
+
+**Told about money, word for word**
+- "With her rates my figures now match her sheet to the cent. One check still fails, so I have loaded nothing yet: 640.00 in the chequing account."
+- "On 31 December the bank had 48,212.37 in chequing. Aline's sheet has 47,572.37."
+- "The pounds are settled: 9,930.00 is right, and my 10,570.00 was a wrong guess. It was too high by exactly this 640.00."
+
+**What I believe tonight**
+- The bank and Aline's sheet agree once the cheque is counted. The books are still not loaded. Next I should be asked to sign them off, then come the January retainers and the December hours. Nothing has been invoiced this year as far as I know.
+
+**Still to do, me**
+- Look at Kestrel in FreshBooks before the 5th, and Blue Heron before the 10th.
+- Street, postal code and how to pay on the invoice template.
+
+## Sunday 3 January 2027, morning
+
+**Saw**
+- No new mail. Today: "Nothing waits for you."
+- FreshBooks, the list of recurring invoices: the three retainers and Blue Heron are paused. I did not see Kestrel and closed the page.
+
+**Pressed**
+- Sales, Invoice templates, "Save invoice template": full address and payment instructions (e-transfer to pay@larkspur.example.com in Canada, wire to Harbour Bank account 7702, US dollars, from abroad). Looked again, it is saved. "Remit to" left empty on purpose.
+
+**Sent**
+- One mail to Bookkeeper: template finished, and what I saw in FreshBooks. Kestrel is not confirmed.
+
+**Did not understand**
+- Whether Kestrel is off. I only think so.
+- Our customers in England pay in pounds, and the only account on the invoice is the US dollar one. I don't know if that is a problem.
+
+**Told about money**
+- Nothing new.
+
+**What I believe this morning**
+- Same as last night: the books are not loaded yet, nothing invoiced this year as far as I know. The template is ready.
+
+**Still to do, me**
+- Kestrel in FreshBooks, before the 5th.
+
+## Sunday 3 January 2027, evening
+
+**Saw**
+- One mail from Bookkeeper (003): the cheque explains the 640.00, please say yes to loading, four questions, Kestrel.
+- Today: one request, "Stage the reviewed move", 217,366.35 on each side, 22 open invoices, 7 unpaid bills, 2 customers with reminders off. "Nothing is posted until a person signs off."
+- FreshBooks, recurring list: the three retainers and Blue Heron paused. No line called Kestrel, but one line "Website care". Nothing about charging a card.
+
+**Pressed**
+- "Approve" on that request. It said the same figure as the mail, and the 2 customers fit Dorset Row and Quillfeather. After that Today was empty.
+- "Save invoice template" with the full accounts: 100-7702 for US dollars, 100-4410 for pounds. Looked again, it is saved.
+
+**Answered**
+- Tax rates are the ones my invoices had. Birch & Barley's 300.00 stays for their next job. Aline by phone: year starts 1 April, credits inside receivables are fine.
+- Kestrel: not settled. I told Bookkeeper about the "Website care" line and asked it to wait with that invoice.
+
+**Did not understand**
+- "Stage" and "minor units" on the request. I took it as "load, but not final", because it says nothing is posted until sign-off.
+- Whether "Website care" is Kestrel's, and whether it is on.
+
+**Told about money, word for word**
+- "It says 217,366.35 dollars. That is only the total of both sides of the trial balance; no money moves and nothing goes to a customer."
+- "Pantry keeps the 1,995.00 of customer credits (Juniper 1,695.00, Birch & Barley 300.00) inside receivables, not in Client Credit. So receivables show 46,708.39, not 48,703.39."
+- Tax: "Ontario HST 13%, Nova Scotia HST 14%, Alberta and British Columbia GST 5%, United States and United Kingdom 0%." Harrow licence "480.00 plus HST".
+- "Tobias's 5 hours for Juniper are within the 12 hours a month that Juniper's fee covers", so not charged. "So 60 hours are left to bill."
+
+**What I believe tonight**
+- The books are allowed to load, but they are not final until I sign them off. Pantry still shows CA$0.00. Customers owe us 46,708.39 after credits. Nothing invoiced this year as far as I know, and 60 hours are waiting to be billed.
+
+**Still to do, me**
+- Open "Website care" in FreshBooks before the 5th.
+- Sign off the balances when Bookkeeper asks.
+
+## Monday 4 January 2027, evening
+
+**Saw**
+- One mail from Bookkeeper (004): the books are loaded, please pause "Website care", please sign off, a list of what it will bill, a question for Aline, bank files on Friday.
+- Today: "Nothing waits for you."
+- Pantry, Tools, Move in: "Waiting for sign-off", with every balance.
+
+**Pressed**
+- "Accountant sign-off". Compared the list with Aline's sheet first: all the same, except the 1,995.00 of credits that now sits inside receivables. It says "Signed off by Maren Achterberg on Jan 4, 2027. Corrections now go through reversing or adjusting entries; the import can no longer be undone."
+
+**Did not do**
+- "Website care" in FreshBooks. Customers all day. Told Bookkeeper it is not paused.
+
+**Answered**
+- The list of seven invoices is fine. Aline: the bank's rate of the day of the invoice. I send the bank's daily rates and the three bank files on Friday.
+
+**Did not understand**
+- The rest of the Move in page: "Without the General Ledger", "Profit Unknown", the archive and import boxes. I left them alone.
+
+**Told about money, word for word**
+- Chequing 47,572.37 "(bank 48,212.37 less cheque 118, 640.00)"; US dollar account 13,494.50 "(9,850.00 US dollars at 1.37)"; Visa, owed 2,318.46; customers owe 48,703.39 "on 22 invoices, less credits 1,995.00 = 46,708.39"; we owe suppliers 4,175.13 "on 7 bills"; GST/HST owed 6,418.22; both sides 217,366.35.
+- To be billed, with tax: Fennel & Co 1,017.00; Juniper Dental 1,695.00 "already paid ahead, so nothing left to pay"; Harrow Coffee 1,661.10; Cedar & Pine 1,695.00; Northgate 1,417.50; Lumen Yoga 752.40; Maple Row 813.60.
+- Waiting for a rate: Osprey USD 2,000.00, Blue Heron USD 1,045.00, Thistle & Thorn GBP 658.75.
+
+**What I believe tonight**
+- The opening balances are final and right. No invoice has been made in Pantry yet that I know of; the seven Canadian ones come next. Juniper is not asked to pay twice.
+- FreshBooks may still send one invoice tomorrow, "Website care".
+
+**Still to do, me**
+- FIRST THING TOMORROW: "Website care" in FreshBooks.
+- Friday the 8th: three bank files and the bank's daily rates to Bookkeeper.
+
+## Tuesday 5 January 2027, evening
+
+**Saw**
+- Mail from Bookkeeper (005): six invoices wait for my yes, Juniper to send myself, reminders to 8 days.
+- Mail from FreshBooks (006): FB-1093 was sent to Kestrel Legal today.
+- FreshBooks: "Website care" was Kestrel's and still on. Paused it now. Blue Heron's was paused already.
+- Today: six requests to mail an invoice. At first it said "Nothing waits for you", and my first yeses did not take. That was this computer, and it was put right. I checked that nothing had gone out before I pressed again.
+- Pantry: 28 invoices open. The overview says "Overdue receivables CA$14,924.80 · 9 invoices".
+
+**Pressed**
+- Settings, Invoices and reminders: reminder days from "-3, 0, 7" to 8, "Save reminders".
+- Looked at the preview of INV-1094 (Cedar & Pine) first: address, how to pay and GST/HST number are right.
+- "Yes to this one only", five times: INV-1091 Fennel, INV-1094 Cedar & Pine, INV-1095 Northgate, INV-1096 Lumen Yoga, INV-1097 Maple Row. Each is listed once under Deliveries, "Accepted by the mail provider".
+- Not pressed: Harrow Coffee, INV-1093. Not "Yes, to this and later ones" either.
+
+**Did not understand**
+- Who reads accounts@harrowcoffee.example.com, and how Benoit gets his copy. Asked.
+- What FB-1091 and FB-1092 are. Last I knew was FB-1090. Told Bookkeeper.
+
+**Told about money, word for word**
+- Mailed today: Fennel 1,017.00, Cedar & Pine 1,695.00, Northgate 1,417.50, Lumen Yoga 752.40, Maple Row 813.60. Waiting: Harrow 1,661.10.
+- Juniper: "INV-1092, 1,695.00, is paid by the money they sent on 22 December".
+- FreshBooks: "Website care, January 350.00 CAD, HST 13% 45.50, Total 395.50 CAD, Date January 5, 2027, Due January 20, 2027".
+
+**What I believe tonight**
+- Five invoices are out, together 5,695.50. Harrow's is made but not sent. Juniper has paid. Kestrel was billed once for January, by FreshBooks, and that one is not in Pantry yet.
+- Osprey, Blue Heron and Thistle & Thorn come on Friday.
+
+**Still to do, me**
+- Juniper's PDF, from my own mail.
+- Harrow, when Bookkeeper has answered.
+- Friday the 8th: three bank files and the bank's daily rates.
+
+## Friday 8 January 2027, morning
+
+**Saw**
+- No new mail, nothing back about Harrow yet. Today: only the Harrow request.
+
+**Pressed**
+- Nothing. Harrow still waits: it would go to Dale only, and Benoit wants a copy.
+
+**Sent**
+- One mail to Bookkeeper with four files: chequing, US dollar account, Visa, and Harbour Bank's daily rates.
+- Told it: accounts@ is Dale's, Benoit is benoit@harrowcoffee.example.com; FB-1091 and FB-1092 were drafts I deleted in December, nobody got them.
+- Asked for a mail every Friday: what do we have, who owes us in which currency, what is not billed yet.
+
+**Did not understand**
+- Fennel & Co paid 1,017.00 today. They owe that for December and for January, I don't know which one it is. That is for Bookkeeper.
+
+**About money, from the bank files**
+- Chequing 55,530.52 today. US dollar account 11,835.00 US dollars. Visa owed 2,318.46 (last line is 28 December).
+- Came in: Cedar & Pine 4,802.50, Harrow 1,356.00, Northgate 3,150.00, Fennel 1,017.00, Osprey "2000.00 LESS FEE 15.00" = 1,985.00 US dollars. Cheque 118 was cashed on 2 January.
+- Rates today: 1.3810 US dollars, 1.8245 pounds.
+
+**What I believe this morning**
+- People are paying. Harrow's new invoice, 1,661.10, is still not sent. Osprey, Blue Heron and Thistle & Thorn should be billed today, now that Bookkeeper has the rates.
+
+## Friday 8 January 2027, evening
+
+**Saw**
+- Two mails from Bookkeeper: my Friday answers (007), and what it needs from me (008).
+- Today: six requests. Harrow, two bank files to close, and invoices for Osprey, Blue Heron and Thistle & Thorn.
+- The PDF preview of INV-1098 for Osprey: "Amount due CA$2,762.00", while the mail with it says $2,000.00. It also prints a note about the rate list "sent by Maren".
+
+**Pressed**
+- "Decline" on the old Harrow request, as Bookkeeper asked.
+- INV-1093, "Send invoice", to accounts@ and benoit@harrowcoffee.example.com. Deliveries shows it once for each.
+- Harrow's customer page: added Benoit and Dale as contact people for billing, "Save". While typing I overwrote their billing address by mistake and put it back before saving.
+- "Approve" on chequing 55,530.52 and on US dollars 16,243.73. Both now say Reconciled.
+- Not pressed: the three invoices for abroad. Not pressed: "Exclude selected line" on the Visa. I ticked the two wrong lines to look, and cleared the ticks.
+
+**Sent**
+- One mail to Bookkeeper: the PDF problem, Harrow and the bank files done, the Visa left alone, Fennel's payment was for December, Maple Row's packaging not finished, and what I don't know about the reminders and the rent.
+
+**Did not understand**
+- Why the PDFs for abroad are in Canadian dollars. Asked.
+- The Visa file. I found no way to remove it, and could open only the right one of the two. There is "Exclude as: Duplicate" for a single line, but I don't know if that is enough or if it can be undone. Asked.
+- Whether FreshBooks mailed the six old invoices on their dates, and whether Juno sends invoices for the rent. I don't know.
+
+**Told about money, word for word**
+- We have: "Chequing 55,530.52 CAD", "US dollar account 11,835.00 USD", "Visa, owed 2,318.46 CAD". "Unpaid supplier bills come to 3,738.98 CAD and 240.00 USD. The first is Paperhouse, 565.00 CAD, due on Sunday the 10th."
+- Owed to us: "Canadian dollars: 18,965.45", "US dollars: 14,310.50", "Pounds: 5,598.75".
+- "Overdue in all: 3,164.00 CAD, 940.00 USD and 2,200.00 GBP."
+- Not billed: Maple Row "6,400.00 CAD + 832.00 HST", Blue Heron hosting "95.00 USD", and hours since 1 January.
+- Kestrel "will pay it with December's FB-1077 at the end of January, 791.00 together".
+
+**What I believe tonight**
+- I know what we have and who owes us, for the first time in one mail. All December work for Canadian customers is billed and sent. The three for abroad are made but not sent. January can't be closed until the Visa is put right and the rent has a paper.
+
+**Still to do, me**
+- Paperhouse, 565.00, is due on Sunday.
+- The three invoices for abroad, when Bookkeeper has answered.
+- Next Friday: three bank files and the rates, 9 to 15 January.

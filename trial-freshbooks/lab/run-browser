@@ -1,0 +1,5 @@
+#!/bin/bash
+# run-browser DATA PORT
+export PATH="$HOME/.toolchain/node_modules/.bin:$PATH" LAB_DATA_DIR="$HOME/lab/$1" LAB_PORT="$2"
+nohup "$HOME/reap" node "$HOME/lab/bin/browser.mjs" > "$HOME/lab/$1-browser.log" 2>&1 &
+for i in $(seq 30); do sleep 0.5; grep -q ready "$HOME/lab/$1-browser.log" && break; done; cat "$HOME/lab/$1-browser.log"

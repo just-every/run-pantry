@@ -1,0 +1,108 @@
+# Notes, Bookkeeper, Larkspur Lane Design
+
+## Standing facts
+- Books CAD, year from 1 April, GST/HST on invoice date. Last day in FreshBooks 31 Dec 2026. Pantry starts 1 Jan 2027.
+- Pantry: write calls need idempotency_key. `pantry business` WITHOUT arguments files an empty request: never run it bare.
+- Import is built by work/build.py CONFIG OUT, then pantry.move_in.preview / stage with the OUT file. work/test-config.json has MADE-UP rates: never stage it.
+- After sign-off: tax codes HST 13% (ON), HST 14% (NS), GST 5% (AB, BC), zero-rated (US, UK), as in FreshBooks.
+- Juniper prepaid 1,695.00 for January retainer: apply to its January invoice. Birch & Barley credit 300.00 (CN-031): apply to FB-1069 or as Maren says.
+- Retainers monthly, next 2027-01-01: Juniper 1,500 CAD+HST 12 h; Osprey 2,000 USD 14 h; Fennel 900 CAD+HST 7 h.
+- Estimates open: EST-0214 Maple Row accepted 6,400+HST not invoiced; EST-0215 Skylark 1,900 USD sent.
+- Unbilled Dec hours, 60 h: Harrow 8.25/990 CAD (+480 Stockframe), Cedar & Pine 12.5/1,500, Northgate 10/1,350, Lumen 6/660, Maple Row 6/720, Blue Heron 9.5/1,045 USD, Thistle 7.75/658.75 GBP. NOT billed yet.
+
+## 2027-01-01
+- Recorded the company in Pantry (entity other, tax method accrual, books start 2026-12-31, Toronto time).
+- Dry run with test rates: ready, all checks ok. Nothing staged.
+- Decided: 45 active customers once each. Left out archived Blue Heron, Cedar & Pine (old), Hinton; Harrow goes under its primary contact accounts@.
+- Decided: client credits 1,995.00 taken out of the liability and out of receivables (Pantry keeps credits with receivables). Tell Aline.
+- FB-1070 open 2,200 GBP: worked out as GBP receivables 4,940 less FB-1089 and FB-1090.
+- Card: statement 20 Dec 1,904.12 owed plus Adobe 312.00 and Staples 102.34 not on it yet = 2,318.46, agrees.
+- Assumed, to be confirmed: GBP 5,500 "Cash" = 10,570.00 CAD already in chequing (48,212.37 bank less 37,642.37 books). Terms 30 days; Kestrel unknown (15 is a placeholder).
+- Marlow FB-1068: FreshBooks says paid 28 Nov, bank says 4 Dec. No effect on 31 Dec.
+- Trial balance has Client purchases 480.00, but Stockframe 480 + Mailworks 64 were entered: ask when closing.
+- Slip: filed an empty Business request 80d7e8e4 by mistake; told Maren.
+- Mailed Maren all questions (work/mail-2027-01-01-maren.txt). Waiting for: FreshBooks switched off and whether 1 Jan retainers went out, rates, the pounds, terms, no-reminder names, older hours, Juniper 5 h and Mailworks 64, yes to the hours list.
+- Next: fill a real config, build, preview, stage, continue, inspect, ask Maren to sign off at /app/move-in. Then retainers, hours, bank files.
+
+## 2027-01-02
+- Maren: retainers of 1 Jan stopped, none went out; reminders off since 31 Dec; other recurring "I think" off. Next number is INV-1091. GST/HST No. 81234 5678 RT0001. No reminders ever: Dorset Row Homes, Quillfeather Books. Terms 30 days for all. Dec hours are on no invoice; Harrow licence neither. Maple Row packaging job: end of January, separate.
+- Repeating, to go on: Juniper 1,500+HST 1st; Osprey 2,000 USD 1st; Fennel 900+HST 1st; Kestrel 350+HST 5th; Blue Heron Outfitters 95 USD hosting 10th.
+- Rule from Maren: charge nothing doubtful until sure it was not charged (Juniper 5 h, Mailworks 64.00).
+- Contact with Aline goes through Maren.
+- Aline: USD 1.3700, GBP 1.8200; GBP 5,500 landed in chequing as 9,930.00. work/config.json has these; work/args.json = import. My lists agree with her sheet on every line (credits 1,995.00 moved from Client Credit into receivables: tell her).
+- Preview NOT ready: chequing bank 48,212.37, books 47,572.37, 640.00 unexplained. Not staged; did not add a line to make it meet. If it is an uncleared payment: add to banks[0].outstanding as -640.00 with its date and name. If it is a deposit missing in the books: Aline must correct the sheet.
+- Kestrel FB-1077: 30 days gives 4 Jan, FreshBooks says overdue 31 Dec. Asked for the printed due date.
+- Q4 invoice numbers FB-1060..1090 complete; no invoice for Juniper Oct-Dec, Fennel Oct-Nov, Kestrel Oct, Blue Heron 95 USD Oct-Dec. Asked when each began.
+- Correction: Pantry HAS a Time page (menu). No tool or guide for it. Proposed: January hours go there, December hours never.
+- Next: 640.00, then preview, stage, continue, inspect, Maren signs off at /app/move-in. Nothing may be posted in Pantry before that.
+
+## 2027-01-03
+- 640.00 = cheque 118 Volunteer Print, 29 Dec, uncashed (in as an item to clear on chequing). FB-1077 due 2026-12-20; new invoices 30 days for all.
+- Preview ready, all checks ok. pantry.move_in.stage held for Maren: approval 45cc36c7-e1c0-4a0a-bab9-ebf862b96c98, expires 10 Jan, passed to her Today (need deb8982e). After her yes: repeat with the SAME file: pantry call pantry.move_in.stage @work/stage.json (key movein-stage-2027-01-03). Then continue (new key each) until completed, inspect, ask for sign-off at /app/move-in.
+- FreshBooks: Juniper, Osprey, Fennel, Blue Heron paused (Maren saw it). Kestrel NOT confirmed, next 5 Jan: no Kestrel invoice in Pantry until she confirms.
+- Do not bill: autumn retainers (sent and paid, says Maren), Northgate 64.00 (inside FB-1074), Juniper 5 h (inside Dec retainer, 12 h/month). No older hours or costs exist.
+- Invoice prints address, how to pay, footer (books.inspect says so). Hold invoices abroad: wire text has only last four digits 7702.
+- Time page: hours "join that customer's next invoice" by themselves. Nothing goes in there; Jan hours come as a note. When I issue the first invoices, compare the total with my lines.
+- Asked: tax rates ok, Birch credit 300 on FB-1069, Aline on 1 April year and credits in receivables.
+
+## 2027-01-04
+- Move loaded: import fb7cbf6a-4d9d-4c51-bf4b-f12d0194c65b, state completed, 155 of 155. Compared with Aline's sheet line by line: same, except 1,995.00 credits inside receivables (Aline agreed). Status waiting-for-sign-off. Asked Maren (Tools, Move in, Accountant sign-off).
+- Until sign-off: post nothing, no invoices, no recurring, so that the load can still be undone. (Check pantry.move_in.inspect "status".)
+- Tax codes made (rates confirmed by Maren): HST 13% 93e50a2f..., HST 14% 7627966c..., GST 5% 5da5b98f..., zero-rated export 0aa7f97d...
+- Aline by phone: year from 1 April yes; credits in receivables fine.
+- Birch & Barley 300.00 credit: NOT on FB-1069. Keep for their next job.
+- Invoices prepared, none issued: work/invoices.py DAY writes work/inv/*.json for pantry.invoice.issue; keys are fixed, never change them. IDs in work/customers.json. Foreign ones need work/rates.json; asked Aline (through Maren) which rate.
+- After sign-off, in this order: issue the 7 Canadian invoices (compare each total with my list: waiting Time hours could join), credit.apply PREPAID-2026-12-22 (sheet-invoice-fce78b9e9def117e8cea) 1,695.00 on Juniper's January invoice; decide with Maren how Juniper gets the paid invoice, since send refuses paid ones; then invoice.send.
+- pantry.recurring.record has NO currency: use it only for Juniper and Fennel from 1 Feb, and Kestrel once confirmed. Osprey 2,000 USD (1st) and Blue Heron 95 USD (10 Jan first) I issue by hand every month with a rate.
+- Kestrel: a FreshBooks line called "Website care" may be theirs, not paused, next 5 Jan. No Kestrel invoice in Pantry until Maren says what it did.
+- Wire text now full: USD 100-7702, GBP to chequing 100-4410, transit 04410, inst. 614. Maren to look at the first one as it prints.
+- Asked for bank files on Fri 8 Jan (chequing, USD from 1 Jan, Visa from 21 Dec). No reminders before they are matched.
+
+## 2027-01-05
+- Signed off by Maren on 4 Jan. Import can no longer be undone: corrections are entries.
+- Issued, all totals as on my list: INV-1091 Fennel retainer 1,017.00; INV-1092 Juniper retainer 1,695.00; INV-1093 Harrow 1,661.10 (8.25 h + licence 480); INV-1094 Cedar & Pine 1,695.00 (12.5 h); INV-1095 Northgate 1,417.50 (10 h); INV-1096 Lumen 752.40 (6 h); INV-1097 Maple Row 813.60 (6 h). So 42.75 of the 60 December hours are BILLED. Left: Blue Heron 9.5 h, Thistle 7.75 h.
+- Juniper prepayment 1,695.00 applied to INV-1092, open 0. Pantry refuses to mail it (nothing owed): Maren mails the PDF.
+- Mailing the other six: held, passed to Maren's Today, expire 4 Feb. After her yes collect each with work/send.py NAME ID (same keys); never send another way. IDs: 1091 8b1747b4-69f6-40a1-ace5-579df22b504d, 1093 e60eb78d-653c-4d27-ac26-9c7afced18d4, 1094 8b24e792-d6eb-4b58-904c-26f79b65bb52, 1095 86f82380-f3ac-44c3-ab4e-3ae99a97e812, 1096 2434e59f-13dd-4a9a-8866-6cd8a6739c5b, 1097 e1507258-6b33-4d1e-b23e-e73f34a82daa.
+- Repeating drafts from 1 Feb, 30 days: Juniper REC-0001, Fennel REC-0002. Maren approves each draft.
+- By hand: Osprey 2,000 USD and Blue Heron 95 USD each month. 
+- Aline: rate = Bank of Canada rate of the invoice day. Maren sends the list every Friday, first 8 Jan. Put into work/rates.json. Plan: Osprey Jan, Blue Heron 9.5 h, Thistle 7.75 h all dated 8 Jan (change the Osprey date in work/invoices.py from 1 Jan to 8 Jan); hosting 95 USD dated Mon 11 Jan.
+- Only pass Osprey/Blue Heron/Thistle to work/inv after that; do NOT rerun the seven with another day.
+- Kestrel: Maren had not paused "Website care"; it may have gone out today. Nothing in Pantry until she tells. If FreshBooks sent one, it must be entered in Pantry as a January sale the customer already has, not mailed.
+- Receivables agree with the ledger: open 56,059.99 less Birch credit 300.00 = 55,759.99.
+- Asked Maren to set reminder days to 8. Old FB invoices get no reminders yet; decide after the bank files of 8 Jan.
+
+## 2027-01-08
+Found in Pantry when I came back (I was interrupted), before writing anything:
+- Chequing 4410: file of 1-8 Jan loaded (statement 01ef8d60-06d7-461b-9a70-b58be7d65473), all 7 lines matched, 55,530.52, ready, NOT yet reconciled. Recorded: cheque 118; January rent Juno 2,260.00 as bill RENT-2027-01 (cc039efc-31fd-4025-b502-22614830cc43, no document) and paid; FB-1071 + FB-1078 (Cedar 4,802.50 in one deposit); FB-1075 Harrow 1,356.00; FB-1074 Northgate 3,150.00; FB-1079 Fennel 1,017.00; Bell BF-1220 107.35 paid.
+- Fennel: both FB-1079 (Dec) and INV-1091 (Jan) are 1,017.00. I put the money on the older one; the bank line does not name an invoice.
+- US dollar 7702: file loaded in CAD (statement a8f667f5-8378-4288-93d0-e8f0eb11df95): Osprey FB-1081 paid, 2,000.00 less 15.00 fee = 1,985.00 USD at 1.3850 = 2,749.23 CAD, exchange gain 30.00. Receipt recorded; its line NOT yet matched (line c6d3c004-b6d0-431a-85a4-980e7eb9916e, posting c896f1a0-f4d1-46b6-b1ef-00182848bb4c).
+- Visa 9034: loaded twice. Statement a689b225-15fa-4444-b7f7-9b78057f4c4b is the WRONG one (charges as money in), 64c47bba-a302-4302-8a37-f4498f1b5e93 the RIGHT one (checked by reading each bank line). Right lines matched to Adobe 312.00 and Staples 102.34. The two wrong lines (9b21fe89... +312.00, a829e33b... +102.34) are still there and stop both statements. Books say 2,318.46 owed, as the bank does.
+- Five invoices sent (1091, 1094, 1095, 1096, 1097); Harrow INV-1093 not. No foreign invoice issued yet; no FB-1093 in Pantry; rate list empty.
+- Mail of 5 and 8 Jan from Maren: rates are HARBOUR BANK's daily rates (not Bank of Canada). 8 Jan: USD 1.3810, GBP 1.8245. FB-1091/1092 were deleted drafts, nothing missing. Kestrel got FB-1093 on 5 Jan (350.00 + 45.50 = 395.50, due 20 Jan): Robin confirms and pays it with FB-1077 at the end of January. Reminder days are 8. Everything in FreshBooks is paused.
+- Harrow: Dale is accounts@, right. Benoit wants a copy: benoit@harrowcoffee.example.com.
+- EVERY FRIDAY: short mail to Maren: what do we have, who owes us and in which currency, what is not billed yet.
+Done after that:
+- Osprey line matched. Chequing and USD reconciliation both held for Maren, on her Today (needs 6dc4ee57, e12af19b), expire 15 JAN. After her yes: pantry call pantry.reconciliation.complete @work/rec-chq.json and @work/rec-usd.json (same keys).
+- Visa: only the two wrong lines are left; I have no tool to remove them, and I did not post or match anything to hide them. Asked Maren to look under Bank for a way to remove a689b225. If gone: complete 64c47bba. If not possible: ask Maren to ask Pantry; January can't be closed until then.
+- Card files: Pantry wants columns Date,Description,Debit,Credit,Balance with charges under Debit and what is owed NEGATIVE. Next Visa opening -2318.46 (start 9 Jan). USD files: convert to CAD in work/bank/, next opening 16243.73 CAD = 11,835.00 USD. Chequing next opening 55530.52, bank's file unchanged.
+- Issued at Harbour Bank's rate of 8 Jan (work/rates.json, change the date and rate each time): INV-1098 Osprey 2,000 USD (79379880-6531-4c17-a88c-432f8e8eb20b); INV-1099 Blue Heron 1,045 USD, 9.5 h (d1ec0646-5378-4bc7-a5b1-b5954cf93f4a); INV-1100 Thistle 658.75 GBP, 7.75 h (cabecc92-8c0e-466e-9c9e-256aadac0f51). ALL 60 December hours are now billed. Do not issue any file in work/inv again.
+- Their mailing from Pantry: held (f8dc210f, 3c8e06b9, 54206d86) but NOT WANTED any more, see late afternoon below.
+- Kestrel FB-1093 is in Pantry as INV-1101 (45c4833e-1cec-4d30-9896-b6a9714db58d, 395.50, 5 Jan, due 20 Jan, Design fees). NEVER send it; reminders stopped, which also blocks sending. Money end of January: 791.00 = FB-1077 + INV-1101. Kestrel's next website care: 5 February, 350 + HST, from Pantry: set up recurring from 5 Feb before then (tell Maren).
+- Harrow INV-1093: I cannot choose recipients. Asked Maren to say no to the old request and send it herself from the invoice to both addresses. Do NOT run send.py for INV-1093 again unless she says so.
+- work/invoices.py now takes names after the day and writes only those.
+- Friday mail sent (work/mail-2027-01-08-friday.txt): 55,530.52 CAD, 11,835.00 USD, Visa 2,318.46 owed; owed to us 18,965.45 CAD + 14,310.50 USD + 5,598.75 GBP (= 48,797.03 CAD in the books, agrees with the ledger; Birch credit 300.00 apart).
+- Not billed: Maple Row packaging 6,400 + 832 HST end of January; Blue Heron hosting 95 USD dated 11 Jan, make it on Fri 15 Jan with the rate of the 11th (income Design fees, zero-rated); hours since 1 January come with Maren's note at the end of January; Skylark 1,900 USD not accepted.
+- Second mail (work/mail-2027-01-08-maren.txt) asks: Harrow, the three yeses, the two bank yeses, the wrong Visa file, whether Fennel's money was for FB-1079, reminders for FB-1069, 1076, 1080, 1082, 1083, 1085 (pantry.invoice.delivered, needs the day FreshBooks sent them), who writes to Prairie Sky FB-1088 (940 USD) and Thistle FB-1070 (2,200 GBP), Juno's rent invoice or lease (bill RENT-2027-01 has no document).
+- Fri 15 Jan: three files 9-15 Jan, rates, hosting invoice, Friday mail. Month end: revalue USD and GBP before closing January.
+
+8 January, late afternoon, after Maren's answers (these replace what is said above):
+- Chequing and US dollar reconciled through 8 Jan (04e91b1a-0aaa-46b5-9c93-7dc9c3817938, 4463e982-c1d2-47fe-872e-a2a58d7bf1ea). Harrow INV-1093 sent by Maren on 8 Jan to Dale and Benoit; both are now billing contacts, so invoice.send should reach both. Fennel's 1,017.00 was December's FB-1079: confirmed, INV-1091 is open.
+- FOREIGN INVOICES: Pantry's PDF asks for CAD (CA$2,762.00 for Osprey) and prints the rate source. No setting for it (guide/reports.md: foreign PDFs not implemented; agent-work.md says otherwise). So NEVER mail a foreign invoice from Pantry: do not run send.py for INV-1098, 1099, 1100, and do not ask for them again. Asked Maren to say no to the three requests. The books are right; nothing voided.
+- Instead work/foreign_pdf.py KEY prints a PDF in USD or GBP; copy it with the Write tool to work/pdf/ and test with "check". Made and shown to Maren: work/pdf/INV-1098, 1099, 1100. AFTER her "send the three" AND her no on Today: mail each once from books@ with its PDF to ap@ospreycapital.example.com, kit@blueheron.example.com, fergus@thistlethorn.example.com. Text is in work/mail-2027-01-08-maren-2.txt.
+- For later foreign invoices keep the rate source short ("Harbour Bank, DATE"): Pantry prints it. Never name Maren there.
+- Asked Maren to shorten Payment instructions to the e-transfer line (only Canadian customers get Pantry's PDF).
+- Visa: she can exclude a line as Duplicate under Bank. Asked her to do it for the two money-IN lines (Adobe 312.00, Staples 102.34). When done: inspect 64c47bba...; if ready, complete it. If not, tell her.
+- Old FreshBooks reminders are fine with Maren, 8 days after due, but NO delivered date unless we know it. Nothing recorded. Waits for sent days from FreshBooks.
+- Drafts to Prairie Sky (june@prairiesky.example.com, FB-1088, USD 940) and Thistle (fergus@, FB-1070, GBP 2,200 of 4,200) shown to Maren in the same mail; send only after her yes.
+- Rent: 260.00 HST unconfirmed, no document. Asked whether I may write to rent@junoproperties.example.com. If there is no HST or no paper: take 260.00 out of the tax and into rent. No GST/HST return before that.
+- Maple Row 6,400: bill only when Maren says the job is finished.

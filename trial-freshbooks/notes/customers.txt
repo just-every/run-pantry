@@ -1,0 +1,44 @@
+# Customer notes, evening of 5 January 2027
+
+Mail, page and PDF agree with each other for both invoices. Quotes are exact.
+
+## Marcus, Fennel & Co (INV-1091)
+
+Asked for: CA$1,017.00 (CA$900.00 plus CA$117.00 tax) for "Shop retainer, January 2027", due Jan 31, 2027 (a Sunday).
+How I would pay: Interac e-transfer to pay@larkspur.example.com.
+Would I pay just like that? No. I would hold it and ask for a corrected invoice; there is time until Jan 31.
+
+Must be fixed or answered:
+1. "GST CA$117.00". 117 / 900 is 13%, the Ontario HST rate. GST is 5% (would be CA$45.00). The amount is right for Ontario, the name is wrong and no rate is shown. Should read "HST (13%)". I cannot tell from the paper whether the label or the amount is the mistake, and I do not want to defend that in a claim.
+2. "GST/HST No. 81234 5678 RT0001". The layout is right, but 812345678 fails the check digit that business numbers carry, and it looks like a made-up sequence. I need a valid number to claim the tax back; I would look it up in the CRA registry before paying.
+3. "55 Queen Street, Kingston ON K7K 1A1". We are in Toronto. Unless that is an address of ours that they were given, it is wrong. Same province, so the tax does not change.
+
+Awkward:
+4. "Customers in Canada: e-transfer to pay@larkspur.example.com US dollars, by wire: Harbour Bank, ... SWIFT HARBCATT Pounds, by wire: Harbour Bank, ..." Three ways to pay run together as one sentence. It can be read as "e-transfer US dollars". The US dollar and pound accounts are no use to me, and there is no Canadian dollar account for a bank transfer. Nothing says to quote the invoice number.
+5. Page, under "How to pay": "Pay with the details they gave you, such as their bank transfer or check details, or reply to the invoice email to ask for them." The details are already just above, so I wonder whether they are the right ones. "check" is "cheque" here.
+6. Page: "The issued document is retained as originally issued." I do not know what this is telling me.
+7. Mail: "Reply to this email to reach Larkspur Lane Design Inc.." (two full stops). No greeting, no person's name, no word on what the work was, no way to pay. The link is a bare number address, "http://127.0.0.1:8787/...", which I would not click in a real mail (perhaps only this test setup).
+8. "Issued Jan 1, 2027", but mailed Jan 5. The 30 days run from Jan 1, so I have 26.
+
+## Priya, Cedar & Pine Interiors (INV-1094)
+
+Asked for: CA$1,695.00 (CA$1,500.00 plus CA$195.00 tax) for "Showroom signage, design, 21, 22 and 29 December 2026 (hours)", 12.5 hours, due Feb 4, 2027 (30 days from Jan 5, correct).
+How I would pay: Interac e-transfer to pay@larkspur.example.com.
+Would I pay just like that? No. Corrected invoice first.
+
+Must be fixed or answered:
+1. "GST CA$195.00". 195 / 1,500 is 13%: this is Ontario HST, not GST (5% would be CA$75.00). No rate shown. Should read "HST (13%)".
+2. "GST/HST No. 81234 5678 RT0001". Same as above: fails the check digit. I would check it in the CRA registry before claiming.
+3. "18 Mill Street, Almonte ON K0A 1A0". We are in Ottawa. Wrong unless Almonte is an address we gave them. No effect on the tax.
+
+Awkward:
+4. "12.5" and "CA$1,500.00" with no hourly rate. I have to work out CA$120.00 an hour myself to compare it with what we agreed. "(hours)" sits in the description, not by the quantity, and the hours are not split over the three days.
+5. The same run-together payment line: "... e-transfer to pay@larkspur.example.com US dollars, by wire: ... SWIFT HARBCATT Pounds, by wire: ..."
+6. The same page wording: "Pay with the details they gave you, such as their bank transfer or check details, or reply to the invoice email to ask for them." and "The issued document is retained as originally issued."
+7. The same mail: "Larkspur Lane Design Inc..", no greeting or name, no mention of the signage work, bare number link.
+8. The work was done in December, the invoice is dated January. Not an error, but I must book the cost to 2026 if our year ends in December.
+
+## In order for both
+
+Supplier's name and address, our company name, invoice number, issue and due dates, terms, description, and arithmetic. No purchase order number is shown; neither of us knows from the papers whether one was agreed.
+The PDF link on the page was pressed; the tool showed the same page again and no new file, so only the mailed PDF was read.

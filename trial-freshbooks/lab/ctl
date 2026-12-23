@@ -1,0 +1,7 @@
+#!/usr/bin/env node
+// ctl ROUTE [JSON | @file]
+const [route, arg] = process.argv.slice(2)
+const { readFileSync } = await import('node:fs')
+const body = arg?.startsWith('@') ? readFileSync(arg.slice(1), 'utf8') : arg ?? '{}'
+const r = await fetch(`http://127.0.0.1:${Number(process.env.LAB_PORT ?? 8787) + 3}/${route}`, { method: 'POST', body })
+console.log(JSON.stringify(await r.json(), null, 1))

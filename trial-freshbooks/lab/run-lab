@@ -1,0 +1,5 @@
+#!/bin/bash
+# run-lab DATA PORT
+export PATH="$HOME/.toolchain/node_modules/.bin:$PATH" LAB_DATA="$HOME/lab/$1" LAB_PORT="$2"
+cd "$HOME/lab"; nohup "$HOME/reap" node server.mjs > "$HOME/lab/$1.log" 2>&1 &
+for i in $(seq 60); do sleep 1; grep -q "lab ready" "$HOME/lab/$1.log" && break; done; tail -3 "$HOME/lab/$1.log"

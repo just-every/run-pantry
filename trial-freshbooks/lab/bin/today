@@ -1,0 +1,6 @@
+#!/usr/bin/env node
+// The owner's Today in their Business: what agents ask.
+const port = Number(process.env.LAB_PORT ?? 8787) + 3
+const rows = await (await fetch(`http://127.0.0.1:${port}/today`, { method: 'POST', body: '{}' })).json(), open = rows.filter(r => r.state === 'pending')
+console.log(open.length ? '' : 'Nothing waits for you.')
+for (const r of open) console.log(`- ${r.ask.title}${r.ask.subject ? ' · ' + r.ask.subject : ''}\n${(r.ask.lines ?? []).map(l => '    ' + l).join('\n')}${r.ask.text ? '\n    ---\n    ' + r.ask.text.replaceAll('\n', '\n    ') + '\n    ---' : ''}${r.ask.allows ? '\n    ' + r.ask.allows : ''}\n  Answer it at /agents/approvals/${r.id}`)

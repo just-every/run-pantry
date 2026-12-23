@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+// The company's agent reaches Pantry's agent door with this.
+import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+const [verb, name, arg] = process.argv.slice(2), port = Number(process.env.LAB_PORT ?? 8787) + 3
+const ctl = async (route, body) => { const r = await fetch(`http://127.0.0.1:${port}/${route}`, { method: 'POST', body: JSON.stringify(body) }); const v = await r.json(); if (v.error && !v.jsonrpc) throw new Error(JSON.stringify(v.error)); return v }
+const json = a => a === undefined ? {} : JSON.parse(a.startsWith('@') ? readFileSync(a.slice(1), 'utf8') : a)
+const show = v => console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 1))
+const full = n => n.startsWith('pantry.') ? n : 'pantry.' + n
+const once = async (n, args, requestState) => { const v = await ctl('mcp', { method: 'tools/call', params: { name: full(n), arguments: args, ...(requestState ? { requestState } : {}) } }); const r = v.result, meta = r?._meta ?? {}
+  return v.error ? { refused: v.error } : meta['com.runeditrun/error'] || r.isError ? { refused: meta['com.runeditrun/error'] ?? r, business_request: meta['com.runeditrun/business-request'], requestState: r.requestState } : r.structuredContent }
+if (verb === 'tools') { const { result } = await ctl('mcp', { method: 'tools/list', params: {} }); for (const t of result.tools) if (!name || t.name.includes(name)) console.log(`${t.name}${t.annotations?.readOnlyHint ? ' (read only)' : ''}: ${t.title}`) }
+else if (verb === 'describe') { const { result } = await ctl('mcp', { method: 'tools/list', params: {} }); show(result.tools.filter(t => t.name === full(name)).map(({ name, title, description, inputSchema }) => ({ name, title, description, inputSchema }))[0] ?? 'No such tool') }
+else if (verb === 'call') show(await once(name, json(arg), process.argv[5]))
+else if (verb === 'many') { // a file with a JSON array of {name, arguments}; stops at the first refusal
+  for (const [i, c] of json(name).entries()) { const r = await once(c.name, c.arguments); console.log(`#${i} ${c.name} ` + JSON.stringify(r)); if (r.refused) { console.log('Stopped here.'); break } } }
+else if (verb === 'read') show(await (async () => { const v = await ctl('mcp', { method: 'resources/read', params: { uri: name } }); return v.result?.contents?.[0]?.text ? JSON.parse(v.result.contents[0].text) : v })())
+else if (verb === 'resources') show((await ctl('mcp', { method: 'resources/templates/list', params: {} })).result)
+else if (verb === 'business') show(await ctl('reference', json(name)))
+else if (verb === 'key') console.log(randomUUID())
+else console.log(`pantry tools [WORD]            list the tools you hold
+pantry describe TOOL           its description and input schema
+pantry call TOOL JSON|@FILE    call it (writes need an idempotency_key; "pantry key" prints a new one)
+pantry many @FILE              several calls in order from a JSON array [{"name":..,"arguments":{..}},..]
+pantry read pantry://KIND/ID   read a record link
+pantry resources               the record links you may read
+pantry business JSON|@FILE     native_approval.reference and session.report of the owner's Business: pass business_request.arguments of a held call, unchanged; it then stands on the owner's Today`)

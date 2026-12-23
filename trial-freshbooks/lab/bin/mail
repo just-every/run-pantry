@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+// mail list ME | mail read ME ID [DIR] | mail send ME TO SUBJECT BODY|@FILE [ATTACH...]
+import { readFileSync, readdirSync, existsSync, writeFileSync, mkdirSync } from 'node:fs'
+import { basename, join } from 'node:path'
+const [verb, me, a, b, c, ...files] = process.argv.slice(2), data = process.env.LAB_DATA_DIR ?? process.env.HOME + '/lab/data', port = Number(process.env.LAB_PORT ?? 8787) + 3
+const dir = `${data}/mail/${me?.toLowerCase()}`, get = id => JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8'))
+if (verb === 'list') { if (!existsSync(dir)) console.log('No mail'); else for (const f of readdirSync(dir).sort()) { const m = get(f.slice(0, -5)); if (!a || m.id > a) console.log(`${m.id}  ${m.at.slice(0, 16)}  ${m.from}  ${m.subject}${m.attachments?.length ? '  [' + m.attachments.map(x => x.filename).join(', ') + ']' : ''}`) } }
+else if (verb === 'read') { const m = get(a); console.log(`From: ${m.from}\nTo: ${m.to}\nDate: ${m.at}\nSubject: ${m.subject}\n\n${m.text}`); if (m.attachments?.length) { const out = b ?? `./mail-${me.split('@')[0]}-${a}`; mkdirSync(out, { recursive: true }); for (const f of m.attachments) writeFileSync(join(out, f.filename), Buffer.from(f.base64, 'base64')); console.log(`\nAttachments saved in ${out}: ${m.attachments.map(f => f.filename).join(', ')}`) } }
+else if (verb === 'send') { const text = c?.startsWith('@') ? readFileSync(c.slice(1), 'utf8') : c; for (const to of a.split(',')) { const r = await fetch(`http://127.0.0.1:${port}/deliver`, { method: 'POST', body: JSON.stringify({ to: to.trim(), from: me, subject: b, text, attachments: files.map(f => ({ filename: basename(f), base64: readFileSync(f).toString('base64') })) }) }); console.log('sent to ' + to + ' ' + JSON.stringify(await r.json())) } }
+else console.log('mail list ME [AFTER-ID] | mail read ME ID [DIR] | mail send ME TO SUBJECT BODY|@FILE [ATTACHMENT...]')

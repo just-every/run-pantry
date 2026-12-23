@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+// web WHO open PATH | press "NAME" | fill "FIELD" "VALUE" | look | picture FILE
+const [who, verb, a, b] = process.argv.slice(2), port = Number(process.env.LAB_PORT ?? 8787) + 4
+const r = await (await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: JSON.stringify({ who, verb, a, b }) })).json()
+if (r.error) console.log('That did not work: ' + r.error); else console.log(`Page: ${r.url}\n${r.text}\n\n--- what can be pressed or filled ---\n${r.ctrls.join('\n')}${r.downloads.length ? '\n\nDownloaded: ' + r.downloads.join(', ') : ''}`)
