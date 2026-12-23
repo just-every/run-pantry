@@ -26,7 +26,7 @@ import type { Command, Context } from '../context'
 const PRINCIPAL = 'pantry:move-in'
 const SOURCES: Record<string, Source> = { [quickbooks.key]: quickbooks, [xero.key]: xero, [spreadsheets.key]: spreadsheets }
 const byNamespace = (namespace: string) => Object.values(SOURCES).find(s => s.namespace === namespace)!
-const NAMESPACES = Object.values(SOURCES).map(s => s.namespace)
+export const NAMESPACES =Object.values(SOURCES).map(s => s.namespace)
 
 /** `source` names the kit; QuickBooks Online, the first kit, when a caller sends none. */
 function sourceOf(b: Data) {

@@ -2,7 +2,7 @@ Pantry's move-in kits bring your books across from QuickBooks Online or Xero at 
 
 Open **Move in from QuickBooks or Xero** under **More** and choose your old system.
 
-For your own CSV or Excel files, choose the **Spreadsheet** tab. This tested route brings in lists and an opening, without claiming support for another provider's export package or API.
+For your own CSV or Excel files, choose the **Spreadsheet** tab. This tested route brings in lists and an opening, without claiming support for another provider's export package or API. A signed agent can write those lists from any other product's records and bring them in the same way: see [From a product other than QuickBooks Online or Xero](/docs/agents#from-a-product-other-than-quickbooks-online-or-xero).
 
 ## QuickBooks Online bank rules
 

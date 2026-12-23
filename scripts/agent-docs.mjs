@@ -283,6 +283,30 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    \`pantry.receivables.aging\` or \`pantry.payables.aging\`. Applying moves no
    money and cannot be taken back, so check the item and amount first.
 
+### From a product other than QuickBooks Online or Xero
+
+The steps are the same with \`source\` \`spreadsheet\` and a \`cutoverDate\`, the
+last day of the old books. In step 3 write the CSV tables yourself from the old
+product's records. Keep each figure as the old records have it.
+
+- \`trialBalance\` is the whole trial balance on the last day, in the book
+  currency, one row per account in \`accounts\`. A year in progress keeps its
+  income and expense rows.
+- \`accounts\`: \`type\` is asset, liability, equity, income or expense.
+  \`subtype\` is bank, receivable, payable, tax or retained where one applies,
+  otherwise other. There is one receivable and one payable account.
+- \`customers\` and \`vendors\` need a \`name\`. Leave out archived duplicates and
+  tell the owner which.
+- \`openInvoices\` and \`unpaidBills\` hold what was still to be paid at the end
+  of the last day. Leave out drafts, deleted, paid and zero ones. \`party\` is
+  the customer or vendor by name, \`original\` the full amount, \`open\` what is
+  left of it, \`account\` the receivable or payable account. \`taxDecision\` is
+  \`included\` when the amount holds tax and \`non-taxable\` when it does not.
+  Write dates as YYYY-MM-DD.
+
+A failed check names both figures. Find the item behind the difference in the
+old records. Never add a row to make the totals meet.
+
 ## Work through the books
 
 1. Find accounts and statements with \`pantry.books.inspect\`. Check open
