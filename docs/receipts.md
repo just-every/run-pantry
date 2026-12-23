@@ -2,7 +2,7 @@
 
 ## Add a receipt
 
-Open **More › Receipts**.
+Open **Receipts**.
 
 - **Take a photo** opens your phone's camera. Photograph the receipt flat and in good light.
 - **Upload a file** accepts several photos, PDFs or saved emails (`.eml`) at once. You can also drop several files into the receipt drop zone. Each file has its own progress and error, so one failure does not discard the others. JPEG, PNG, HEIC and multi-page PDFs are accepted up to 25 MB per original. A multi-page PDF stays one document.

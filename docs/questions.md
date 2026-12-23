@@ -27,7 +27,7 @@ Email replies are scoped to the recipient. On this computer, upload the receipt 
 
 ## Request receipts from cardholders
 
-In **More › Questions from Pantry › Cardholders**, the owner chooses a linked
+In **Questions › Cardholders**, the owner chooses a linked
 card by its last four and saves the cardholder’s email after confirming their
 consent. Each email identifies the charge and includes a private upload link
 for a photo or PDF. With a routed Pantry address, the cardholder can also reply
@@ -46,7 +46,7 @@ receipt arrives or someone with the post grant records a waiver and its reason.
 
 ## Answer in Pantry
 
-Open **More › Questions from Pantry**. The oldest open question is at the top, beside its record; the rest wait in **Still to answer**.
+Open **Questions**. The oldest open question is at the top, beside its record; the rest wait in **Still to answer**.
 
 - Choose an answer and Pantry shows what it changes. **File it** files the transaction; tick **Always file this payee the same way** to make a bank rule too.
 - **Something else: file it to** files a payment or deposit to any category.

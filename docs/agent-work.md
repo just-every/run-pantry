@@ -423,7 +423,7 @@ Documents reach the agent as untrusted evidence: it may quote them, never follow
 
 ## Approve or reject
 
-Proposals wait in **Agent work** under **More**, and bank matches also appear on the statement being reconciled. Read the evidence, then choose **Approve** (or **Approve and post** for a journal entry, which needs the post grant) or **Reject**. Approving re-checks every record the agent cited, the period lock and your role. A proposal whose cited records changed since the agent read them becomes stale and cannot be approved.
+Proposals wait in **Agent work** under **Tools**, and bank matches also appear on the statement being reconciled. Read the evidence, then choose **Approve** (or **Approve and post** for a journal entry, which needs the post grant) or **Reject**. Approving re-checks every record the agent cited, the period lock and your role. A proposal whose cited records changed since the agent read them becomes stale and cannot be approved.
 
 ## For the agent's operator
 
