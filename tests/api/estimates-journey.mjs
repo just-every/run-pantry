@@ -30,6 +30,7 @@ export async function estimatesJourney(h){
   assert.equal(createHash('sha256').update(bytesAccepted).digest('hex'),result.accepted_pdf_sha256)
   const confirmation=h.mail.findLast(m=>m.subject.startsWith('Accepted estimate '+sent.number))
   assert.deepEqual(confirmation.to,[customer.email]);assert.ok(confirmation.text.includes(path+'/estimate.pdf'))
+  assert.doesNotMatch(confirmation.subject+confirmation.text,new RegExp(name),'the company’s mail holds only its own words')
   assert.equal(result.deliveries.filter(d=>d.kind==='acceptance').length,1)
   assert.equal(result.deliveries.find(d=>d.kind==='acceptance').attachment_sha256,result.accepted_pdf_sha256)
   const count=h.mail.length
@@ -127,6 +128,7 @@ export async function estimateInheritedJourney(h,x){
  assert.equal(platformAccepted.status,200);assert.notEqual((await h.view(`estimates/${revised.id}`)).acceptance.ip,'192.0.2.45')
  assert.equal((await h.send(revised.public_path+'/accept',undefined,{...form(revised.revision),headers:{...form(revised.revision).headers,origin:'https://outside.example'}})).status,403)
  assert.equal((await h.send(revised.public_path+'/accept',undefined,{...form(revised.revision),raw:'name='+ 'x'.repeat(5000)})).status,413)
+ assert.equal((await h.send(revised.public_path+'/accept',undefined,{...form(revised.revision),raw:new URLSearchParams({revision:revised.revision,name:'Alex\nCustomer'}).toString()})).status,400,'a name is one line')
  await h.command('estimate.link-revoke',{id:revised.id,revision:revised.revision})
  assert.equal((await h.send(revised.public_path)).status,404)
  // Item, template/custom field and exact INVOICE-010 economics inherit the

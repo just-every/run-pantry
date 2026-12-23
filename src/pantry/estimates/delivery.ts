@@ -64,7 +64,8 @@ export async function confirmAcceptance(env:Context['env'],db:D1Database,row:Dat
       try{
         const result=await mailer.send({deliveryId:d.id,from:env.MAIL_FROM,to:[d.recipient],replyTo:settings.reply_to||await ownerEmail(db,env),
           subject:`Accepted estimate ${row.number} from ${document.business}`,
-          text:`${row.accepted_name} electronically signed estimate ${row.number}, revision ${row.accepted_revision}, at ${row.accepted_at}. Download the accepted estimate PDF: ${link}`})
+          // The company's own words only. Who signed is in the PDF.
+          text:`Estimate ${row.number}, revision ${row.accepted_revision}, was accepted and signed electronically at ${row.accepted_at}. Download the accepted estimate PDF, which names who signed: ${link}`})
         status=result.status==='development'?'suppressed':String(result.status);detail=String(result.code??'')
       }catch(error){if((error as Error).name==='MailValidationError'){status='failed';detail=String((error as Data).code??'message_refused')}}
     }

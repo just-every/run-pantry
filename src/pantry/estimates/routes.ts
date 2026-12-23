@@ -52,6 +52,7 @@ export function registerEstimateRoutes(api:Hono<{Bindings:Bindings}>,reader:(c:a
   requireThat((c.req.header('content-type')??'').startsWith('application/x-www-form-urlencoded'),'Send the acceptance form',400)
   const token=c.req.param('token'),{row,saved,document}=await publicEstimate(c.env.DB,token),body=Object.fromEntries(new URLSearchParams(encoded))
   const name=text(body.name,'Your name',200),revision=text(body.revision,'Estimate revision',100)
+  requireThat(!/\p{Cc}/u.test(name),'Type your name on one line')
   requireThat(row.revision===revision,'This estimate changed; reload before accepting',409)
   if(row.status==='accepted'){requireThat(row.accepted_revision===revision&&row.accepted_name===name,'This estimate already has an acceptance',409);return customerPage(c.env.DB,token)}
   const pricing=JSON.parse(row.pricing)
