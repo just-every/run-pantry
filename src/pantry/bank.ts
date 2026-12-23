@@ -144,7 +144,8 @@ const importStatement: Command = { need: 'record', async run(c, b) {
     ...fresh.filter(l => l.feedLineId).map(l => q('UPDATE pt_bank_lines SET statement_id = ?, fingerprint = ? WHERE id = ? AND statement_id IS NULL', id, l.fingerprint, l.feedLineId)),
     audit(who(c.actor), 'statement.import', 'statement', id, { file: name, sha256: hash, added: added.length, duplicates: keyed.length - fresh.length, fromFeed })]
   await run(c.db, statements)
-  // Import permission alone never authorizes a posting or matching pass.
+  // An agent's import books nothing in this call. The next scheduled run books the transfers between own accounts
+  // and the lines under an owner's standing permission, as the request for the import tells the owner.
   if (c.actor.kind === 'agent') return { statement: { id }, duplicate: false, added: added.length, possibleDuplicates: repeats.size }
   const { automatic, recorded, filed } = await fileArrived(c, added.map(l => l.id).filter(line => !repeats.has(line)))
   return { statement: await one(c.db, 'SELECT * FROM pt_statements WHERE id = ?', id), duplicate: false, added: added.length, possibleDuplicates: repeats.size, automatic, recorded, duplicates: keyed.length - fresh.length, fromFeed, filedByRule: filed.filed, leftForOwner: filed.leftForOwner, fileBalances: { opening, closing, lineTotal: total, agrees: closing - opening === total } }

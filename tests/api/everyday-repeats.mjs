@@ -2,10 +2,12 @@
 // postage labels in one day. Pantry asks only where one bill may have been paid
 // twice, and records an equal purchase once it is called separate.
 import assert from 'node:assert/strict'
+import { autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { approvalPolicy, decide, error } from './close-routine.mjs'
 import { studio } from './vat-quarter.mjs'
 
 export async function everydayRepeats(t) {
-  const { h, ask, read, write, refused, acct, bank, contact, buy, paid } = await studio(t, { legalName: 'Corner Courier LLC', currency: 'USD', taxMethod: 'accrual' })
+  const { h, adopt, ask, read, write, refused, acct, bank, contact, buy, paid } = await studio(t, { legalName: 'Corner Courier LLC', currency: 'USD', taxMethod: 'accrual' })
   const asked = async () => {
     await h.command('books-agent.run', {})
     return (await h.view('questions')).open.filter(q => q.kind === 'duplicate-payment').map(q => q.question).sort()
@@ -57,13 +59,23 @@ export async function everydayRepeats(t) {
   // bookkeeper still reads that an entry is missing, so the typed one would be the second.
   const ledger = (await write('account.record', { code: '2150', name: 'Company card', type: 'liability', subtype: 'bank' })).id
   const card = await write('bank_account.record', { name: 'Company card', institution: 'Synthetic Bank', accountId: ledger, numberLast4: '9921', openingDate: '2026-07-31', openingBalance: '-500' })
-  const load = (account, last4, line, opening, closing) => write('statement.import', { bankAccountId: account.id, fileName: last4 + '.csv', content: 'Date,Description,Amount\n' + line + '\n', start: '2026-08-01', end: '2026-08-31', opening, closing, confirmLast4: last4 })
-  await load(bank, '1234', '2026-08-20,CARDMEMBER SERVICES PAYMENT 9921,-500.00', '0', '-500')
-  await load(card, '9921', '2026-08-20,PAYMENT RECEIVED THANK YOU,500.00', '-500', '0')
+  const file = (account, last4, line, opening, closing) => ({ bankAccountId: account.id, fileName: last4 + '.csv', content: 'Date,Description,Amount\n' + line + '\n', start: '2026-08-01', end: '2026-08-31', opening, closing, confirmLast4: last4 })
+  await write('statement.import', file(bank, '1234', '2026-08-20,CARDMEMBER SERVICES PAYMENT 9921,-500.00', '0', '-500'))
+  // An owner who is asked about a statement reads what Pantry books from its lines afterwards.
+  await adopt(approvalPolicy())
+  const held = await ask('statement.import', { ...file(card, '9921', '2026-08-20,PAYMENT RECEIVED THANK YOU,500.00', '-500', '0'), idempotency_key: 'card-statement' })
+  const { approval } = (await h.send('/agents/api/approvals/' + error(held).approval.id, undefined, { cookie: h.owner })).value
+  assert.deepEqual(approval.summary.items.slice(-2), ['Pantry then books transfers between your own accounts from these lines', 'It also books the lines your standing permissions cover, without asking again'])
+  assert.equal((await decide(h, held, 'approve')).state, 'executed')
+  await adopt(autonomousPolicy())
   const owed = async () => (await read('balances.inspect', { asOf: '2026-08-31' })).accounts.find(a => a.code === '2150')?.balance ?? 0
   assert.equal((await read('costs.inspect', { from: '2026-08-01', to: '2026-08-31' })).notCosts[0].kind, 'transfer')
   await h.cron()
   assert.equal(await owed(), 50000)
+  // The entry Pantry booked by itself names the agent that loaded both statements.
+  const booked = await h.db.prepare("SELECT id FROM pt_journal_entries WHERE prepared_by = 'pantry:transfers'").first()
+  const loaded = (await h.view('reports/record/entry/' + booked.id)).audit.filter(e => e.action === 'statement.import')
+  assert.deepEqual(loaded.map(e => [e.actor_kind, JSON.parse(e.detail).file]), [['agent', '1234.csv'], ['agent', '9921.csv']])
   const payment = { date: '2026-08-20', memo: 'Card paid from checking', lines: [{ accountId: ledger, debit: '500.00' }, { accountId: acct['1000'], credit: '500.00' }] }
   const again = await refused('journal.record', payment)
   assert.equal(again.code, 'already_recorded')

@@ -276,6 +276,8 @@ Two equal costs on one day can both be real, such as two postage labels. Pantry 
 
 Pantry books a transfer between two of your accounts itself, every half hour, once both statements show it and one line names the other account. An agent need not wait: it can record the journal and match both lines. Pantry's own booking can still come between two of the agent's calls. A journal for the same transfer is then refused with `already_recorded`, and both lines are already matched.
 
+This holds for statements an agent loads too. Pantry books those transfers, and the lines your standing permissions cover, without another approval, even where your policy asks you about every commitment. To see the lines first, have the policy ask about `sensitive`, the class of `pantry.statement.import`: the request names the account, the file, the number of lines and the balances, and says what Pantry books from them. Without `investigations:read`, an agent opens single invoices and bank lines under that class too, so those reads then need your yes as well. The audit history of an entry names who loaded the statement behind it.
+
 A journal that repeats a sale, refund or fee Pantry booked from Stripe is refused the same way. Grant `card-sales:read`, `card-sales:propose` and `card-sales:decide` to let the agent see [card sales without an invoice](/docs/stripe-and-gusto), prepare how they are booked and say which recorded entry is which sale.
 
 To withdraw this access, revoke the grants in the Business. Recorded bills stay in the books.

@@ -37,7 +37,9 @@ export async function recordEvidence(db: D1Database, record: Data) {
   for (const event of payroll) subjects.push({ kind: 'gusto-payroll', id: event.uuid })
   const unique = [...new Map(subjects.map(s => [`${s.kind}:${s.id}`, s])).values()]
   const where = unique.map(() => '(subject_kind = ? AND subject_id = ?)').join(' OR '), params = unique.flatMap(s => [s.kind, s.id])
-  const audit = await all(db, `SELECT * FROM pt_audit WHERE ${where} ORDER BY at, rowid`, ...params)
+  // Who loaded the bank lines behind it: a person, or an agent whose lines Pantry booked later.
+  const audit = await all(db, `SELECT * FROM pt_audit WHERE ${where} OR (action = 'statement.import' AND subject_kind = 'statement' AND subject_id IN (SELECT value FROM json_each(?))) ORDER BY at, rowid`,
+    ...params, JSON.stringify(record.bank.map((l: Data) => l.statementId)))
   const relied = [...new Set(audit.map(a => a.approval_id).filter(Boolean))]
   const approvals = await all(db, `SELECT * FROM pt_approvals WHERE ${where}${relied.length ? ` OR id IN (${relied.map(() => '?').join(',')})` : ''} ORDER BY at, rowid`, ...params, ...relied)
   return { audit: audit.map(a => ({ ...a, approval: approvals.find(p => p.id === a.approval_id) ?? null })), approvals, providerEvents }

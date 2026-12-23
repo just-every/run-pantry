@@ -24,7 +24,7 @@ export function bankingTools(dispatch: Dispatch) {
   return [
     writeTool(dispatch, {
       name: 'statement.import', scope: 'statements:import', clause: 'PAN-07', title: 'Import statement evidence',
-      description: 'Import CSV or OFX with the stated balances, dates and bank last four. Give the bank’s file unchanged: British and American dates and Paid in and Paid out columns are read. Does not match or file. Identical content for days a statement already covers returns that statement, and a line an earlier statement brought in is not added again. When nothing moved in the last days of a month, send the file again with the month’s last day as end, so the month can close; a file with only its header row is a month in which nothing moved. A file may start inside days already reconciled: opening is then the balance on its own first day. When a billing tool such as Nectar reads bank statements, give it this file first and send its payments, then import the same file here. After the import call pantry.match.record with only the statementId; book costs after that. moneyOutNotInBooks appears when payments in these dates are not in the books.',
+      description: 'Import CSV or OFX with the stated balances, dates and bank last four. Give the bank’s file unchanged: British and American dates and Paid in and Paid out columns are read. The call itself does not match or file. Pantry’s next scheduled run then books, without another approval, transfers between the business’s own accounts that both statements show and lines the owner has given a standing permission for. Identical content for days a statement already covers returns that statement, and a line an earlier statement brought in is not added again. When nothing moved in the last days of a month, send the file again with the month’s last day as end, so the month can close; a file with only its header row is a month in which nothing moved. A file may start inside days already reconciled: opening is then the balance on its own first day. When a billing tool such as Nectar reads bank statements, give it this file first and send its payments, then import the same file here. After the import call pantry.match.record with only the statementId; book costs after that. moneyOutNotInBooks appears when payments in these dates are not in the books.',
       input: schema({ bankAccountId: id, fileName: id, content: { type: 'string', minLength: 1, maxLength: 1_400_000, description: 'The file’s text, up to 1.4 MB. Import a longer one as consecutive statements, each with its own dates and balances' }, start: day, end: day,
         opening: balance, closing: balance, confirmLast4: { type: 'string', pattern: '^[0-9]{4}$' } }),
       statement: true, command: { ...bankCommands['statement.import'], async run(c, b) {
@@ -44,7 +44,8 @@ export function bankingTools(dispatch: Dispatch) {
         requireThat(bank, 'Bank account not found', 404)
         requireThat(bank.number_last4 === b.confirmLast4, 'Bank mismatch', 409)
         return { count: file.lines.length, source: bank.revision, description: 'Import a bank statement, ' + b.start + ' to ' + b.end,
-          facts: ['Account: ' + await bankName(db, b.bankAccountId), 'File: ' + b.fileName, 'Lines in it: ' + file.lines.length, `Balance from ${written(b.opening)} to ${written(b.closing)}`] }
+          facts: ['Account: ' + await bankName(db, b.bankAccountId), 'File: ' + b.fileName, 'Lines in it: ' + file.lines.length, `Balance from ${written(b.opening)} to ${written(b.closing)}`,
+            'Pantry then books transfers between your own accounts from these lines', 'It also books the lines your standing permissions cover, without asking again'] }
       },
     }),
     writeTool(dispatch, {
