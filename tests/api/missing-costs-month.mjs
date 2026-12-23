@@ -62,6 +62,7 @@ export async function missingCostsOnce(t) {
   const shop = costs.questions.filter(q => q.bankSays.startsWith('SHOP')).map(q => ({ bankLineId: q.bankLineId, accountId: acct['6300'] }))
   const booked = await write('costs.record', { costs: shop })
   assert.deepEqual([booked.count, booked.amount], [25, 32525])
+  assert.match(booked.next, /receipt of each card charge over 75\.00\. Keep one you hold with pantry\.journal\.document/)
   // Two agents send the same line at once. One books it.
   const last = { costs: [{ bankLineId: labels.find(l => !l.kind).bankLineId, accountId: acct['6300'], memo: 'Second label' }] }
   const answers = await Promise.allSettled(['one', 'two'].map(key => read('costs.record', { ...last, idempotency_key: key })))
