@@ -94,6 +94,9 @@ export async function issuedDocument(db: D1Database, invoiceId: string) {
   }
   return { document, pdf: base64Bytes(row.pdf_base64), sha256: row.sha256 as string, revision: row.issued_revision as string, basis: row.basis as string }
 }
+const digits = (amount = '') => amount.replace(/\D/g, '')
+/** Whether the issued document already says what is left. */
+export const statesOpen = (doc: InvoiceDocument, open: string) => digits(doc.totals.find(([label]) => label === 'Amount due')?.[1]) === digits(open)
 /**
  * A payment or credit changes what is left, and the issued document must not change with it. So a part-paid
  * invoice also gets a copy, marked as one and made when it is asked for. Null when the issued document already
@@ -101,8 +104,8 @@ export async function issuedDocument(db: D1Database, invoiceId: string) {
  */
 export async function currentCopy(db: D1Database, inv: Data, issued: { document: InvoiceDocument; basis: string }): Promise<InvoiceDocument | null> {
   if (inv.kind !== 'invoice' || inv.open_cents <= 0) return null
-  const doc = issued.document, money = await customerMoney(db, inv, doc), digits = (amount = '') => amount.replace(/\D/g, '')
-  if (money.open === null || digits(doc.totals.find(([label]) => label === 'Amount due')?.[1]) === digits(money.text(money.open))) return null
+  const doc = issued.document, money = await customerMoney(db, inv, doc)
+  if (money.open === null || statesOpen(doc, money.text(money.open))) return null
   const today = businessDay(await savedZone(db)), credited = await creditedMoney(db, inv, money.foreign), paid = money.total - money.open - credited
   // The offer as printed asks for the whole early amount. The copy asks for the rest of it, or drops an offer that has ended.
   const early = await offerState(db, inv, today), printed: string[] = early ? offerText(early.offer) : []

@@ -125,7 +125,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
     await run(db, [q("UPDATE pt_deliveries SET status='suppressed',detail=?,finished_at=? WHERE id=?", mailControl.detail, now(), id), audit(actor, 'invoice.remind', 'invoice', inv.id, { recipient, status:'suppressed', step })])
     return one(db, 'SELECT * FROM pt_deliveries WHERE id=?', id)
   }
-  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? invoiceLead(inv, doc.business, money) : `This is a reminder that invoice ${inv.number} from ${doc.business} ${late < 0 ? `is due on ${longDay(inv.due_date)}` : late === 0 ?'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
+  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? invoiceLead(inv, doc.business, money) : `This is a reminder that invoice ${inv.number} from ${doc.business} ${late < 0 ? `is due on ${longDay(inv.due_date)}` : late === 0 ?'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open. If you have already paid it, you can ignore this reminder.`)
   const relayed = mailRelayed(env), { text: textBody, closing, replyTo } = await mailBody(env, db, inv, retained, money, { lead, link, replyAddress: settings.reply_to, copy: !!copy })
   const html = `<p>${escapeHtml(lead)}</p><p><a href="${escapeHtml(link)}">View invoice ${escapeHtml(inv.number)}</a></p><p>${escapeHtml(closing)}</p>`
   const fromName = doc.business.replace(/[<>"\\,;:@()[\]]/g, '').trim()

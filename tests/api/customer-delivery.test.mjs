@@ -306,5 +306,5 @@ test('INVOICE-001 imported opening invoice PDF previews preserve staged move-in 
   const sent = h.mail.at(-1)
   assert.match(sent.text, /The open balance is attached as a PDF; the invoice you first received has the details/)
   const page = (await h.send(linkIn(sent))).value
-  assert.match(page, /brought over from earlier records/); assert.doesNotMatch(page, /retained as originally issued/)
+  assert.match(page, /brought over from earlier records/); assert.doesNotMatch(page, /as it was issued/)
 })
