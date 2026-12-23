@@ -61,7 +61,7 @@ function Statement({ sections, total }: { sections: [string, D[], number, string
 
 /** Payments of invoices and bills moved in open, which a cash profit does not count. */
 function MovedIn({ m }: { m: D }) {
-  return <p className="hint">Not counted here: {[m.received && `${moneyText(m.received)} received for invoices`, m.paid && `${moneyText(m.paid)} paid for bills`].filter(Boolean).join(' and ')} brought over from the old product. Their income and costs are in your opening balances. Tell whoever prepares a tax return on the cash basis.</p>
+  return <p className="hint">Not counted here: {[m.received && `${moneyText(m.received)} received for invoices`, m.paid && `${moneyText(m.paid)} paid for bills`].filter(Boolean).join(' and ')} brought over from the old product. Their income and costs are in your opening balances until someone says on the <a href="/app/move-in">Move in</a> page what these items are made of.</p>
 }
 
 /** Accrual net income to cash net income for the same range. */

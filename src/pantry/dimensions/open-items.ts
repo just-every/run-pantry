@@ -33,7 +33,8 @@ export async function dimensionOpenItems(db:D1Database,kind:'receivable'|'payabl
  const recognized=new Map<string,number>(),allocated=new Map<string,number>()
  for(const c of await cashLines(db,'0000-01-01',asOf)) {
   if(c.role==='control'||!inDimension(c,dimension))continue
-  const doc=documents.get(c.docId);if(!doc)continue
+  // A moved-in item has no posted lines of its own: its allocations below reduce it.
+  const doc=documents.get(c.docId);if(!doc||!doc.recognizable||c.role==='set-aside')continue
   const amount=c.net*(['invoice','vendor-credit'].includes(doc.kind)?-1:1)
   recognized.set(doc.id,(recognized.get(doc.id)??0)+amount)
   if(c.settlement.allocationId){const key=doc.id+':'+c.settlement.allocationId;allocated.set(key,(allocated.get(key)??0)+amount)}

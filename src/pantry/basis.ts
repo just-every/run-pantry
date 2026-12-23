@@ -9,10 +9,13 @@ import { correctedDocumentPostings, documentCoding, isInvoiceExtra } from './dim
 // settlement's date. Shares are spread by largest remainder on the cumulative
 // amount settled, so a fully paid document recognises exactly its lines and
 // every settlement is a balanced set of lines. Unrealized exchange
-// revaluations and their reversals also stay on the accrual basis.
+// revaluations and their reversals also stay on the accrual basis. An item that
+// moved in open does the same once its split is known (opening-splits/).
 import { requireThat } from './core'
 import { all, one } from './db'
 import { afterTaxShares } from './discounts'
+import { openingDocuments } from './opening-splits/documents'
+import { shares } from './shares'
 
 export type Basis = 'accrual' | 'cash'
 export const BASIS_LABEL: Record<Basis, string> = { accrual: 'Accrual basis', cash: 'Cash basis' }
@@ -37,7 +40,7 @@ export const sameOnCash = (e = 'e') => `NOT (${e}.source_kind IN ${DOCUMENT_KIND
   OR (${e}.source_kind = 'reversal' AND EXISTS (SELECT 1 FROM pt_journal_entries o WHERE o.id = ${e}.reverses_id AND o.source_kind IN ${DOCUMENT_KINDS})))`
 
 export type Settlement = {
-  allocationId?: string; kind: 'payment' | 'payment-reversed' | 'credit' | 'credit-applied' | 'credit-reversed' | 'credit-refunded'
+  allocationId?: string; kind: 'payment' | 'payment-reversed' | 'credit' | 'credit-applied' | 'credit-reversed' | 'credit-refunded' | 'moved-in'
   date: string; amount: number
   paymentId: string | null; paymentReference: string; paymentJournalId: string | null; reversalJournalId: string | null
   creditId: string | null; creditNumber: string | null; appliedToId: string | null; appliedToNumber: string | null
@@ -49,7 +52,8 @@ export type CashLine = {
   docKind: 'invoice' | 'credit' | 'bill'; docId: string; docRef: string; docJournalId: string; docTotal: number
   contactId: string; contactName: string
   class_name?:string;location_name?:string;project_name?:string
-  role: 'control' | 'sale' | 'tax' | 'expense' | 'discount'; description: string; taxCode: string | null; itemId?: string | null
+  /** `filed`: a moved-in item whose tax the earlier books' returns counted. `set-aside`: what the opening entry held of a moved-in item. No tax figure counts either. */
+  role: 'control' | 'sale' | 'tax' | 'expense' | 'discount' | 'filed' | 'set-aside'; description: string; taxCode: string | null; itemId?: string | null
   /** On an early-payment discount credit's line (INVOICE-015): the treatment it applied. */
   early?: string | null
   /** On a supplier bill's line with a VAT or GST code: the cost, its tax, or a side of its reverse charge. */
@@ -59,23 +63,15 @@ export type CashLine = {
 }
 
 type BillTaxRole = 'net' | 'reverse' | 'tax' | 'reverse-input' | 'reverse-output'
-type Component = { ordinal?:number; class_name?:string;location_name?:string;project_name?:string; accountId: string; sign: 1 | -1; magnitude: number; role: CashLine['role']; description: string; taxCode: string | null; itemId?: string | null; early?: string | null; taxRole?: BillTaxRole | null }
-type Doc = { kind: CashLine['docKind']; id: string; ref: string; journalId: string; total: number; contactId: string; contactName: string; control: Component; parts: Component[] }
+export type Component = { ordinal?:number; class_name?:string;location_name?:string;project_name?:string; accountId: string; sign: 1 | -1; magnitude: number; role: CashLine['role']; description: string; taxCode: string | null; itemId?: string | null; early?: string | null; taxRole?: BillTaxRole | null }
+export type Doc = { kind: CashLine['docKind']; id: string; ref: string; journalId: string; total: number; contactId: string; contactName: string; control: Component; parts: Component[]
+  /** An item that moved in open: the opening day and entry, the parts to set aside there, and the first day its payments may count. */
+  moved?: { opened: string; from: string; entry: string; aside: Component[] } }
 type Event = { docId: string; date: string; order: string; delta: number; settlement: Settlement }
 
-/** The shares of `settled` (0..total) across parts, by largest remainder; they sum to exactly `settled`.
- *  A part on the control's own side (an invoice discount) counts against the others, so shares are signed. */
-function spread(parts: Component[], control: Component, total: number, settled: number): number[] {
-  const t = BigInt(total), s = BigInt(settled)
-  const exact = parts.map(p => BigInt(p.sign === control.sign ? -p.magnitude : p.magnitude) * s)
-  const floor = (x: bigint) => x >= 0n || x % t === 0n ? x / t : x / t - 1n
-  const base = exact.map(floor)
-  let left = settled - base.reduce((a, b) => a + Number(b), 0)
-  const order = exact.map((x, i) => ({ i, rem: x - base[i] * t })).sort((a, b) => (a.rem === b.rem ? a.i - b.i : a.rem > b.rem ? -1 : 1))
-  const out = base.map(Number)
-  for (const { i } of order) { if (left <= 0) break; out[i] += 1; left -= 1 }
-  return out
-}
+/** A part on the control's own side (an invoice discount) counts against the others, so shares are signed. */
+const signed = (parts: Component[], control: Component) => parts.map(p => p.sign === control.sign ? -p.magnitude : p.magnitude)
+const spread = (parts: Component[], control: Component, total: number, settled: number) => shares(signed(parts, control), total, settled)
 
 async function documents(db: D1Database): Promise<Map<string, Doc>> {
   const docs = new Map<string, Doc>()
@@ -118,6 +114,7 @@ async function documents(db: D1Database): Promise<Map<string, Doc>> {
   for (const v of vendorCredits) docs.set(v.id, { kind: 'credit', id: v.id, ref: v.reference, journalId: v.journal_id, total: v.amount_cents, contactId: v.vendor_id, contactName: v.contact_name,
     control: { accountId: control.get('payable')!, sign: 1, magnitude: v.amount_cents, role: 'control', description: `${v.contact_name} ${v.reference}`, taxCode: null },
     parts: [{ ordinal:1,class_name:v.class_name,location_name:v.location_name,project_name:v.project_name,accountId: v.account_id, sign: -1, magnitude: v.amount_cents, role: 'expense', description: `Vendor credit ${v.reference}`, taxCode: null }] })
+  for (const d of await openingDocuments(db, control)) docs.set(d.id, d)
   return docs
 }
 
@@ -147,7 +144,25 @@ async function events(db: D1Database, docs: Map<string, Doc>): Promise<Event[]> 
     if (!docs.has(refund.source_id)) continue
     out.push({docId:refund.source_id,date:refund.refund_date,order:`${refund.created_at}|${refund.id}`,delta:refund.amount_cents,settlement:{kind:'credit-refunded',date:refund.refund_date,amount:refund.amount_cents,paymentId:refund.payment_id,paymentReference:refund.provider_id??'Recorded refund',paymentJournalId:refund.journal_id,reversalJournalId:null,creditId:refund.source_id,creditNumber:refund.number,appliedToId:null,appliedToNumber:null}})
   }
-  return out.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : x.order < y.order ? -1 : x.order > y.order ? 1 : 0)
+  // An owner can let a moved-in item count from a later day. Money that moved before it counts then.
+  for (const e of out) { const from = docs.get(e.docId)!.moved?.from; if (from && e.date < from) e.date = from }
+  const by = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
+  return out.sort((x, y) => by(x.date, y.date) || by(x.settlement.date, y.settlement.date) || by(x.order, y.order))
+}
+
+/** What the opening entry holds of the moved-in items, taken back off the cash basis until each is settled. */
+function setAside(docs: Map<string, Doc>, from: string, to: string): CashLine[] {
+  const out: CashLine[] = []
+  for (const d of docs.values()) {
+    if (!d.moved || d.moved.opened < from || d.moved.opened > to) continue
+    const common = { date: d.moved.opened, docKind: d.kind, docId: d.id, docRef: d.ref, docJournalId: d.moved.entry, docTotal: d.total, contactId: '', contactName: d.contactName, taxCode: null, settledBefore: 0, settledAfter: 0,
+      settlement: { kind: 'moved-in' as const, date: d.moved.opened, amount: d.total, paymentId: null, paymentReference: '', paymentJournalId: null, reversalJournalId: null, creditId: null, creditNumber: null, appliedToId: null, appliedToNumber: null } }
+    signed(d.moved.aside, d.control).forEach((amount, i) => {
+      out.push({ ...common, accountId: d.control.accountId, net: -d.control.sign * amount, role: 'control', description: d.control.description })
+      out.push({ ...common, accountId: d.moved!.aside[i].accountId, net: d.control.sign * amount, role: 'set-aside', description: d.moved!.aside[i].description })
+    })
+  }
+  return out
 }
 
 /** Every recognised share on the cash basis dated from..to (inclusive). */
@@ -160,7 +175,7 @@ export async function cashLines(db: D1Database, from: string, to: string): Promi
   const posted = coding.size ? await correctedDocumentPostings(db) : []
   const byEntry = new Map<string, typeof posted>()
   for (const line of posted) { const rows = byEntry.get(line.entry_id) ?? []; rows.push(line); byEntry.set(line.entry_id, rows) }
-  const settled = new Map<string, number>(), out: CashLine[] = []
+  const settled = new Map<string, number>(), out = setAside(docs, from, to)
   for (const e of await events(db, docs)) {
     const d = docs.get(e.docId)!
     const before = settled.get(d.id) ?? 0, after = before + e.delta
@@ -168,7 +183,7 @@ export async function cashLines(db: D1Database, from: string, to: string): Promi
     if (e.date < from || e.date > to) continue
     const was = spread(d.parts, d.control, d.total, before), now = spread(d.parts, d.control, d.total, after)
     const common = { date: e.date, docKind: d.kind, docId: d.id, docRef: d.ref, docJournalId: d.journalId, docTotal: d.total, contactId: d.contactId, contactName: d.contactName, settledBefore: before, settledAfter: after, settlement: e.settlement }
-    const source=byEntry.get(d.journalId) ?? []
+    const source=d.moved ? [] : byEntry.get(d.journalId) ?? []
     d.parts.forEach((p, i) => {
       const share = now[i] - was[i]; if (!share) return
       const original=p.ordinal?source.find(l=>l.line_no===p.ordinal):source.find(l=>isInvoiceExtra(l,p,p.accountId,p.sign))

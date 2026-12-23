@@ -10,6 +10,7 @@ import { COUNT_LABEL, SOURCES, sourceName, uploadSpreadsheet, type SourceKey } f
 import { MoveInCompare } from './move-in-compare'
 import { blankReviewBank, NoReminders, ReviewBankFields, stopNames } from './move-in-review'
 import { OpeningBalances } from './move-in-opening'
+import { MoveInSplits } from './move-in-splits'
 import { MoveInSpreadsheets } from './move-in-spreadsheets'
 import { XeroAttachments } from './move-in-xero'
 import { MoveInQboRules } from './move-in-qbo-rules'
@@ -70,6 +71,7 @@ export function MoveIn() {
       <p className="hint">{status.data.history} history lines kept read-only for reference.</p>
     </Card>}
     {staged && status.data?.opening && <OpeningBalances opening={status.data.opening} cutoverDate={staged.cutover_date} />}
+    {status.data && cut && !unfinished && <MoveInSplits />}
     {status.data && cut && <MoveInCompare />}
     {status.data && cut && report && <Outcome counts={report.cameIn} left={report.leftOut} />}
     {status.data && cut?.source === 'xero' && <XeroAttachments xero={status.data.xero} reload={refresh} />}

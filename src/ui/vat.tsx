@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react'
 import { Action, Card, Chip, command, day, Field, Form, Loading, moneyText, Table, useShared, useView, accountOptions, type D } from './kit'
 
 const TREATMENT: Record<string, string> = { standard: 'Standard rate', reduced: 'Reduced rate', zero: 'Zero-rated', exempt: 'Exempt', 'reverse-charge': 'Reverse charge' }
-const RECORD: Record<string, string> = { invoice: 'Invoice', credit: 'Credit', 'sales-receipt': 'Sales receipt', refund: 'Refund', bill: 'Bill', journal: 'Journal' }
+const RECORD: Record<string, string> = { invoice: 'Invoice', credit: 'Credit', 'sales-receipt': 'Sales receipt', refund: 'Refund', bill: 'Bill', 'vendor-credit': 'Vendor credit', journal: 'Journal' }
 const percent = (t: D) => `${(t.treatment === 'reverse-charge' ? t.reverse_rate_milli_percent : t.rate_milli_percent) / 1000}%`
 
 /** The codes a purchase can take. */
@@ -84,6 +84,7 @@ export function VatOwed({ from, to, basis }: { from: string; to: string; basis: 
       {missing.otherExpenses !== 0 && <span>{moneyText(missing.otherExpenses)} of expenses recorded without a bill. </span>}
       {missing.waitingBills > 0 && <span>{missing.waitingBills} {missing.waitingBills === 1 ? 'bill waits' : 'bills wait'} to be posted.</span>}</div></div>}
     {r.movedIn && <details><summary>{r.movedIn.items.length} {r.movedIn.items.length === 1 ? 'payment' : 'payments'} on items from the earlier books, tax not included</summary>
+      <p className="hint">Say what these items are made of on the <a href="/app/move-in">Move in</a> page, and their tax counts here.</p>
       <Table heads={['Date', 'Record', 'With', 'Paid']} figures={[3]}>
         {(r.movedIn.items as D[]).map((e, i) => <tr key={i}><td>{day(e.date)}</td><td>{RECORD[e.kind]} {e.number}</td><td>{e.party}</td><td className="fig">{moneyText(e.amount)}</td></tr>)}
       </Table></details>}

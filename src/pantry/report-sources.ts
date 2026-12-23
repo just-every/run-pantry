@@ -30,7 +30,8 @@ export async function reportSourceRows(db: D1Database, s: SourceScope, basis: Ba
     const record = ref(c.docKind === 'bill' ? 'bill' : 'invoice', c.docId)
     // A refund settles the credit through its own journal. Its optional payment ID names the original receipt.
     const { kind, paymentJournalId, paymentId, creditId, appliedToId } = c.settlement
-    const by = kind === 'credit-refunded' ? ref('entry', paymentJournalId!)
+    const by = kind === 'moved-in' ? ref('entry', c.docJournalId)
+      : kind === 'credit-refunded' ? ref('entry', paymentJournalId!)
       : paymentId ? ref('payment', paymentId)
       : ref('invoice', kind === 'credit' ? creditId! : appliedToId!)
     rows.push({ class_name:c.class_name??'',location_name:c.location_name??'',project_name:c.project_name??'',contactId: c.contactId, invoiceContactId: null, sourceContactId: c.contactId, key: `cash-${i}`, date: c.date, account: account(c.accountId), amount: s.sign * c.net, debit: Math.max(c.net, 0), credit: Math.max(-c.net, 0),

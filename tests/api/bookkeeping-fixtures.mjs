@@ -6,9 +6,9 @@ const chart = [['1000', 'Checking', 'Bank', 'Checking'], ['1200', 'Accounts rece
   ['4000', 'Service revenue', 'Income', 'Service/Fee Income'], ['6100', 'Rent', 'Expenses', 'Rent or Lease of Buildings'], ['6200', 'Software and subscriptions', 'Expenses', 'Office/General Administrative Expenses'], ['6400', 'Bank fees', 'Expenses', 'Bank Charges']]
 const files = {
   accounts: csv('Account List', ['Account #', 'Full name', 'Type', 'Detail type'], chart),
-  customers: csv('Customer Contact List', ['Customer full name', 'Email']), vendors: csv('Vendor Contact List', ['Vendor', 'Email']),
-  trialBalance: csv('Trial Balance', ['', 'Debit', 'Credit'], [['1500 Equipment', '100.00', ''], ["3000 Owner's equity", '', '100.00']]),
-  openInvoices: csv('Open Invoices', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance']), unpaidBills: csv('Unpaid Bills', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance']),
+  customers: csv('Customer Contact List', ['Customer full name', 'Email'], [['Old Harbor Co', '']]), vendors: csv('Vendor Contact List', ['Vendor', 'Email']),
+  trialBalance: csv('Trial Balance', ['', 'Debit', 'Credit'], [['1200 Accounts receivable', '40.00', ''], ['1500 Equipment', '100.00', ''], ["3000 Owner's equity", '', '140.00']]),
+  openInvoices: csv('Open Invoices', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance'], [['Old Harbor Co'], ['', '12/01/2023', 'Invoice', '1001', '12/31/2023', '40.00', '40.00'], ['Total for Old Harbor Co', '', '', '', '', '40.00', '40.00']]), unpaidBills: csv('Unpaid Bills', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance']),
 }
 const banks = []
 
@@ -37,7 +37,7 @@ export default async function prepare({ request, cookie, origin }) {
     await command('move-in.undo', { jobId: wrong.id })
     await stage()
   }
-  const { accounts, contacts } = await api('state'), { jobs } = await api('move-in')
+  const { accounts, contacts } = await api('state'), { jobs } = await api('move-in'), [open] = (await api('move-in/items')).items
   const acct = Object.fromEntries(accounts.map(a => [a.code, a.id]))
   // The clearing account the first payout opens is not one of the phases' banks.
   const index = accounts.filter(a => a.subtype === 'bank' && a.name !== 'Shop Pay payouts').length
@@ -95,7 +95,7 @@ export default async function prepare({ request, cookie, origin }) {
   await command('journal.post', { id: typed.id, revision: typed.revision })
   const cardSale = { item: found, journal: typed.id }
   const period = new Date(Date.UTC(2024, month(phase), 1)).toISOString().slice(0, 7)
-  return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], deposits: acct['2300'], customer: customer.id,
+  return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id, open: open.id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], deposits: acct['2300'], customer: customer.id,
     newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
     order: 'ORDER-' + index, orderPayment: 'pi_fixture' + index, payout: 'po_' + index, payoutSale: 'po_' + index + '_sale', payoutOther: 'po_' + index + '_rent',
     billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), receiptFile: Buffer.from('Synthetic parking receipt ' + index + ', 1.00').toString('base64'), sale: sale.id, credit: credit.id, cardCredit: cardCredit.id, cardSale, mistake: mistake.id, spare, period, routinePeriod, packetId: packet.id } } }

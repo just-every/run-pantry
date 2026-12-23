@@ -7,7 +7,7 @@ import { xeroExports } from './xero.mjs'
 /** The recorded exports as an Australian organisation's Xero writes them. */
 async function australian() {
   const pkg = await xeroExports()
-  for (const file of Object.values(pkg.files)) file.content = file.content.replace(/\b(\d\d)\/(\d\d)\/(\d{4})\b/g, '$2/$1/$3')
+  for (const file of Object.values(pkg.files)) file.content = file.content.replace(/\b(\d\d)\/(\d\d)\/(\d{4})\b/g, '$2/$1/$3').replaceAll(',USD,', ',AUD,')
   const { accounts, contacts, trialBalance } = pkg.files
   contacts.content = contacts.content.replace(/^Bluebird Bakery,.*$/m, 'Bluebird Bakery,BLUE01,orders@bluebird-bakery.example,Rosa,Lind,7 Kitchener Parade,The Hill,NSW,2300,Australia,0491 570 103,,14,DAYSAFTERBILLDATE')
     .replace(/^(Meridian Health Group,.*),30,DAYSAFTERBILLDATE$/m, '$1,20,OFFOLLOWINGMONTH')
@@ -81,6 +81,15 @@ export async function australianXero(t) {
   assert.deepEqual([cash.owed, cash.movedIn.received, cash.movedIn.paid, cash.movedIn.items.map(i => [i.number, i.date, i.amount])], [0, 200000, 0, [['INV-0118', '2026-09-04', 200000]]])
   assert.ok(cash.restsOn.some(line => /tax inside A\$2,000\.00 received on invoices that came in.*not in these figures/.test(line)))
   assert.equal((await report('accrual')).movedIn, null, 'billed before the move, so the old report has it')
+
+  // Months later someone matches Xero's tax names. September has ended, so nothing changes there until the owner says so.
+  const gst = await h.command('tax-code.save', { name: 'GST at Xero’s rate', country: 'AU', taxName: 'GST', treatment: 'standard', rate: '8.275' })
+  const waiting = await h.command('move-in.split', { taxNames: [{ name: 'Tax on Sales', taxCode: gst.id }, { name: 'Tax Exempt', taxCode: 'none' }], earlierReturns: 'when-paid' })
+  assert.deepEqual([waiting.waitingForOwner, waiting.touches.map(x => [x.number, x.days]), (await report('cash')).owed], [1, [['INV-0118', ['2026-09-04']]], 0])
+  await h.command('move-in.split-decide', { from: 'when-paid' })
+  // 2,000.00 of 5,933.45 is 152.85 of the 453.45 of GST and 1,847.15 of the 5,480.00 before it.
+  const counted = await report('cash')
+  assert.deepEqual([counted.owed, counted.movedIn, counted.entries.map(e => [e.record.number, e.net, e.tax]), counted.ledger.ties], [15285, null, [['INV-0118', 184715, 15285]], true])
 
   // Two orders in one move cannot both be right. Nothing is guessed.
   const mixed = await australian()

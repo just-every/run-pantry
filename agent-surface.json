@@ -103,6 +103,20 @@
       "clauses": ["PAN-16"]
     },
     {
+      "name": "pantry.move_in.items",
+      "scope": "move-in:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-16"]
+    },
+    {
+      "name": "pantry.move_in.split",
+      "scope": "move-in:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-16"]
+    },
+    {
       "name": "pantry.invoice.issue",
       "scope": "invoices:issue",
       "readOnly": false,
@@ -641,6 +655,28 @@
       "id": "move-in-compare",
       "tool": "pantry.move_in.compare",
       "args": {},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "move-in-items",
+      "tool": "pantry.move_in.items",
+      "args": {},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "move-in-split",
+      "tool": "pantry.move_in.split",
+      "args": {
+        "items": [
+          {
+            "kind": "invoice",
+            "id": {"$fixture": "books", "pointer": "/move/open"},
+            "lines": [{"accountId": {"$fixture": "books", "pointer": "/income"}, "net": "40.00", "tax": "0.00", "taxCode": "none"}]
+          }
+        ],
+        "earlierReturns": "when-paid",
+        "evidence": "Invoice 1001"
+      },
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {

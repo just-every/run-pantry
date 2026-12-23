@@ -5,6 +5,7 @@ import { sha256 } from '../../modules/import-kit/src/d1/index'
 import { addDays, cents, date, moneyText, optionalText, requireThat, text, type Data } from '../core'
 import { csvRows, plainDate } from '../statement-files'
 import { homeCurrency } from '../../money'
+import type { SplitLine } from '../opening-splits/store'
 import type { Checks } from './plan'
 
 export type Rec = { kind: string; sourceId: string; payload: Data; artifact: string; row: number }
@@ -25,6 +26,8 @@ export type Parsed = {
   snapshots?: Record<string, string>
   nativeValues?: Record<string, Data>
   listOnly?: boolean
+  /** What the open items are made of, where the files say it line by line. Accounts by name. */
+  splits?: { kind: 'invoice' | 'bill'; credit: boolean; party: string; num: string; open: number; lines: (Omit<SplitLine, 'accountId'> & { account: string | null })[]; evidence: string }[]
   notImported: Left[]
 }
 
@@ -87,7 +90,7 @@ export function leftBehind(product: string | null, exports: string, r: { list: R
     .filter(name => !r.list.some(x => x.kind === 'bank' && x.payload.account === name))
   const tax = r.tbRows.filter(t => r.accountNames.get(t.account.toLowerCase())?.subtype === 'tax').reduce((s, t) => s + t.credit - t.debit, 0)
   return [
-    ...(tax ? [{ what: 'Sales tax reports up to the cutover date', count: 0, why: `The ${moneyText(Math.abs(tax))} ${tax > 0 ? 'still owed' : 'paid in advance or due back'} comes in as a balance, but Pantry’s sales tax report starts after ${r.cutoverDate} and never includes tax inside the open invoices and credits that came in. File the earlier period from ${reports} sales tax report and record its payment against the sales tax account.` }] : []),
+    ...(tax ? [{ what: 'Sales tax reports up to the cutover date', count: 0, why: `The ${moneyText(Math.abs(tax))} ${tax > 0 ? 'still owed' : 'paid in advance or due back'} comes in as a balance, but Pantry’s sales tax report starts after ${r.cutoverDate}. It includes tax inside the open invoices and credits that came in only once their lines are known and the company counts tax when it is paid. File the earlier period from ${reports} sales tax report and record its payment against the sales tax account.` }] : []),
     ...cards.map(name => ({ what: `The last statement of ${name}`, count: 0, why: 'The card’s balance comes in, but no statement was entered for it, so its next statement cannot be loaded yet. Enter it with the bank accounts, where what you owe is a negative balance, or add the card under Bank after the move.' })),
     ...(homeCurrency() === 'USD' && !r.cutoverDate.endsWith('-12-31') ? [{ what: '1099 totals up to the cutover date', count: 0, why: `Pantry counts contractor payments recorded here. Add the ones ${old} shows from 1 January to ${r.cutoverDate} when you file.` }] : []),
     { what: `Recurring invoices and bills, ${product === 'Xero' ? 'quotes' : 'estimates'}, purchase orders and bank rules`, count: 0, why: `${exports} carry none. List the recurring ones from ${old}, turn them off there, and set them up again before their next date.` },

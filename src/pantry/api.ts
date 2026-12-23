@@ -75,6 +75,7 @@ import { closeCommands, closeState } from './close'
 import { continuousCheckCommands, continuousChecksView } from './continuous/run'
 import { proposalCommands, proposalsView, agentContext, fileProposal, proposal } from './proposals'
 import { moveInCommands, moveInView } from './cutover/commands'
+import { openingSplits } from './opening-splits/view'
 import { compareMoveIn } from './cutover/compare'
 import { xeroRoutes } from './cutover/xero-attachments'
 import { basisOf, reportBasis, BASIS_LABEL } from './basis'
@@ -318,6 +319,7 @@ view('proposals', async ctx => ({ proposals: await proposalsView(ctx.db) }))
 view('questions/record', async (ctx, c) => ({ questions: await questionThreads(ctx.db, (await all(ctx.db, 'SELECT * FROM pt_questions WHERE subject_kind = ? AND subject_id = ? ORDER BY asked_at', c.req.query('kind') ?? '', c.req.query('id') ?? '')).map(parseQuestion)) }))
 view('questions', async (ctx, c) => questionsView(ctx, c.req.query('q') || undefined))
 view('move-in', async ctx => moveInView(ctx))
+view('move-in/items', async ctx => openingSplits(ctx.db))
 view('move-in/compare', async (ctx, c) => compareMoveIn(ctx, { from: c.req.query('from'), to: c.req.query('to') }))
 view('self-approved', async (ctx, c) => { must(ctx.actor, 'owner'); return { documents: await selfApprovedDocuments(ctx.db, day(c, 'day'), c.req.query('person') ?? '') } })
 view('activity', async (ctx, c) => activity(ctx.db, c.req.query()))
