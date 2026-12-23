@@ -84,6 +84,12 @@ export function purchaseTax(codes: Map<string, Data>, l: Data, amount: number, l
 export const purchaseCodes = async (db: D1Database) =>
   new Map((await all(db, 'SELECT * FROM pt_tax_codes WHERE country IS NOT NULL AND active = 1')).map(t => [t.id as string, t]))
 
+/** What saved bill lines come to with the tax their supplier charges. Reverse-charge tax is never paid to the supplier. */
+export async function linesWithTax(db: D1Database, lines: Data[], label: string) {
+  const reverse = new Set((await all(db, "SELECT id FROM pt_tax_codes WHERE treatment = 'reverse-charge'")).map(t => t.id))
+  return lines.reduce((sum, l) => sum + cents(l.amount, label, { zero: true }) + (l.tax && !reverse.has(l.taxCode) ? cents(l.tax, label, { zero: true }) : 0), 0)
+}
+
 /** Tax charged by the supplier becomes its own lines after the costs, so the bill still adds up to what is owed. */
 export const withTaxLines = (costs: BillLine[]): BillLine[] => [...costs, ...costs.filter(l => l.taxRole === 'net' && l.tax > 0)
   .map(l => ({ ...l, description: `Tax on ${l.description}`.slice(0, 500), accountId: l.taxAccountId!, amount: l.tax, taxRole: 'tax' as const }))]

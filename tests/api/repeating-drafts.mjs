@@ -41,6 +41,13 @@ export async function repeatingDrafts(t) {
   assert.deepEqual(other.alsoRepeats.map(o => [o.id, o.every, o.unit, o.nextDate, o.status, o.beforeTax]), [[invoices.id, 2, 'week', today(), 'active', 24000]])
   assert.match(other.next, /end the old one/)
 
+  // The cash forecast takes a repeating bill at what will be paid: with the supplier's tax, without a reverse charge.
+  const code = async (name, treatment) => (await write('tax.code.record', { name, country: 'IE', taxName: 'VAT', treatment, rate: '20' })).id
+  for (const [name, taxCode] of [['Van hire', await code('VAT 20%', 'standard')], ['Software', await code('Reverse 20%', 'reverse-charge')]])
+    await write('recurring.record', { supplier: 'Quay Storage', name, firstDate: daysFrom(5), lastDate: daysFrom(5), unit: 'month', lines: [{ description: name, accountId: acct['6100'], amount: '100', taxCode }] })
+  const forecast = (await h.view('cash-planner?asOf=' + today())).weeks.flatMap(w => w.items).filter(i => i.kind === 'recurring-bill' && Math.abs(i.amount) !== 8550)
+  assert.deepEqual(forecast.map(i => i.amount).sort((a, b) => a - b), [-12000, -10000])
+
   // The day comes. Each is a draft: nothing is posted, sent or numbered as issued.
   const entries = await count('pt_journal_entries'), mails = h.mail.length
   await h.cron()

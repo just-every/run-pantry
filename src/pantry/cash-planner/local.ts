@@ -1,9 +1,10 @@
 import type { Context } from '../context'
-import { addDays, cents, type Data } from '../core'
+import { addDays, type Data } from '../core'
 import { all, one } from '../db'
 import { ageingEvidence } from '../reports'
 import { occurrence, template } from '../recurring'
 import { parseInvoice } from '../invoices'
+import { linesWithTax } from '../vat'
 import { expectations, href } from './expectations'
 
 type Item = { id: string; date: string; amount: number; label: string; reason: string; href: string | null; kind: string }
@@ -96,7 +97,7 @@ export async function localProjection(c: Pick<Context, 'db' | 'env'>, asOf: stri
   }
   for (const t of await all(db, `SELECT r.*,c.name AS vendor FROM pt_recurring_bills r JOIN pt_contacts c ON c.id=r.vendor_id
     WHERE r.status='active' AND r.next_date IS NOT NULL ORDER BY r.id`)) {
-    const amount = JSON.parse(t.lines).reduce((n: number, l: Data) => n + cents(l.amount, 'Recurring bill amount', { zero: true }), 0)
+    const amount = await linesWithTax(db, JSON.parse(t.lines), 'Recurring bill amount')
     for (const issue of issues(t)) {
       if (await exists(db, 'pt_recurring_bill_runs', t.id, issue)) continue
       add({ id: `recurring-bill:${t.id}:${issue}`, date: addDays(issue, t.terms_days), amount: -amount,
