@@ -146,6 +146,14 @@ export async function australianQuarter(t) {
 export async function newZealandQuarter(t) {
   const { h, read, write, contact, sell, buy } = await studio(t, { legalName: 'Kauri Tours Ltd', currency: 'NZD', taxMethod: 'accrual', timeZone: 'Pacific/Auckland' })
   const gst = (await write('tax.code.record', { name: 'GST 15%', country: 'NZ', taxName: 'GST', treatment: 'standard', rate: '15' })).id
+  // The helper hears that the invoice lacks the company's own number while the owner can still add it.
+  const prints = async () => (await read('books.inspect')).invoicePrints
+  const before = await prints()
+  assert.deepEqual([before.ownAddress, before.otherFields], [false, []])
+  assert.match(before.next, /cannot gain them later/)
+  const [template] = (await h.view('invoice-documents')).templates
+  await h.command('invoice-template.save', { ...template, address: '4 Totara Lane, Nelson', fields: [{ key: 'gst_number', label: 'GST number', defaultValue: 'NOT-A-REAL-NUMBER' }, { key: 'po', label: 'Your order', defaultValue: '' }], logoBase64: undefined })
+  assert.deepEqual(await prints(), { ownAddress: true, howToPay: false, otherFields: ['GST number'], footer: false })
   await contact('vendor', 'Fuel Stop')
   assert.equal((await sell(await contact('customer', 'Harbour School'), '2026-07-08', ['Day tour', '400', gst])).total, 46000)
   const fuel = await buy('Fuel Stop', 'F-1', '2026-07-09', ['Diesel', '120', gst])
