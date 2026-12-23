@@ -1,18 +1,24 @@
 // What a sending tool needs to know about these books, and the choices it sends back.
-import type { Data } from '../core'
-import { all } from '../db'
+import { addDays, type Data } from '../core'
+import { all, one } from '../db'
 import { clearingLedgers } from '../processor-payouts/accounts'
 import { requireEntity } from '../settings'
 import { Refusal, type Tax } from './shape'
 
 const ordinary = (type: string) => `SELECT id,code,name FROM pt_accounts WHERE active=1 AND subtype='other' AND type='${type}' ORDER BY code`
 
+/** The first day a tool sends. The opening balances already count everything up to the last day of the old books. */
+export async function firstDay(db: D1Database, booksStart: string): Promise<string> {
+  const last = (await one(db, 'SELECT MAX(cutover_date) AS day FROM pt_cutovers'))?.day
+  return last && last >= booksStart ? addDays(last, 1) : booksStart
+}
+
 export async function books(db: D1Database) {
   const [entity, closed, incomeAccounts, bankAccounts, badDebtAccounts, codes] = await Promise.all([requireEntity(db),
     all(db, "SELECT id,start_date,end_date FROM pt_periods WHERE status='locked' ORDER BY start_date"), all(db, ordinary('income')),
     all(db, `SELECT b.id,a.code,b.name,b.account_id IN (${clearingLedgers}) AS clearing FROM pt_bank_accounts b JOIN pt_accounts a ON a.id=b.account_id WHERE a.active=1 AND a.type='asset' ORDER BY a.code,b.name`),
     all(db, ordinary('expense')), all(db, 'SELECT * FROM pt_tax_codes WHERE active=1 ORDER BY name')])
-  return { currency: entity.book_currency as string, booksStart: entity.books_start as string, closed, codes,
+  return { currency: entity.book_currency as string, booksStart: await firstDay(db, entity.books_start), closed, codes,
     choices: { income: incomeAccounts, bank: bankAccounts, badDebts: badDebtAccounts, exchange: [...incomeAccounts, ...badDebtAccounts], fees: badDebtAccounts } }
 }
 export type Books = Awaited<ReturnType<typeof books>>

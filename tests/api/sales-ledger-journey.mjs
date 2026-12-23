@@ -136,7 +136,8 @@ export async function salesLedgerJourney(t) {
  *  bill stands for the opening one, so money that comes later settles it. A bill with other facts is a question. */
 export async function openingInvoicePaid(t) {
   const h = await harness({ clock: '2026-12-05T12:00:00Z' }); t.after(h.close)
-  await h.command('entity.save', { legalName: 'Tidewell Studio Ltd', entityType: 'other', currency: 'GBP', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-10-01' })
+  // The books cover September for its bank lines. The old books' last day is 1 October.
+  await h.command('entity.save', { legalName: 'Tidewell Studio Ltd', entityType: 'other', currency: 'GBP', fiscalYearStart: 1, taxMethod: 'accrual', booksStart: '2026-09-01' })
   await h.command('chart.start', {})
   const acct = Object.fromEntries((await h.view('state')).accounts.map(a => [a.code, a.id]))
   const bank = await h.command('bank-account.save', { name: 'Current account', institution: 'Synthetic Bank', accountId: acct['1000'], numberLast4: '1234', openingDate: '2026-10-01', openingBalance: '0' })
@@ -158,8 +159,13 @@ export async function openingInvoicePaid(t) {
   await h.command('move-in.accept', { id, revision })
 
   assert.deepEqual((await send([{ ...bill, date: '2026-09-16' }, { ...bill, customer: { id: 'm2', name: 'New Mill' } }, { ...bill, id: 'b9', number: 'M-9' }])).map(r => r.code), ['number_taken', 'number_taken', 'before_books'])
-  assert.deepEqual((await send([bill, ...later])).map(r => r.status), ['already', 'recorded', 'recorded'])
+  // The same number billed in dollars is not the opening pounds.
+  assert.equal((await send([{ ...bill, id: 'usd', currency: 'USD', books: { rate: '0.79', source: 'HMRC monthly rate, September 2026' } }]))[0].code, 'other_currency')
+  // The opening balance is what the 120.00 of September left open, so that money is not booked again.
+  const counted = entry('p0', 'payment', '2026-09-20', { amount: 12000, reference: 'OLD MILL 1', applied: [{ invoice: 'b1', amount: 12000 }] })
+  assert.deepEqual((await send([bill, counted, ...later])).map(r => r.code ?? r.status), ['already', 'before_books', 'recorded', 'recorded'])
   assert.deepEqual((await send([bill, ...later])).map(r => r.status), ['already', 'already', 'already'])
+  assert.equal((await h.send('/api/pantry/integration/v1/sales-ledger', undefined, { headers: { authorization: `Bearer ${credential.token}` } })).value.booksStart, '2026-10-02')
   assert.deepEqual((await h.view('sales')).invoices.map(i => [i.number, i.open_cents]), [['M-1', 0]])
   const check = await call('/check', { from: '2026-11-01', to: '2026-12-31', entries: later, figures: { customersOwe: 0, customersOweBefore: 24000 } })
   assert.deepEqual([check.agrees, check.differences], [true, []], JSON.stringify(check))

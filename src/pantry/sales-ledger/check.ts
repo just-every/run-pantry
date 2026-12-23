@@ -3,6 +3,7 @@ import { date, Fault, requireThat, type Data } from '../core'
 import { requireEntity } from '../settings'
 import { rateValue } from '../currency/foreign'
 import { homeAmount } from '../currency/worksheets'
+import { firstDay } from './books'
 import { linkCurrency, linksOf, type Link } from './links'
 import { entryId, facts, follows, MAX_CHECK, owes, parseEntry, source as sourceOf, type Entry, type Of } from './shape'
 import { abroad, currencyFigures, pantryFigures, records } from './standing'
@@ -33,15 +34,16 @@ export async function checkEntries(db: D1Database, b: Data) {
   requireThat(Number.isSafeInteger(owe) && Number.isSafeInteger(before), 'figures needs customersOwe and customersOweBefore as whole numbers in the smallest unit')
   const entity = await requireEntity(db), all = (b.entries as Data[]).map(parseEntry), sent = new Set(all.map(e => e.id))
   requireThat(sent.size === all.length, 'Each entry is sent once')
-  const entries = all.filter(e => e.date >= entity.books_start && e.date <= to), ours = entries.filter(e => e.currency === entity.book_currency)
+  // An opening invoice has no entry of its own: it is part of the opening balances. What the books booked from the tool always counts.
+  const first = await firstDay(db, entity.books_start), counts = (day: string, link?: Link) => day <= to && (day >= first || !!link && !!held.journal(link))
+  const entries = all.filter(e => counts(e.date, links.get(e.id))), ours = entries.filter(e => e.currency === entity.book_currency)
   // An entry in another currency counts once it brings its rate or follows one the books hold.
   const foreign = entries.filter(e => e.currency !== entity.book_currency), joined = new Set(foreign.filter(e => e.books || links.has(e.id)).map(e => e.id))
   for (const e of foreign) { const first = follows(e); if (first && (joined.has(first) || links.has(first))) joined.add(e.id) }
   const others = [...links.values()].filter(l => linkCurrency(l) !== entity.book_currency)
   const pantry = await pantryFigures(db, from, to, held, await abroad(db, others, held))
   const differences = [...entries.flatMap(e => problem(e, e.currency === entity.book_currency || joined.has(e.id) ? status(e) : 'other_currency', links.get(e.id), from, to, entity.book_currency)),
-    // An opening invoice is part of the opening balances, so a tool that lists only what came since does not name it.
-    ...[...links.values()].filter(l => !sent.has(l.entry) && l.date <= to && l.due >= entity.books_start).map((l): Difference => ({ problem: 'only_in_pantry', id: l.entry, kind: l.kind, date: l.due, number: null, customer: null, amount: null,
+    ...[...links.values()].filter(l => !sent.has(l.entry) && l.date <= to && counts(l.due, l)).map((l): Difference => ({ problem: 'only_in_pantry', id: l.entry, kind: l.kind, date: l.due, number: null, customer: null, amount: null,
       message: 'Pantry recorded this from the tool, and the tool no longer lists it.' }))]
   const moved = ours.reduce((n, e) => n + owes(e), 0)
   if (moved !== owe - before) differences.push({ problem: 'figures_differ', id: null, kind: null, date: null, number: null, customer: null, amount: owe - before - moved,

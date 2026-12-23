@@ -10,10 +10,11 @@ import { Refusal, type Of } from './shape'
 const text = (cents: number) => `${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
 
 /** The opening invoice with this number. It carries what was still open, so it can be less than the bill, never more. */
-export async function openingInvoice(c: Context & { actor: Integration }, source: string, e: Of<'invoice'>): Promise<string | null> {
+export async function openingInvoice(c: Context & { actor: Integration }, source: string, e: Of<'invoice'>, home: string): Promise<string | null> {
   const row = await one(c.db, `SELECT i.id, i.customer_id, i.issue_date, i.total_cents, p.name FROM pt_invoices i JOIN pt_contacts p ON p.id=i.customer_id
     WHERE i.number=? AND i.kind='invoice' AND i.opening=1 AND i.status='issued' AND i.void_date IS NULL AND EXISTS (SELECT 1 FROM pt_cutovers c WHERE c.status='accepted')`, e.number)
   if (!row) return null
+  if (e.currency !== home) throw new Refusal('other_currency', `Pantry's opening balances hold ${e.number} in ${home}, and this entry is in ${e.currency}.`, 'Keep it in the billing tool and tell the owner. The accountant records its money by hand.')
   const named = e.customer.contactId ?? await customerLink(c.db, source, e.customer.id)
   const same = named ? named === row.customer_id : e.customer.name === row.name
   if (!same || row.issue_date !== e.date || row.total_cents > e.total || await claimed(c.db, row.id) || await customerFor(c, source, e.customer) !== row.customer_id)

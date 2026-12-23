@@ -43,6 +43,8 @@ The answer is `{ "results": [] }` with one result for each entry, in order, each
 | `waiting` | A bad debt above the owner's write-off limit. It waits as a draft for approval in Pantry. |
 | `refused` | Not recorded. `code`, `message` and `next` say why and what to do. Later entries still run. |
 
+`booksStart` is the first day the tool sends. After a move-in it is the day after the last day of the old books, because the opening balances already count everything up to then.
+
 An invoice from before `booksStart` is never booked again. When the signed-off opening balances hold one with the same number, customer and date, for the same amount or what was left of it, the entry stands for that one and is answered `already`. Send it before the money that settles it, and a payment from the first month closes the opening invoice. Leave these invoices out of a check: they are part of the opening balances.
 
 After a lost answer, send the same entries again. An entry sent again with different figures is refused with `changed`, and the record stays as it was.
@@ -168,11 +170,11 @@ Never type a customer's payment into Pantry when the billing tool sends it. If t
 
 | `code` | What to do |
 | --- | --- |
-| `other_currency` | The entry is in another currency and brings no `books`. Send its rate and source, or keep it in the tool and tell the owner. |
+| `other_currency` | The entry is in another currency and brings no `books`. Send its rate and source, or keep it in the tool and tell the owner. An opening invoice is held in the currency of the books only: keep the tool's bill in another currency there, and the accountant records its money by hand. |
 | `rate_unlikely`, `amounts_disagree` | The rate or the bank amount does not fit the others. Read `message`, and correct it at its source. |
 | `foreign_open_unknown` | Someone settled part of this invoice in Pantry without its foreign amount. Ask the owner to correct that first. |
 | `month_closed` | Ask the accountant for an open date and send again with `recordLateOn`, or ask for the month to be reopened. |
-| `before_books` | The entry is from before the books started, and no opening invoice has its number. It belongs in the opening balances. |
+| `before_books` | The entry is from before `booksStart`, and no opening invoice has its number. It belongs in the opening balances. If the old books missed it, tell the accountant, who records it by hand. |
 | `tax_code_missing`, `tax_differs` | Add the rate to Pantry, or correct the bill in the tool. |
 | `choose_account` | Send the account the owner chose. |
 | `waits_for` | The entry it names is not in the books yet. Clear that one first. |

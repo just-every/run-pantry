@@ -67,7 +67,7 @@ async function recordOne(c: C, call: Call, raw: Data): Promise<Result> {
     requireThat(WORKSPACE_CURRENCIES.includes(e.currency), 'Pantry holds other currencies with two decimals only')
   }
   if (e.date < call.books.booksStart) {
-    const opening = e.kind === 'invoice' ? await openingInvoice(c, call.source, e) : null
+    const opening = e.kind === 'invoice' ? await openingInvoice(c, call.source, e, call.books.currency) : null
     if (!opening) throw new Refusal('before_books', `These books start on ${call.books.booksStart}.`, 'It belongs in the opening balances.')
     await run(c.db, [authority(c.actor, 'post'), ...call.fence, ...claim(who(c.actor), call.source, e, { kind: 'invoice', id: opening }, e.date, true)])
     return { id: e.id, status: 'already' }
