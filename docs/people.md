@@ -30,7 +30,7 @@ In **Settings → People and permissions**, under **Add a person**, enter their 
 Pantry on your own computer sends no email, so a person you add signs in here through you:
 
 1. Add them under **People**. Pantry records their invitation as it adds them, with no email sent.
-2. Choose **More → Sign out or switch person**, then **Switch person**, and **Sign in as** them. Or stop Pantry and run `rer dev --as their.email@example.com`.
+2. Choose your name at the top right (or at the foot of **Menu**), then **Sign out or switch person**, then **Switch person**, and **Sign in as** them. Or stop Pantry and run `rer dev --as their.email@example.com`.
 3. To come back, do the same and choose **Sign in as** yourself.
 
 The sign-in page also lists **Dev bookkeeper**, **Dev accountant** and **Dev viewer** (`bookkeeper@dev.localhost` and so on; `rer dev --as accountant`). They have no role until you add their address under **People** with one.

@@ -1,6 +1,6 @@
 Pantry's move-in kits bring your books across at a cutover date. From QuickBooks Online and Xero they read the product's own exports: the chart of accounts, customers and vendors, an accountant-approved trial balance, the open invoices and unpaid bills behind it, and a read-only history. From Xero, the files attached to those open invoices and bills come too. From any other product, such as Wave, FreshBooks or Zoho Books, the records come in as [spreadsheet lists](#from-wave-or-another-product) that you or your agent lay out.
 
-Open **Move in from another product** under **More** and choose your old system.
+Open **Move in from another product** under **Tools** and choose your old system.
 
 For your own CSV or Excel files, choose the **Spreadsheet** tab. This tested route brings in lists and an opening, without claiming support for another provider's export package or API.
 

@@ -1,4 +1,4 @@
-**Overview** (under **More**) shows five setup steps, each with **Start** until it is done and **View** after. Pantry marks a step complete from your books themselves, not from a checkbox.
+**Overview** shows five setup steps, each with **Start** until it is done and **View** after. Pantry marks a step complete from your books themselves, not from a checkbox.
 
 ## The five steps
 
