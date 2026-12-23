@@ -94,7 +94,7 @@ Check these before the preview:
 - **Money paid ahead.** Prepayments and unused credits belong in the open invoices, below zero.
 - **Clients listed twice.** Archived clients are in the list too. Bring each customer once.
 - **Addresses.** Put each customer's full postal address in `address`; invoices print it. Contacts, tax numbers and notes do not come along.
-- **Unbilled time, projects, recurring invoices and retainers** do not come along. Bill the time in FreshBooks before the switch, or keep the time report and bill it from Pantry. Hours worked from the first day in Pantry go on its **Time** page. Do not type the old ones there as well as billing them from the report. Turn recurring invoices and reminders off in FreshBooks.
+- **Unbilled time, projects, recurring invoices and retainers** do not come along. Bill the time in FreshBooks before the switch, or keep the time report and bill it from Pantry. Hours worked from the first day in Pantry go on its **Time** page. Do not type the old ones there as well as billing them from the report. Turn reminders off in FreshBooks, and open every recurring invoice there to see that it is off, also the small ones: one left on is sent once more. Pantry repeats an invoice only in your book currency, so one in another currency is issued by hand each time.
 
 If you mean to end the subscription, save the reports, the invoices as PDF and the attachments first. Unbilled hours, old invoices and receipts can only be read there.
 
