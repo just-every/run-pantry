@@ -17,3 +17,6 @@ export async function movedInCash(db: D1Database, from: string, to: string): Pro
   const received = of('invoice'), paid = of('bill')
   return received || paid ? { received, paid } : null
 }
+
+/** The lines a downloaded profit and loss ends with. */
+export const movedInLines = (m?: { received: number; paid: number } | null): [string, number][] => m ? [['Not counted above: received on invoices from before the move', m.received], ['Not counted above: paid on bills from before the move', m.paid]] : []

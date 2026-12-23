@@ -7,16 +7,17 @@ import { accountantPackage, ledgerCsv } from './package'
 import { cashFlowCsv } from './cash-flow'
 import { zip } from './zip'
 import type { Basis } from './basis'
+import { movedInLines } from './moved-in-cash'
 import { homeCurrency } from '../money'
 
 const cell = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
 const csv = (rows: unknown[][]) => rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n'
 const money = (c: number | null | undefined) => c === null || c === undefined ? '' : (c / 100).toFixed(2)
 
-function statement(sections: [string, Data[], number][], total?: [string, number]) {
+function statement(sections: [string, Data[], number][], total?: [string, number], beside: [string, number][] = []) {
   const rows: unknown[][] = [['Section', 'Account code', 'Account', 'Amount']]
   for (const [title, lines, sum] of sections) { for (const l of lines) rows.push([title, l.code, l.name, money(l.amount)]); rows.push([title, '', `Total ${title.toLowerCase()}`, money(sum)]) }
-  if (total) rows.push(['', '', total[0], money(total[1])])
+  for (const [label, amount] of [...(total ? [total] : []), ...beside]) rows.push(['', '', label, money(amount)])
   return csv(rows)
 }
 
@@ -31,7 +32,7 @@ const ageing = (a: Data) => csv([['Who', 'Reference', 'Due', 'Days overdue', 'Bu
 /** The package's files and the archive's name. */
 export async function packageZip(db: D1Database, period: string, basis: Basis, dimension?: DimensionScope) {
   const p = await accountantPackage(db, period, basis, dimension), basisName = p.basis
-  const pl = (r: Data) => statement([['Income', r.income, r.totalIncome], ['Expenses', r.expenses, r.totalExpenses]], ['Net income', r.netIncome])
+  const pl = (r: Data) => statement([['Income', r.income, r.totalIncome], ['Expenses', r.expenses, r.totalExpenses]], ['Net income', r.netIncome], movedInLines(r.movedIn))
   const bs = p.balanceSheet
   const files = [
     { name: 'cash-flow.csv', data: cashFlowCsv(p.cashFlow) },

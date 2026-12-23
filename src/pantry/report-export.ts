@@ -6,6 +6,7 @@ import { xlsxResponse } from './xlsx'
 import { Fault, requireThat, type Data } from './core'
 import { one } from './db'
 import { BASIS_LABEL, type Basis } from './basis'
+import { movedInLines } from './moved-in-cash'
 import { balanceSheet, generalLedger, profitAndLoss, trialBalance } from './reports'
 import { salesTax } from './sales-tax'
 import { contactTotals } from './contact-totals'
@@ -32,7 +33,7 @@ export async function reportExport(db: D1Database, kind: string, from: string, t
     title = 'Profit and loss'
     const r = await profitAndLoss(db, from, to, basis, scope)
     rows = [...statement('Income', r.income), ...statement('Expenses', r.expenses)]
-    totals = [row('Total income', r.totalIncome), row('Total expenses', r.totalExpenses), row('Net income', r.netIncome)]
+    totals = [row('Total income', r.totalIncome), row('Total expenses', r.totalExpenses), row('Net income', r.netIncome), ...movedInLines('movedIn' in r ? r.movedIn : null).map(l => row(...l))]
   } else if (kind === 'balance-sheet') {
     title = 'Balance sheet'
     const r = await balanceSheet(db, to, Number(entity?.fiscal_year_start ?? 1), basis, scope)

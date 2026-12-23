@@ -112,6 +112,13 @@ export async function moveInOtherBooks(t) {
   const { figure, movedInPayments } = await inApril('cash')
   assert.deepEqual([figure, movedInPayments.received, movedInPayments.paid], [-1416, 48000, 31000])
   assert.equal((await inApril('accrual')).movedInPayments, undefined)
+  // The accountant reads the file, not the screen: the download and the package end with the same two amounts.
+  for (const [path, unquoted] of [['/api/pantry/reports/profit-and-loss/export?from=2027-04-01&to=2027-04-30&basis=cash&format=csv', false], ['/api/pantry/package/2027-04/accountant-package.zip?basis=cash', true]]) {
+    const { status, value } = await h.send(path, undefined, { cookie: h.owner })
+    assert.equal(status, 200)
+    const text = unquoted ? value : value.replaceAll('"', '')
+    assert.match(text, /received on invoices from before the move,+480\.00/); assert.match(text, /paid on bills from before the move,+310\.00/)
+  }
 
   // Money a customer paid too much is theirs, and goes against their next invoice.
   const [credit] = arrived.credits
