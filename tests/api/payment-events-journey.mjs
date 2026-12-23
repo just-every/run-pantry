@@ -172,5 +172,27 @@ export async function paymentEventsJourney(t, factory) {
   assert.equal(reminderCount(),2,'a returned ACH payment starts a fresh reminder cycle while preserving prior history')
   const history=(await h.view('sales')).deliveries.filter(d=>d.invoice_id===ach.invoice.id&&d.kind==='reminder')
   assert.equal(history.length,2)
+
+  // A payment for an invoice that a check settled meanwhile is booked, and its receipt says that nothing took it.
+  const extra = await checkout(); succeed(extra)
+  const balance = await h.db.prepare("SELECT id FROM pt_bank_accounts WHERE institution='Stripe'").first()
+  await h.command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-10-20', amount: '100', bankAccountId: balance.id, allocations: [{ targetId: extra.invoice.id, amount: '100' }] })
+  const extraEvent = event('evt_events_extra', 'checkout.session.completed', { id: extra.session.id, object: 'checkout.session' })
+  await deliver(extraEvent); await deliver(extraEvent)
+  const extraMail = h.mail.filter(m => m.subject.startsWith('Payment receipt:') && m.text.includes(extra.invoice.number))
+  assert.equal(extraMail.length, 1); assert.match(extraMail[0].text, /not applied to the invoice/)
+
+  // An event that waits for the owner stays listed and tried, and the next comparison still finds what was missed.
+  refund.status = 'failed'
+  const waiting = event('evt_events_refund_failed', 'refund.failed', { id: refund.id, object: 'refund' }), missed = await checkout(); succeed(missed)
+  await deliver(waiting, 409)
+  eventPages.unshift(waiting); await h.command('stripe.events-compare', {})
+  eventPages.unshift(event('evt_events_missed', 'checkout.session.completed', { id: missed.session.id, object: 'checkout.session' }))
+  const held = await h.command('stripe.events-compare', {})
+  assert.equal((await invoiceRow(missed.invoice.id)).open_cents, 0)
+  assert.deepEqual([held.runs.filter(r => r.status === 'held').length, held.held.map(e => e.id)], [2, [waiting.id]])
+  refund.status = 'succeeded'
+  const settled = await h.command('stripe.events-compare', {})
+  assert.deepEqual([settled.runs.filter(r => r.status !== 'complete'), settled.held], [[], []])
   return { h, customer, card, ach, disputed, dropped }
 }
