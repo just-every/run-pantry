@@ -21,8 +21,8 @@ An invoice your customer already has from the old product keeps its payment link
 The old balances are then what somebody typed, not what is there. A move does not need years of reconciling. It needs one day on which every figure is true.
 
 - **Bank and cards:** open with the balance the bank's own statement shows on the last day. Enter that as the reconciled statement. Add **Not on that statement yet** only for a check or deposit you know is still on its way.
-- **Customers and suppliers:** go through each old unpaid invoice and bill with the owner. It is still owed, already paid, or never was owed. Bring only what is still owed.
-- **This year's income and costs:** take them from the bank and card statements, without private spending, transfers and card payments. Bring them only as far as you have checked them.
+- **Customers and suppliers:** go through each old unpaid invoice and bill with the owner. It is still owed, already paid, or never was owed. Bring only what is still owed. If someone paid too much, list the difference as a negative amount under the old invoice number.
+- **This year's income and costs:** take them from the bank and card statements, without private spending, transfers and card payments. Then add the open invoices you bring to income and the open bills to costs, because their later payment is not counted as income or cost again. Tell the owner which part of the result is not paid yet. Bring only what you have checked.
 - **The difference:** put what is left over in the owner's equity in one line, and keep a note of what it is made of: income counted twice, costs never entered, a payment never recorded.
 
 Do not change the old books to make them agree. A tax return for an earlier year may rest on the wrong figures. Ask your accountant before you correct one. From the first day in Pantry, reconcile each statement as it arrives.

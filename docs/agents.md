@@ -99,7 +99,7 @@ decides each call. Setup sends nothing and connects to no bank or provider.
 2. Add each bank or card with `pantry.bank_account.record`. Its opening date
    is the day before the first statement starts. Post one balanced
    `pantry.journal.record` entry on that date with the same bank balance.
-   Books already kept in QuickBooks Online or Xero come in through
+   Books already kept in another product come in through
    [a move](#move-a-company-in) instead of steps 1 to 4: record the company,
    then stop.
 3. Find or add customers and vendors with `pantry.contact.record`. Issue

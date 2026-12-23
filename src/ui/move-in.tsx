@@ -58,7 +58,7 @@ export function MoveIn() {
   const report = job && status.data?.reports.find((r: D) => r.jobId === job.id)
   const bank = (i: number, key: keyof Bank) => (e: any) => setBanks(bs => bs.map((x, j) => j === i ? { ...x, [key]: e.target.value } : x))
   return <>
-    <PageHead title="Move in" lead="Bring your books from QuickBooks Online or Xero. Preview the exports before anything changes; imported records stay staged until someone signs off the trial balance, open items and bank balances." />
+    <PageHead title="Move in" lead="Bring your books from QuickBooks Online or Xero, or from any other product as spreadsheets. Preview the exports before anything changes; imported records stay staged until someone signs off the trial balance, open items and bank balances." />
     {status.data && cut && <Card title={`Cutover from ${moveInName(cut.source)}`} actions={accepted ? <Chip tone="good">Signed off</Chip> : <Chip tone="warn">Waiting for sign-off</Chip>}>
       <p>{cut.summary}.</p>
       {accepted ? <p>Signed off by {who(accepted.accepted_by)} on {day(accepted.accepted_at)}. Corrections now go through reversing or adjusting entries; the import can no longer be undone.</p> : <>
