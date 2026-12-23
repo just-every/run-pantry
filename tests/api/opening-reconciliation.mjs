@@ -52,7 +52,7 @@ export async function openingReconciliation(t) {
   const threadNow = async () => (await h.view(`questions/record?kind=bank-line&id=${deposit.id}`)).questions.find(q => q.id === asked.id)
   assert.equal((await threadNow()).status, 'confirm')
   assert.equal((await board()).waiting, 1)
-  await h.command('question.confirm', { id: asked.id, yes: true })
+  await h.command('question.confirm', { id: asked.id, revision: (await threadNow()).revision, yes: true })
   const thread = await threadNow()
   assert.deepEqual([thread.answer, thread.answered_by, thread.answered_via], ['Cedar Studio paid this September invoice.', 'owner@example.test', 'app'])
   assert.equal((await board()).waiting, 0)

@@ -62,7 +62,8 @@ function answerAmountFence(by: Answerer, qn: Question, c: Choice): Sql[] {
   return [guard(`EXISTS (SELECT 1 FROM pt_members WHERE email = ? AND active = 1 AND revision = ? AND (${kind}_limit_cents IS NULL OR ${kind}_limit_cents >= ?))`, by.person.email, by.person.revision ?? '', amount)]
 }
 
-export type Answer = { choice?: string | null; accountId?: string | null; remember?: boolean; note?: string; date?: string; previewToken?: string; document?: { name: string; mediaType: string; bytes: Uint8Array } | null; words?: string }
+export type Answer = { choice?: string | null; accountId?: string | null; remember?: boolean; note?: string; date?: string; previewToken?: string; document?: { name: string; mediaType: string; bytes: Uint8Array } | null; words?: string; revision?: string }
+const CHANGED = 'This question changed; read it again'
 export const filesBooks = (c: Choice) => ['category', 'invoice', 'bill', 'transfer', 'posting'].includes(c.action.type)
 
 /** The question's offered answer, or a category the owner picked for a transaction ("something else"). */
@@ -185,6 +186,7 @@ export async function answer(env: Bindings, db: D1Database, id: string, a: Answe
   questionScope(by)
   const qn = await question(db, id)
   requireThat(OPEN.includes(qn.status), qn.status === 'resolved' ? 'This no longer needs an answer' : 'This question is already answered', 409)
+  requireThat(!a.revision || a.revision === qn.revision, CHANGED, 409)
   const note = optionalText(a.note, 'Note', 500)
   // A receipt sent for a cost without one: kept byte for byte and attached to the record.
   // One sent by email is kept too, and attached once someone signed in says yes.
@@ -287,10 +289,12 @@ export async function awaitYes(db: D1Database, qn: Question, said: string, read:
 }
 
 /** A signed-in person's yes (or no) to an answer read from words, or one that came by email. */
-export async function confirm(env: Bindings, db: D1Database, id: string, yes: boolean, by: Answerer): Promise<Question> {
+export async function confirm(env: Bindings, db: D1Database, id: string, revision: unknown, yes: boolean, by: Answerer): Promise<Question> {
   questionScope(by)
   const qn = await question(db, id)
   requireThat(qn.status === 'confirm' && qn.pending, 'There is nothing waiting for your yes on this question', 409)
+  // Another reply may have changed what waits since this person read it.
+  requireThat(revision === qn.revision, CHANGED, 409)
   if (!yes) {
     await run(db, [by.authority('record'), q("UPDATE pt_questions SET status = 'open', pending = NULL, revision = ? WHERE id = ? AND revision = ?", uid(), qn.id, qn.revision), changed(),
       say(qn.id, by.audit.email, by.via, 'Not that.'), say(qn.id, AGENT.email, 'agent', `Understood; nothing changed.${qn.pending.document ? ' The file stays in Documents.' : ''} Choose an answer, or tell Pantry in other words.`)])
@@ -300,5 +304,5 @@ export async function confirm(env: Bindings, db: D1Database, id: string, yes: bo
   if (qn.kind === 'accountant') return answerKept(db, qn, p.read, by, p.from)
   if (p.document) return receiptAttached(db, qn, p.document, p.note, by, by.authority('record'),
     [q('UPDATE pt_documents SET linked_kind = ?, linked_id = ? WHERE id = ? AND linked_kind IS NULL', qn.subject_kind, qn.subject_id, p.document.id), changed()], p.from)
-  return answer(env, db, id, { choice: p.choice, accountId: p.accountId, remember: p.remember, note: p.note, date: p.date, previewToken: p.previewToken }, by)
+  return answer(env, db, id, { choice: p.choice, accountId: p.accountId, remember: p.remember, note: p.note, date: p.date, previewToken: p.previewToken, revision: qn.revision }, by)
 }

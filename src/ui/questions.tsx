@@ -58,8 +58,10 @@ export function QuestionAnswer({ q, onDone, compact = false, inline = false }: {
   const lineQuestion = q.subject_kind === 'bank-line' && (q.kind === 'unfiled' || q.kind === 'unmatched-deposit')
   const categories = state.accounts.filter((a: D) => a.active && !['bank', 'receivable', 'payable', 'retained'].includes(a.subtype))
   const send = async (body: D) => { await command('question.answer', { id: q.id, ...body }); await onDone() }
-  const notThat = <Action run={async () => { await command('question.confirm', { id: q.id, yes: false }); await onDone() }}>Not that</Action>
-  const yes = <Action tone="primary" run={async () => { await command('question.confirm', { id: q.id, yes: true }); await onDone() }}>Yes, do it</Action>
+  // Refused when another reply changed what waits; either way the question is read again.
+  const decide = async (yes: boolean) => { try { await command('question.confirm', { id: q.id, revision: q.revision, yes }) } finally { await onDone() } }
+  const notThat = <Action run={() => decide(false)}>Not that</Action>
+  const yes = <Action tone="primary" run={() => decide(true)}>Yes, do it</Action>
   const pending = q.pending && { choice: q.pending.choice, accountId: q.pending.accountId, remember: q.pending.remember, note: q.pending.note }
   // An answer in someone's words, or one of Pantry's answers read from them. Anyone can write a From address, so an emailed one names its address.
   const said = q.pending && <>{q.pending.from ? `By email from ${q.pending.from}` : 'You said'}: “{q.pending.read}”</>

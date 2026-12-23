@@ -47,7 +47,7 @@ const previewCommand: Command = { need: 'record', async run(c, b) {
 } }
 
 const confirmCommand: Command = { need: 'record', async run(c, b) {
-  return { question: await confirm(c.env, c.db, text(b.id, 'Question'), b.yes === true, personAnswerer(c.actor as any)) }
+  return { question: await confirm(c.env, c.db, text(b.id, 'Question'), b.revision, b.yes === true, personAnswerer(c.actor as any)) }
 } }
 
 /** A receipt uploaded in answer to a receipt question. */

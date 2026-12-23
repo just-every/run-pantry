@@ -23,7 +23,7 @@ If you have set up your **Pantry address** (**Settings › Receipts**), the ques
 - For a receipt question, reply with the **receipt attached**.
 - Or reply **in your own words**, like *that was my lunch, I'll pay it back*. With an AI model key (below), Pantry reads your answer into one of the answers.
 
-An answer by email is kept with the question, marked with the address it came from, and waits there. Pantry emails you once to say so. Open the question in Pantry and choose **Yes, do it** to file it or attach the receipt, or **Not that** to leave it. An email's From address can be written by anyone, so a reply of "yes" does not settle it; the question shows in the app until someone who may answer it does. Pantry sends no reminders meanwhile. Out-of-office notes, bounces and bulk mail answer nothing.
+An answer by email is kept with the question, marked with the address it came from, and waits there. Pantry emails you once to say so. Open the question in Pantry and choose **Yes, do it** to file it or attach the receipt, or **Not that** to leave it. If another reply arrives while you read, Pantry shows you the question again first. An email's From address can be written by anyone, so a reply of "yes" does not settle it; the question shows in the app until someone who may answer it does. Pantry sends no reminders meanwhile. Out-of-office notes, bounces and bulk mail answer nothing.
 
 Email replies are scoped to the recipient. On this computer, upload the receipt from the question in Pantry. On RER Managed hosting, cardholders use the private upload link.
 
