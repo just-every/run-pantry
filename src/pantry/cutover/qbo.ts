@@ -99,7 +99,8 @@ function parse(p: Package): Parsed {
     const day = asOf(rep.title)
     requireThat(!day || day === cutoverDate, `${LABELS[file]} was run as of ${day}; run it as of the cutover date ${cutoverDate}`)
     for (const r of rep.rows) attempt(kind, file, r.row, () => {
-      const party = r.group || r.cells['customer'] || r.cells['vendor']
+      // A sub-customer has only its own name as heading, and its full name ("Oak Street:Unit 4") in the contact list.
+      const party = known.has(r.path.toLowerCase()) ? r.path : r.group || r.cells['customer'] || r.cells['vendor']
       requireThat(party && known.has(party.toLowerCase()), `${kind === 'invoice' ? 'Customer' : 'Vendor'} "${party}" is not in the contact list`)
       const open = amount(r.cells['open balance'], 'Open balance'), original = amount(r.cells['amount'] ?? r.cells['open balance'], 'Amount')
       requireThat(open !== 0, 'Open balance is zero')

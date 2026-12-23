@@ -5,7 +5,8 @@
 import { cents, Fault, requireThat } from '../core'
 import { csvRows } from '../statement-files'
 
-export type Row = { row: number; group: string; cells: Record<string, string> }
+/** `path`: the headings above the row from the outermost, joined as QuickBooks writes a sub-customer's full name ("Oak Street:Unit 4"). */
+export type Row = { row: number; group: string; path: string; cells: Record<string, string> }
 export type Report = { title: string[]; header: string[]; rows: Row[] }
 
 /** Header cells compared without case or the asterisk Xero puts on required columns. */
@@ -37,7 +38,7 @@ export function report(source: string, required: string[], label: string, hint: 
       open.push(first); group = first; continue
     }
     if (r.every(c => c.trim() === '')) continue
-    rows.push({ row: i + 1, group, cells: Object.fromEntries(header.map((h, j) => [h, (r[j] ?? '').trim()])) })
+    rows.push({ row: i + 1, group, path: open.join(':') || group, cells: Object.fromEntries(header.map((h, j) => [h, (r[j] ?? '').trim()])) })
   }
   return { title: all.slice(0, at).map(r => r.join(',').trim()).filter(Boolean), header, rows }
 }
