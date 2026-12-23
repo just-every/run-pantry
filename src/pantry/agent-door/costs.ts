@@ -70,7 +70,7 @@ const bookCosts: Command = { need: 'record', async run(c, b) {
   const statements: Sql[] = plans.flatMap(p => p.plan.statements), amount = b.costs.reduce((n: number, x: Data) => n + x.amount, 0)
   await run(c.db, [authority(c.actor, 'record'), ...statements, audit(who(c.actor), 'statement-costs.record', 'bank-review', plans[0].plan.id, { lines: plans.length, amount })])
   return { count: plans.length, amount, booked: plans.map(({ cost, plan }) => ({ bankLineId: cost.bankLineId, matchId: plan.id, journalId: plan.entryIds[0] })),
-    next: 'Each line is matched to its new entry. Undo one with pantry.match.undo and its matchId. The close asks a person for the receipt of a larger cost.' }
+    next: 'Each line is matched to its new entry. Undo one with pantry.match.undo and its matchId. The close asks a person for the receipt of a larger card charge. If you hold one, undo that line, record it with pantry.journal.record and the receipt as source, and match the two with pantry.match.record.' }
 } }
 
 export const costsInspect = readTool({
@@ -102,7 +102,7 @@ export function costTools(dispatch: Dispatch) {
     costsInspect,
     writeTool(dispatch, {
       name: 'costs.record', scope: 'costs:record', clause: 'PAN-08', title: 'Book costs from the statement',
-      description: `Book up to ${BATCH} statement lines from pantry.costs.inspect as costs in one call, all or none: each line’s own amount, on its own date, to the expense account you give, matched to the line. A line the books already hold is refused by name, and so is a transfer, a card settlement, an open bill’s payment, the owner’s own money and anything else that waits for the owner. Moves no money.`,
+      description: `Book up to ${BATCH} statement lines from pantry.costs.inspect as costs in one call, all or none: each line’s own amount, on its own date, to the expense account you give, matched to the line. A line the books already hold is refused by name, and so is a transfer, a card settlement, an open bill’s payment, the owner’s own money and anything else that waits for the owner. It takes no receipt: record a cost whose receipt you hold with pantry.journal.record and the receipt as source, then match it, or the close asks a person for it. Moves no money.`,
       input: schema({ costs: { type: 'array', minItems: 1, maxItems: BATCH, items: schema({ bankLineId: id, accountId: { ...id, description: 'An expense account' },
         memo: { ...reason, description: 'What was bought. The bank’s wording is used when left out' }, supplierId: { ...id, description: 'Supplier ID from pantry.contact.record' },
         ownerSays: { ...reason, description: 'Only after a refusal: the owner’s own answer that makes this line a separate cost' } }, ['bankLineId', 'accountId']) } }),
