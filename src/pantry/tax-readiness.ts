@@ -1,7 +1,9 @@
 import type { Command, Context } from './context'
 import { authority, who } from './access'
-import { cents, date, now, requireThat, text, uid } from './core'
+import { addDays, cents, date, now, requireThat, text, uid } from './core'
 import { all, audit, changed, guard, one, q, run } from './db'
+import { savedZone } from './settings'
+import { businessDay } from './time-zone'
 import { missingW9 } from './w9'
 import { nexusWatch } from './nexus'
 import { yearEndState } from './year-end'
@@ -23,7 +25,7 @@ async function settingAuthority(c: Context) {
 export async function taxReadiness(c: Context, year: number) {
   taxReader(c)
   requireThat(Number.isInteger(year) && year >= 2000 && year <= 2100, 'Choose a tax year')
-  const today = now().slice(0, 10),
+  const today = businessDay(await savedZone(c.db)),
     nexus = await nexusWatch(c.db),
     deadlines = await all(
       c.db,
@@ -43,7 +45,7 @@ export async function taxReadiness(c: Context, year: number) {
     ...d,
     isEstimate: d.amount_cents !== null,
     reminder:
-      !d.completed_at && d.due_date <= new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      !d.completed_at && d.due_date <= addDays(today, 30),
     overdue: !d.completed_at && d.due_date < today,
   }))
   return {

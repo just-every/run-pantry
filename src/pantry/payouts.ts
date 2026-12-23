@@ -13,7 +13,7 @@ import type { Command, Context } from './context'
 import { syncClearing } from './stripe-clearing/sync'
 import { bookedTwice } from './stripe-clearing/lookalikes'
 import { readUnbooked, waitingItems, waitingSince } from './stripe-clearing/waiting'
-import { dayOf } from './stripe-clearing/provider'
+import { arrivalDay } from './time-zone'
 
 const EVERY_MS = 6 * 3600_000, LEASE_MS = 5 * 60_000
 export const PAYOUTS_MANAGED = 'Stripe payouts are not available yet on RER Managed: managed installs cannot reach Stripe until RER adds a provider relay.'
@@ -84,11 +84,11 @@ export const payoutCommands: Record<string, Command> = {
   'stripe.payouts-sync': syncNow,
 }
 
-export const payoutRow = (payout: Data, split: Split, status: string, reason: string, entryId: string | null) =>
+export const payoutRow = (payout: Data, timeZone: string, split: Split, status: string, reason: string, entryId: string | null) =>
   q(`INSERT INTO pt_stripe_payouts (id, arrival_date, currency, amount_cents, gross_cents, invoiced_cents, fee_cents, refund_cents, charges, refunds, status, reason, entry_id, read_at, clearing_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'clearing')
     ON CONFLICT (id) DO UPDATE SET gross_cents = excluded.gross_cents, invoiced_cents = excluded.invoiced_cents, fee_cents = excluded.fee_cents, refund_cents = excluded.refund_cents, charges = excluded.charges, refunds = excluded.refunds, status = excluded.status, reason = excluded.reason, entry_id = excluded.entry_id, read_at = excluded.read_at, clearing_mode = excluded.clearing_mode
     WHERE pt_stripe_payouts.status <> 'booked'`,
-    payout.id, dayOf(payout.arrival_date), split.currency, split.net, split.gross, split.invoiced, split.fees, split.refunds, split.charges, split.refundCount, status, reason, entryId, now())
+    payout.id, arrivalDay(timeZone, payout.arrival_date), split.currency, split.net, split.gross, split.invoiced, split.fees, split.refunds, split.charges, split.refundCount, status, reason, entryId, now())
 
 /** Read provider activity and paid-payout summaries. One reader at a time. */
 export async function syncPayouts(env: Bindings, db: D1Database) {

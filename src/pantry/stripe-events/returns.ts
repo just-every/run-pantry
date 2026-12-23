@@ -3,7 +3,7 @@ import { now, requireThat, type Data } from '../core'
 import { audit, changed, guard, one, q, type Sql } from '../db'
 import { reverseEarlyDiscounts } from '../early-payment'
 import { entry, reversalStatements } from '../journal'
-import { accountFence, amount, methodDetail, movementStatements, providerDay, safe, type EventContext } from './provider'
+import { accountFence, amount, methodDetail, movementStatements, returnDay, safe, type EventContext } from './provider'
 
 export type CompleteEvent = (statements?: Sql[], sessionId?: string, notice?: 'processing' | 'receipt' | 'returned') => Promise<void>
 
@@ -19,7 +19,7 @@ export async function returnPayment(c: EventContext, row: Data, charge: Data, fi
   requireThat(!payment.reversal_id, 'This receipt already has a different reversal; reconcile the Stripe return', 409)
   const returned = amount(dispute?.amount ?? charge.amount)
   requireThat(returned === payment.amount_cents && !row.refunded_cents, 'A partial or previously refunded ACH return needs reconciliation before reversing the receipt', 409)
-  const by = pantry('stripe'), day = providerDay(c.event.created)
+  const by = pantry('stripe'), day = returnDay(c, c.event.created, payment.payment_date)
   const error = charge.failure_code ?? dispute?.reason ?? 'bank_return'
   const rawCode = dispute?.network_reason_code ?? charge.failure_code
   const code = /^R\d{2}$/i.test(String(rawCode ?? '')) ? String(rawCode).toUpperCase() : safe(error, 20)

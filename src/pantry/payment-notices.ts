@@ -7,7 +7,7 @@ import { bankAuthority } from './access-policy/banks'
 import { now, requireThat, text, uid, moneyText, type Data } from './core'
 import { all, audit, guard, one, q, run, type Sql } from './db'
 import { customerRecipients } from './customer-profile'
-import { sendingSettings } from './delivery'
+import { businessDay, sendingSettings } from './delivery'
 import { invoice } from './invoices'
 import type { Command } from './context'
 
@@ -33,15 +33,15 @@ async function current(db: D1Database, source: Source) {
     requireThat(source.kind === 'returned' ? reversed && inv.open_cents > 0 : !reversed, source.kind === 'returned' ? 'The returned payment must have a linked reversal and an open invoice' : 'A reversed payment cannot receive a receipt', 409)
     requireThat(await one(db, "SELECT 1 FROM pt_allocations WHERE source_kind='payment' AND source_id=? AND target_kind='invoice' AND target_id=?", payment.id, inv.id), 'The payment is not allocated to this invoice', 409)
   }
-  const settings = await one(db, 'SELECT * FROM pt_sending WHERE id=1')
-  const enabled = source.kind !== 'receipt' || !!(settings?.payment_receipts_on && customer.payment_receipts_on)
+  const settings = (await one(db, 'SELECT * FROM pt_sending WHERE id=1'))!
+  const enabled = source.kind !== 'receipt' || !!(settings.payment_receipts_on && customer.payment_receipts_on)
   const payer = email(session?.payer_email) || customerRecipients(customer)[0] || ''
   const fences: Sql[] = [guard("EXISTS(SELECT 1 FROM pt_contacts WHERE id=? AND erased_at IS NULL AND revision=?)", customer.id, customer.revision), guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND revision=? AND status='issued')", inv.id, inv.revision)]
   if (source.kind === 'receipt') fences.push(guard('EXISTS(SELECT 1 FROM pt_sending WHERE id=1 AND payment_receipts_on=1) AND EXISTS(SELECT 1 FROM pt_contacts WHERE id=? AND payment_receipts_on=1)', customer.id))
   if (session) fences.push(guard('EXISTS(SELECT 1 FROM pt_stripe_payments WHERE id=? AND status=? AND updated_at=? AND payment_id IS ?)', session.id, session.status, session.updated_at, source.paymentId))
   if (payment) fences.push(guard('EXISTS(SELECT 1 FROM pt_payments p JOIN pt_journal_entries e ON e.id=p.journal_id WHERE p.id=? AND p.reversal_id IS ? AND e.reversed_by_id IS ?)', payment.id, payment.reversal_id, payment.reversed_by_id))
   if (source.actor) fences.push(authority(source.actor, 'record'), ...bankAuthority(source.actor, payment ? [payment.bank_account_id] : []))
-  return { inv, customer, payment, session, enabled, payer, fences }
+  return { inv, customer, payment, session, enabled, payer, fences, timeZone: settings.time_zone as string }
 }
 
 async function sendNotice(env: Bindings, db: D1Database, source: Source, recipient: string) {
@@ -59,7 +59,7 @@ async function sendNotice(env: Bindings, db: D1Database, source: Source, recipie
   const discount = discounts.filter(d => source.kind === 'returned' ? d.early_reversal_id : !d.early_reversal_id).map(d => `Early-payment discount ${source.kind === 'returned' ? 'reversed' : 'applied'}: ${moneyText(d.total_cents)} (${d.number}).`).join('\n')
   const title = source.kind === 'receipt' ? 'Payment receipt' : source.kind === 'processing' ? 'Payment received, processing' : 'Payment returned: invoice open again'
   const subject = `${title}: invoice ${inv.number} from ${business}`
-  const body = `${business}\nInvoice ${inv.number}\n\n${title}.\nAmount: ${moneyText(amount)}\nMethod: ${method}\nDate: ${payment?.payment_date ?? session?.updated_at?.slice(0, 10)}\n${discount ? discount + '\n' : ''}Remaining balance: ${moneyText(inv.open_cents)}\n${source.kind === 'processing' ? '\nYour bank payment is processing. It does not count as paid until it succeeds.\n' : ''}${source.kind === 'returned' ? `\nYour bank payment was returned${session?.return_code ? ` (${safe(session.return_code, 20)})` : ''}${session?.return_reason ? ': ' + safe(session.return_reason, 300) : '.'} The invoice is open again. Please contact ${business} to arrange payment.\n` : ''}`
+  const body = `${business}\nInvoice ${inv.number}\n\n${title}.\nAmount: ${moneyText(amount)}\nMethod: ${method}\nDate: ${payment?.payment_date ?? businessDay(state.timeZone, new Date(session!.updated_at))}\n${discount ? discount + '\n' : ''}Remaining balance: ${moneyText(inv.open_cents)}\n${source.kind === 'processing' ? '\nYour bank payment is processing. It does not count as paid until it succeeds.\n' : ''}${source.kind === 'returned' ? `\nYour bank payment was returned${session?.return_code ? ` (${safe(session.return_code, 20)})` : ''}${session?.return_reason ? ': ' + safe(session.return_reason, 300) : '.'} The invoice is open again. Please contact ${business} to arrange payment.\n` : ''}`
   const id = uid(), actor = source.actor ? who(source.actor) : pantry('stripe')
   try {
     await run(db, [...state.fences, q("INSERT INTO pt_payment_notices(id,source_id,invoice_id,payment_id,kind,recipient,subject,status,sent_by,at) VALUES(?,?,?,?,?,?,?,'sending',?,?)", id, source.sourceId, inv.id, source.paymentId, source.kind, recipient, subject, actor.email, now())])

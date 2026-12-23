@@ -3,6 +3,7 @@
 import type { Bindings } from '../../auth.server'
 import { Fault, now, uid, type Data } from '../core'
 import { all, guard, one, q, run } from '../db'
+import { savedZone } from '../settings'
 import { stripeSettings } from '../stripe'
 import { unseal } from '../stripe-api'
 import { listAll, sourceOf } from './provider'
@@ -89,9 +90,9 @@ const pantryOwned = (bt: Data) => {
 }
 
 /** Keep money an event showed, so it counts before the next full read. */
-export async function noteUnbooked(db: D1Database, account: string, balances: Data[]) {
+export async function noteUnbooked(db: D1Database, account: string, timeZone: string, balances: Data[]) {
   const scan = 'event:' + uid()
-  for (const bt of balances) if (!pantryOwned(bt)) await observe(db, account, bt, scan)
+  for (const bt of balances) if (!pantryOwned(bt)) await observe(db, account, timeZone, bt, scan)
 }
 
 /** While booking is off, read what Stripe holds since the books began. Nothing posts. */
@@ -102,9 +103,10 @@ export async function readUnbooked(env: Bindings, db: D1Database) {
   let error = ''
   try {
     const s = (await stripeSettings(db))!, { books_start: start } = (await one(db, 'SELECT books_start FROM pt_entity WHERE id=1'))!
-    const read = await listAll(await unseal(env, s.key_sealed), '/balance_transactions', { expand: ['data.source'], created: { gte: Math.floor(Date.parse(start + 'T00:00:00Z') / 1000) } })
-    const scan = uid()
-    for (const bt of read.items) if (!pantryOwned(bt)) await observe(db, s.account_id, bt, scan)
+    // The books' first day starts up to 14 hours before it does in UTC. What is read too early is dated before the start and not counted.
+    const read = await listAll(await unseal(env, s.key_sealed), '/balance_transactions', { expand: ['data.source'], created: { gte: Math.floor(Date.parse(start + 'T00:00:00Z') / 1000) - 14 * 3600 } })
+    const scan = uid(), timeZone = await savedZone(db)
+    for (const bt of read.items) if (!pantryOwned(bt)) await observe(db, s.account_id, timeZone, bt, scan)
     error = read.reason
   } catch (e) {
     error = e instanceof Fault ? e.message : 'Stripe activity could not be read.'

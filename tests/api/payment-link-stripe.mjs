@@ -9,7 +9,8 @@ const today = new Date()
 const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1))
 export const month = first.toISOString().slice(0, 7)
 export const on = n => month + '-' + String(n).padStart(2, '0')
-const epoch = n => Date.parse(on(n) + 'T17:00:00Z') / 1000
+/** A day of the month at 17:00 UTC, or the instant a story names. */
+const epoch = at => Date.parse(typeof at === 'number' ? on(at) + 'T17:00:00Z' : at) / 1000
 const fee = cents => Math.round(cents * 29 / 1000) + 30
 
 // Day of the month and dollars, written down by hand.
@@ -78,6 +79,7 @@ export function paymentLinkStripe(story = courseStory) {
     for (const i of paid) i.payout = id
     move('txn_' + id, 'payout', day, -amount, 0, made).payout = id
     payouts.push(made)
+    return made
   }
   const payOuts = story({ charge, refund, dispute, payOut, event })
   const seen = () => released ? items : []
@@ -86,12 +88,12 @@ export function paymentLinkStripe(story = courseStory) {
     items, events, payouts, reads,
     fail: on => { failing = on },
     /** The month happens at Stripe. The invoice was paid through Pantry's own card page. */
-    release(session, invoiceId) {
+    release(session, invoiceId, at = 10) {
       if (session) {
-        const paid = sessions.get(session), made = charge('invoice', 10, paid.amount, { pantry_invoice: invoiceId })
+        const paid = sessions.get(session), made = charge('invoice', at, paid.amount, { pantry_invoice: invoiceId })
         paid.status = 'complete'
         paid.payment_intent = { id: made.payment_intent, status: 'succeeded', currency: 'usd', amount_received: paid.amount, latest_charge: made }
-        event('checkout.session.completed', session, 10)
+        event('checkout.session.completed', session, at)
       }
       payOuts()
       released = true

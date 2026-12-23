@@ -31,16 +31,21 @@ const ONLY_READ = "(i.entry_id IS NULL AND i.account_id NOT LIKE 'payouts:%')"
 /** The payout as sent, checked against the books, with the lines still to settle. */
 export async function planPayout(db: D1Database, b: Data) {
   const entity = await requireEntity(db), timeZone = (await sendingSettings(db)).time_zone
-  const payout = checkPayout(readPayout(b, timeZone), entity.book_currency), key = processorKey(payout.provider)
-  if (payout.provider === 'stripe') requireThat(!await one(db, 'SELECT 1 FROM pt_stripe WHERE id = 1 AND payout_bank_account_id IS NOT NULL'), 'Pantry already reads payouts from the connected Stripe account', 409)
+  const read = checkPayout(readPayout(b, timeZone), entity.book_currency), key = processorKey(read.provider)
+  if (read.provider === 'stripe') requireThat(!await one(db, 'SELECT 1 FROM pt_stripe WHERE id = 1 AND payout_bank_account_id IS NOT NULL'), 'Pantry already reads payouts from the connected Stripe account', 409)
   const bank = await one(db, `SELECT b.id, b.account_id, b.name FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE b.id = ? AND a.active = 1 AND a.type = 'asset'`, b.bankAccountId)
   requireThat(bank, 'Choose an active bank account')
-  const booked = await one(db, 'SELECT p.*, e.reversed_by_id FROM pt_stripe_payouts p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.id = ?', payout.id)
-  requireThat(!booked || booked.amount_cents === payout.amount && booked.currency === payout.currency.toLowerCase(), 'This payout is already in the books with another amount or currency', 409)
+  const booked = await one(db, 'SELECT p.*, e.reversed_by_id FROM pt_stripe_payouts p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.id = ?', read.id)
+  requireThat(!booked || booked.amount_cents === read.amount && booked.currency === read.currency.toLowerCase(), 'This payout is already in the books with another amount or currency', 409)
   // What Pantry's own connection only read, and never booked, is no line of a payout: this one takes its place.
-  const rows = await all(db, `SELECT i.id, i.account_id, i.payout_id, i.type, i.amount_cents, i.fee_cents, i.status, i.reason, i.entry_id, i.fee_entry_id, e.reversed_by_id, undo.entry_date AS reversed_on FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
-    LEFT JOIN pt_journal_entries undo ON undo.id = e.reversed_by_id WHERE (i.payout_id = ?1 OR i.id IN (SELECT value FROM json_each(?2))) AND NOT ${ONLY_READ}`, payout.id, JSON.stringify(payout.lines.map(l => l.id)))
-  const held = new Map(rows.map(r => [r.id, r])), sent = new Map(payout.lines.map(l => [l.id, l]))
+  const rows = await all(db, `SELECT i.id, i.account_id, i.payout_id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.status, i.reason, i.entry_id, i.fee_entry_id, e.reversed_by_id, undo.entry_date AS reversed_on FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
+    LEFT JOIN pt_journal_entries undo ON undo.id = e.reversed_by_id WHERE (i.payout_id = ?1 OR i.id IN (SELECT value FROM json_each(?2))) AND NOT ${ONLY_READ}`, read.id, JSON.stringify(read.lines.map(l => l.id)))
+  const held = new Map(rows.map(r => [r.id, r]))
+  // A line first read from the same file or objects under another zone's day keeps that day, so its month's fees stay one
+  // bill. Zones put an instant at most a day apart; any other day is a different line.
+  const kept = (l: PayoutLine) => { const day = held.get(l.id)?.event_date; return day && day >= addDays(l.date, -1) && day <= addDays(l.date, 1) ? { ...l, date: day as string } : l }
+  const payout: Payout = b.lines ? read : { ...read, lines: read.lines.map(kept) }
+  const sent = new Map(payout.lines.map(l => [l.id, l]))
   for (const row of rows) {
     const line = sent.get(row.id)
     requireThat(row.account_id === key && row.payout_id === payout.id, 'A line is already in the books inside another payout', 409)

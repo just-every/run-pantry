@@ -1,7 +1,6 @@
 import type { Data } from '../core'
 import { stripeCall } from '../stripe-api'
 
-export const dayOf = (epoch: number) => new Date(epoch * 1000).toISOString().slice(0, 10)
 export const objectId = (value: unknown): string | null => typeof value === 'string' ? value : value && typeof value === 'object' && 'id' in value ? String(value.id) : null
 export const sourceOf = (bt: Data): Data | null => bt.source && typeof bt.source === 'object' ? bt.source : null
 export const intentOf = (bt: Data) => objectId(sourceOf(bt)?.payment_intent)

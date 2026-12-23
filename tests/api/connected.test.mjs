@@ -85,7 +85,8 @@ test('REPORT-005 / PROC-003 / PAYOUT-001 Stripe activity posts gross sales, fees
 
   // Event-time recognition is separate from the two-line payout transfer.
   const [entry] = await entriesFor(h, 'po_1TestAutomatic')
-  assert.equal(entry.entry_date, new Date(payouts.data.find(p=>p.id==='po_1TestAutomatic').created*1000).toISOString().slice(0,10))
+  // Stripe created it at 01:00 UTC on the 7th, when it is still the 6th in New York.
+  assert.equal(entry.entry_date, '2026-10-06')
   assert.deepEqual(lines(entry), [['Operating checking',482848,0],['Stripe balance',0,482848]])
   const payoutSource = await h.view(`reports/record/entry/${entry.id}`)
   assert.ok(payoutSource.providerEvents.some(e => e.provider === 'Stripe' && e.kind === 'payout' && e.id === auto.id))

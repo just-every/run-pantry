@@ -5,7 +5,7 @@ import { releaseAllocations } from '../refunds/release'
 import { refundOutcome } from '../refunds/posting'
 import { stripeCall } from '../stripe-api'
 import { intoStripeBalance } from '../stripe-balance'
-import { accountFence, amount, objectId, providerDay, safe, type EventContext } from './provider'
+import { accountFence, amount, objectId, returnDay, safe, type EventContext } from './provider'
 import type { CompleteEvent } from './returns'
 
 const journalOf = '(SELECT journal_id FROM pt_customer_refunds WHERE id=?)'
@@ -45,7 +45,7 @@ export async function recordRefund(c: EventContext, row: Data | null, charge: Da
     requireThat(row.payment_id && row.status !== 'returned', 'Stripe refund is waiting for its successful invoice receipt', 409)
     const payment = await one(c.db, 'SELECT * FROM pt_payments WHERE id=?', row.payment_id)
     requireThat(payment && !payment.reversal_id && cents <= payment.amount_cents, 'Stripe refund source is no longer an unreversed customer payment', 409)
-    const id = uid(), day = providerDay(outcome.created), reason = `Refund issued in Stripe: ${safe(outcome.reason ?? 'provider refund')}`
+    const id = uid(), day = returnDay(c, outcome.created, payment.payment_date), reason = `Refund issued in Stripe: ${safe(outcome.reason ?? 'provider refund')}`
     const told = ['failed', 'canceled'].includes(outcome.status) ? null : await toldRefund(c.db, row, cents, day)
     if (told) {
       requireThat(outcome.status === 'succeeded', 'The books already hold this refund and Stripe has not finished it; compare it again after settlement', 409)

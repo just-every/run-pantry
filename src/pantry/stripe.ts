@@ -25,6 +25,7 @@ import { customerPaymentMethods } from './customer-profile'
 import { businessDay, customerLink, sendingSettings } from './delivery'
 import { managedInstall, seal, STRIPE_VERSION, stripeCall, unseal } from './stripe-api'
 import { offerState } from './early-payment'
+import { instantDay } from './time-zone'
 
 /** The UTC instant (ms) at which `day` ends in `timeZone`. */
 function dayEnd(day: string, timeZone: string) {
@@ -218,7 +219,7 @@ export async function recordSucceeded(env: Bindings, db: D1Database, row: Data, 
   const charge = typeof pi.latest_charge === 'object' ? pi.latest_charge : null
   let bt = charge && typeof charge.balance_transaction === 'object' ? charge.balance_transaction : null
   if (!bt && charge && typeof charge.balance_transaction === 'string') bt = await stripeCall(key, 'GET', `/balance_transactions/${charge.balance_transaction}`)
-  const inv = await invoice(db, row.invoice_id), day = bt?.created ? new Date(Number(bt.created) * 1000).toISOString().slice(0, 10) : businessDay((await sendingSettings(db)).time_zone)
+  const inv = await invoice(db, row.invoice_id), { time_zone: zone } = await sendingSettings(db), day = bt?.created ? instantDay(zone, Number(bt.created)) : businessDay(zone)
   const dimensions = await processorDimensions(db)
   const statements: Sql[] = []
   let receipt: string | null = row.payment_id

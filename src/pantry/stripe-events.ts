@@ -5,6 +5,7 @@ import { Fault, now, requireThat, type Data } from './core'
 import { audit, changed, one, q, run, type Sql } from './db'
 import { pantry } from './access'
 import { notifyPayment } from './payment-notices'
+import { savedZone } from './settings'
 import { managedInstall, stripeCall, unseal } from './stripe-api'
 import { stripeSettings, syncCheckout } from './stripe'
 import { accountFence, methodDetail, objectId, paymentForIntent, readCharge, type EventContext } from './stripe-events/provider'
@@ -40,7 +41,7 @@ export async function processStripeEvent(env: Bindings, db: D1Database, received
   const key = await unseal(env, settings.key_sealed), event = await stripeCall(key, 'GET', `/events/${encodeURIComponent(id)}`)
   requireThat(event.id === id && typeof event.type === 'string' && Number.isSafeInteger(event.created) && event.created > 0 && event.data?.object?.id, 'Stripe returned an incomplete event', 409)
   requireThat(typeof event.livemode === 'boolean' && Number(event.livemode) === settings.livemode && (!event.account || event.account === settings.account_id), 'Stripe event belongs to a different account or mode', 409)
-  const c: EventContext = { env, db, settings, key, event }
+  const c: EventContext = { env, db, settings, key, event, timeZone: await savedZone(db) }
   await run(db, [accountFence(c), q(`INSERT INTO pt_stripe_events(account_id,id,type,provider_created,object_id,status,first_seen_at) VALUES(?,?,?,?,?,'pending',?) ON CONFLICT(account_id,id) DO NOTHING`, settings.account_id, id, event.type, event.created, event.data.object.id, now())])
   const completed = (sessionId?: string, notice?: 'processing' | 'receipt' | 'returned', ignored = false, reason = ''): Sql[] => [accountFence(c),
     q("UPDATE pt_stripe_events SET status=?,session_id=?,notice_kind=?,reason=?,processed_at=? WHERE account_id=? AND id=? AND status IN ('pending','held')", ignored ? 'ignored' : 'processed', sessionId ?? null, notice ?? null, reason, now(), settings.account_id, id), changed()]
@@ -49,7 +50,7 @@ export async function processStripeEvent(env: Bindings, db: D1Database, received
     if (!STRIPE_PAYMENT_EVENTS.includes(event.type)) await run(db, completed(undefined, undefined, true))
     else await dispatch(c, completed, finish, async (balances = []) => {
       // While booking is off nothing else reads these, so keep what the event shows.
-      if (!settings.payout_bank_account_id) await noteUnbooked(db, settings.account_id, balances)
+      if (!settings.payout_bank_account_id) await noteUnbooked(db, settings.account_id, c.timeZone, balances)
       await run(db, completed(undefined, undefined, true, NO_INVOICE))
     })
   } catch (error) {

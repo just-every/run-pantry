@@ -14,8 +14,9 @@ import { operatorAuth, runtimeBindings } from '../auth.server'
 import { requireThat, text, uid, now, type Data } from './core'
 import { all, audit, changed, guard, one, q, run, type Sql, type AuditActor } from './db'
 import { contact } from './contacts'
-import { requireEntity } from './settings'
+import { requireEntity, savedZone } from './settings'
 import { STATES } from './states'
+import { businessDay } from './time-zone'
 import type { Bindings } from '../auth.server'
 import type { Command } from './context'
 
@@ -67,7 +68,7 @@ export async function vendorYear(db: D1Database, year: number, dimension?: Dimen
 
 export async function contractors(db: D1Database, year: number, dimension?: DimensionScope) {
   const to = `${year}-12-31`, limit = threshold(year), list = await vendorYear(db, year, dimension)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = businessDay(await savedZone(db))
   const marked = list.filter(v => v.is1099)
   const miscUnknownMethods = marked.filter(v => v.miscBox && (v.wholeUnknown ?? v.unrecorded) > 0).map(v => ({ id: v.id, name: v.name }))
   const miscUnknownIds = new Set(miscUnknownMethods.map(v => v.id))

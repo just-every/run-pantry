@@ -7,6 +7,8 @@ import { addDays, Fault, now, requireThat, text, uid, type Data } from './core'
 import { all, audit, changed, guard, one, periodOpen, q, run, type Sql } from './db'
 import { entry, entryStatements, reversalStatements } from './journal'
 import type { Command } from './context'
+import { savedZone } from './settings'
+import { businessDay as companyDay } from './time-zone'
 
 const actor = { email: 'pantry:transfers', kind: 'system' as const }
 const normalize = (s: string) => ` ${String(s ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()} `
@@ -128,7 +130,7 @@ export async function matchTransfers(db: D1Database) {
     WHERE l.removed_at IS NULL AND l.excluded_at IS NULL AND l.rules_off = 0 AND (h.status IS NULL OR h.status IN ('pending', 'exception'))
       AND EXISTS (SELECT 1 FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE b.id = l.bank_account_id AND a.active = 1)`)
   const identified: Data[] = []
-  const today = now().slice(0, 10)
+  const today = companyDay(await savedZone(db))
   for (const l of lines) {
     const named = namedAccount(l, banks), explicit = l.basis === 'person' ? l.expected_bank_account_id : named?.id
     if (!isTransfer(l) && !(named && /\bPAYMENT\b/.test(normalize(l.description))) && l.basis !== 'person') continue

@@ -13,6 +13,8 @@ import { attemptedToday, emailCardholder, emailQuestion, mailState, waitingForCa
 import { modelState, suggestCategory } from './model'
 import { AGENT, agentSettings, newRef, OPEN, parse, say, type Question } from './store'
 import { journalReceiptOutstanding } from '../receipts/attachments'
+import { savedZone } from '../settings'
+import { businessDay } from '../time-zone'
 import { followUpOnBankQuestions } from './follow-up'
 
 const HOURLY = 55 * 60 * 1000
@@ -76,7 +78,7 @@ export async function runAgent(env: Bindings, { scheduled = false } = {}): Promi
     if (claimed.meta.changes !== 1) return null
   }
   await runStanding(db)
-  const issues = await findIssues(db, settings, at.slice(0, 10))
+  const issues = await findIssues(db, settings, businessDay(await savedZone(db), new Date(at)))
   const known = new Map((await all(db, 'SELECT * FROM pt_questions')).map(r => [r.fingerprint, parse(r)]))
   const accounts = await all(db, 'SELECT * FROM pt_accounts ORDER BY code'), budget = { left: 5 }
   const writes: Sql[] = []

@@ -3,13 +3,16 @@ import { requireThat, type Data } from '../core'
 import { guard, one, type Sql } from '../db'
 import { stripeCall } from '../stripe-api'
 import { syncCheckout } from '../stripe'
+import { instantDay } from '../time-zone'
 
-export type EventContext = { env: Bindings; db: D1Database; settings: Data; key: string; event: Data }
+export type EventContext = { env: Bindings; db: D1Database; settings: Data; key: string; event: Data; timeZone: string }
 export const objectId = (v: unknown): string | null => typeof v === 'string' ? v : v && typeof v === 'object' && 'id' in v ? String(v.id) : null
 export const safe = (v: unknown, length = 300) => String(v ?? '').replace(/[\r\n\u0000-\u001f]/g, ' ').replace(/\d{8,}/g, '[redacted]').slice(0, length)
-export function providerDay(epoch: unknown) {
+/** The company's day money went back. Never before the receipt it undoes, which may have been booked under another zone's day. */
+export function returnDay(c: EventContext, epoch: unknown, received: string) {
   requireThat(Number.isSafeInteger(epoch) && Number(epoch) > 0, 'Stripe event has no valid provider date', 409)
-  return new Date(Number(epoch) * 1000).toISOString().slice(0, 10)
+  const day = instantDay(c.timeZone, Number(epoch))
+  return day > received ? day : received
 }
 export function amount(value: unknown) {
   requireThat(Number.isSafeInteger(value) && Number(value) > 0, 'Stripe returned an invalid payment amount', 409)

@@ -1,6 +1,7 @@
 import { courseMonth } from './course-month.mjs'
 import { paymentLinkMonth } from './payment-link-month.mjs'
 import { heldCardSales } from './held-card-sales.mjs'
+import { moneyDay, moneyDayFile } from './money-day-journey.mjs'
 import { cardSaleOnceMonth } from './card-sale-once-month.mjs'
 import { cardSaleOnceRecorded } from './card-sale-once-recorded.mjs'
 import { cardSaleOnceFaults } from './card-sale-once-faults.mjs'
@@ -472,6 +473,10 @@ export const bookkeepingJourneys = [
       // Switched on late, the choice and an answer can also wait weeks for the owner.
       if (mode === 'late') await heldCardSales({ after: cleanup => t.after(cleanup) })
     }]),
+  ['PAN-19 / PAN-06 card money that crosses a month end in UTC is in a New York company’s own month', t => moneyDay(t, 'America/New_York')],
+  ['PAN-19 / PAN-06 card money and an exported payout that cross a month end in UTC are in an Auckland company’s own month', async t => {
+    await Promise.all([moneyDay(t, 'Pacific/Auckland'), moneyDayFile(t)])
+  }],
   ['PAN-06 / API-001 a month of card sales that Pantry, a billing tool, a shop and a person each bring is booked once, before and after the switch and the lock', cardSaleOnceMonth],
   ['PAN-06 / PAN-08 a Stripe payout the bookkeeper recorded before the switch is not booked again by Pantry', cardSaleOnceRecorded],
   ['PAN-06 / API-001 an equal cost, a typed fee, a second half by check and a long shop page each leave a card sale booked once', cardSaleOnceFaults],

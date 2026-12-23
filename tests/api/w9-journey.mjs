@@ -183,10 +183,11 @@ export async function readinessJourney(t) {
   }
   const mailBeforeReadiness = h.mail.length
   const activityBefore = await h.db.prepare('SELECT (SELECT COUNT(*) FROM pt_payments) AS payments,(SELECT COUNT(*) FROM pt_journal_entries) AS entries,(SELECT COUNT(*) FROM pt_w9_requests) AS requests').first()
-  const before = await read('tax-readiness?year=2025', '2025-12-20T23:59:59Z')
+  // Thirty days before the deadline begins at midnight in New York, the company's own day.
+  const before = await read('tax-readiness?year=2025', '2025-12-21T04:59:59Z')
   assert.equal(before.deadlines.find(x => x.id === d.id).reminder, false)
   for (let repeat = 0; repeat < 2; repeat++) {
-    const boundary = await read('tax-readiness?year=2025', '2025-12-21T00:00:00Z')
+    const boundary = await read('tax-readiness?year=2025', '2025-12-21T05:00:00Z')
     assert.equal(boundary.deadlines.filter(x => x.id === d.id && x.reminder).length, 1)
   }
   const r = await read('tax-readiness?year=2025')

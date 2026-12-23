@@ -7,11 +7,19 @@ Stripe pays out the money it collected less its fees and any refunds. Pantry boo
 1. Connect Stripe under **Settings → Online payments (Stripe)** by pasting your Stripe secret key (the same connection invoices use for card and ACH payment).
 2. Under **Stripe payouts**, choose the bank account Stripe pays out to, the income account for sales, and the activity start date. Choose **Book Stripe payouts**.
 
-Pantry reads Stripe’s balance transactions independently of paid payouts. Each USD charge, refund, dispute or fee posts at its provider creation date (UTC), with its own provider ID. Invoice-link payments use their existing receipt and fee entries, so the charge is never also booked as sales. A payout moves money from **Stripe balance** to the receiving bank on its provider event date; the expected arrival date is used to match its bank deposit. The payout view retains its gross sales, fees and refund totals.
+Pantry reads Stripe’s balance transactions independently of paid payouts. Each USD charge, refund, dispute or fee posts on the company's own day at the moment Stripe created it, with its own provider ID: a card payment taken in New York on the evening of 31 January is in January, although it is already February in UTC. The day follows the **Time zone** in **Settings → Business details**. Invoice-link payments use their existing receipt and fee entries, so the charge is never also booked as sales. A payout moves money from **Stripe balance** to the receiving bank on its provider event date; the expected arrival date is used to match its bank deposit. The payout view retains its gross sales, fees and refund totals.
 
 **Stripe clearing**, on **Settings → Online payments (Stripe)** and in the close checklist, compares the current posted clearing ledger with Stripe’s reported USD available plus pending balance and names every missing, changed, unsupported, reversed or held provider item. The observation time is shown. An incomplete provider inventory cannot establish a tie. Re-reading is idempotent, and repairing a missing event clears its exception only when the actual ledger agrees; Pantry creates no unexplained balancing adjustment.
 
 Prior payout entries stay immutable and their constituent provider IDs are associated with those entries before new recognition. Native invoice receipts are adopted once. The configured activity start date keeps otherwise-unowned earlier activity in a named historical review queue; use the accountant’s existing correction/opening-entry process to resolve a historical difference. Locked event dates remain held until an approved reopening permits their posting.
+
+#### Entries booked before Pantry used the company's day
+
+Earlier versions of Pantry dated Stripe receipts, fees, refunds and clearing items by the day in UTC. Entries already booked keep that day, and reading Stripe again does not move or repeat them. Only an entry next to a month end can be in the wrong month:
+
+1. Open the general ledger for **Stripe balance** and list the Stripe entries on the first day of each month if the company is behind UTC, as in the Americas, or on the last day of each month if it is ahead, as in Asia, Australia and New Zealand.
+2. Compare them with Stripe's balance report for the same two days, made in the company's time zone. An entry that Stripe shows on the other side of the month end crossed it.
+3. Give the list to your accountant. They decide whether to leave the entries, or to reverse and record them on the right day. A locked month needs an approved reopening first.
 
 ### Payment link sales and other sales without an invoice
 
