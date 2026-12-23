@@ -16,3 +16,11 @@ export async function openMonthsBefore(db: D1Database, period: string) {
   for (let month = start.slice(0, 7); month < period; month = after(month)) if (!locked.has(month)) open.push(month)
   return open
 }
+
+/** What an entry dated before the books start does. No lock covers that date, so it reaches every locked month through the opening balances. */
+export async function beforeBooksStart(db: D1Database, day: string) {
+  const start = (await one(db, 'SELECT books_start FROM pt_entity WHERE id = 1'))?.books_start as string | undefined
+  if (!start || day >= start) return null
+  const locked = (await one(db, "SELECT count(*) n FROM pt_periods WHERE status = 'locked'"))!.n as number
+  return `This date is before the books start on ${start}. The entry changes the opening balances${locked ? ` and, through them, the balances of ${locked === 1 ? 'the locked month' : `all ${locked} locked months`}` : ''}.`
+}

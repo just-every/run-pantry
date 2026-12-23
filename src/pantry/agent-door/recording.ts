@@ -1,6 +1,7 @@
 import { authority, who } from '../access'
 import { cents, date, requireThat, text, uid, type Data } from '../core'
 import { assertOpen, audit, one, run } from '../db'
+import { beforeBooksStart } from '../close-earlier'
 import { invoice } from '../invoices'
 import { balanced, entry, entryStatements, journalCommands, parseLines } from '../journal'
 import { bookCurrency, currencyDocument, moneyOf, settle, settledNote, settledStatements, settlementFence, type Settled } from '../currency/foreign'
@@ -134,10 +135,10 @@ export function recordingTools(dispatch: Dispatch) {
         if (await one(db, "SELECT 1 FROM pt_accounts WHERE subtype IN ('receivable','payable') AND id IN (SELECT value FROM json_each(?))", JSON.stringify(b.lines.map((l: Data) => l.accountId))))
           throw new ToolRefusal('control_account', 'Receivables and payables take no direct journal lines.',
             { next: 'Use pantry.bill.record for a supplier bill, pantry.bill.payment.record for its payment, pantry.invoice.issue for a sale and pantry.receipt.record for a customer receipt.' })
-        const lines = await parseLines(db, b.lines)
+        const lines = await parseLines(db, b.lines), early = await beforeBooksStart(db, b.date)
         return { count: lines.length, value: balanced(lines).debit, body: { date: b.date, memo: text(b.memo, 'Memo'), lines, source: b.source, separateFrom: b.separateFrom },
           description: 'Post an entry on ' + b.date, sumLabel: 'Total of each side',
-          facts: ['Memo: ' + b.memo, ...await postingLines(db, b.lines, await bookCurrency(db)), b.separateFrom && 'Other money than an equal entry the books hold', ...await entryLines(db, b.separateFrom ? [b.separateFrom] : []), b.source && sourced(b)] }
+          facts: [early, 'Memo: ' + b.memo, ...await postingLines(db, b.lines, await bookCurrency(db)), b.separateFrom && 'Other money than an equal entry the books hold', ...await entryLines(db, b.separateFrom ? [b.separateFrom] : []), b.source && sourced(b)] }
       },
       // The rehearsal runs before policy, so look for a copy only when posting.
       repeats: newToPantry,
@@ -147,8 +148,9 @@ export function recordingTools(dispatch: Dispatch) {
           sourceKind: 'manual', preparedBy: actor.email, preparedKind: 'agent', lines: b.lines }, actor.email),
           audit(who(actor), 'journal.post', 'journal', id, { memo: b.memo, ...(b.separateFrom ? { separateFrom: b.separateFrom } : {}) }),
           ...await sourceStatements(c, b.source, 'journal', id, { vendor: null, invoiceNumber: null, date: b.date, total: balanced(b.lines).debit })])
-        const counted = await countedAlready(db, id)
-        return { id, ...(b.source ? { evidence: await evidence(db, 'journal', id, true) } : {}), ...(counted.length ? { taxCountedAlready: { records: counted,
+        const counted = await countedAlready(db, id), early = await beforeBooksStart(db, b.date)
+        return { id, ...(b.source ? { evidence: await evidence(db, 'journal', id, true) } : {}),
+          ...(early ? { beforeBooksStart: early + ' If the owner and accountant did not want that, reverse it with pantry.journal.reverse on the same date and record it on a day from the books start on.' } : {}), ...(counted.length ? { taxCountedAlready: { records: counted,
           next: 'Recorded. The books already count tax with the same code and amounts here. If it is the same tax, reverse this journal with pantry.journal.reverse. If it is another sale or purchase, nothing is left to do.' } } : {}) }
       } },
     }),
