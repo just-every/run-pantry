@@ -33,7 +33,7 @@ const total = key => ledger.reduce((sum, row) => sum + (row[key] ?? 0), 0)
 
 export async function courseMonth(t) {
   const stripe = courseStripe()
-  const { h, pair, adopt, mcp } = await businessInstallation(t, { entry: t.entry, outbound: stripe.outbound })
+  const { h, pair, adopt, mcp, today } = await businessInstallation(t, { entry: t.entry, outbound: stripe.outbound })
   await pair()
   await adopt(autonomousPolicy())
   const trace = [], owner = what => trace.push({ owner: what }), learner = what => trace.push({ learner: what })
@@ -122,8 +122,10 @@ export async function courseMonth(t) {
     await adopt(autonomousPolicy(), { paused: true })
     await refused('refund.send', part, 'agents_paused')
     await adopt(heldPolicy())
-    const { approval } = await refused('refund.send', part, 'approval_required', undefined, 'bram')
+    const { approval, business_request: request } = await refused('refund.send', part, 'approval_required', undefined, 'bram')
     assert.equal(stripe.asked.length, 1)
+    assert.deepEqual([request.tool, (await today(request.arguments)).value.ask], ['native_approval.reference', { title: 'Return money to a customer through Stripe', subject: 'Bram Osei',
+      lines: [`Refund invoice ${bram.number} through Stripe`, 'Goes back to the customer: USD 100.00', 'Reason: Missed two evenings', 'Against credit ' + bramCredit.number, 'To the card or bank account that paid', 'This moves money'] }])
     const path = '/agents/api/approvals/' + approval.id, session = { cookie: h.owner }
     const { summary, classes, revision, summary_sha256 } = (await h.send(path, undefined, session)).value.approval
     assert.deepEqual(summary.target, { name: 'Bram Osei' })

@@ -473,8 +473,9 @@ old records. Never add a row to make the totals meet.
 
 Send a stable \`idempotency_key\` on each write. Retry the same operation
 with the same arguments and key. Stop on a refusal or a missing permission.
-For \`approval_required\` wait for the sponsor to decide in \`/agents\`.
-Pending and refused calls withhold measures and receipts. For an approved
+For \`approval_required\` follow
+[When the owner has to say yes](#when-the-owner-has-to-say-yes).
+Pending and refused calls withhold forecasts and receipts. For an approved
 read, repeat the arguments with \`requestState\` alongside them. The original
 authority and consent must still hold. If a write is uncertain, check the
 native record and audit. Never submit it again under a new key. Each call that
@@ -490,6 +491,42 @@ records, financial values in minor units and sensitive import counts from
 statement lines. Reporting and recording do not initiate a transfer or send.
 Only \`pantry.refund.send\` moves money.
 Only \`pantry.invoice.send\` writes to anyone outside the company.
+
+## When the owner has to say yes
+
+A call that waits answers \`approval_required\` with a link to \`/agents\`. When
+the owner is the one to answer, it also carries \`business_request\`.
+
+1. Pass its \`arguments\`, unchanged, to the Business tool it names in \`tool\`,
+   then the need it returns to \`session.report\`. Do it once. The owner then
+   finds the request on their Today, with the customer or supplier, the sum and
+   its currency, the invoice or bill and the reason. You carry IDs and digests,
+   never those words. On a read you also carry the number of records it would
+   open.
+2. Wait. A yes carries the call out once. Repeat it with the same arguments and
+   \`idempotency_key\` to collect the result.
+3. \`approval_rejected\` carries the owner's reason. Follow it and do not ask
+   again for the same thing.
+4. \`approval_evidence_changed\` means the record changed while it waited. Nothing
+   ran. Read the record, then ask again with a new key.
+
+Without \`business_request\`, somebody else has to answer or the request is older
+than this version. It is answered in \`/agents\`.
+
+A first mail to customers waits too, even where the policy lets agents work
+alone, unless a rule of the owner names writing outside the company
+(\`external\`). The owner can say yes to one mail, or to that kind from now on, and
+take a lasting yes back in \`/agents\`. \`tools/list\` marks both tools under
+\`com.runeditrun/standing\`.
+
+| What goes to a customer | Asks the owner for a first yes |
+| --- | --- |
+| An issued invoice, with \`pantry.invoice.send\` | Yes, as \`pantry.invoices.send\` |
+| Reminders that start when you record that the customer already has the invoice, with \`pantry.invoice.delivered\` | Yes, as \`pantry.reminders.start\` |
+| Reminders on the company's schedule after an invoice was emailed | No, they follow from that yes |
+| Receipts and notices about a payment the customer made or a card they saved | No, they follow from what the customer did |
+| Statements and collection messages | No agent tool sends them. A person does or approves each |
+| A draft from a schedule, a refund, a void or a credit | No, Pantry writes to nobody. Money still follows the policy |
 
 ## Resource templates
 

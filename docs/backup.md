@@ -49,6 +49,8 @@ rer run hosted-backup --env-file .env.pantry
 
 Add `--environment NAME` if you deployed with one. The command establishes the database's stable erasure-journal identity if this is its first backup, then takes Cloudflare's SQL snapshot and converts it to a private, checksum-verified `.rer` archive. The receipt lists table counts, exclusions, archive hash and content hash. The same Pantry policy as local export removes credentials and disables restored connections and standing consent. Original document bytes travel from the private document bucket, with their D1 custody records and hashes.
 
+Do this before every update, together with [a quick way back](#before-an-update-of-a-hosted-pantry).
+
 Restore the resulting archive with the ordinary `rer import` command below. Supply the latest post-erasure archive with `--journal` when restoring an older backup. This uses ERASURE-001's existing journal fence; a fresh destination without that later journal cannot discover erasures made after its backup.
 
 The command accepts a mode-0600 deploy file or injected `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It never prints provider diagnostics or credentials. Each default filename contains the full timestamp, and an existing output is refused. A failed conversion retains its private SQL snapshot and names its location. To retry conversion without another provider call:
@@ -72,6 +74,39 @@ A saved archive job can disappear when an owner erases personal data. The next s
 The installation's `pt_hosted_backup_runs` table records completion, the object key, content hash and a value-free failure code. Download a completed archive using the owner's Cloudflare R2 tools, then restore it as below. Keep the bucket private. Existing deployments without the binding continue their accounting schedule and need redeployment to enable it. A backup remains in the same Cloudflare account; copy it elsewhere for independent disaster recovery.
 
 Uploaded originals move from transactional D1 staging into verified private R2 objects. Reads retain the existing document permissions and verify stored hashes; erasure queues an empty tombstone so a delayed upload cannot recreate erased bytes. Complete recovery archives contain the objects, custody rows and erasure fence. Retained issued invoice and estimate snapshots remain in D1. A fresh hosted deployment drill and the large-business report timing proof remain OPS-001 work.
+
+## Before an update of a hosted Pantry
+
+The company's agent can do this itself, with the company's own Cloudflare account or, on managed hosting, with the access its Business gives it to this tool's database. Nobody has tried the export on managed hosting yet. Pick a quiet moment: Pantry answers nothing while an export runs. The database is `pantry-production-db`. With `--environment NAME` it is `pantry-NAME-db`.
+
+1. Note the quick way back. This prints a restore point. It is not a copy to keep:
+
+   ```sh
+   npx wrangler d1 time-travel info pantry-production-db
+   ```
+
+2. Take the [hosted backup](#back-up-a-hosted-pantry) with `rer run hosted-backup`. It holds the books and the documents.
+3. Only where that command cannot run, for want of access to the document bucket, export the database alone. Put the day in place of `DATE`. The first command gives the database its lasting identity, without which the file cannot be put back. It changes nothing where one exists:
+
+   ```sh
+   npx wrangler d1 execute pantry-production-db --remote --command "INSERT OR IGNORE INTO rer_portability_state(id,source_identity) VALUES(1,'$(node -p 'crypto.randomUUID()')')"
+   npx wrangler d1 export pantry-production-db --remote --output exports/DATE.sql
+   ```
+
+The export in step 3 leaves out:
+
+- The original documents and receipts in the bucket `pantry-production-pantry-documents`, and the daily archives in `pantry-production-pantry-backups`. Without the first, a restored book has no papers.
+- Secrets, such as `SESSION_SECRET`, `SETUP_TOKEN` and the mail and bank keys. Keys sealed with the old `SESSION_SECRET` do not open under another one.
+
+It does hold everything else, sign-ins and customers' addresses included. Keep the file and the download link that Cloudflare prints private, and never commit either.
+
+Put the file back into a new, **empty** installation, never over the one in use. Do not load it with `wrangler d1 execute --file`: once there are records in it, the load stops at the first table that names a later one. Turn it into an archive first. This reads the documents from their bucket, so it needs access to that:
+
+```sh
+node scripts/hosted-archive.mjs --input-sql exports/DATE.sql --output exports/DATE.rer --bucket pantry-production-pantry-documents
+```
+
+Then restore the archive [into a fresh install](#restore-into-a-fresh-install) or [a fresh hosted deployment](#restore-into-a-fresh-hosted-deployment). This was tried once on local databases, with nine invoices and no documents: the invoices and every ledger line came back.
 
 ## Restore into a fresh hosted deployment
 

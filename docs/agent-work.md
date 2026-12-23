@@ -8,7 +8,7 @@ For corrections, undo affected reconciliations newest first before undoing a mat
 
 ## Check a held report
 
-For two unpaid invoices of CAD 15 and CAD 20, standard policy counts the report plus the open items. A date with one open invoice measures 2. A date with both measures 3. Neither count appears in a pending or refused answer. The owner can inspect those measures in **/agents**. After approval, a successful read of the second date returns `openTotal` of 3500 in CAD cents and the original approval receipt. If a source changes before collection, stop on refusal.
+For two unpaid invoices of CAD 15 and CAD 20, standard policy counts the report plus the open items. A date with one open invoice measures 2. A date with both measures 3. A refused answer holds neither count. A held one carries it only in `business_request`, for the owner's Today. The owner can inspect those measures in **/agents**. After approval, a successful read of the second date returns `openTotal` of 3500 in CAD cents and the original approval receipt. If a source changes before collection, stop on refusal.
 
 ## Read commitment amounts
 
@@ -44,7 +44,7 @@ Send each line separately to `POST /mcp` with the lab Business’s signed creden
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pantry.cash_projection.inspect","arguments":{"asOf":"2027-03-01"}}}
 ```
 
-Expect one read-only tool and no resource templates. Check the decision and errors before using `result.structuredContent`. Pending and refused calls return no forecast, policy measures or receipt. On `approval_required`, wait for the owner in **/agents**. Collect an approved read by replacing the placeholder below with the returned `result.requestState` and using the same manager, consent and arguments.
+Expect one read-only tool and no resource templates. Check the decision and errors before using `result.structuredContent`. Pending and refused calls return no forecast or receipt. On `approval_required`, [pass `business_request` on and wait for the owner](/docs/agents#when-the-owner-has-to-say-yes). Collect an approved read by replacing the placeholder below with the returned `result.requestState` and using the same manager, consent and arguments.
 
 ```json
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pantry.cash_projection.inspect","arguments":{"asOf":"2027-03-01"},"requestState":"<returned requestState>"}}
@@ -137,7 +137,7 @@ Send these JSON-RPC requests separately to `POST /mcp` with the signed Business 
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pantry.receivables.aging","arguments":{"asOf":"2026-10-31"}}}
 ```
 
-Check the decision and any error before reading `structuredContent`. Standard policy counts one report plus each nonzero native open item, including items withheld for missing posting evidence. On a hold, wait for the owner in **/agents**. Repeat the exact call with the returned `requestState` alongside `arguments`. Changed balances can require a fresh decision even when the count stays the same.
+Check the decision and any error before reading `structuredContent`. Standard policy counts one report plus each nonzero native open item, including items withheld for missing posting evidence. On a hold, [pass `business_request` on and wait for the owner](/docs/agents#when-the-owner-has-to-say-yes). Repeat the exact call with the returned `requestState` alongside `arguments`. Changed balances can require a fresh decision even when the count stays the same.
 
 ### Reconcile the answer
 
@@ -184,7 +184,7 @@ Use the lab Business’s signed bearer credential for this installation’s `/mc
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"pantry.payables.aging","arguments":{"asOf":"2026-10-31"}}}
 ```
 
-Expect one read-only tool and no resource templates. Check errors and the policy decision before using `result.structuredContent`. Standard policy counts one report plus each nonzero native open bill, including those withheld for missing posting evidence. If the call returns `approval_required`, wait for the owner in **/agents**. Repeat the same call with `result.requestState` copied into `params.requestState` beside `arguments`. A change in balances can require a fresh decision even at the same count. Respect a rejection, pause, revocation or Stop.
+Expect one read-only tool and no resource templates. Check errors and the policy decision before using `result.structuredContent`. Standard policy counts one report plus each nonzero native open bill, including those withheld for missing posting evidence. If the call returns `approval_required`, [pass `business_request` on and wait for the owner](/docs/agents#when-the-owner-has-to-say-yes). Repeat the same call with `result.requestState` copied into `params.requestState` beside `arguments`. A change in balances can require a fresh decision even at the same count. Respect a rejection, pause, revocation or Stop.
 
 ### Check the payable control
 
@@ -379,7 +379,7 @@ Give `payout` with its `id`, `provider`, `arrivalDate`, `currency` and `amount`,
 
 ## Keep VAT or GST and send the invoices
 
-For a company outside the US, grant `tax-codes:record` to add its rates and `tax:read` to read what a period owes. Sales and bills keep their own grants. Grant `invoices:send` only if the agent may email customers. Your policy for sending outside the company decides each send.
+For a company outside the US, grant `tax-codes:record` to add its rates and `tax:read` to read what a period owes. Sales and bills keep their own grants. Grant `invoices:send` only if the agent may email customers. Your policy for sending outside the company decides each send. If it has no rule for that, the first one waits for your yes, for that mail alone or [for that kind from now on](/docs/agents#when-the-owner-has-to-say-yes).
 
 1. Tell the agent the rates your accountant confirmed. It records one code each with `pantry.tax.code.record` and finds their IDs with `pantry.books.inspect`.
 2. It puts a code on every line of `pantry.invoice.issue` and `pantry.bill.record`, with amounts before tax.
@@ -538,7 +538,7 @@ For that path call `pantry.close.inspect` with the month. Verify `routine.entrie
 
 ### Review and retire access
 
-Company policy governs standard calls on both paths. For `approval_required`, wait for the sponsor in `/agents`. Repeat an approved read with the returned `requestState`. Retry the same write with identical arguments and key. A retrospective review means the operation already ran. Review **Activity** for the agent, citation and decision. In **Close → Review tasks**, the owner or accountant can edit and save a task to reserve it for human review. Reopen any task marked with changed evidence for fresh review. A ready month still requires a separate lock decision.
+Company policy governs standard calls on both paths. For `approval_required`, [pass `business_request` on and wait for the owner](/docs/agents#when-the-owner-has-to-say-yes). Repeat an approved read with the returned `requestState`. Retry the same write with identical arguments and key. A retrospective review means the operation already ran. Review **Activity** for the agent, citation and decision. In **Close → Review tasks**, the owner or accountant can edit and save a task to reserve it for human review. Reopen any task marked with changed evidence for fresh review. A ready month still requires a separate lock decision.
 
 Pantry compares documented postings in the month and its predecessor. A cleared deposit can use its matched statement proof. Missing sources, skipped or undecided duplicates used as the only document, [open flags that could affect the month](/docs/close#continuous-checks-during-close), unresolved reconciliation differences, reversals and adjusting entries keep the review with a person. Matching posting amounts, splits and dimensions permit recording unchanged amounts and coding. Recognition schedules require estimate review. Reopening history requires a person. Recording a finding never sets a threshold, changes an estimate, recodes an entry or approves a request.
 

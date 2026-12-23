@@ -105,7 +105,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "0ae87302c1f7916965f2e85110d9a9f740bd9931908678d42b51c9c6985516f7",
+      "sha256": "8e183c32fc0ae3f154f5af974faad9ef7c978e629125b06309eca31c324307f9",
       "executable": false
     },
     "API.md": {
@@ -117,7 +117,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "3559cd58e5561e65d9c46639646f2dfa1d2c19055a041d6db53212607ad10b03",
+      "sha256": "68bb59aff901b7c3885666254139041c5958ec5c1dc5848803b285212d3b263d",
       "executable": false
     },
     "composition.lock.json": {
@@ -149,15 +149,15 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "ef92ce62b1ce8e2efd874e48df9e06d1f51d1babfe0c9c6bfd70282e38253d62",
+      "sha256": "2e130477e715cfb67e4d8df8842957829bbe1e650664f963389b0ff7b26bc9c0",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "c881c5d6371755989b37a422fcda7d287b5d4b976fab9eb60ed5143b578e20d1",
+      "sha256": "9d8f64a5c9f91e6cdea7c2c948cc3aef7d0569329d273682306ffdd1c03de877",
       "executable": false
     },
     "docs/backup.md": {
-      "sha256": "48c292410ef72460dea42bee8bbe47928cdbdd52c003dd5387356fbdd41662cb",
+      "sha256": "3f5607f3b19c4f587e20cb9b4abefb68a0b2199c551ac9e37e3b7e68a2339732",
       "executable": false
     },
     "docs/bank-feeds-and-rules.md": {
@@ -1113,7 +1113,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "c24407695d0cd47bd3aa2ecb6e2ba0db94abe60034f69bad6636f0010041fa8d",
+      "sha256": "20da7b7f1e3f9bcd0a60676d60639b35f39fd7f9b4657f183fea57ed198bfb75",
       "executable": false
     },
     "packaging.json": {
@@ -1409,7 +1409,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "2d1047254ae2499c99c801ff5fff146f4e5fcfe3f5693147e4c177f0fd470a93",
+      "sha256": "50489282c894f28667cb2fe36692036f89c66128e5378c932ee242bf9d5beb3f",
       "executable": false
     },
     "rer-project.json": {
@@ -1425,7 +1425,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "ca830df1bb5339533d2056cd9312a32e045620b3e2873aead584f228af0ce56a",
+      "sha256": "ac332a136afbdea826fdf9a0c4187138b1c6bced17e3cb0d4962e025910cfd40",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -2217,7 +2217,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "bbcfcfdbf001fd92a351b9f087fbd350a37b631982d81d3699be2dde92b9a4be",
+      "sha256": "991f7ada1bea09b2c655c466458ac0cfcc4baba3baffabd559ee62319837446e",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -7269,11 +7269,11 @@
       "executable": false
     },
     "src/site/shell/links.ts": {
-      "sha256": "32d812fa3e986390167bbb36b5c16e2a675d70384fe7bedf7b6d5e9d69a4359b",
+      "sha256": "4c09dba6707dd44dcf5ba64acc568fa1a6fafe30215072ee423cb8284f455a51",
       "executable": false
     },
     "src/site/shell/SiteFooter.tsx": {
-      "sha256": "114c9277ae50c317a8c13913df6c67c04f11b40a12db83f2a73309110b24f4e6",
+      "sha256": "b126f80ba608010ea97579d5d7df1e241ffc7e187cf413ee3fa90da83d55bf85",
       "executable": false
     },
     "src/site/shell/SiteHeader.tsx": {
@@ -7289,7 +7289,7 @@
       "executable": false
     },
     "src/site/styles/landing.css": {
-      "sha256": "dec8b1444d22a79de3b7333ca671a21f56ad5914df9b92119785c4bf7d64d368",
+      "sha256": "24351ffc827a9abbf3aaa7623b6e784bb28699e81065dabd3b2591d1fe9f7943",
       "executable": false
     },
     "src/site/styles/sections/agent.css": {
@@ -8129,7 +8129,7 @@
       "executable": false
     },
     "tests/api/course-month.mjs": {
-      "sha256": "3455376f7a0e778a6b7f93d6c23cf66ee668dae0e799f7072d95890637f35777",
+      "sha256": "738964d9743bdf53619a1037f9b95a0863cf232d880ed901bb7414ff589c3c5d",
       "executable": false
     },
     "tests/api/course-stripe.mjs": {
@@ -8437,7 +8437,7 @@
       "executable": false
     },
     "tests/api/owner-today.mjs": {
-      "sha256": "d1d35796663083a3bbd52aeb6472ffbc065123d742d32490f7ecedfbe374d307",
+      "sha256": "fbf9f612b1a70d2ed9eafa69b6721a87ad0ab40360e66429eeba5e6788fee702",
       "executable": false
     },
     "tests/api/payment-events-journey.mjs": {

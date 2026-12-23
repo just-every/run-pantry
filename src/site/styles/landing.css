@@ -112,7 +112,7 @@
   .closing-art { position: relative; z-index: 0; order: 2; -webkit-mask-image: linear-gradient(transparent, #000 22%); mask-image: linear-gradient(transparent, #000 22%); margin-top: -80px; }
   .closing-art, .closing-art img { position: relative; inset: auto; height: auto; }
   .closing-art img { aspect-ratio: 4 / 3; object-position: 0% 100%; }
-  .closing .site-footer { order: 3; position: relative; z-index: 1; margin-top: -76px; }
+  .closing .site-footer { order: 3; position: relative; z-index: 1; margin-top: -124px; }
   .closing::after { height: 120px; }
   .closing-copy { order: 1; padding-bottom: 20px; }
 }

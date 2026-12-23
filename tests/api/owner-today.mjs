@@ -173,14 +173,18 @@ export async function firstMailOnToday(t) {
 
   // Company rules win over a lasting yes: a rule that asks, a daily limit and a rule that forbids.
   const rules = (...more) => ({ ...autonomousPolicy(), rules: [...autonomousPolicy().rules, ...more] })
-  await adopt(rules({ id: 'ask-mail', class: 'external', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }))
+  const askMail = { id: 'ask-mail', class: 'external', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }
+  await adopt(rules(askMail))
   assert.equal((await hold('invoice.send', { invoiceId: (await sale('Fay Glynn')).id })).standing, false)
   await adopt(rules({ id: 'no-mail', class: 'external', do: 'blocked' }))
   const gil = { invoiceId: (await sale('Gil Hayes')).id }
   assert.equal(error(await ask('invoice.send', { ...gil, idempotency_key: 'forbidden' })).code, 'policy_blocked')
-  // The owner's own rule for mail is their yes already, and it asks nothing.
-  await adopt(mailPolicy())
+  // The owner's own rule for mail is their yes already, and it asks nothing up to its limit for the day.
+  // Three went out so far today, so a limit of four leaves room for one.
+  await adopt(rules(askMail, { ...mailPolicy().rules.at(-1), seed: 'pantry', max_per_day: 4 }))
   assert.deepEqual([(await write('invoice.send', gil)).accepted, to('Gil Hayes').length], [1, 1])
+  const over = await hold('invoice.send', { invoiceId: (await sale('Ita Kane')).id })
+  assert.deepEqual([over.standing, to('Ita Kane').length], [false, 0])
 
   // Taken back, the next one asks again.
   await adopt(autonomousPolicy())

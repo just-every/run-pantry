@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.3.31 — 2026-12-23
+
+A refund, a payment, a bill or any other call that needs the owner's yes can now reach the owner on their Business's Today, instead of waiting unseen on Pantry's **Agents** page. There are no new tools and no new grants, and no existing grant gains anything. One migration adds a table. Ask each client to list tools again: titles and descriptions changed.
+
+WHAT AN AGENT CAN NOW DO: a held call that only the owner can answer carries `business_request`. The agent passes its arguments, unchanged, to the Business. The owner then reads there who it is for, the sum with its currency, the invoice or bill and the reason, in plain words without record IDs or raw data. A yes carries the call out once, also when it is pressed twice or the agent repeats the call. A no reaches the agent with the owner's reason. The agent carries only IDs and digests, never a name, an address or a sum. On a held read it also carries the number of records the read would open. Pantry's own Agents page works as before, and so does an installation without a Business.
+
+THE FIRST MAIL TO CUSTOMERS NOW ASKS: where the policy lets agents work alone and no rule of yours names writing outside the company, the first invoice an agent wants to email waits for your yes. So does the first time it records that a customer already has an invoice, because that starts reminders. You answer for this one mail, or for that kind from now on, and take a lasting yes back on the Agents page. If your policy has a rule for writing outside the company, that rule decides as before.
+
+A mail that follows from a yes, a sent invoice or a customer's payment asks nothing new: reminders on your schedule, payment receipts and notices. [The guide for agents](docs/agents.md#when-the-owner-has-to-say-yes) lists which is which.
+
+No rule got looser. Stop, pause, limits and stricter rules win as before, also over a lasting yes.
+
+FAULTS FIXED: (1) A request to record a receipt named the bank account by its record ID, and others showed raw data. Each now has a title and readable lines. (2) An invoice that waited did not show the owner the mail. They now read its words before a yes, with the customer's private link left out.
+
+CHECK ONCE AFTER THE UPDATE: if an agent sends your invoices and your policy lets it work alone, answer its first request, or the invoices of that day stay unsent.
+
+All of this was tested with invented companies and an invented Business, never with a real one, a real bank or a real mail.
+
+MOVING IN: the ways in from QuickBooks Online, from Xero and from tables were tried with invented exports, never with a real one. Compare every balance, open invoice and open bill with the old product before you sign off.
+
+### What the owner still does by hand
+
+- Answer each request before the wait that your policy sets runs out.
+- Sign off the opening balances, and turn off recurring invoices, reminders and automatic payments in the old product.
+- Post the bills and approve the invoices that a schedule drafts. Only a person can let one go out by itself, change it, pause it or end it.
+- Set the invoice template, the next invoice number and the reminder days. An agent has no tool for these.
+- Send a credit note. Pantry cannot email one: download its PDF and send it from your own mailbox.
+- Allocate or refund an overpayment in Xero before you export. None of its exports carries one.
+- Chase invoices in another currency. Pantry sends no reminders for them.
+- Lock the month where the policy keeps that for a person, and file every tax return.
+- Ask the card processor for its tax invoice, because its fees may hold VAT or GST.
+
+### Known money faults
+
+None is new in this version. All those [listed under 0.3.30](#known-money-faults-1) are still there, with what to do about each.
+
+### Before you update or undo
+
+Update from signed v0.3.30. First answer every request that waits on the **Agents** page. One that is still waiting when you update can be refused afterwards, but a yes to it runs nothing and answers `approval_evidence_changed`: the agent has to ask again with a new key. It also carries no `business_request`. Back up the database, documents, identity, configuration, keys and erasure journal together. For a deployed copy see [the backup guide](docs/backup.md#before-an-update-of-a-hosted-pantry). Move to rer 0.2.278. Apply migration 0139 once, with all old writers stopped and before the new version runs. It adds one empty table for lasting yeses and touches no other. Existing keys and grants keep working and gain nothing. Ask each client to list tools again.
+
+To undo, decide every held call on this version, pause jobs, drain requests, freeze writers and back up again. Then run the signed previous release, v0.3.30, on the same stores and keep migration 0139. While it runs:
+
+- A request that this version left waiting can be refused, but a yes to it runs nothing and answers `approval_evidence_changed`. Ask again with a new key.
+- A mail to customers goes out as the policy says, without asking for a first yes. If you do not want that, add a rule for writing outside the company to your policy before you undo.
+- Lasting yeses are kept but not shown and not used. They count again on the next update, so take back those you no longer want before you undo.
+- The activity list may mark calls that this version held for a first yes as differing from the policy.
+
+This was tried there and back on one local store with the built v0.3.30, not on a hosted one or the signed package. It held two money requests and a mail that waited since v0.3.30, a lasting yes for invoices, a first yes for reminders, two money requests and a mail that waited on this version, and invoices that had been emailed. v0.3.30 showed the same trial balance and the same journal, refused what the owner refused, ran none of the waiting requests, and sent a new invoice without asking. Back on this version the figures agreed, the lasting yes counted again, and nobody got a mail twice. A held refund through Stripe was not tried there. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
+
 ## 0.3.30 — 2026-12-23
 
 A company can now leave QuickBooks Online or Xero with its open bills, its card and its sub-customers right, and close each month without a workaround. An agent has two new tools: pantry.recurring.record sets up invoices and supplier bills that repeat, as drafts, and pantry.journal.document files a receipt with a bank or card cost that is already booked. They need two new grants, recurring:record and journals:document, and no existing grant gains them. Several existing tools say more in their answers under the grants they had. Ask each client to list tools again. There is no new migration.
