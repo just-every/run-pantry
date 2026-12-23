@@ -12,8 +12,8 @@ const last = '2026-10-31'
 export const tables = {
   accounts: csv([['name', 'code', 'type', 'subtype'], ['Current account', '1000', 'asset', 'bank'], ['Trade debtors', '1200', 'asset', 'receivable'], ['Trade creditors', '2000', 'liability', 'payable'], ['VAT owed', '2200', 'liability', 'tax'],
     ['Profit brought forward', '3000', 'equity', 'retained'], ['Sales', '4000', 'income', 'other'], ['Bank charges', '6400', 'expense', 'other'], ['Exchange differences', '4950', 'income', 'other']]),
-  customers: csv([['name', 'email', 'termsDays'], ['Harbour Press Ltd', 'harbour@example.test', '30'], ['Quiet Friend LLP', 'quiet@example.test', '30']]),
-  vendors: csv([['name'], ['Ledger & Co']]),
+  customers: csv([['name', 'email', 'termsDays', 'address'], ['Harbour Press Ltd', 'harbour@example.test', '30', '"3 Quay Street, Hull, HU1 0AA"'], ['Quiet Friend LLP', 'quiet@example.test', '30', '']]),
+  vendors: csv([['name', 'address'], ['Ledger & Co', '9 Column Road']]),
   openInvoices: csv([['number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'], ['0000412', 'Harbour Press Ltd', '2026-10-12', '2026-11-11', '1440.00', '1440.00', 'Trade debtors', 'included'], ['0000398', 'Quiet Friend LLP', '2026-08-14', '2026-09-13', '360.00', '600.00', 'Trade debtors', 'included']]),
   unpaidBills: csv([['number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'], ['7714', 'Ledger & Co', '2026-10-30', '2026-11-29', '300.00', '300.00', 'Trade creditors', 'included']]),
   // Bank 8,215.40 + debtors 1,800.00 = creditors 300.00 + VAT 512.40 + brought forward 9,203.00.
@@ -68,6 +68,10 @@ export async function moveInTables(t) {
   await untilDone('move_in.undo', 'undone', staged.id)
   for (const table of ['pt_accounts', 'pt_contacts', 'pt_invoices', 'pt_bills', 'pt_bank_accounts', 'pt_journal_entries']) assert.equal((await h.db.prepare(`SELECT count(*) AS n FROM ${table}`).first()).n, 0, table)
   await untilDone('move_in.continue', 'completed', (await write('move_in.stage', { ...move, fingerprint: (await read('move_in.preview', move)).fingerprint })).id)
+  // Terms are corrected with a list that has no address column. The address stays.
+  const corrected = { source: 'spreadsheet', cutoverDate: last, files: { customers: { name: 'customers.csv', content: csv([['name', 'termsDays'], ['Harbour Press Ltd', '14']]) } } }
+  let { job } = await h.command('move-in.commit', { ...corrected, fingerprint: (await h.command('move-in.preview', corrected)).fingerprint })
+  for (let turn = 0; job.state !== 'completed' && turn < 20; turn++) ({ job } = await h.command('move-in.continue', { jobId: job.id }))
   await signOff()
 
   const arrived = await read('move_in.inspect')
@@ -80,6 +84,10 @@ export async function moveInTables(t) {
   await write('match.record', { bankLineIds: [statement.lines[0].id], journalLineIds: [statement.postings.find(p => p.amount === -19000).id] })
   await write('reconciliation.complete', { statementId: id })
   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM pt_journal_entries').first()).n, 1)
+
+  // Invoices from here on need to say where the customer is.
+  assert.deepEqual((await h.db.prepare('SELECT name,billing_address,address,terms_days FROM pt_contacts ORDER BY name').all()).results.map(r => [r.name, r.billing_address, r.address, r.terms_days]),
+    [['Harbour Press Ltd', '3 Quay Street, Hull, HU1 0AA', '', 14], ['Ledger & Co', '', '9 Column Road', 30], ['Quiet Friend LLP', '', '', 30]])
 
   // The bill and the card payment of 30 October were booked in the old product, and their papers are there. The owner is not asked for them.
   await h.command('books-agent.run', {})

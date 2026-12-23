@@ -72,16 +72,19 @@ export function setupTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'contact.record', scope: 'contacts:record', clause: 'PAN-03', title: 'Add or find a customer or vendor',
-      description: 'Return the ID of the active customer or vendor with this name, whatever its capitals, or add one. An existing record is returned unchanged with existing true. Sends nothing.',
+      description: 'Return the ID of the active customer or vendor with this name, whatever its capitals, or add one. An existing record is returned with existing true and otherwise unchanged: address is saved only where the record has none, and addressSaved says whether it was. A customer\'s address is printed on invoices issued from then on. Sends nothing.',
       input: schema({ kind: { enum: ['customer', 'vendor'] }, name, email: { type: 'string', format: 'email', maxLength: 254 },
-        termsDays: { type: 'integer', minimum: 0, maximum: 365 } }, ['kind', 'name']),
-      command: { need: 'record', async run(c, b) {
-        const found = await one(c.db, 'SELECT id,active FROM pt_contacts WHERE kind=? AND lower(name)=lower(?) ORDER BY active DESC,name=? DESC,id LIMIT 1', b.kind, b.name, b.name)
-        if (!found) return { ...await contactCommands['contact.save'].run(c, b), existing: false }
+        termsDays: { type: 'integer', minimum: 0, maximum: 365 }, address: { type: 'string', minLength: 1, maxLength: 500, description: 'The full postal address, one line or several.' } }, ['kind', 'name']),
+      command: { need: 'record', async run(c, { address, ...b }) {
+        const column = b.kind === 'customer' ? 'billing_address' : 'address', given = address ? { [b.kind === 'customer' ? 'billingAddress' : 'address']: address } : {}
+        const found = await one(c.db, `SELECT id,active,revision,${column} AS address FROM pt_contacts WHERE kind=? AND lower(name)=lower(?) ORDER BY active DESC,name=? DESC,id LIMIT 1`, b.kind, b.name, b.name)
+        const saved = address ? { addressSaved: !found?.address } : {}
+        if (!found) return { id: (await contactCommands['contact.save'].run(c, { ...b, ...given })).id, existing: false, ...saved }
         requireThat(found.active, 'This contact is inactive', 409)
-        return { ...found, existing: true }
+        if (address && !found.address) await contactCommands['contact.save'].run(c, { id: found.id, revision: found.revision, kind: b.kind, ...given })
+        return { id: found.id, existing: true, ...saved }
       } },
-      receipt: row => ({ id: row.id, existing: row.existing }),
+      receipt: row => ({ id: row.id, existing: row.existing, ...(row.addressSaved === undefined ? {} : { addressSaved: row.addressSaved }) }),
       async inspect(_, b) {
         const contact = { ...b, name: text(b.name, 'Name', 200) }
         return { count: 1, body: contact, description: 'Add or find ' + b.kind + ' ' + contact.name + (b.email ? ' · ' + b.email : '') + (b.termsDays === undefined ? '' : ' · ' + b.termsDays + ' day terms') }

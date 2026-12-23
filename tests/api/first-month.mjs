@@ -41,6 +41,11 @@ export async function firstMonth(t) {
 
   const customer = (await write('contact.record', { kind: 'customer', name: 'Alder Studio' })).id
   assert.deepEqual(await write('contact.record', { kind: 'customer', name: 'Alder Studio' }), { id: customer, existing: true })
+  // An invoice names where its customer is. A missing address is filled in once, and a saved one is never overwritten.
+  const address = '14 Alder Yard\nBristol BS1 0AA'
+  assert.deepEqual(await write('contact.record', { kind: 'customer', name: 'Alder Studio', address }), { id: customer, existing: true, addressSaved: true })
+  assert.deepEqual(await write('contact.record', { kind: 'customer', name: 'Alder Studio', address: 'Elsewhere' }), { id: customer, existing: true, addressSaved: false })
+  assert.equal((await h.db.prepare('SELECT billing_address FROM pt_contacts WHERE id = ?').bind(customer).first()).billing_address, address)
   const vendor = (await write('contact.record', { kind: 'vendor', name: 'Main Street' })).id
   assert.deepEqual(await write('contact.record', { kind: 'vendor', name: 'MAIN STREET' }), { id: vendor, existing: true })
   const lines = rate => [{ description: 'Design', rate, accountId: acct['4000'], taxCode: 'exempt' }]
