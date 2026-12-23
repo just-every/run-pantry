@@ -3,6 +3,7 @@
 // card, and an Australian shop with GST whose supplier bill is open over a month
 // end. Every expected figure is worked out by hand below, never read from Pantry.
 import assert from 'node:assert/strict'
+import { autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { studio } from './vat-quarter.mjs'
 
 const lastCents = async (db, code, to) => (await db.prepare(`SELECT COALESCE(SUM(l.debit_cents-l.credit_cents),0) n FROM pt_journal_lines l
@@ -162,4 +163,11 @@ export async function dollarSupplier(t) {
   await reconcile(s, { bank, start: '2026-11-01', end: '2026-11-30', opening: '2200', closing: '659', lines: [['2026-11-10', 'TT', '-1541.00']] })
   await close(s, '2026-11', '2026-11-30')
   assert.equal((await refused('payable.reverse', { kind: 'payment', id: paid.id, date: '2026-11-10', reason: 'Late' })).code, 'period_locked')
+
+  // The owner lets the agent book up to 500.00 alone. A receipt counts at what it settles, however little reached the bank.
+  const abroad = await write('invoice.issue', { customerId, issueDate: '2026-12-02', currency: 'USD', rate: { value: '1.5', source: 'Synthetic rate, 2 December' }, lines: [{ description: 'Goods', rate: '1000', accountId: acct['4000'], taxCode: 'exempt' }] })
+  await s.adopt({ ...autonomousPolicy(), rules: [{ id: 'all', class: '*', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }, { id: 'books', class: 'standard', do: 'autonomous' }, { id: 'small', class: 'commitment', max: { currency: 'AUD', amount: 50000 }, do: 'autonomous' }] })
+  const received = (amount, foreignAmount, fee) => ({ invoiceId: abroad.id, bankAccountId: bank.id, date: '2026-12-10', amount, foreignAmount, reference: 'TT ' + amount, fee: { amount: fee, accountId: acct['6400'] } })
+  assert.equal((await refused('receipt.record', received('1', '1000', '1499'))).code, 'approval_required')
+  assert.equal((await write('receipt.record', received('296', '200', '4'))).settled, 30000)
 }

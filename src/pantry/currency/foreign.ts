@@ -190,7 +190,8 @@ export async function exchangeAccount(db: D1Database, given?: string | null) {
 
 export type Money = { amount?: number | null; foreign?: number | null; rate?: Data | null; fee?: { amount: number; accountId: string } | null; exchangeAccountId?: string | null }
 export type Part = { doc: Data; native: Data; foreign: number; home: number; open: { foreign: number; home: number } }
-export type Settled = { currency: string; book: string; foreign: number; home: number; bank: number; fee: number; gain: number; rate: Rate; accountId: string | null; parts: Part[]; lines: Line[] }
+/** `size` is the largest of what the books settle and what moved with its fee, so a limit counts the same however the sum is divided. */
+export type Settled = { currency: string; book: string; foreign: number; home: number; bank: number; size: number; fee: number; gain: number; rate: Rate; accountId: string | null; parts: Part[]; lines: Line[] }
 
 /** The part of a document's book amount that `foreign` settles. */
 export async function partOf(db: D1Database, doc: Data, native: Data, foreign: number): Promise<Part> {
@@ -239,7 +240,7 @@ export async function settle(db: D1Database, direction: 'in' | 'out', day: strin
   const accountId = gain ? await exchangeAccount(db, money.exchangeAccountId) : money.exchangeAccountId ? await exchangeAccount(db, money.exchangeAccountId) : null
   const lines: Line[] = [...(fee ? [{ accountId: money.fee!.accountId, debit: fee, credit: 0, memo: 'Bank fee on the exchange' }] : []),
     ...(gain ? [{ accountId: accountId!, debit: Math.max(0, -gain), credit: Math.max(0, gain), memo: `Exchange ${gain > 0 ? 'gain' : 'loss'} · ${currency} ${decimal(foreign)}` }] : [])]
-  return { currency, book, foreign, home, bank, fee, gain, rate, accountId, parts, lines }
+  return { currency, book, foreign, home, bank, size: Math.max(home, value, bank), fee, gain, rate, accountId, parts, lines }
 }
 
 /** A settlement is known by its source, so it stands exactly as long as that payment, credit or refund does. */

@@ -31,7 +31,7 @@ export async function foreignPayment(db: D1Database, kind: 'invoice' | 'bill', i
   const s = await settle(db, kind === 'bill' ? 'out' : 'in', b.date, [{ doc, native: item }], moneyOf(b))
   const body = { direction: kind === 'bill' ? 'paid' : 'received', contactId: kind === 'bill' ? item.vendor_id : item.customer_id, bankAccountId: b.bankAccountId, date: b.date, reference: b.reference,
     amount: decimal(s.home), memo: settledNote(s), allocations: [{ targetId: item.id, amount: decimal(s.home) }], exchange: s }
-  return { count: 1, value: s.bank, source: [item.revision, item.open_cents, s.foreign, s.bank], body, ...await settlementWords(db, kind, item, b, [
+  return { count: 1, value: s.bank, limit: { value: s.size }, source: [item.revision, item.open_cents, s.foreign, s.bank], body, ...await settlementWords(db, kind, item, b, [
     'Settles ' + settledNote(s), 'In the books: ' + sum(s.home, s.book), s.fee && (kind === 'bill' ? 'Bank fee in it: ' : 'The bank kept: ') + sum(s.fee, s.book), s.gain && 'Exchange ' + (s.gain > 0 ? 'gain: ' : 'loss: ') + sum(Math.abs(s.gain), s.book)]) }
 }
 

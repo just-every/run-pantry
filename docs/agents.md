@@ -269,7 +269,9 @@ it: a central bank or tax office table for that date, or the bank statement.
    `foreignAmount` it settled. Pantry works out the rate from the two. Put a
    fee the bank kept in `fee`, with its account: money out has the fee inside
    `amount`, money in arrives without it. The first difference also needs
-   `exchangeAccountId`, the account for exchange gains and losses.
+   `exchangeAccountId`, the account for exchange gains and losses. A company
+   limit counts what the payment settles in the books, or what moved with its
+   fee where that is more.
 3. A credit takes its invoice's own rate. Give its lines in that currency.
 4. At month end, first load the month's statements and record every payment
    they show. Then call `pantry.currency.revalue` once for each currency with

@@ -103,7 +103,7 @@ export function recordingTools(dispatch: Dispatch) {
           WHERE b.id=? AND a.active=1 AND a.type='asset'`, b.bankAccountId), 'Choose an active bank')
         await newRefund(db, 'credit', row.id, value, when)
         await assertOpen(db, when)
-        return { count: 1, value: exchange ? exchange.bank : value, source: [row.revision, available, exchange?.foreign, exchange?.bank],
+        return { count: 1, value: exchange ? exchange.bank : value, limit: { value: exchange ? exchange.size : value }, source: [row.revision, available, exchange?.foreign, exchange?.bank],
           description: 'Record a refund already paid against credit ' + row.number + ' on ' + when, party: await contactName(db, row.customer_id), sumLabel: 'Paid back',
           facts: ['Reason: ' + b.reason, exchange && 'Settles ' + settledNote(exchange), 'From ' + await bankName(db, b.bankAccountId), 'This moves no money'],
           body: { exchange, credit: row, amount_cents: value, refund_date: when, customer_id: row.customer_id,

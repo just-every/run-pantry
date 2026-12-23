@@ -71,7 +71,7 @@ export const depositTools = (dispatch: Dispatch) => [
     async inspect(db, b) {
       const { amount: value, exchange } = await application(db, b), applies = cents(value, 'Amount'), inv = await invoice(db, b.invoiceId)
       const deposit = (await one(db, 'SELECT date, reference FROM pt_customer_deposits WHERE id = ?', b.depositId))!
-      return { count: 1, value: applies, source: [inv.revision, inv.open_cents, applies, exchange?.invoice ?? applies], description: `Set a deposit against invoice ${inv.number} on ${b.date}`, party: inv.customer_name, sumLabel: 'Applied',
+      return { count: 1, value: applies, limit: { value: Math.max(applies, exchange?.invoice ?? 0) }, source: [inv.revision, inv.open_cents, applies, exchange?.invoice ?? applies], description: `Set a deposit against invoice ${inv.number} on ${b.date}`, party: inv.customer_name, sumLabel: 'Applied',
         facts: [`The deposit: ${deposit.reference} of ${deposit.date}`, b.foreignAmount && 'In the invoice’s currency: ' + sum(cents(b.foreignAmount, 'Foreign amount'), (await currencyDocument(db, 'invoice', inv.id))!.currency), `Open on the invoice before it: ${sum(inv.open_cents, await bookCurrency(db))}`, 'This moves no money'] }
     },
   }),
