@@ -99,9 +99,11 @@ export function salesTools(dispatch: Dispatch) {
           throw new ToolRefusal('invoice_already_sent', 'The mail provider already accepted this invoice.', { next: 'Do not send it again. Ask the owner if the customer needs another copy.' })
         }
         const customer = (await one(db, 'SELECT name, revision FROM pt_contacts WHERE id = ?', current.customer_id))!
+        // The approver decides on this line alone, so it says what the customer is asked to pay.
+        const asked = (current.open_cents / 100).toFixed(2) + ' ' + await bookCurrency(db)
         return { count: 1, body: { id: current.id }, recipients: { count: ready.length, known: ready.every(s => s.known) },
           source: [current.revision, current.open_cents, customer.revision, standing.map(s => s.state)],
-          description: 'Email invoice ' + current.number + ' to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's') + ' of ' + customer.name }
+          description: 'Email invoice ' + current.number + ', ' + asked + ' due ' + current.due_date + ', to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's') + ' of ' + customer.name }
       },
     }),
     writeTool(dispatch, {
