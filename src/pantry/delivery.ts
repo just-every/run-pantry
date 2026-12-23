@@ -132,7 +132,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
   // Pantry's relay sender passes neither an attachment nor a reply address, so its message points to the page that
   // holds the PDF and says where to write.
   const relayed = String(runtimeBindings(env).MAIL_PROVIDER) === 'rer', replyTo = settings.reply_to || await ownerEmail(db, env)
-  const closing = relayed ? `Download the PDF from that page. Write to ${replyTo} to reach ${doc.business}.` : `The invoice is attached as a PDF. Reply to this email to reach ${doc.business}.`
+  const closing = relayed ? `Download the PDF from that page. Write to ${replyTo} to reach ${doc.business}.` : `${retained.basis === 'import' ? 'The open balance is attached as a PDF; the invoice you first received has the details.' : 'The invoice is attached as a PDF.'} Reply to this email to reach ${doc.business}.`
   // The page takes a payment only for a sale in book money, with card or bank payments set up.
   const online = !money.foreign && (await offeredMethods(env, db, inv.customer_id)).some(method => method !== 'offline')
   const textBody = `${lead}\n\nView the invoice${online ? ' and pay' : ''}: ${link}\n\n${closing}\n`

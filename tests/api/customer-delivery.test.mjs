@@ -274,4 +274,10 @@ test('INVOICE-001 imported opening invoice PDF previews preserve staged move-in 
   const restored = (await h.view('sales')).invoices[0]
   const again = await h.view(`invoice-documents/${restored.id}/preview`)
   assert.equal(again.basis, 'import'); assert.equal(again.sha256, document.sha256)
+  // The customer has the earlier system's invoice. What Pantry sends is its open balance, and says so.
+  await h.command('invoice.send', { id: restored.id })
+  const sent = h.mail.at(-1)
+  assert.match(sent.text, /The open balance is attached as a PDF; the invoice you first received has the details/)
+  const page = (await h.send(linkIn(sent))).value
+  assert.match(page, /brought over from earlier records/); assert.doesNotMatch(page, /retained as originally issued/)
 })
