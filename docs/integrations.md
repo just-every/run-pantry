@@ -125,7 +125,14 @@ Invoice creation also accepts the native INVOICE-010 and INVOICE-012 to INVOICE-
 
 Keep a stable reference such as the Stripe payment intent ID and keep the original idempotency key. If a response is lost, retry with that key and unchanged body, or find the payment through the exact `reference` filter and check its allocations. Different payments may share a reference; a reference lookup does not replace the idempotency key. Inspect all pages and verify the contact, amount and allocated invoice before adopting a recovered record.
 
-Contact upserts remember the sibling's `externalId`. On the first upsert from a connection or replacement credential, Pantry links an existing contact with the same kind and exact name. Omitted email and payment terms stay as they are; an inactive contact waits for the owner to reactivate it.
+Contact upserts remember the sibling's `externalId`. On the first upsert from a connection or replacement credential, Pantry links an existing contact with the same kind and exact name, and leaves its email and payment terms as they are. Later calls with that `externalId` update the name, email and terms they send, once a call has sent the email Pantry has for that contact. Until then only the name links the two, and the contact stays as the company keeps it. A contact the connection added itself is always updated. A replacement credential goes on where an earlier one stopped when it uses the same `externalId`. An inactive contact waits for the owner to reactivate it.
+
+Two people can share a name. Pantry adds a separate contact, named with the end of its `externalId`, such as `John Smith (cust-2)`, when:
+
+- this credential already linked another `externalId` to the contact with that name, or
+- it is a customer, the call sends an `email` and that contact has another one, or none. Capitals do not matter.
+
+A vendor's email makes no difference: a new `externalId` with the same name is linked to that vendor, so its bills and 1099 totals stay together. The answer is the contact Pantry used, so take its `id` from there. To let a connection find a customer you made yourself, give it the same email in Pantry before the connection first sends it.
 
 Document uploads preserve the exact decoded bytes and have a 1.5 MB file limit. Base64-encode the file; do not send a path or a download URL.
 

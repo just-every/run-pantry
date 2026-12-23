@@ -126,6 +126,8 @@ Every amount is a whole number in the currency's smallest unit, such as `12000` 
 
 `invoice` and `of` hold the `id` of another entry. Send that one first.
 
+Pantry remembers which contact each customer `id` stands for. A new `id` takes the contact with exactly the same name. It gets a contact of its own, named with the end of its `id`, such as `John Smith (cust-2)`, when the tool already has another customer there or when both sides have an `email` and they differ. Send `contactId` if it is the same customer after all. An entry never changes the email of a contact.
+
 For a card payment, put the processor's own payment ID in `reference`, such as `pi_…`. [`pantry.payout.record`](/docs/agent-work#explain-card-payouts) then finds the payment inside its payout and books it once, whichever arrives first. Without that ID Pantry recognizes only the same amount for the same invoice, dated within five days, and part of an invoice paid later than that can be booked twice. Never send processor fees or payouts here.
 
 For a bank transfer, put the bank's own words for it in `reference`, up to 80 characters, and the day the bank shows in `date`. Pantry then finds the payment on its bank line, never by the amount alone, and a receipt somebody already entered for that bank line stands for the entry instead of being booked beside it.

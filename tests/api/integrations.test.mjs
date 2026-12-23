@@ -93,6 +93,19 @@ test('REPORT-002 / API-001 a scoped sibling posts once, readies its bill, reads 
   const linked = await call('contacts', { externalId: 'harbor-ceramics', kind: 'vendor', name: 'Harbor Ceramics LLC' }, 'vendor-link', 200, limited.token)
   assert.equal(linked.id, vendor.id)
   assert.equal(linked.terms_days, 15)
+  // Two people can share a name. Another address or another ID is another person, and each keeps their own address.
+  const person = await h.command('contact.save', { kind: 'customer', name: 'John Smith', email: 'john@one.example', termsDays: 14 })
+  const john = async (externalId, email, key, termsDays) => { const c = await call('contacts', { externalId, kind: 'customer', name: 'John Smith', email, termsDays }, key); return [c.id === person.id, c.name, c.email, c.terms_days] }
+  assert.deepEqual(await john('j-2', 'john@two.example', 'john-2', 7), [false, 'John Smith (j-2)', 'john@two.example', 7])
+  assert.deepEqual(await john('j-1', 'John@One.example', 'john-1', 60), [true, 'John Smith', 'john@one.example', 14])
+  assert.deepEqual(await john('j-3', undefined, 'john-3'), [false, 'John Smith (j-3)', '', 30])
+  assert.deepEqual(await john('j-2', 'new@two.example', 'john-2-later'), [false, 'John Smith (j-2)', 'new@two.example', 7])
+  assert.deepEqual(await john('j-1', 'new@one.example', 'john-1-later'), [true, 'John Smith', 'new@one.example', 14])
+  // One vendor stays one, so a bill entered twice is still seen. The name and address Pantry has stay until a call sends that address.
+  const mill = await h.command('contact.save', { kind: 'vendor', name: 'Paper Mill', email: 'billing@mill.example', termsDays: 14 })
+  const calls = [['Paper Mill', 'other@mill.example'], ['Old Mill', 'other@mill.example'], ['Old Mill', 'billing@mill.example'], ['Old Mill', 'other@mill.example']], kept = []
+  for (const [i, [name, email]] of calls.entries()) { const c = await call('contacts', { externalId: 'mill', kind: 'vendor', name, email }, 'mill-' + i); assert.equal(c.id, mill.id); kept.push(`${c.name} ${c.email}`) }
+  assert.deepEqual(kept, ['Paper Mill billing@mill.example', 'Paper Mill billing@mill.example', 'Old Mill billing@mill.example', 'Old Mill other@mill.example'])
   await call('journals', journalBody, 'forbidden', 403, limited.token)
   await call('bills', body, 'forbidden-post', 403, limited.token)
   const draft = await call('bills', { ...body, reference: 'DRAFT', post: false }, 'draft', 200, limited.token)

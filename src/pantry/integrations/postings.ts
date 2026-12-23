@@ -14,29 +14,42 @@ import { offerRefusal, treatmentFence } from '../early-payment'
 import { entryStatements, parseLines } from '../journal'
 import { bill, billStatements, paymentAllocationPlan, paymentStatements } from '../payables'
 import { heldBill, newJournal, newPayment } from '../repeats'
+import { namesake, ownName } from '../sales-ledger/customers'
 import type { Prepared } from './idempotency'
 
 export async function prepareContact(c: Context, b: Data): Promise<Prepared> {
   const externalId = text(b.externalId, 'External contact ID', 200), kind = text(b.kind, 'Kind')
   requireThat(kind === 'vendor' || kind === 'customer', 'Kind is vendor or customer')
-  const name = text(b.name, 'Name', 200)
+  const wanted = text(b.name, 'Name', 200), sent = optionalText(b.email, 'Email', 254).toLowerCase()
+  requireThat(!sent || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(sent), 'Enter a valid email')
   const old = await one(c.db, 'SELECT contact_id FROM pt_integration_contacts WHERE credential_id = ? AND external_id = ? AND kind = ?', c.actor.id, externalId, kind)
   // Names are unique within each contact kind. A new or rotated connection
   // links the existing business rather than trying to create it a second time.
-  const current = old ? await contact(c.db, old.contact_id, kind) : await one(c.db, 'SELECT * FROM pt_contacts WHERE kind = ? AND name = ?', kind, name)
+  const found = old ? null : await namesake(c.db, c.actor.id, kind, wanted, externalId, sent)
+  const current = old ? await contact(c.db, old.contact_id, kind) : found!.contact
   requireThat(!current || current.active, 'This contact is inactive; ask the owner to reactivate it in Pantry', 409)
-  const email = b.email === undefined && current ? current.email : optionalText(b.email, 'Email', 254).toLowerCase()
-  requireThat(!email || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email), 'Enter a valid email')
-  const terms = b.termsDays === undefined ? current?.terms_days ?? 30 : Number(b.termsDays)
-  requireThat(Number.isInteger(terms) && terms >= 0 && terms <= 365, 'Payment terms are 0–365 days')
+  // While only the name says this is the same contact, its name, email and terms stay as Pantry has them. The same email settles it.
+  const linkedNow = !!found?.contact && !found.known
+  const byName = !!current && !(sent && sent === current.email.toLowerCase()) && (linkedNow || await linkedByName(c, kind, current.id, externalId))
+  const nameOnly = byName || linkedNow
+  const name = found || byName ? current?.name ?? found!.name
+    : await one(c.db, 'SELECT 1 FROM pt_contacts WHERE kind = ? AND name = ? AND id <> ?', kind, wanted, current!.id) ? ownName(wanted, externalId) : wanted
+  const email = current && (nameOnly || b.email === undefined) ? current.email : sent
+  const days = b.termsDays === undefined ? current?.terms_days ?? 30 : Number(b.termsDays), terms = nameOnly ? current!.terms_days : days
+  requireThat(Number.isInteger(days) && days >= 0 && days <= 365, 'Payment terms are 0–365 days')
   const id = current?.id ?? uid(), revision = uid(), statements: Sql[] = []
   if (current) {
     statements.push(q('UPDATE pt_contacts SET name = ?,email = ?,terms_days = ?,revision = ? WHERE id = ? AND revision = ?', name, email, terms, revision, id, current.revision), changed())
   } else statements.push(q("INSERT INTO pt_contacts (id,kind,name,email,terms_days,external_ref,bank_reference,active,revision) VALUES (?,?,?,?,?,?,'',1,?)", id, kind, name, email, terms, externalId, revision))
   if (!old) statements.push(q('INSERT INTO pt_integration_contacts (credential_id,external_id,kind,contact_id) VALUES (?,?,?,?)', c.actor.id, externalId, kind, id))
-  statements.push(audit(who(c.actor), 'contact.upsert', kind, id, { externalId, name }))
+  statements.push(audit(who(c.actor), 'contact.upsert', kind, id, { externalId, name, ...(byName && { byName }) }))
   return { id, kind: 'contact', statements }
 }
+
+/** Whether the last call for this ID, by this credential or an earlier one, still knew the contact by its name alone. */
+const linkedByName = async (c: Context, kind: string, id: string, externalId: string) =>
+  !!(await one(c.db, `SELECT json_extract(detail,'$.byName') AS byName FROM pt_audit WHERE actor_email IN (SELECT 'integration:'||i.id||':'||i.name FROM pt_integration_contacts x JOIN pt_integrations i ON i.id=x.credential_id WHERE x.contact_id=? AND x.external_id=?)
+    AND subject_kind=? AND subject_id=? AND action='contact.upsert' AND json_extract(detail,'$.externalId')=? ORDER BY rowid DESC LIMIT 1`, id, externalId, kind, id, externalId))?.byName
 
 export async function prepareBill(c: Context, b: Data): Promise<Prepared> {
   const p = await billStatements(c, b)

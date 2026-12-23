@@ -151,7 +151,8 @@ export async function openingInvoicePaid(t) {
   await h.command('chart.start', {})
   const acct = Object.fromEntries((await h.view('state')).accounts.map(a => [a.code, a.id]))
   const bank = await h.command('bank-account.save', { name: 'Current account', institution: 'Synthetic Bank', accountId: acct['1000'], numberLast4: '1234', openingDate: '2026-10-01', openingBalance: '0' })
-  await h.command('contact.save', { kind: 'customer', name: 'Old Mill' })
+  // Each side has its own address. The bill's number, date and name still say whose it is.
+  await h.command('contact.save', { kind: 'customer', name: 'Old Mill', email: 'office@oldmill.example' })
   const move = { source: 'spreadsheet', cutoverDate: '2026-10-01', files: {
     // Of EUR 1,200.00 billed in September EUR 1,000.00 is still open. At 0.86 the old books hold it as 860.00.
     openInvoices: { name: 'open.csv', content: 'number,party,date,due,open,original,account,taxDecision,currency,foreignOpen,rate,rateSource\nM-1,Old Mill,2026-09-15,2026-10-15,240.00,360.00,1200,included,,,,\nM-2,Old Mill,2026-09-20,2026-10-20,860.00,1032.00,1200,included,EUR,1000.00,0.86,Month-end table of the old books' },
@@ -159,7 +160,7 @@ export async function openingInvoicePaid(t) {
   const credential = await h.command('integration.create', { name: 'Billing', scopes: ['contacts:write', 'invoices:write', 'payments:write', 'post'] })
   const call = async (path, body) => (await h.send('/api/pantry/integration/v1/sales-ledger' + path, { shape: 'sales-ledger/1', source: 'till', ...body }, { headers: { authorization: `Bearer ${credential.token}` } })).value
   const send = async entries => (await call('', { startedBy: 'agent', accounts: { income: acct['4000'], bank: bank.id }, entries })).results
-  const entry = (id, kind, date, more) => ({ id, kind, date, currency: 'GBP', customer: { id: 'm1', name: 'Old Mill' }, ...more })
+  const entry = (id, kind, date, more) => ({ id, kind, date, currency: 'GBP', customer: { id: 'm1', name: 'Old Mill', email: 'accounts@oldmill.example' }, ...more })
   const bill = entry('b1', 'invoice', '2026-09-15', { number: 'M-1', due: '2026-10-15', total: 36000, lines: [vat(30000, 6000)] })
   const later = [entry('p1', 'payment', '2026-11-04', { amount: 24000, reference: 'OLD MILL', applied: [] }), entry('a1', 'application', '2026-12-05', { of: 'p1', applied: [{ invoice: 'b1', amount: 24000 }] })]
 
