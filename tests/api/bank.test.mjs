@@ -173,6 +173,14 @@ test('BANK-005 / PAN-07 CSV and OFX statements import against the right bank acc
   const cardUpdate = await h.command('statement.import', { ...cardUpload, fileName: 'card.qbo', content: later })
   assert.deepEqual([cardUpdate.added, cardUpdate.duplicates], [1, 1])
   assert.deepEqual((await h.view('bank/lines')).lines.filter(l => l.bank_account_id === card.id).map(l => l.amount_cents).sort((a,b) => a-b), [-1750, 1000])
+  // A line a person leaves out as a duplicate no longer stands in the statement's way; leaving out a real one still shows.
+  const november = (name, row, closing) => h.command('statement.import', { bankAccountId: card.id, fileName: `${name}.csv`, content: `Date,Description,Debit,Credit\n2026-11-03,${name},${row}\n`, opening: '-507.50', closing, start: '2026-11-01', end: '2026-11-30', confirmLast4: '4821' })
+  const paper = await november('Paper', '12.50,', '-520.00'); await november('Paper wrong way round', ',12.50', '-495.00')
+  const leaveOut = async name => h.command('bank-line.exclude', { id: at((await h.view('bank/lines')).lines, l => l.description === name).id, kind: 'duplicate', reason: 'In the file twice' })
+  const gap = async () => (await h.view(`reconciliation/${paper.statement.id}`)).blockers.find(b => b.kind === 'statement')?.amount
+  assert.equal(await gap(), -1250)
+  await leaveOut('Paper wrong way round'); assert.equal(await gap(), undefined)
+  await leaveOut('Paper'); assert.equal(await gap(), -1250)
   await h.command('statement.import', { ...base, fileName: 'bad.csv', content: 'When,What\n09/01/2026,x\n', confirmLast4: '4821' }, h.owner, 400)
 })
 

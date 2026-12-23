@@ -43,7 +43,9 @@ export async function reconciliationState(db: D1Database, statementId: string): 
   const earlier = await one(db, 'SELECT s.end_date FROM pt_statements s LEFT JOIN pt_reconciliations r ON r.statement_id = s.id WHERE s.bank_account_id = ? AND s.end_date < ? AND s.end_date > ? AND r.id IS NULL ORDER BY s.end_date LIMIT 1', bank.id, statement.end_date, previous?.end_date ?? bank.opening_date)
   if (earlier) blockers.push({ kind: 'order', message: `Reconcile the statement ending ${earlier.end_date} first` })
   const lines = await all(db, `SELECT l.*, m.match_id, mt.automatic, mt.payment_id, mt.note AS match_note FROM pt_bank_lines l LEFT JOIN pt_match_bank_lines m ON m.bank_line_id = l.id AND m.active = 1 LEFT JOIN pt_matches mt ON mt.id = m.match_id
-    WHERE l.bank_account_id = ? AND l.posted_date BETWEEN ? AND ? AND (l.removed_at IS NULL OR m.match_id IS NOT NULL) ORDER BY l.posted_date, l.description, l.id`, bank.id, statement.start_date, statement.end_date)
+    WHERE l.bank_account_id = ? AND l.posted_date BETWEEN ? AND ? AND (l.removed_at IS NULL OR m.match_id IS NOT NULL)
+      -- Left out as a duplicate, a line never moved the account. The balances still show a real one that is missing.
+      AND NOT (l.excluded_at IS NOT NULL AND l.excluded_kind = 'duplicate') ORDER BY l.posted_date, l.description, l.id`, bank.id, statement.start_date, statement.end_date)
   // A bank's download can start on the 1st again. The lines it shares with the last reconciled statement lead back to its own opening.
   const shared = previous && statement.start_date <= previous.end_date
   const expectedOpening = !previous ? bank.opening_cents : previous.closing_cents - (shared ? lines.filter(l => !l.removed_at && l.posted_date <= previous.end_date).reduce((s, l) => s + l.amount_cents, 0) : 0)
