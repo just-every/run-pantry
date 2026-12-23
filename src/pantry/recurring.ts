@@ -19,6 +19,8 @@ import { customerRecipients } from './customer-profile'
 import type { Command } from './context'
 import { amountSnapshot, priceFence, pricesFor, recurringPriceCommands } from './recurring-prices'
 import { depositInput, discountInput, percentLabel } from './discounts'
+import { savedZone } from './settings'
+import { businessDay } from './time-zone'
 import { offerRefusal, type Offer } from './early-payment'
 
 /** The treatment revisions an offer relies on, which a sending template's approval covers (INVOICE-012). */
@@ -32,6 +34,13 @@ export function occurrence(start: string, unit: Unit, every: number, n: number) 
   const [y, m, d] = start.split('-').map(Number), months = (unit === 'year' ? 12 : 1) * every * n
   const target = new Date(Date.UTC(y, m - 1 + months, 1)), last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
   return new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(d, last))).toISOString().slice(0, 10)
+}
+
+/** Where a paused schedule goes on: its first date from today. The dates that passed while it was paused stay out. */
+export function afterPause(t: Data, today: string) {
+  let runs = Number(t.runs), next = occurrence(t.start_date, t.unit, t.every, runs)
+  while (next < today) next = occurrence(t.start_date, t.unit, t.every, ++runs)
+  return { runs, next: t.end_date && next > t.end_date ? null : next }
 }
 
 export async function template(db: D1Database, id: string) {
@@ -116,8 +125,10 @@ const setStatus: Command = { need: 'record', async run(c, b) {
   const current = await template(c.db, text(b.id, 'Recurring invoice'))
   const to = text(b.status, 'Status')
   requireThat(['paused', 'active', 'ended'].includes(to) && current.status !== 'ended', 'Pause, resume or end a recurring invoice that has not ended', 409)
-  const resumed = to === 'active' ? (current.mode === 'send' && current.approved_revision !== current.revision ? 'awaiting-approval' : 'active') : to
-  await run(c.db, [authority(c.actor, 'record'), q(`UPDATE pt_recurring SET status = ?${to === 'ended' ? ', next_date = NULL' : ''} WHERE id = ? AND status = ?`, resumed, current.id, current.status), changed(),
+  const { runs, next } = to === 'ended' ? { runs: current.runs, next: null }
+    : to === 'active' && current.status === 'paused' ? afterPause(current, businessDay(await savedZone(c.db))) : { runs: current.runs, next: current.next_date }
+  const status = !next ? 'ended' : to === 'active' && current.mode === 'send' && current.approved_revision !== current.revision ? 'awaiting-approval' : to
+  await run(c.db, [authority(c.actor, 'record'), q('UPDATE pt_recurring SET status = ?, runs = ?, next_date = ? WHERE id = ? AND status = ? AND runs = ?', status, runs, next, current.id, current.status, current.runs), changed(),
     audit(who(c.actor), `recurring.${to === 'active' ? 'resume' : to === 'paused' ? 'pause' : 'end'}`, 'recurring', current.id)])
   return template(c.db, current.id)
 } }
