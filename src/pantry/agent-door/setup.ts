@@ -15,6 +15,9 @@ import { balance, day, id, schema, writeTool, type Dispatch } from './tools'
 const name = { type: 'string', minLength: 1, maxLength: 200 }
 const code = { type: 'string', pattern: '^[A-Za-z0-9.-]{1,20}$' }
 const exists = 'That record already exists'
+/** The record pantry.contact.record returns for a name, active ones first. */
+const contactNamed = (db: D1Database, kind: 'customer' | 'vendor', name: string) => one(db, `SELECT id,name,active,revision,email,terms_days,${kind === 'customer' ? 'billing_address' : 'address'} AS address
+  FROM pt_contacts WHERE kind=? AND lower(name)=lower(?) ORDER BY active DESC,name=? DESC,id LIMIT 1`, kind, name, name)
 
 export function setupTools(dispatch: Dispatch) {
   return [
@@ -74,22 +77,25 @@ export function setupTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'contact.record', scope: 'contacts:record', clause: 'PAN-03', title: 'Add or find a customer or vendor',
-      description: 'Return the ID of the active customer or vendor with this name, whatever its capitals, or add one. An existing record is returned with existing true and otherwise unchanged: address is saved only where the record has none, and addressSaved says whether it was. A customer\'s address is printed on invoices issued from then on. Sends nothing.',
+      description: 'Return the ID of the active customer or vendor with this name, whatever its capitals, or add one. An existing record is returned with existing true and otherwise unchanged: address is saved only where the record has none, and addressSaved says whether it was. notSaved names what you gave that the record did not take. A customer\'s address is printed on invoices issued from then on. Sends nothing.',
       input: schema({ kind: { enum: ['customer', 'vendor'] }, name, email: { type: 'string', format: 'email', maxLength: 254 },
         termsDays: { type: 'integer', minimum: 0, maximum: 365 }, address: { type: 'string', minLength: 1, maxLength: 500, description: 'The full postal address, one line or several.' } }, ['kind', 'name']),
       command: { need: 'record', async run(c, { address, ...b }) {
-        const column = b.kind === 'customer' ? 'billing_address' : 'address', given = address ? { [b.kind === 'customer' ? 'billingAddress' : 'address']: address } : {}
-        const found = await one(c.db, `SELECT id,active,revision,${column} AS address FROM pt_contacts WHERE kind=? AND lower(name)=lower(?) ORDER BY active DESC,name=? DESC,id LIMIT 1`, b.kind, b.name, b.name)
+        const given = address ? { [b.kind === 'customer' ? 'billingAddress' : 'address']: address } : {}, found = await contactNamed(c.db, b.kind, b.name)
         const saved = address ? { addressSaved: !found?.address } : {}
         if (!found) return { id: (await contactCommands['contact.save'].run(c, { ...b, ...given })).id, existing: false, ...saved }
         requireThat(found.active, 'This contact is inactive', 409)
         if (address && !found.address) await contactCommands['contact.save'].run(c, { id: found.id, revision: found.revision, kind: b.kind, ...given })
-        return { id: found.id, existing: true, ...saved }
+        const notSaved = [b.email && 'email', b.termsDays !== undefined && 'termsDays', address && found.address && 'address'].filter(Boolean)
+        return { id: found.id, existing: true, ...saved, ...(notSaved.length ? { notSaved, next: 'The books already held this contact, and these stay as the books have them. If yours are newer, ask the owner to change them on the contact in Pantry. Do not add a second contact.' } : {}) }
       } },
-      receipt: row => ({ id: row.id, existing: row.existing, ...(row.addressSaved === undefined ? {} : { addressSaved: row.addressSaved }) }),
-      async inspect(_, b) {
-        const contact = { ...b, name: text(b.name, 'Name', 200) }
-        return { count: 1, body: contact, description: 'Add or find a ' + b.kind, party: contact.name, facts: [b.email && 'Email: ' + b.email, b.address && 'Address: ' + b.address, b.termsDays !== undefined && 'Terms: ' + b.termsDays + ' days', 'Nothing is sent'] }
+      receipt: row => row,
+      async inspect(db, b) {
+        const contact = { ...b, name: text(b.name, 'Name', 200) }, found = await contactNamed(db, b.kind, contact.name)
+        const stays = (label: string, saved: unknown, given: unknown) => given !== undefined && String(given).trim().toLowerCase() !== String(saved).trim().toLowerCase() && `${label} stays ${saved === '' ? 'empty' : saved}. Not saved: ${given}`
+        return { count: 1, body: contact, source: found?.revision, party: found?.name ?? contact.name, description: found ? `Use the ${b.kind} already in the books` : 'Add a ' + b.kind,
+          facts: [...(found ? [stays('Email', found.email, b.email), b.address && !found.address ? 'Address to add: ' + b.address : stays('Address', found.address, b.address), stays('Terms in days', found.terms_days, b.termsDays)]
+            : [b.email && 'Email: ' + b.email, b.address && 'Address: ' + b.address, b.termsDays !== undefined && 'Terms: ' + b.termsDays + ' days']), 'Nothing is sent'] }
       },
     }),
   ]
