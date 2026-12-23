@@ -51,13 +51,16 @@ export class Books {
   /** Reads every record these references could name, in a few queries however many lines there are. */
   static async read(db: D1Database, key: string, refs: string[], also: { invoices?: string[]; credits?: string[]; bills?: string[]; held?: string[] } = {}) {
     const books = new Books(), wanted = JSON.stringify([...new Set(refs)])
+    // A payment is named by its reference, or by the processor's payment ID on the payout line that booked it.
+    const named = `SELECT id, reference AS ref FROM pt_payments WHERE ${carries('reference', 'SELECT value FROM json_each(?4)')}
+        UNION ALL SELECT paid.id, c.payment_intent FROM pt_stripe_clearing_items c JOIN pt_payments paid ON paid.journal_id = c.entry_id WHERE c.type = 'sale' AND c.status = 'posted' AND c.payment_intent IN (SELECT value FROM json_each(?4))`
     // Inside a memo only an ID-like reference counts, as a whole word.
     const hits = await all(db, `SELECT i.id, i.kind, i.credit_for, t.value AS ref FROM json_each(?1) t JOIN pt_invoices i ON i.number = t.value OR i.id = t.value
         OR (length(t.value) >= 8 AND t.value GLOB '*[0-9]*' AND t.value NOT GLOB '*[ ]*' AND instr(' ' || i.memo || ' ', ' ' || t.value || ' ') > 0) WHERE i.status = 'issued' AND i.void_date IS NULL
       UNION ALL SELECT b.id, 'bill', NULL, t.value FROM json_each(?1) t JOIN pt_bills b ON b.reference = t.value OR b.id = t.value WHERE b.status = 'posted'
-      UNION ALL SELECT i.id, i.kind, NULL, p.reference FROM pt_payments p JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'invoice'
+      UNION ALL SELECT i.id, i.kind, NULL, n.ref FROM (${named}) n JOIN pt_payments p ON p.id = n.id JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'invoice'
           AND (a.voided_by IS NULL OR NOT EXISTS (SELECT 1 FROM pt_allocations x WHERE x.source_id = p.id AND x.voided_by IS NULL)) JOIN pt_invoices i ON i.id = a.target_id
-        WHERE p.direction = 'received' AND p.reversal_id IS NULL AND i.void_date IS NULL AND ${carries('p.reference', 'SELECT value FROM json_each(?4)')}
+        WHERE p.direction = 'received' AND p.reversal_id IS NULL AND i.void_date IS NULL
       UNION ALL SELECT id, kind, credit_for, id FROM pt_invoices WHERE status = 'issued' AND void_date IS NULL AND id IN (SELECT value FROM json_each(?2))
       UNION ALL SELECT id, 'bill', NULL, id FROM pt_bills WHERE status = 'posted' AND id IN (SELECT value FROM json_each(?3))`,
     wanted, JSON.stringify([...also.invoices ?? [], ...also.credits ?? []]), JSON.stringify(also.bills ?? []), JSON.stringify(refs.filter(isId)))

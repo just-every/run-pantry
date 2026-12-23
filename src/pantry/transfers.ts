@@ -9,11 +9,29 @@ import { entry, entryStatements, reversalStatements } from './journal'
 import type { Command } from './context'
 import { savedZone } from './settings'
 import { businessDay as companyDay } from './time-zone'
+import { namesBusiness } from './trading-name'
 
 const actor = { email: 'pantry:transfers', kind: 'system' as const }
 const normalize = (s: string) => ` ${String(s ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()} `
 const waiting = "status IN ('pending', 'exception')"
 const isTransfer = (l: Data) => /\b(TRANSFER|XFER|TRNSFR)\b|\bPAYMENT (THANK YOU|RECEIVED)\b|\b(AUTO|ONLINE|CREDIT CARD|CARD) PAYMENT\b/.test(normalize(l.description))
+/** Weaker words, such as the TFR of British and Australian banks: a transfer only when the line names an own account and nobody else. */
+const mayMove = (l: Data) => /\b(PAYMENT|TFR|TRF|CARD|VISA|MASTERCARD)\b/.test(normalize(l.description))
+/** Words a bank puts around any transfer. None of them names somebody. */
+const AROUND = new Set(('TO FROM FOR VIA THE MY OWN A AN AC ACC ACCT ACCOUNT NO REF PAYMENT PMT PAY TFR TRF CARD VISA MASTERCARD AMEX CREDIT DEBIT DIRECT DD STANDING ORDER AUTO AUTOMATIC AUTOPAY '
+  + 'ONLINE INTERNET MOBILE WEB APP BANK BANKING ACH WIRE EFT BPAY FPS FPO SEPA ELECTRONIC INTERNAL RECEIVED THANK YOU '
+  + 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC').split(' '))
+
+/** What to do with one side of a transfer. Every answer that names one says the same. */
+export const PAIRED = 'Load the other account’s statement too: Pantry then books the transfer and matches both lines by itself within half an hour. Without that statement, record one pantry.journal.record entry between the two bank accounts and match this line to its side.'
+
+/** The company's own accounts and name, and the customers and suppliers a line can name instead. */
+export type Own = { banks: Data[]; company: string; others: string[] }
+export async function ownAccounts(db: D1Database): Promise<Own> {
+  const banks = await all(db, 'SELECT b.* FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.active = 1')
+  const company = String((await one(db, 'SELECT legal_name FROM pt_entity WHERE id = 1'))?.legal_name ?? '')
+  return { banks, company, others: (await all(db, 'SELECT DISTINCT name FROM pt_contacts')).map(c => c.name as string) }
+}
 
 /** US banking business days, including observed federal holidays. */
 function businessDay(day: string) {
@@ -56,11 +74,34 @@ function externalPayee(line: Data, banks: Data[]) {
   }
   return !!payee && !banks.some(b => [b.institution, b.name].some(name => normalize(name) === normalize(payee)))
 }
+/** Whether the line names a customer or supplier. The bank of an own account can be a supplier too, for its fees. */
+export function namesContact(line: Data, own: Own) {
+  const said = `${line.description} ${line.payee ?? ''}`
+  return own.others.some(name => namesBusiness(name, said) && !namesBusiness(own.company, name) && !own.banks.some(b => [b.institution, b.name].some(n => n && (namesBusiness(n, name) || namesBusiness(name, n)))))
+}
+/** What a bank charges for a transfer or a card is a cost, and a customer's or supplier's payment stays theirs, however the bank words it. */
+export const notOwn = (line: Data, own: Own) => /\b(FEES?|CHARGES?)\b/.test(normalize(line.description)) || namesContact(line, own)
+/** Whether every word is the bank's, the company's or of the two accounts. */
+function namesOnly(line: Data, other: Data, own: Own) {
+  const known = new Set([own.company, ...own.banks.filter(b => b === other || b.id === line.bank_account_id).flatMap(b => [b.name, b.institution])].flatMap(name => normalize(name).trim().split(' ')))
+  return normalize(`${line.description} ${line.payee ?? ''}`).trim().split(' ').every(w => /\d/.test(w) || AROUND.has(w) || known.has(w))
+}
 /** Whether a line's own wording says it moved between the company's accounts, and to which one when it names it. */
-export function ownTransfer(line: Data, banks: Data[]): { other: Data | null } | null {
-  const other = namedAccount(line, banks)
-  if (!isTransfer(line) && !(other && /\bPAYMENT\b/.test(normalize(line.description)))) return null
-  return !other && externalPayee(line, banks) && !/\bINTERNAL\b/.test(normalize(line.description)) ? null : { other }
+export function ownTransfer(line: Data, own: Own): { other: Data | null } | null {
+  const other = namedAccount(line, own.banks)
+  if (!isTransfer(line) && !(other && mayMove(line) && namesOnly(line, other, own)) || notOwn(line, own)) return null
+  return !other && externalPayee(line, own.banks) && !/\bINTERNAL\b/.test(normalize(line.description)) ? null : { other }
+}
+/** The same for a set of lines, by ID. A line with words Pantry does not know, such as a card issuer's, is one too when the account it names shows the same money moving. */
+export function ownTransfers(lines: Data[], own: Own) {
+  const found = new Map(lines.flatMap(line => { const moved = ownTransfer(line, own); return moved ? [[line.id as string, moved] as const] : [] }))
+  const worded = lines.filter(line => found.has(line.id))
+  for (const line of lines) {
+    const other = found.has(line.id) || !mayMove(line) || notOwn(line, own) ? null : namedAccount(line, own.banks)
+    if (other && worded.some(half => half.bank_account_id === other.id && half.amount_cents === -line.amount_cents && [line.bank_account_id, undefined].includes(found.get(half.id)!.other?.id)
+      && half.posted_date >= addDays(line.posted_date, -5) && half.posted_date <= addDays(line.posted_date, 5))) found.set(line.id, { other })
+  }
+  return found
 }
 const freeLine = (l: Data) => guard(`EXISTS (SELECT 1 FROM pt_bank_lines WHERE id = ? AND posted_date = ? AND amount_cents = ? AND description = ? AND class_name=? AND location_name=? AND project_name=? AND removed_at IS NULL AND excluded_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM pt_reconciliations r JOIN pt_statements s ON s.id = r.statement_id WHERE r.bank_account_id = ? AND ? BETWEEN s.start_date AND s.end_date)`, l.id, l.posted_date, l.amount_cents, l.description,...dimensionValues(l), l.bank_account_id, l.posted_date)
@@ -148,7 +189,7 @@ export async function pairTransfers(identified: Data[], join: (out: Data, into: 
 
 /** Run after arrivals and from the due-work scheduler; replays cannot post twice. */
 export async function matchTransfers(db: D1Database) {
-  const banks = await all(db, `SELECT b.* FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.active = 1`)
+  const known = await ownAccounts(db), { banks } = known
   const lines = await all(db, `SELECT l.*, mb.match_id, h.expected_bank_account_id, h.basis, h.status AS transfer_status,
     EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND l.posted_date BETWEEN start_date AND end_date) AS locked,
     EXISTS (SELECT 1 FROM pt_reconciliations r JOIN pt_statements s ON s.id = r.statement_id WHERE r.bank_account_id = l.bank_account_id AND l.posted_date BETWEEN s.start_date AND s.end_date) AS reconciled
@@ -156,13 +197,12 @@ export async function matchTransfers(db: D1Database) {
     LEFT JOIN pt_match_bank_lines mb ON mb.bank_line_id = l.id AND mb.active = 1
     WHERE l.removed_at IS NULL AND l.excluded_at IS NULL AND l.rules_off = 0 AND (h.status IS NULL OR h.status IN ('pending', 'exception'))
       AND EXISTS (SELECT 1 FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE b.id = l.bank_account_id AND a.active = 1)`)
-  const identified: Data[] = []
+  const identified: Data[] = [], moved = ownTransfers(lines, known)
   const today = companyDay(await savedZone(db))
   for (const l of lines) {
-    const named = namedAccount(l, banks), explicit = l.basis === 'person' ? l.expected_bank_account_id : named?.id
-    if (!isTransfer(l) && !(named && /\bPAYMENT\b/.test(normalize(l.description))) && l.basis !== 'person') continue
-    if (!explicit && externalPayee(l, banks) && !/\bINTERNAL\b/.test(normalize(l.description))) continue
-    const otherId = explicit ?? null
+    const own = moved.get(l.id), named = own?.other
+    if (!own && l.basis !== 'person') continue
+    const otherId = (l.basis === 'person' ? l.expected_bank_account_id : named?.id) ?? null
     identified.push({ ...l, expected_bank_account_id: otherId })
     if (!l.match_id) {
       const due = dueDate(l.posted_date), status = today > due ? 'exception' : 'pending'
@@ -176,7 +216,9 @@ export async function matchTransfers(db: D1Database) {
   // Removed lines stop waiting. A manually matched transfer may still need
   // its other side: retain that identity until the counterpart arrives.
   await run(db, [q(`UPDATE pt_transfer_halves SET status = 'dismissed', reason = 'Removed by the bank', revision = ? WHERE ${waiting}
-    AND EXISTS (SELECT 1 FROM pt_bank_lines WHERE id = bank_line_id AND removed_at IS NOT NULL)`, uid())])
+    AND EXISTS (SELECT 1 FROM pt_bank_lines WHERE id = bank_line_id AND removed_at IS NOT NULL)`, uid()),
+    // A line held as a transfer before its customer or supplier was known goes back to be matched as their payment.
+    q(`UPDATE pt_transfer_halves SET status = 'dismissed', reason = 'It is a payment or a charge, not a transfer', revision = ? WHERE ${waiting} AND basis <> 'person' AND bank_line_id IN (SELECT value FROM json_each(?))`, uid(), JSON.stringify(lines.filter(l => l.transfer_status && notOwn(l, known)).map(l => l.id)))])
   return { paired }
 }
 

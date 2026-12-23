@@ -9,7 +9,7 @@ import { all, one } from '../db'
 import { dimensionRefusal, dimensionsView } from '../dimensions'
 import { ageing } from '../reports'
 import { ruleMatches, ruleParts, rules, splitHold, type Rule } from '../rules'
-import { ownTransfer, pairTransfers } from '../transfers'
+import { ownAccounts, ownTransfers, pairTransfers } from '../transfers'
 import { live } from './commands'
 import { waitsForStatement } from './opening-bank'
 import { idsFor } from './source'
@@ -133,7 +133,8 @@ export async function compareMoveIn(c: Pick<Context, 'db' | 'env'>, b: Data = {}
   ])
   const receivable = accounts.find(a => a.subtype === 'receivable'), inPantry = cases.filter(x => x.bank)
   const otherSide = new Map<string, Data>(), transfers = new Map<string, Data>()
-  for (const { line } of inPantry) { const own = ownTransfer(line, banks); if (own) transfers.set(line.id, { ...line, expected_bank_account_id: own.other?.id ?? null }) }
+  const between = ownTransfers(inPantry.map(x => x.line), await ownAccounts(db))
+  for (const { line } of inPantry) { const own = between.get(line.id); if (own) transfers.set(line.id, { ...line, expected_bank_account_id: own.other?.id ?? null }) }
   await pairTransfers([...transfers.values()], async (out, into) => { otherSide.set(out.id, into).set(into.id, out); return true })
   const replay = async (active: Rule[]) => {
     const taken = new Set<string>(), outcomes = new Map<string, Outcome & { risk?: Rule }>()

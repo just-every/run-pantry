@@ -2,6 +2,7 @@
 import type { Data } from './core'
 import { all } from './db'
 import { checkPaymentCandidates } from './checks/matching'
+import { carriedByPayout } from './processor-payouts/carried'
 import { namesBusiness, plain } from './trading-name'
 
 /** Whether a bank line's words carry this reference. A billing tool can send the bank's words with a column Pantry does not keep. */
@@ -28,7 +29,7 @@ export async function recordedPaymentCandidates(db: D1Database, lines: Data[]) {
         AND p.reversal_id IS NULL AND e.status = 'posted' AND e.reversed_by_id IS NULL
         AND l.debit_cents - l.credit_cents = x.amount_cents
         AND p.payment_date BETWEEN date(x.posted_date, '-7 days') AND date(x.posted_date, '+7 days')
-        AND NOT EXISTS (SELECT 1 FROM pt_match_postings mp WHERE mp.journal_line_id = l.id AND mp.active = 1)
+        AND NOT EXISTS (SELECT 1 FROM pt_match_postings mp WHERE mp.journal_line_id = l.id AND mp.active = 1) AND e.id NOT IN (${carriedByPayout})
         AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines mb WHERE mb.bank_line_id = x.id AND mb.active = 1)
       ORDER BY p.payment_date, p.id`, ...chunk.map(l => l.id))
     for (const p of candidates) {

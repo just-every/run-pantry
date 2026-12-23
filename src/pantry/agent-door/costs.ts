@@ -8,6 +8,7 @@ import { all, audit, run, type Sql } from '../db'
 import { matchPlan } from '../matching'
 import { moneyOut, notCovered, type MoneyOut } from '../missing-costs'
 import { requireEntity } from '../settings'
+import { PAIRED } from '../transfers'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { day, id, readTool, reason, schema, writeTool, type Dispatch, type NextStep } from './tools'
 
@@ -43,7 +44,7 @@ export async function importedCosts(db: D1Database, from: string, to: string): P
 
 const instead: Record<string, string> = {
   recorded: 'Match the line to its journalLineId with pantry.match.record. Do not record it again.',
-  transfer: 'Record one pantry.journal.record entry between the two bank accounts, then match each line to its side with pantry.match.record.',
+  transfer: PAIRED,
   bill: 'Record the payment with pantry.bill.payment.record on the line’s date, then match the two with pantry.match.record.',
   owner: 'Ask the owner. For money they took out, post pantry.journal.record to the equity account named here, then match it with pantry.match.record.',
 }

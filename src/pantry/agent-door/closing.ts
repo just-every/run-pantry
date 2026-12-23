@@ -1,3 +1,4 @@
+import { bankStanding } from '../bank-standing'
 import { closeCommands, closeState, packetFindings, recordRoutine, routinePlan } from '../close'
 import { notRevalued } from '../currency/month-end'
 import { requireThat, type Data } from '../core'
@@ -24,7 +25,7 @@ export function closingTools(dispatch: Dispatch) {
   return [
     readTool({
       name: 'close.inspect', scope: 'close:read', clause: 'PAN-13', title: 'Inspect a month',
-      description: 'Read the close checks and task revisions for YYYY-MM. stops lists each open item, who can clear it and how. The payouts check names card payout lines still waiting for pantry.payout.resolve; they do not stop the month. notCovered appears only when costs or statements are known to be missing from the month’s profit; it stops nothing by itself. Amounts are minor units and need journals:read, statements:read or bank-lines:read. Review pending proposals affecting this month, earlier balances or unknown periods before locking.',
+      description: 'Read the close checks and task revisions for YYYY-MM. stops lists each open item, who can clear it and how. The payouts check names card payout lines still waiting for pantry.payout.resolve; they do not stop the month. bank appears unless every bank and card account holds what its statement at the month’s end says: agrees is false when one differs and null when a statement is missing. notCovered appears only when costs or statements are known to be missing from the month’s profit; it stops nothing by itself. Amounts are minor units and need journals:read, statements:read or bank-lines:read. Review pending proposals affecting this month, earlier balances or unknown periods before locking.',
       input: schema({ period: month }),
     }, async (b, { db, scopes }) => {
       const s = await closeState(db, b.period)
@@ -40,7 +41,9 @@ export function closingTools(dispatch: Dispatch) {
       const citations = tasks.reduce((n: number, t: Data) => n + (t.routine ? t.routine.entries.length + t.routine.priorEntries.length : 0), 0)
       const stops = await closeStops(db, s, scopes), abroad = await notRevalued(db, b.period)
       const otherCurrencies = abroad.open ? { otherCurrencies: { ...abroad, ...(abroad.notRevalued && s.status !== 'locked' ? { next: 'Bills or sales in another currency are open at month end at their old rates. Once the month’s statements are matched and their payments recorded, revalue each currency with pantry.currency.revalue, before the lock.' } : {}) } } : {}
-      return { result: { status: s.status, ready: s.ready, stops, checks, tasks, ...otherCurrencies, ...await notCoveredNotice(db, s.start, s.end), ...missingGrants(scopes, stopReads(stops, checks)) }, count: checks.length + tasks.length + citations + stopCount(stops) }
+      const standing = await bankStanding(db, s.end), named = ['statements:read', 'journals:read'].every(scope => scopes.includes(scope))
+      const bank = standing && !standing.agrees ? { bank: { agrees: standing.agrees, ...(named ? { message: standing.message } : {}) } } : {}
+      return { result: { status: s.status, ready: s.ready, ...bank, stops, checks, tasks, ...otherCurrencies, ...await notCoveredNotice(db, s.start, s.end), ...missingGrants(scopes, stopReads(stops, checks)) }, count: checks.length + tasks.length + citations + stopCount(stops) }
     }),
     writeTool(dispatch, {
       name: 'close.prepare', scope: 'close:prepare', clause: 'PAN-13', title: 'Prepare a month checklist',

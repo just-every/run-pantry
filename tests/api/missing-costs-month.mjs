@@ -16,7 +16,7 @@ const august = { from: '2026-08-01', to: '2026-08-31' }
 const july = [['2026-07-03', 'MARLOW SCHOOL', '900.00'], ['2026-07-04', 'HETZNER ONLINE 071', '-79.00'], ['2026-07-14', 'VODAFONE PHONE JUL', '-32.50'],
   ['2026-07-18', 'HISCOX INSURANCE', '-61.00'], ['2026-07-22', 'GOOGLE ADS 5512', '-180.00']]
 const inAugust = [['2026-08-04', 'HETZNER ONLINE 082', '-84.20'], ['2026-08-05', 'MARLOW SCHOOL', '1200.00'], ['2026-08-07', 'FIGMA', '-29.00'], ['2026-08-10', 'MARLOW SCHOOL', '800.00'],
-  ['2026-08-14', 'VODAFONE PHONE AUG', '-32.50'], ['2026-08-18', 'HISCOX INSURANCE', '-61.00'], ['2026-08-20', 'PRIYA NAIR DESIGN', '-600.00'], ['2026-08-21', 'TRANSFER TO SAVINGS 9876', '-500.00'],
+  ['2026-08-14', 'VODAFONE PHONE AUG', '-32.50'], ['2026-08-18', 'HISCOX INSURANCE', '-61.00'], ['2026-08-20', 'PRIYA NAIR DESIGN', '-600.00'], ['2026-08-21', 'TFR TO SAVINGS 9876', '-500.00'],
   ['2026-08-22', 'GOOGLE ADS 5907', '-240.00'], ['2026-08-25', 'CREDIT CARD PAYMENT 4321', '-14.99'], ['2026-08-28', 'OWNER DRAW', '-700.00']]
 // The next file starts again on 20 August and runs to 10 September.
 const overlap = [...inAugust.slice(6), ['2026-09-04', 'HETZNER ONLINE 093', '-84.20']]
@@ -30,15 +30,21 @@ export async function missingCostsOnce(t) {
   const bill = async (reference, amount) => (await write('bill.record', { supplier: 'Oakleaf Print', reference, billDate: '2026-08-01', lines: [{ description: 'Cards', amount, accountId: acct['6300'] }] })).id
   const print = await bill('OP-1', '300')
   const waits = [['2026-08-20', 'ADOBE SYSTEMS', '-55.00'], ['2026-08-11', 'MYFONTS', '-38.50'], ['2026-08-15', 'OAKLEAF PRINT', '-100.00'], ['2026-08-16', 'SP XJ LTD', '-300.00'], ['2026-08-17', 'IRS USATAXPYMT', '-410.00'], ['2026-08-18', 'ATM WITHDRAWAL', '-60.00'], ['2026-08-19', 'CREDIT CARD PAYMENT', '-90.00']]
+  // The bank names the company's own card by its bank and its last digits. An earlier fee of that bank does not make this one.
+  const payoff = ['2026-08-19', 'DIRECT DEBIT MILL BANK CARD 4321', '-70.00']
+  const card = await write('bank_account.record', { name: 'Everyday spending', institution: 'Mill Bank', accountId: acct['2100'], numberLast4: '4321', openingDate: '2026-07-31', openingBalance: '0' })
+  await write('journal.record', { date: '2026-08-01', memo: 'Mill Bank account fee', lines: [{ accountId: acct['6400'], debit: '3' }, { accountId: acct['1000'], credit: '3' }] })
+  // A supplier's payment and the card's own fee carry the same digits, and are neither.
+  const notMoves = [['2026-08-20', 'CARD PAYMENT OAKLEAF PRINT 4321', '-45.00'], ['2026-08-20', 'MILL BANK CARD 4321 ANNUAL FEE', '-30.00']]
   const shops = Array.from({ length: 25 }, (_, i) => ['2026-08-21', 'SHOP' + String.fromCharCode(65 + i) + ' SUPPLIES', '-' + (i + 1) + '.01'])
-  const rows = [['2026-08-04', 'POSTOFFICE LABEL', '-12.00'], ['2026-08-04', 'POSTOFFICE LABEL 2', '-12.00'], ['2026-08-05', 'MONTHLY SERVICE FEE', '-8.00'], ['2026-08-06', 'CHECK CARD CORNER CAFE', '-9.00'], ...waits, ...shops]
+  const rows = [['2026-08-04', 'POSTOFFICE LABEL', '-12.00'], ['2026-08-04', 'POSTOFFICE LABEL 2', '-12.00'], ['2026-08-05', 'MONTHLY SERVICE FEE', '-8.00'], ['2026-08-06', 'CHECK CARD CORNER CAFE', '-9.00'], payoff, ...notMoves, ...waits, ...shops]
   await write('statement.import', { bankAccountId: bank.id, fileName: 'august.csv', confirmLast4: '1234', start: august.from, end: august.to, opening: '0', closing: money(sum(rows)), content: csv(rows) })
   const costs = await read('costs.inspect', august), all = [...costs.proposed, ...costs.questions, ...costs.notCosts], line = says => all.find(l => l.bankSays === says)
 
   // One entry stands for one of two equal labels. The other is a cost of its own.
   const labels = all.filter(l => l.bankSays.startsWith('POSTOFFICE'))
   assert.deepEqual(labels.map(l => l.kind ?? 'open').sort(), ['open', 'recorded'])
-  assert.deepEqual([line('MONTHLY SERVICE FEE').accountId, costs.proposed.length], [acct['6400'], 1])
+  assert.deepEqual([line('MONTHLY SERVICE FEE').accountId, costs.proposed.length], [acct['6400'], 2])
   assert.equal(line('CHECK CARD CORNER CAFE').waitsForOwner, undefined)
   // Everything that may already be in the books, or settles something, waits for the owner and says why.
   for (const [, says] of waits) {
@@ -47,6 +53,8 @@ export async function missingCostsOnce(t) {
     assert.equal(refusal.code, 'not_a_new_cost', says)
   }
   assert.deepEqual([line('ADOBE SYSTEMS').evidence.journalId, line('MYFONTS').evidence.journalId, line('OAKLEAF PRINT').evidence.billId, line('SP XJ LTD').evidence.billId], [early.id, onCard.id, print, print])
+  assert.deepEqual([line(payoff[1]).kind, line(payoff[1]).evidence?.bankAccountId], ['transfer', card.id])
+  assert.deepEqual([line(notMoves[0][1]).evidence.billId, line(notMoves[1][1]).accountId], [print, acct['6400']])
   assert.notEqual(parcel.id, early.id)
   // The owner says that one of them is a cost of its own.
   await write('costs.record', { costs: [{ bankLineId: line('ADOBE SYSTEMS').bankLineId, accountId: acct['6200'], ownerSays: 'A second plan for the new designer' }] })
@@ -60,6 +68,15 @@ export async function missingCostsOnce(t) {
   assert.equal(answers.filter(a => a.status === 'fulfilled').length, 1)
   const { n } = await h.db.prepare("SELECT count(*) n FROM pt_journal_entries WHERE memo='Second label'").first()
   assert.equal(n, 1)
+
+  // A card payout nobody recorded is no customer's payment and no question for the owner: the line names the tool that takes it.
+  // A payer whose name starts like the processor's, and one the bank words like a transfer from the card, stay what they are.
+  const arrived = [['2026-09-02', 'STRIPE PAYOUT', '97.10'], ['2026-09-02', 'STRIPED PONY', '20.00'], ['2026-09-02', 'TFR FROM OAKLEAF PRINT 4321', '15.00']]
+  const september = { start: '2026-09-01', end: '2026-09-02', opening: money(sum(rows)), closing: money(sum(rows) + 13210) }
+  const { id: statementId } = await write('statement.import', { bankAccountId: bank.id, fileName: 'september.csv', confirmLast4: '1234', ...september, content: csv(arrived) })
+  const { waiting } = await write('match.record', { statementId }), next = Object.fromEntries(waiting.map(w => [w.amount, w.next]))
+  assert.match(next[9710], /pantry\.payout\.record/)
+  assert.deepEqual([next[2000], next[1500]], [undefined, undefined])
 }
 
 export async function missingCostsMonth(t) {
@@ -123,7 +140,7 @@ export async function missingCostsMonth(t) {
     assert.deepEqual((await read('close.inspect', { period: '2026-08' })).notCovered, r.notCovered)
     assert.deepEqual((await read('investigation.inspect', { period: '2026-08', asOf: august.to })).notCovered, r.notCovered)
     await load(card, '4321', 'card.csv', [['2026-08-12', 'NAMECHEAP DOMAIN', '-14.99'], ['2026-08-25', 'PAYMENT THANK YOU', '14.99']], august.from, august.to, 0)
-    await load(savings, '9876', 'savings.csv', [['2026-08-21', 'TRANSFER FROM CHECKING 1234', '500.00']], august.from, august.to, 0)
+    await load(savings, '9876', 'savings.csv', [['2026-08-21', 'TFR FROM CHECKING 1234', '500.00']], august.from, august.to, 0)
 
     costs = await find()
     assert.deepEqual(costs.proposed.map(p => [p.amount, p.accountId]), [[8420, acct['6200']], [3250, phone], [6100, insurance], [24000, adverts]])

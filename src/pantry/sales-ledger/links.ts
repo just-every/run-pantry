@@ -42,9 +42,10 @@ export const claim = (actor: AuditActor, source: string, e: Entry, record: Link[
 export const claimed = (db: D1Database, record: string) =>
   one(db, `SELECT 1 FROM pt_audit WHERE action='sales-ledger.record' AND json_extract(detail,'$.recordId')=? LIMIT 1`, record)
 
-/** Which of these invoices a billing tool made. That tool also sends them and chases payment. */
-export const toolInvoices = async (db: D1Database, ids: string[]) => new Set((await all<{ id: string }>(db, `SELECT json_extract(a.detail,'$.recordId') AS id FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision
-  WHERE r.subject_kind=? AND json_extract(a.detail,'$.recordKind')='invoice' AND json_extract(a.detail,'$.adopted') IS NULL AND json_extract(a.detail,'$.recordId') IN (SELECT value FROM json_each(?))`, KIND, JSON.stringify(ids))).map(r => r.id))
+/** Which of these invoices a billing tool made. That tool also sends them and chases payment. `adopted` adds those the
+ *  books held first and the tool lists too: their payments come from the tool as well. */
+export const toolInvoices = async (db: D1Database, ids: string[], { adopted = false } = {}) => new Set((await all<{ id: string }>(db, `SELECT json_extract(a.detail,'$.recordId') AS id FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision
+  WHERE r.subject_kind=? AND json_extract(a.detail,'$.recordKind')='invoice' ${adopted ? '' : "AND json_extract(a.detail,'$.adopted') IS NULL"} AND json_extract(a.detail,'$.recordId') IN (SELECT value FROM json_each(?))`, KIND, JSON.stringify(ids))).map(r => r.id))
 
 /** What this tool already brought back of an invoice's bad debt. The positions are those in facts(). */
 export const recovered = async (db: D1Database, source: string, invoice: string) =>

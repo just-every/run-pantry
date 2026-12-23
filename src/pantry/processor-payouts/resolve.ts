@@ -47,6 +47,10 @@ async function decision(db: D1Database, b: Data) {
   } else if (b.creditId) {
     const credit = books.credits.find(c => c.id === b.creditId), sale = credit && books.sales.get(credit.invoiceId)
     requireThat(credit && sale && !into && (!lost || sale.id === row.dispute_sale), lost ? 'Choose a credit of the disputed sale' : 'Choose an issued credit for money sent back', 409)
+    // A billing tool sends a credit with the refund of the same sale that uses it up. That refund is this money, so it is taken as it is.
+    const back = credit.available < amount ? books.held.filter(h => h.kind === 'refund' && h.amount === amount && h.invoices.includes(sale.id)) : []
+    const held = back.find(h => h.date === credit.date) ?? (back.length === 1 ? back[0] : null)
+    if (held) return { row, lost, settled, target: { kind: 'held', held, amount } as Target, fence: books.fence, difference: 0, account }
     requireThat(!sale.currency, `${sale.number} was sold in ${sale.currency}. Record its refund with pantry.refund.record and foreignAmount, then give refundId`, 409)
     const part = share(credit.available, credit.number)
     requireThat(part <= sale.returnable, `The money received for ${sale.number} is less than this refund`, 409)
@@ -70,7 +74,8 @@ export const resolveLine: Command = { need: 'post', async run(c, b) {
   const db = planningReads(c.db), { row, lost, settled, target, difference, account, fence } = await decision(db, b), view = () => payoutView(c.db, row.payout_id)
   if (settled) return { ...await view(), existing: true }
   const reading = { ...c, db }, provider = row.account_id.slice('payouts:'.length), today = businessDay((await sendingSettings(db)).time_zone)
-  const days = await calendar(db, [row.arrival_date ?? row.event_date, today]), earliest = [row.event_date, row.reversed_on ?? ''].sort().at(-1)!, on = b.date ? date(b.date) : days.on(earliest)
+  // A record already in the books keeps its day, so the account it sits in is right at every month end.
+  const days = await calendar(db, [row.arrival_date ?? row.event_date, ...(target?.kind === 'held' ? [target.held.date] : []), today]), earliest = [row.event_date, row.reversed_on ?? ''].sort().at(-1)!, on = b.date ? date(b.date) : days.on(earliest)
   requireThat(on >= earliest, 'Date this on or after the payout line')
   await assertOpen(db, on)
   const { statements: opened, ...clearing } = await clearingAccounts(db, c.actor, provider, row.event_date)
