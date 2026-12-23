@@ -165,7 +165,11 @@ export async function firstMailOnToday(t) {
   assert.equal((await write('invoice.send', { invoiceId: (await sale('Dee Egan')).id })).accepted, 1)
 
   // Reminders for an invoice the customer already has are a kind of their own. A day before its last reminder asks nothing new.
-  const eve = await sale('Eve Foley'), given = { invoiceId: eve.id, date: '2026-07-11', how: 'By post' }
+  // An invoice whose reminders all lie more than 30 days back starts none, so there is nothing to ask.
+  const late = await write('invoice.delivered', { invoiceId: (await sale('Ena Flood')).id, date: '2026-07-11', how: 'By post' })
+  assert.equal(late.reminders.state, 'ended')
+  const day = new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10)
+  const eve = await sell(await contact('customer', 'Eve Foley'), day, ['Design', '100', 'exempt']), given = { invoiceId: eve.id, date: day, how: 'By post' }
   const starts = await hold('invoice.delivered', given)
   assert.deepEqual([starts.standing, starts.ask.title, starts.ask.subject], [true, 'Record that the customer already has an invoice', 'Eve Foley'])
   assert.match(starts.ask.allows, /^Agents may start Pantry’s payment reminders/)

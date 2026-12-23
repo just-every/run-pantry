@@ -14,7 +14,10 @@
 //  B1 rent of 800.00 + 80.00                             paid half Sep, half Oct
 //  B2 400.00 + 40.00 and 200.00 + 20.00                  55.00 by supplier credit B3 (50.00 + 5.00) and 605.00 paid, Nov
 import assert from 'node:assert/strict'
+import { autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { approvalPolicy, decide } from './close-routine.mjs'
 import { door } from './move-in-guards.mjs'
+import { carried } from './owner-today.mjs'
 
 const table = {
   // [net sales, tax on sales, net purchases, tax on purchases, owed, cash profit]
@@ -44,7 +47,7 @@ const files = {
 }
 
 export async function movedInCashTax(t) {
-  const { h, read, write, refused, untilDone } = await door(t, { legalName: 'Wattle Lane Pty Ltd', entityType: 'other', state: undefined, currency: 'AUD', fiscalYearStart: 7, taxMethod: 'cash', booksStart: '2026-08-31', timeZone: 'Australia/Sydney' })
+  const { h, ask, adopt, today, read, write, refused, untilDone } = await door(t, { legalName: 'Wattle Lane Pty Ltd', entityType: 'other', state: undefined, currency: 'AUD', fiscalYearStart: 7, taxMethod: 'cash', booksStart: '2026-08-31', timeZone: 'Australia/Sydney' })
   const move = { source: 'xero', files, banks: [{ account: 'Cheque Account', institution: 'Synthetic Bank', last4: '1190', statementBalance: '10000.00' }], stop: [] }, preview = await read('move_in.preview', move)
   assert.equal(preview.ready, true, JSON.stringify(preview))
   await untilDone('move_in.continue', 'completed', (await write('move_in.stage', { ...move, fingerprint: preview.fingerprint })).id)
@@ -91,8 +94,26 @@ export async function movedInCashTax(t) {
   // One payment still waits, and an agent can see for what. The invoice turns up late, so the owner says where it counts.
   const [open] = (await read('move_in.items', { state: 'lacking' })).items
   assert.deepEqual([open.number, open.settled.map(s => [s.date, s.amount, s.waitsFor]), (await tax('2026-11')).movedIn.items.map(i => [i.number, i.amount])], ['A10', [['2026-11-05', 7700, ['split']]], [['A10', 7700]]])
-  const late = await write('move_in.split', { items: [{ kind: 'invoice', id: open.id, lines: [{ accountId: accounts['200'], net: '70.00', tax: '7.00', taxCode: taxed }] }], earlierReturns: 'when-paid', evidence: 'The invoice itself' })
+  // This owner reads such a call first, in words: whose invoice, its amounts, account and tax code. No ID and no yes for a filed month.
+  const lines = { items: [{ kind: 'invoice', id: open.id, lines: [{ description: 'Design', accountId: accounts['200'], net: '70.00', tax: '7.00', taxCode: taxed }] }], earlierReturns: 'when-paid', evidence: 'The invoice itself', idempotency_key: 'late-lines' }
+  await adopt(approvalPolicy())
+  const pending = await ask('move_in.split', lines), held = (await today(carried(pending))).value
+  assert.deepEqual([held.state, held.ask], ['pending', { title: 'Say what moved-in open items are made of', subject: 'Wattle Books', lines: ['Say what A10 from the earlier books is made of', 'A10, Wattle Books: AUD 77.00 open at the move',
+    'A10, Design: AUD 70.00 and tax 7.00, account 200 Sales, tax code GST 10%', 'The old tax returns counted tax when it was paid, so this tax is still to come', 'From: The invoice itself',
+    'What was paid in a month that ended counts only once you say from when, on the Move in page', 'The opening balances stay as signed'] }])
+  assert.equal((await decide(h, pending, 'approve')).state, 'executed')
+  await adopt(autonomousPolicy())
+  const late = await read('move_in.split', lines)
   assert.deepEqual([late.waitingForOwner, late.touches[0].days, await figures('2026-11')], [1, ['2026-11-05'], table['2026-11']])
+
+  // While no tax basis is declared, both reads ask for it, the page shows the choice that waits, and lines that are known are not called missing.
+  await h.db.prepare("UPDATE pt_entity SET tax_method = 'undeclared'").run()
+  const [listed, unsaid, inspected] = [await read('move_in.items'), await read('tax.inspect', range('2026-11')), await read('move_in.inspect')]
+  assert.match(listed.next, /^The company has declared no tax basis\. .*decides at \/app\/move-in/); assert.doesNotMatch(listed.next, /missing split|needs none/)
+  assert.deepEqual([unsaid.movedIn, unsaid.basis.sales, inspected.taxInOpenItems.waitingForOwner, (await h.view('move-in/items')).needed], [null, 'accrual', 1, true]); assert.match(unsaid.next, /declared no tax basis.*basis cash/)
+  const chosen = await tax('2026-11')
+  assert.deepEqual([chosen.movedIn.items.map(i => i.number), chosen.owed], [['A10'], 1015]); assert.doesNotMatch(chosen.next ?? '', /declared no tax basis/); assert.match(chosen.restsOn.join(' '), /77\.00 received.*not in these figures yet/); assert.doesNotMatch(chosen.restsOn.join(' '), /nobody has said/)
+  await h.db.prepare("UPDATE pt_entity SET tax_method = 'cash'").run()
   await h.command('move-in.split-decide', { from: '2026-12-01' })
   assert.deepEqual(await figures('2026-11'), table['2026-11'])
   assert.deepEqual([(await tax('2026-12')).owed, await profit('2026-12')], [700, 7000])

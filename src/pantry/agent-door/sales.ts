@@ -4,13 +4,13 @@ import { authority, who } from '../access'
 import type { Command } from '../context'
 import { bookCurrency, convertDocument, creditTerms, currencyDocument, decimal, documentCurrency, foreignCurrency, foreignResult, noteFor, settlementEvent, settlementFence, taxRounding, withNote, type Rate } from '../currency/foreign'
 import { showsWrongCurrency, writtenSale } from '../currency/own-invoice'
-import { requireThat, type Data } from '../core'
+import { now, requireThat, type Data } from '../core'
 import { assertOpen, one, run } from '../db'
 import { agentSendable, invoiceMail, invoiceStanding, mailUnavailable, sendInvoiceOnce } from '../delivery'
 import { prepareInvoice } from '../integrations/postings'
 import { invoice, parseInvoice } from '../invoices'
 import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
-import { invoiceDelivered, remindersOf } from '../outside-delivery'
+import { deliveredAt, invoiceDelivered, remindersOf } from '../outside-delivery'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { currencyCode, rateInput } from './currency'
 import { documentLines, sum } from './owner-words'
@@ -103,7 +103,7 @@ export function salesTools(dispatch: Dispatch) {
         const customer = (await one(db, 'SELECT name, revision FROM pt_contacts WHERE id = ?', current.customer_id))!
         // The approver decides on this alone, so it says what the customer is asked to pay, in the currency the mail names, and in which words.
         const mail = await invoiceMail(dispatch.env, db, current), asked = (mail.money.open! / 100).toFixed(2) + ' ' + (mail.currency ?? await bookCurrency(db))
-        const reminded = (await remindersOf(db, { ...current, sent_at: 'now' })).state === 'on'
+        const reminded = (await remindersOf(db, { ...current, sent_at: now() })).state === 'on'
         return { count: 1, body: { id: current.id }, recipients: { count: ready.length, known: ready.every(s => s.known) },
           source: [current.revision, current.open_cents, mail.money.open, customer.revision, standing.map(s => s.state)],
           description: 'Email invoice ' + current.number + ', ' + asked + ' due ' + current.due_date + ', to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's'), party: customer.name,
@@ -119,14 +119,14 @@ export function salesTools(dispatch: Dispatch) {
       command: { need: 'record', async run(c, b) { const row = await invoiceDelivered.run(c, b); return { ...row, reminders: await remindersOf(c.db, row) } } }, resource: { kind: 'invoice', scope: 'invoices:read' },
       receipt: row => ({ id: row.id, number: row.number, countsAsSentOn: String(row.sent_at).slice(0, 10), reminders: row.reminders }),
       async inspect(db, b) {
-        const current = await invoice(db, b.invoiceId), reminders = await remindersOf(db, { ...current, sent_at: b.date })
+        const current = await invoice(db, b.invoiceId), reminders = await remindersOf(db, { ...current, sent_at: deliveredAt(b.date) })
         return { count: 1, body: { id: current.id, date: b.date, how: b.how }, source: [current.revision, current.sent_at, reminders.state],
           description: 'Record that the customer got invoice ' + current.number + ' on ' + b.date, party: current.customer_name,
           facts: ['How they got it: ' + b.how, 'Open on it: ' + sum(current.open_cents, await bookCurrency(db)) + ', due ' + current.due_date, reminders.next] }
       },
       // Pantry sends nothing for it now, but its reminders start, and no earlier yes covers those.
       standing: { words: { 'pantry.reminders.start': 'Agents may start Pantry’s payment reminders, in the wording and on the schedule in Settings, for an invoice they record as already with the customer.' },
-        kind: async (db, b) => (await remindersOf(db, { ...await invoice(db, b.invoiceId), sent_at: b.date })).state === 'on' ? 'pantry.reminders.start' : null },
+        kind: async (db, b) => (await remindersOf(db, { ...await invoice(db, b.invoiceId), sent_at: deliveredAt(b.date) })).state === 'on' ? 'pantry.reminders.start' : null },
     }),
     writeTool(dispatch, {
       ...sale, receipt: row => ({ ...receipt(row), creditFor: row.credit_for }), resource: undefined,

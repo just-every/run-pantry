@@ -660,7 +660,7 @@
     {
       "id": "move-in-items",
       "tool": "pantry.move_in.items",
-      "args": {},
+      "args": {"id": {"$fixture": "books", "pointer": "/move/open"}},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {

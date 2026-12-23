@@ -61,7 +61,7 @@ export function moveInItemTools(dispatch: Dispatch) {
       async inspect(db, b) {
         const { items, oldTaxNames, taxMethod } = await openingSplits(db), currency = (await requireEntity(db)).book_currency, given: Data[] = b.items ?? [], names: Data[] = b.taxNames ?? []
         const about = given.flatMap(g => items.filter(i => i.kind === g.kind && i.id === g.id).map(item => ({ item, lines: g.lines as Data[] }))), lines = about.flatMap(a => a.lines)
-        const account = await accountNames(db, lines.map(l => l.accountId)), code = await taxNames(db, [...lines, ...names].map(x => x.taxCode)), called = (c: string) => c === 'none' ? 'no tax code' : code(c)
+        const account = await accountNames(db, lines.map(l => l.accountId)), code = await taxNames(db, [...lines, ...names].map(x => x.taxCode)), called = (c: string) => c === 'none' ? 'no tax code' : 'tax code ' + code(c)
         return { count: Math.max(1, given.length ? about.length : items.length), source: [items.map(i => [i.id, i.open, i.state, i.settled.length]), oldTaxNames.length, taxMethod],
           description: about.length === 1 ? `Say what ${about[0].item.number} from the earlier books is made of` : about.length ? `Say what ${about.length} open items from the earlier books are made of` : 'Say how open items from the earlier books are taxed',
           ...(about.length === 1 ? { party: about[0].item.party } : {}),

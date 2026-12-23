@@ -1,4 +1,4 @@
-**Close** checks the books and records who completed each task. A lock stops changes dated in that month.
+**Close** checks the books and records who completed each task. A lock stops changes dated in that month. The work before a lock has [one order](/docs/agents#a-month-in-order), for people and agents alike.
 
 A signed Business bookkeeper can prepare the checklist, complete ordinary tasks and lock a ready month with separate grants. For routine findings alone, the owner can instead grant just `close:packet`. The reviewer chooses sharing at approval. Each holder can use all eligible shared packets, including future opt-ins. Month and `packetId` select the call only. Existing journal and checklist grants remain independent before approval and across months. A requested accountant judgment or a reopening still needs its native review. See [Agent work](/docs/agent-work).
 

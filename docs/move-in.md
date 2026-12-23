@@ -9,7 +9,7 @@ For your own CSV or Excel files, choose the **Spreadsheet** tab. This tested rou
 Pantry does not read the export files of other products. It takes their records as the [spreadsheet lists](#from-spreadsheets-templates-and-mappings) below. Your agent can lay them out and bring them in, or you can upload them under **Spreadsheet**. Past transactions do not come in, so keep the old files.
 
 1. **Choose the last day in the old books.** The last day of a month is best, because your bank and card statements end on it too.
-2. **Download everything while you still can.** Take all transactions, the customers and vendors, and the trial balance, unpaid invoices and unpaid bills as of that day. Take the year's profit and loss, and the PDFs and receipts you may need for tax.
+2. **Download everything you will want later.** Take all transactions, the customers and vendors, and the trial balance, unpaid invoices and unpaid bills as of that day. Take the year's profit and loss, and the PDFs and receipts you may need for tax.
 3. **Chart of accounts.** If the old product exports no account list, take the names from its trial balance and give each a code. A bank account has type `asset` and role `bank`. A credit card has type `liability` and role `bank`, so its statements can be reconciled and it is not counted as cash. What you owe on the card is a credit in the trial balance and a negative statement balance.
 4. **Open invoices and bills.** List only what is still owed. If the export has no due dates, read them on the invoices themselves. [From FreshBooks](#from-freshbooks) lists what to check in that product's reports.
 5. **Opening trial balance.** The balances of that day. Receivables equal the open invoices, payables the open bills, and each bank or card account its statement.
@@ -96,7 +96,7 @@ Check these before the preview:
 - **Addresses.** Put each customer's full postal address in `address`; invoices print it. Contacts, tax numbers and notes do not come along.
 - **Unbilled time, projects, recurring invoices and retainers** do not come along. Bill the time in FreshBooks before the switch or keep the time report, and turn recurring invoices and reminders off there.
 
-Save the reports, the invoices as PDF and the attachments before the subscription ends. Unbilled hours, old invoices and receipts can only be read there.
+If you mean to end the subscription, save the reports, the invoices as PDF and the attachments first. Unbilled hours, old invoices and receipts can only be read there.
 
 ## From QuickBooks Online: seven reports
 
@@ -139,9 +139,13 @@ Whichever product you leave, its exports do not carry these. The preview lists t
 - **What an open invoice or bill was for.** Its open balance arrives in the opening balances. If you count tax when it is paid, Pantry also needs [what each one is made of](#tax-inside-open-invoices-and-bills). Keep the old product's invoice and bill details for your accountant.
 - **1099 totals before the switch.** Pantry counts the contractor payments recorded here. Add the earlier part of the year from the old product.
 
+### If you keep the old service too
+
+You need not close it. You can run both for as long as you like. Decide which of the two bills each customer, sends reminders and takes automatic payments, so that nobody is asked or charged twice. If both keep the full books, enter everything dated after the cutover date in both and compare the two trial balances at each month end. Pantry reads nothing from the old service after the import, and changes nothing there.
+
 ## Tax inside open invoices and bills
 
-This is for a business that counts VAT, GST or sales tax when it is paid, or reads its profit on the cash basis. If you count tax on the invoice date, the old books' return already had it and you can skip this.
+This is for a business that counts VAT, GST or sales tax when it is paid, or reads its profit on the cash basis. If you count tax on the invoice date, the old books' return already had it and you can skip this. If you have not chosen a tax method in Pantry yet, decide it with your accountant. Until then Pantry shows the items and says so.
 
 An opening balance is one amount per account, and an open item is one amount per document. Neither says how much of an invoice is tax, under which code, or which income it was. So Pantry cannot count the tax or the income when the invoice is paid until somebody says what it is made of. **Tax in the invoices and bills that came in open**, on the Move in page, lists every item and what is missing.
 

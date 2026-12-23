@@ -49,14 +49,17 @@ function soonReminded({ today, plans, bank }: Awaited<ReturnType<typeof reminder
   return [`Pantry emails a payment reminder for ${days.length === 1 ? 'an open invoice here' : `${days.length} open invoices here`} from ${days[0]}. ${bank?.through ? `The bank’s statements in Pantry end on ${bank.through}` : 'Pantry holds no bank statement'}, so a customer who paid ${bank?.through ? 'after that' : 'by bank'} is still reminded. Before that day load the bank’s file with pantry.statement.import and match it, or record what arrived with pantry.receipt.record.`]
 }
 
+/** The moment kept for a day the customer got an invoice: noon, so that it is the same day in the company's zone. */
+export const deliveredAt = (day: unknown) => date(day, 'The day the customer got it') + 'T12:00:00.000Z'
+
 export const invoiceDelivered: Command = { need: 'record', async run(c, b) {
-  const inv = await invoice(c.db, text(b.id, 'Invoice')), day = date(b.date, 'The day the customer got it'), how = text(b.how, 'How the customer got it', 200)
+  const inv = await invoice(c.db, text(b.id, 'Invoice')), at = deliveredAt(b.date), day = at.slice(0, 10), how = text(b.how, 'How the customer got it', 200)
   requireThat(inv.kind === 'invoice' && inv.status === 'issued' && !inv.void_date, 'Issue the invoice before recording that the customer has it', 409)
   requireThat(inv.open_cents > 0, 'This invoice is paid; there is nothing to remind about', 409)
   requireThat(!inv.sent_at, `This invoice already counts as sent on ${String(inv.sent_at).slice(0, 10)}`, 409)
   requireThat(day >= inv.issue_date && day <= businessDay((await sendingSettings(c.db)).time_zone), 'Give a day from the invoice date to today')
   await run(c.db, [authority(c.actor, 'record'), linkInvoice(inv.id),
-    q('UPDATE pt_invoices SET sent_at = ? WHERE id = ? AND sent_at IS NULL', day + 'T12:00:00.000Z', inv.id), changed(),
+    q('UPDATE pt_invoices SET sent_at = ? WHERE id = ? AND sent_at IS NULL', at, inv.id), changed(),
     audit(who(c.actor), 'invoice.delivered-outside', 'invoice', inv.id, { date: day, how })])
   return invoice(c.db, inv.id)
 } }

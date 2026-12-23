@@ -187,7 +187,8 @@ changes it later. `pantry.books.inspect` returns it with the company's
 6. Read a period with `pantry.tax.inspect`. Report `owed` with
    `withoutCode`, `movedIn` and `restsOn`. `movedIn` is money paid on
    items brought in from earlier books: `owed` leaves out the tax inside it
-   until `pantry.move_in.split` says what those items are made of. The figures
+   until those items count. `pantry.move_in.items` says what each still
+   waits for. The figures
    are not a tax return. Never call them correct, complete or filed.
 
 ## Explain a card payout
@@ -398,10 +399,12 @@ unknown. Never report it as none.
 The owner or accountant exports the old books and signs off the opening
 balances. The agent does the rest. Pantry must hold no accounts or entries yet.
 
-1. Agree one last day for the old books. Nothing dated after it is entered
-   there, and nothing dated on or before it is entered in Pantry. Turn off the
-   old product's recurring invoices, reminders and automatic payments, and list
-   them with their next dates.
+1. Agree one last day for the old books. Take the exports before anything dated
+   after it is entered there. Enter nothing dated on or before it in Pantry.
+   Turn off the old product's recurring invoices, reminders and automatic
+   payments, and list them with their next dates. An owner may keep the old
+   service beside Pantry. Then agree which of the two bills, reminds and
+   charges each customer, and whether it keeps books too.
 2. Ask for every export run as of that day, the last bank reconciliation
    report, and the customers who asked not to be reminded. No export names
    those customers.
@@ -434,7 +437,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    customer credit and invoice in the same other currency give `foreignAmount`.
 8. Set up each repeating invoice and bill from the list in step 1 with
    `pantry.recurring.record`, from its first date after today.
-9. If `pantry.move_in.items` answers `taxMethod` `cash`, say what the open
+9. If `pantry.move_in.items` answers `taxMethod` `undeclared`, ask the owner or
+   accountant which basis the tax is paid on. If it is `cash`, say what the open
    items are made of, best before sign-off or the first payment. Follow its
    `next`:
    - Match each name in `oldTaxNames` to a tax code with `taxNames`.

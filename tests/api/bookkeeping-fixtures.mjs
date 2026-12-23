@@ -69,9 +69,9 @@ export default async function prepare({ request, cookie, origin }) {
   if (!(await api('state')).bankAccounts.some(b => b.institution === 'Stripe')) await command('stripe.connect', { secretKey: 'synthetic-pantry-1010' })
   const stripe = (await api('state')).bankAccounts.find(b => b.institution === 'Stripe')
   const customer = await command('contact.save', { name: 'Customer ' + index, kind: 'customer', email: 'customer-' + index + '@example.test' })
-  const issue = async creditFor => {
+  const issue = async (creditFor, dueDate) => {
     const draft = await command('invoice.save-draft', {
-      customerId: customer.id, issueDate: '2026-10-01', ...(creditFor ? { kind: 'credit', creditFor } : {}),
+      customerId: customer.id, issueDate: '2026-10-01', dueDate, ...(creditFor ? { kind: 'credit', creditFor } : {}),
       lines: [{ description: 'Design', quantity: '1', rate: '10', accountId: acct['4000'], taxCode: 'exempt' }],
     })
     await command('invoice.approve', { id: draft.id, revision: draft.revision })
@@ -85,7 +85,8 @@ export default async function prepare({ request, cookie, origin }) {
     return issue(paid.id)
   }
   const credit = await pay(bank.id), cardCredit = await pay(stripe.id, invoice => 'pi_fixture_1000_' + invoice)
-  const sale = await issue(), mistake = await issue(), spare = { credit: (await pay(bank.id)).id, sale: (await issue()).id }
+  // Reminders for the mistake are still to come on any day this runs, so recording its delivery asks the owner.
+  const sale = await issue(), mistake = await issue(undefined, '2099-12-31'), spare = { credit: (await pay(bank.id)).id, sale: (await issue()).id }
   // A payment link sale no invoice started, and the journal somebody typed for it.
   const seen = async () => (await api('connected')).payouts.waiting?.items.map(i => i.id) ?? []
   const before = await seen()
