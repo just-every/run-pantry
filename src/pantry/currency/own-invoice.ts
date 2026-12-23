@@ -31,6 +31,16 @@ export async function customerMoney(db: D1Database, inv: Data, doc: InvoiceDocum
   return { text: moneyForCurrency(doc.currency), total: held!.foreign_cents, open: (await foreignStanding(db, held!, inv)).foreign, foreign: true }
 }
 
+/** What a payment settled on this invoice and what it leaves, in the currency the customer pays. `home` is the payment in book money. */
+export async function paidMoney(db: D1Database, inv: Data, paymentId: string | null, home: number): Promise<{ paid: string; left: string }> {
+  const held = await currencyDocument(db, 'invoice', inv.id)
+  if (!held) return { paid: moneyText(home), left: moneyText(inv.open_cents) }
+  const own = (await settlements(db, inv.id)).filter(e => e.source_id === paymentId), { foreign } = await foreignStanding(db, held, inv)
+  requireThat(own.length && foreign !== null, 'How much this payment settled in the invoice’s own currency is not known, so no mail can name it', 409)
+  const text = moneyForCurrency(held.currency)
+  return { paid: text(own.reduce((n, e) => n + e.foreign_cents, 0)), left: text(foreign!) }
+}
+
 /** Whether the saved invoice shows another currency than the one the sale was agreed in. */
 export async function showsWrongCurrency(db: D1Database, invoiceId: string) {
   return !!await one(db, `SELECT 1 FROM pt_currency_documents d LEFT JOIN pt_invoice_documents i ON i.invoice_id=d.target_id

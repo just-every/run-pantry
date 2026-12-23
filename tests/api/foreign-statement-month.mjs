@@ -125,6 +125,10 @@ export async function dollarCardStatements(t) {
   await h.command('sending.save', { revision: (await h.view('invoicing')).sending.revision, remindersOn: true, reminderDays: '1', timeZone: 'UTC' })
   await h.cron(Date.parse('2027-01-20T12:00:00Z'))
   assert.equal((await h.db.prepare("SELECT count(*) AS n FROM pt_deliveries WHERE kind = 'reminder'").first()).n, 0)
+  // A receipt says what the customer paid, 4.00 dollars, never the pounds it is worth in the books.
+  const part = await write('receipt.record', { invoiceId: unsent.id, bankAccountId: bank.id, date: '2026-12-09', amount: '3.00', foreignAmount: '4', fee: { amount: '0.16', accountId: acct['6400'] }, reference: 'Bank transfer' })
+  await h.command('payment.receipt', { paymentId: part.id, invoiceId: unsent.id })
+  assert.match(h.mail.at(-1).text, /Amount: \$4\.00\n[^]*Remaining balance: \$6\.00\n/)
 
   // Two currencies close to parity: an upside-down rate is within one and a half times the true one.
   await bill('CT-E1', '2026-12-07', '100', '0.86', 'EUR')
