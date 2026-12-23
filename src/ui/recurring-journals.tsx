@@ -3,15 +3,16 @@ import { DimensionFields } from './dimensions'
 // rules as Books. Template changes never approve their own future postings.
 import { useState } from 'react'
 import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, day, today, moneyText, useShared, useView, useWho, type D } from './kit'
+import { LineTax, LineTaxFields } from './vat'
 
 const STATUS: Record<string, string> = { active: 'Active', 'awaiting-approval': 'Waiting for approval', paused: 'Paused', ended: 'Ended', drafted: 'Draft for approval', posted: 'Posted', blocked: 'Blocked', failed: 'Failed', missed: 'Missed' }
-type InputLine = { accountId: string; debit: string; credit: string; memo: string; contactId?: string | null;className?:string;locationName?:string;projectName?:string }
+type InputLine = { accountId: string; debit: string; credit: string; memo: string; contactId?: string | null;className?:string;locationName?:string;projectName?:string; taxCode?: string; taxSide?: string; taxNet?: string }
 const blank = (): InputLine => ({ accountId: '', debit: '', credit: '', memo: '' })
 
 function TemplateEditor({ template, onDone, cancel }: { template?: D; onDone: () => Promise<void>; cancel: () => void }) {
   const { state } = useShared()
   const [cadence, setCadence] = useState(template?.cadence ?? 'month')
-  const [lines, setLines] = useState<InputLine[]>(template ? template.lines.map((l: D) => ({ ...l, debit: l.debit ? amountText(l.debit) : '', credit: l.credit ? amountText(l.credit) : '' })) : [blank(), blank()])
+  const [lines, setLines] = useState<InputLine[]>(template ? template.lines.map((l: D) => ({ ...l, debit: l.debit ? amountText(l.debit) : '', credit: l.credit ? amountText(l.credit) : '', ...(l.taxNet ? { taxNet: amountText(l.taxNet) } : {}) })) : [blank(), blank()])
   const update = (i: number, change: Partial<InputLine>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...change } : l))
   return <Card title={template ? `Edit ${template.name}` : 'New recurring journal'}>
     <p className="hint">Automatic posting requires approval of the exact template revision. Every edit returns posting templates to approval. Draft schedules create entries for a person to review in Books.</p>
@@ -33,6 +34,7 @@ function TemplateEditor({ template, onDone, cancel }: { template?: D; onDone: ()
         <Field label={`Line ${i + 1} debit`} name={`debit${i}`} inputMode="decimal" value={l.debit} onChange={(e: any) => update(i, { debit: e.target.value, credit: e.target.value ? '' : l.credit })} />
         <Field label={`Line ${i + 1} credit`} name={`credit${i}`} inputMode="decimal" value={l.credit} onChange={(e: any) => update(i, { credit: e.target.value, debit: e.target.value ? '' : l.debit })} />
         <DimensionFields line={l} index={i} onChange={patch=>update(i,patch)} />
+        <LineTaxFields line={l} index={i} onChange={patch => update(i, patch)} />
         {lines.length > 2 && <button type="button" className="btn btn-link" onClick={() => setLines(ls => ls.filter((_, j) => i !== j))}>Remove line {i + 1}</button>}
       </div>)}
       <button type="button" className="btn btn-secondary" onClick={() => setLines(ls => [...ls, blank()])}>Add journal line</button>
@@ -44,7 +46,7 @@ function Coding({ lines }: { lines: D[] }) {
   const { state } = useShared()
   return <Table heads={['Account', 'Memo', 'Debit', 'Credit']} figures={[2, 3]}>
     {lines.map((l: D, i: number) => { const a = state.accounts.find((a: D) => a.id === l.accountId)
-      return <tr key={i}><td>{a?.code} · {a?.name}</td><td>{l.memo || '—'}<small className="sub block">{[l.className,l.locationName,l.projectName].filter(Boolean).join(' · ')}</small></td><td className="fig">{l.debit ? moneyText(l.debit) : '—'}</td><td className="fig">{l.credit ? moneyText(l.credit) : '—'}</td></tr>
+      return <tr key={i}><td>{a?.code} · {a?.name}</td><td>{l.memo || '—'}<small className="sub block">{[l.className,l.locationName,l.projectName].filter(Boolean).join(' · ')}</small><LineTax code={l.taxCode} side={l.taxSide} net={l.taxNet} /></td><td className="fig">{l.debit ? moneyText(l.debit) : '—'}</td><td className="fig">{l.credit ? moneyText(l.credit) : '—'}</td></tr>
     })}
   </Table>
 }

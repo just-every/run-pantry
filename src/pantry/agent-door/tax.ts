@@ -15,7 +15,7 @@ const recordCode: Command = { need: 'post', async run(c, b) {
   const found = await same(c.db, await parseTaxCode(c.db, b))
   return found ? { id: found.id, existing: true } : { id: (await accountCommands['tax-code.save'].run(c, b)).id, existing: false }
 } }
-const recordScope: Record<string, string> = { invoice: 'invoices:read', credit: 'invoices:read', bill: 'bills:record' }
+const recordScope: Record<string, string> = { invoice: 'invoices:read', credit: 'invoices:read', bill: 'bills:record', journal: 'journals:read' }
 
 export function taxTools(dispatch: Dispatch) {
   return [
@@ -33,7 +33,7 @@ export function taxTools(dispatch: Dispatch) {
     }),
     readTool({
       name: 'tax.inspect', scope: 'tax:read', clause: 'PAN-12', title: 'Read the VAT or GST owed for a period',
-      description: 'Read tax on sales less tax on purchases for inclusive dates, by code, with the entries behind each figure and a tie to the ledger. Amounts are book currency minor units. owed is taxOnSales plus reverseChargeDue less taxOnPurchases; below zero the tax office owes the company. basis is the company’s own unless given. Give purchasesBasis only where the scheme counts purchases differently from sales. Read withoutCode and restsOn before you report. Not a tax return: never call it correct or filed.',
+      description: 'Read tax on sales less tax on purchases for inclusive dates, by code, with the entries behind each figure and a tie to the ledger. Amounts are book currency minor units. owed is taxOnSales plus reverseChargeDue less taxOnPurchases; below zero the tax office owes the company. basis is the company’s own unless given. Give purchasesBasis only where the scheme counts purchases differently from sales. A journal line counts when it carries a tax code. ledger otherEntries lists what moved the tax account without one, and is left out of owed. withoutCode.processorFees is card fees billed without a code, so any tax inside them was not reclaimed. Read withoutCode, restsOn and any next before you report. Not a tax return: never call it correct or filed.',
       input: schema({ from: day, to: day, basis: { enum: ['cash', 'accrual'] }, purchasesBasis: { enum: ['cash', 'accrual'] } }, ['from', 'to']),
     }, async (b, { db, scopes }) => {
       const entity = await requireEntity(db), report = await taxOwed(db, b), codes = await all(db, 'SELECT id FROM pt_tax_codes WHERE country IS NOT NULL AND active = 1')
@@ -41,9 +41,10 @@ export function taxTools(dispatch: Dispatch) {
       const entries = report.entries.map(({ record, ...e }) => ({ ...e, record: { kind: record.kind, number: record.number, ...shown(record.kind, record.id) } }))
       const bills = report.withoutCode.bills.map(({ id: billId, ...row }) => ({ ...row, ...shown('bill', billId) }))
       const ledger = report.ledger && { ...report.ledger, accounts: report.ledger.accounts.map(a => ({ ...a, otherEntries: a.otherEntries.map(({ id: entryId, ...e }) => ({ ...e, ...(scopes.includes('journals:read') ? { id: entryId } : {}) })) })) }
-      const { from, to, ...figures } = report
+      const { from, to, next: steps, ...figures } = report
+      const next = [...(codes.length ? [] : ['No VAT or GST code is set up. Record the company’s rates with pantry.tax.code.record.']), ...steps].join(' ')
       return { result: { from, to, currency: entity.book_currency, declaredBasis: entity.tax_method, ...figures, entries, withoutCode: { ...report.withoutCode, bills }, ledger,
-        ...(codes.length ? {} : { next: 'No VAT or GST code is set up. Record the company’s rates with pantry.tax.code.record.' }) }, count: 1 + entries.length }
+        ...(next ? { next } : {}) }, count: 1 + entries.length }
     }),
   ]
 }

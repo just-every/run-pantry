@@ -14,6 +14,8 @@ import { clearingPayment, type Calendar } from './post'
 import { plain, sum, type Payout, type PayoutLine } from './shape'
 
 export type FeeGroup = { id: string; type: 'fees'; date: string; gross: number; fee: number; month: string; lines: PayoutLine[] }
+/** How the memo of a payout's fee bill starts. */
+export const FEE_BILL = 'Fees taken from payout '
 export const feeLineId = (payoutId: string, month: string) => `fees:${payoutId}:${month}`
 
 /** Fees by the month they were charged in, less those Pantry's own Stripe connection booked. A month left with a returned fee joins the payout's own month. */
@@ -62,7 +64,7 @@ export async function postFees(c: Context, clearing: Clearing, p: Payout, g: Fee
   if (typeof lines === 'string') return lines
   const reference = `${p.id} ${g.month}`.slice(-80)
   const held = await one(c.db, "SELECT COUNT(*) AS n FROM pt_bills WHERE vendor_id = ? AND (reference = ? OR reference LIKE ? || ' v%')", answer.supplierId, reference, reference)
-  const bill = { vendorId: answer.supplierId, reference: held!.n ? `${reference} v${held!.n + 1}` : reference, billDate: g.date, dueDate: g.date, memo: `Fees taken from payout ${p.id}`, post: true,
+  const bill = { vendorId: answer.supplierId, reference: held!.n ? `${reference} v${held!.n + 1}` : reference, billDate: g.date, dueDate: g.date, memo: FEE_BILL + p.id, post: true,
     lines: lines.map(l => ({ accountId: answer.accountId, amount: plain(l.net), description: `Processing fees from payout ${p.id}`, ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.tax ? { tax: plain(l.tax) } : {}) })) }
   const rules = await billRules(c.db, { total, vendorId: answer.supplierId, lines: bill.lines })
   if (rules.ownerRequired) return `The company’s bill rules reserve this ${plain(total)} bill for the owner. Record it with pantry.bill.record, and after approval give its billId to pantry.payout.resolve.`

@@ -47,7 +47,7 @@ Each tax code belongs to a state, set when you add it under **Books › Sales ta
 
 ## VAT and GST for a period
 
-With a [VAT or GST code](/docs/sales-and-bills#charge-vat-or-gst) in the books, **Sales tax by state** opens with what the period owes: tax on sales, plus any reverse charge due, less tax on purchases. Below zero, the tax office owes the business. Open **entries behind these figures** to see every invoice, credit, refund and bill that counts.
+With a [VAT or GST code](/docs/sales-and-bills#charge-vat-or-gst) in the books, **Sales tax by state** opens with what the period owes: tax on sales, plus any reverse charge due, less tax on purchases. Below zero, the tax office owes the business. Open **entries behind these figures** to see every invoice, credit, refund, bill and journal line that counts.
 
 The figures follow the report's basis. On the accrual basis, sales count when issued and purchases when billed. On the cash basis both count as they are paid, in proportion for a part payment. Some schemes count sales when paid and purchases when billed: choose that under **Count purchases**.
 
@@ -57,7 +57,9 @@ Open invoices and credits brought in from earlier books carry no tax here. Setti
 
 The **Tax on sales, all codes** figure lower on the page counts sales only. When you have VAT or GST codes, the amount the business owes is the one in the VAT and GST section, after tax on purchases.
 
-Read **Not in these figures** before you use them. It names sales marked exempt without a code, bills with no code, expenses recorded without a bill and bills still waiting to be posted. The tie to the ledger shows other entries on the tax account, such as a payment to the tax office.
+Tax booked by a journal counts when its line has [a tax code](/docs/journals#tax-inside-an-entry). It counts on the entry date on both bases.
+
+Read **Not in these figures** before you use them. It names sales marked exempt without a code, bills with no code, card processor fees with no code, expenses recorded without a bill and bills still waiting to be posted. A processor may charge VAT or GST inside its fees: check its tax invoice. The tie to the ledger shows other entries on the tax account, such as a payment to the tax office or [a journal posted without a code](/docs/journals#count-tax-posted-without-a-code).
 
 These are the books' figures, not a tax return. Pantry does not work out bad-debt relief, partial recovery, thresholds, return boxes or your country's rounding rules, and it files nothing. Your accountant decides what to file.
 

@@ -83,6 +83,18 @@ export async function salesTaxContributions(db: D1Database, from: string, to: st
     put('paid', key, 'taxable', sign * l.amount_cents, source)
     put('paid', key, 'collected', sign * l.tax_cents, source)
   }
+  // A journal says itself what its tax belongs to. It counts on its own date on both bases, and its reversal takes it back.
+  const journals = await all(db, `SELECT 'Journal ' || e.number AS number, e.memo AS description, l.id AS line_id, l.tax_code, l.tax_net_cents, l.credit_cents - l.debit_cents AS tax_cents,
+    e.id AS journal_id, e.number AS journal_number, e.entry_date, e.reverses_id, l.class_name, l.location_name, l.project_name
+    FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
+    WHERE e.status = 'posted' AND l.tax_side = 'sales' AND e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date, e.number, l.line_no`, from, to)
+  for (const l of journals) {
+    const source = { kind: 'journal', ...l }, net = Math.sign(l.tax_cents) * l.tax_net_cents
+    put('accrual', l.tax_code, 'taxable', net, source)
+    put('accrual', l.tax_code, 'charged', l.tax_cents, source)
+    put('paid', l.tax_code, 'taxable', net, source)
+    put('paid', l.tax_code, 'collected', l.tax_cents, source)
+  }
   // Paid in the period: the settled shares of each line and of its tax.
   const writeOffs = await writeOffCredits(db)
   for (const [index, c] of (await cashLines(db, from, to)).entries()) {
@@ -197,6 +209,8 @@ export const FROM_SALES_RECEIPTS = "EXISTS (SELECT 1 FROM pt_sales_receipts r WH
 export const FROM_ITEM_REFUNDS = "EXISTS (SELECT 1 FROM pt_invoice_refunds r WHERE r.journal_id = e.id AND r.status = 'recorded')"
 /** Posted tax from invoices, credits, item refunds and linked sale reversals. */
 export const FROM_SALES = `(e.source_kind IN ('invoice', 'credit') OR ${FROM_ITEM_REFUNDS} OR (e.source_kind = 'reversal' AND EXISTS (SELECT 1 FROM pt_invoices d WHERE d.journal_id = e.reverses_id AND (d.early_discount = 1 OR d.void_reversal_id = e.id))))`
+/** SQL condition for a posted line on a tax account that the report counts as tax on sales. Settled shares of cash-basis invoices come on top. */
+export const fromSalesLine = (basis: Basis) => `(l.tax_side = 'sales' OR ${basis === 'cash' ? FROM_ITEM_REFUNDS : FROM_SALES} OR ${FROM_SALES_RECEIPTS})`
 
 export const writeOffCredits = async (db: D1Database) => new Set((await all(db, 'SELECT id FROM pt_invoices WHERE write_off = 1')).map(r => r.id))
 export const writtenOff = (c: CashLine, ids: Set<string>) => ids.has(c.docId) || (c.settlement?.creditId ? ids.has(c.settlement.creditId) : false)
@@ -208,7 +222,7 @@ async function ledgerTie(db: D1Database, from: string, to: string, basis: Basis,
   const closing = new Map((await balances(db, to, undefined, basis, dimension)).map(b => [b.id, -b.net]))
   const writeOffs = await writeOffCredits(db)
   const cash = basis === 'cash' ? (await cashLines(db, from, to)).filter(c => inDimension(c,dimension) && !writtenOff(c, writeOffs)) : []
-  const postedSources = basis === 'cash' ? `(${FROM_ITEM_REFUNDS} OR ${FROM_SALES_RECEIPTS})` : `(${FROM_SALES} OR ${FROM_SALES_RECEIPTS})`
+  const postedSources = fromSalesLine(basis)
   const rows = []
   for (const a of accounts) {
     const postedTax = Number((await one(db, `SELECT COALESCE(SUM(l.credit_cents - l.debit_cents), 0) AS n

@@ -12,7 +12,7 @@ import type { Command } from './context'
 import { generateJournalOccurrence } from './recurring-journal-runs'
 
 export const recurringJournalDate = (start: string, every: number, n: number, cadence: 'day' | 'week' | 'month') => cadence === 'day' ? addDays(start, every * n) : occurrence(start, cadence, every, n)
-export const journalInputLines = (lines: Line[]) => lines.map(l => ({ ...l, debit: (l.debit / 100).toFixed(2), credit: (l.credit / 100).toFixed(2) }))
+export const journalInputLines = (lines: Line[]) => lines.map(l => ({ ...l, debit: (l.debit / 100).toFixed(2), credit: (l.credit / 100).toFixed(2), ...(l.taxNet ? { taxNet: (l.taxNet / 100).toFixed(2) } : {}) }))
 
 export async function recurringJournal(db: D1Database, id: string): Promise<Data & { lines: Line[] }> {
   const row = await one(db, 'SELECT * FROM pt_recurring_journals WHERE id = ?', id)

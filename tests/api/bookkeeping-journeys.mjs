@@ -16,6 +16,7 @@ import { dollarCardStatements } from './foreign-statement-month.mjs'
 import { taxCorrections } from './tax-corrections.mjs'
 import { everydayRepeats } from './everyday-repeats.mjs'
 import { australianQuarter, invoiceSending, irishQuarter, newZealandQuarter } from './vat-quarter.mjs'
+import { claimedByJournal, filedWithJournal, takingsByJournal } from './journal-tax.mjs'
 import { givenByHand } from './given-by-hand.mjs'
 import { coursePayoutMonth, shopPayoutMonth } from './payout-months.mjs'
 import { bankFileTwice, twoToolsMonth } from './two-tools-month.mjs'
@@ -489,6 +490,9 @@ export const bookkeepingJourneys = [
   ...['America/New_York', 'Pacific/Auckland'].map(zone => ['PAN-16 / PAN-19 a signed bookkeeper moves a company in ' + zone + ' in, keeps its first month with late card money, old invoices and euros, and locks it, each amount once', t => firstMonthAfterAMove(t, zone)]),
   ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
   ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
+  ['PAN-10 / PAN-12 VAT in a staff claim booked by journal counts to the cent, once, and its reversal gives it back', claimedByJournal],
+  ['PAN-10 / PAN-12 GST in takings and card fees of a locked month is named, and an open month counts it to the cent', takingsByJournal],
+  ['PAN-10 / PAN-12 US sales tax booked by journal counts in the report and leaves a filed return as it was', filedWithJournal],
   ['CURRENCY-001 a signed bookkeeper keeps a UK month of dollar bills and a dollar sale to its hand-made ledger', poundStudio],
   ['CURRENCY-001 a signed bookkeeper carries a dollar bill over an Australian month end and pays it the next month', dollarSupplier],
   ['CURRENCY-001 / PAN-08 a dollar bill paid by card meets its statement line at the bank’s rate, and nothing foreign is told as missing', dollarCardStatements],

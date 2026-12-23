@@ -11,8 +11,9 @@ import { all, approval, assertOpen, audit, changed, guard, one, q, run, type Aud
 import type { Command } from './context'
 import { entryDocuments } from './receipts/attachments'
 import { reverseEarlyDiscounts } from './early-payment'
+import { checkLineTax, lineTax, type LineTax } from './journal-tax'
 
-export type Line = { accountId: string; debit: number; credit: number; memo?: string; contactId?: string | null; className?: string; locationName?: string; projectName?: string }
+export type Line = { accountId: string; debit: number; credit: number; memo?: string; contactId?: string | null; className?: string; locationName?: string; projectName?: string } & Partial<LineTax>
 export type Entry = {
   id: string; date: string; memo: string; sourceKind: string; sourceId?: string | null
   preparedBy: string; preparedKind: 'person' | 'agent' | 'import'; proposalId?: string | null; documentId?: string | null; revision?: string
@@ -20,13 +21,18 @@ export type Entry = {
   lines: Line[]
 }
 
+const lineStatements = (entryId: string, lines: Line[]): Sql[] => lines.map((l, i) =>
+  q('INSERT INTO pt_journal_lines (id, entry_id, line_no, account_id, debit_cents, credit_cents, memo, contact_id, class_name, location_name, project_name, tax_code, tax_side, tax_net_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    uid(), entryId, i + 1, l.accountId, l.debit, l.credit, l.memo ?? '', l.contactId ?? null, l.className ?? '', l.locationName ?? '', l.projectName ?? '', l.taxCode ?? null, l.taxSide ?? null, l.taxNet ?? null))
+/** A stored line's tax, as a line carries it. */
+const storedTax = (l: Data): Partial<LineTax> => l.tax_code ? { taxCode: l.tax_code, taxSide: l.tax_side, taxNet: l.tax_net_cents } : {}
+
 /** Insert an entry as a draft; with `postedBy`, post it in the same batch (the trigger checks balance and locks). */
 export function entryStatements(e: Entry, postedBy?: string): Sql[] {
   const statements: Sql[] = [
     q('INSERT INTO pt_journal_entries (id, entry_date, memo, source_kind, source_id, status, prepared_by, prepared_kind, proposal_id, document_id, revision, created_at, adjusting) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       e.id, e.date, e.memo, e.sourceKind, e.sourceId ?? null, 'draft', e.preparedBy, e.preparedKind, e.proposalId ?? null, e.documentId ?? null, e.revision ?? uid(), now(), e.adjusting ? 1 : 0),
-    ...e.lines.map((l, i) => q('INSERT INTO pt_journal_lines (id, entry_id, line_no, account_id, debit_cents, credit_cents, memo, contact_id, class_name, location_name, project_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      uid(), e.id, i + 1, l.accountId, l.debit, l.credit, l.memo ?? '', l.contactId ?? null, l.className ?? '', l.locationName ?? '', l.projectName ?? '')),
+    ...lineStatements(e.id, e.lines),
   ]
   if (postedBy) statements.push(...postStatements(e.id, postedBy))
   return statements
@@ -50,7 +56,7 @@ export function balancedLines(raw: unknown) {
     const debit = l.debit === undefined || l.debit === '' ? 0 : cents(l.debit, `${label} debit`, { zero: true })
     const credit = l.credit === undefined || l.credit === '' ? 0 : cents(l.credit, `${label} credit`, { zero: true })
     requireThat((debit > 0) !== (credit > 0), `${label} needs either a debit or a credit`)
-    return { ...dimensionTags(l), accountId: text(l.accountId, `${label} account`), debit, credit, memo: optionalText(l.memo, `${label} memo`, 500), contactId: l.contactId ? text(l.contactId, `${label} contact`) : null }
+    return { ...dimensionTags(l), accountId: text(l.accountId, `${label} account`), debit, credit, memo: optionalText(l.memo, `${label} memo`, 500), contactId: l.contactId ? text(l.contactId, `${label} contact`) : null, ...lineTax(l, label) }
   })
   const b = balanced(lines)
   requireThat(b.ok, `Entry does not balance: debits ${(b.debit / 100).toFixed(2)}, credits ${(b.credit / 100).toFixed(2)}`)
@@ -67,6 +73,7 @@ export async function parseLines(db: D1Database, raw: unknown, { control = false
     requireThat(control || !['receivable', 'payable'].includes(a.subtype), `Line ${i + 1}: ${a.name} is a control account; record invoices, bills and payments instead`)
     if (l.contactId) requireThat(await one(db, 'SELECT 1 FROM pt_contacts WHERE id = ?', l.contactId), `Line ${i + 1}: contact not found`)
   }
+  await checkLineTax(db, lines)
   return lines
 }
 
@@ -81,7 +88,7 @@ export async function entry(db: D1Database, id: string) {
 }
 
 const draftSnapshot = (e: Data) => ({ revision: e.revision, date: e.entry_date, memo: e.memo, documentId: e.document_id, status: e.status, adjusting: Boolean(e.adjusting),
-  lines: e.lines.map((l: Data) => ({ accountId: l.account_id, debit: l.debit_cents, credit: l.credit_cents, memo: l.memo, contactId: l.contact_id, className:l.class_name,locationName:l.location_name,projectName:l.project_name })) })
+  lines: e.lines.map((l: Data) => ({ accountId: l.account_id, debit: l.debit_cents, credit: l.credit_cents, memo: l.memo, contactId: l.contact_id, className:l.class_name,locationName:l.location_name,projectName:l.project_name, ...storedTax(l) })) })
 
 async function assertAdjustingDate(db: D1Database, day: string) {
   const entity = await one(db, 'SELECT fiscal_year_start FROM pt_entity WHERE id = 1')
@@ -115,7 +122,7 @@ const saveDraft: Command = { need: 'record', async run(c, b) {
   await run(c.db, [authority(c.actor, 'record'), ...scope,
     q('UPDATE pt_journal_entries SET entry_date = ?, memo = ?, document_id = ?, adjusting = ?, prepared_by = ?, revision = ? WHERE id = ? AND revision = ? AND status = ?', day, memo, documentId, adjusting ? 1 : 0, c.actor.email, revision, current.id, b.revision, 'draft'), changed(),
     q('DELETE FROM pt_journal_lines WHERE entry_id = ?', current.id),
-    ...lines.map((l, i) => q('INSERT INTO pt_journal_lines (id, entry_id, line_no, account_id, debit_cents, credit_cents, memo, contact_id, class_name, location_name, project_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', uid(), current.id, i + 1, l.accountId, l.debit, l.credit, l.memo ?? '', l.contactId ?? null, l.className ?? '', l.locationName ?? '', l.projectName ?? '')),
+    ...lineStatements(current.id, lines),
     audit(who(c.actor), 'journal.edit', 'journal', current.id, { date: day, memo, before: draftSnapshot(current), after: { revision, date: day, memo, documentId, adjusting, status: 'draft', lines } })])
   return entry(c.db, current.id)
 } }
@@ -157,7 +164,7 @@ export async function reversalStatements(db: D1Database, actor: AuditActor, orig
   const id = uid()
   const paymentBanks=original.source_kind==='payment'?await all(db,'SELECT bank_account_id FROM pt_payments WHERE journal_id=?',original.id):[]
   const coding=original.source_kind==='bill'?await documentCoding(db):new Map<string,Data>()
-  const lines: Line[] = original.lines.map((l: Data) => ({ ...dimensionTags(coding.get(l.id)??l),accountId: l.account_id, debit: l.credit_cents, credit: l.debit_cents, memo: l.memo, contactId: l.contact_id }))
+  const lines: Line[] = original.lines.map((l: Data) => ({ ...dimensionTags(coding.get(l.id)??l),accountId: l.account_id, debit: l.credit_cents, credit: l.debit_cents, memo: l.memo, contactId: l.contact_id, ...storedTax(l) }))
   return { id, statements: [
     ...(!unmatching ? [guard(`NOT EXISTS (${activeMatch})`, original.id)] : []),
     ...(original.source_kind==='bill'?[await documentCorrectionFence(db)]:[]),

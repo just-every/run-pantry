@@ -8,6 +8,7 @@ import type { Command } from '../context'
 import { Fault, sha256, type Data } from '../core'
 import { one } from '../db'
 import { CurrencyRefusal } from '../currency/foreign'
+import { COUNT_LATER } from '../journal-tax'
 import { requireEntity } from '../settings'
 import { bookkeeper, rehearse, requireDelegation } from './authority'
 import { askFor, missingGrants, namingGrants, reads, type Grant, type Kind } from './read-grants'
@@ -49,10 +50,15 @@ const nextSteps: NextStep[] = [
   [/needs either a debit or a credit$/, 'Give each line either a debit or a credit.'],
   [/is a control account/, 'Receivables and payables change only through invoices, bills and their payments. Bring open items from earlier books through move-in.'],
   [/account not found or inactive|choose an active (income|expense)|^Choose an active bank account|^Wrong account type/, 'Use an active account ID of the right type from pantry.books.inspect: income for sales and bank income, expense for fees, expense or asset for bills, subtype bank for a bank account.'],
-  [/^Bank account not found/, 'bankAccountId takes an ID from banks in pantry.books.inspect, not a ledger account ID from accounts. An account that is not under banks, such as a cash tin, cannot take a receipt or bill payment: record a cash sale or cash purchase with pantry.journal.record instead of an invoice or bill. pantry.tax.inspect leaves journals out of owed, so say so when a journal carries VAT or GST.'],
+  [/^Bank account not found/, 'bankAccountId takes an ID from banks in pantry.books.inspect, not a ledger account ID from accounts. An account that is not under banks, such as a cash tin, cannot take a receipt or bill payment: record a cash sale or cash purchase with pantry.journal.record instead of an invoice or bill. Give a line for VAT or GST in it taxCode, taxSide and taxNet, so that pantry.tax.inspect counts it.'],
   [/unknown or retired sales tax code|^Every invoice line needs a tax code/, 'Use a tax code ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. Add a missing VAT or GST rate with pantry.tax.code.record. Ask the owner to add a US sales tax rate.'],
   [/choose an active VAT or GST code|choose the VAT or GST code/, 'Use a tax code ID with a country from pantry.books.inspect, or add one with pantry.tax.code.record.'],
   [/tax does not match its code/, 'Give each line’s amount before tax and the tax the supplier printed for it. Check that the code has the rate on the bill.'],
+  [/a tax line needs its code|the tax side is|amount before tax (is required|must be|cannot be|is too)/, 'Give the line for the tax all three: taxCode, taxSide as sales or purchases, and taxNet, the amount before tax. A line without tax takes none of them.'],
+  [/choose an active tax code\. Purchases/, 'Use an active tax code ID from pantry.books.inspect. The purchases side takes one with a country. Add a missing VAT or GST rate with pantry.tax.code.record.'],
+  [/charges no tax, so no tax line/, 'A zero-rated or exempt sale or purchase has no tax line, so leave the code out. Record a reverse charge as a supplier bill with pantry.bill.record.'],
+  [/put the tax on the account of its code/, 'Give taxCode only to the line for the tax itself, on the tax account of that code. pantry.books.inspect names it. Sales and costs go on lines of their own without a code.'],
+  [/the tax does not fit its amount before tax/, 'taxNet is the amount before tax, not the total with tax. Leave out of it any part sold or bought without tax. Use one line for each rate.'],
   [/^(The rate must|A zero-rated or exempt code|Enter the rate for this treatment|Rate is a percentage)/, 'Give a percentage such as 23 or 13.5. Leave rate out for zero and exempt. For reverse-charge give the rate the company would have been charged.'],
   [/^Choose a time zone by its name/, 'Ask the owner where the company works and give that place’s zone name, such as Australia/Sydney or Europe/Dublin.'],
   [/^Enter a two-letter country code/, 'Use the country’s two-letter code, such as IE or AU. The owner adds US state sales tax codes in Pantry.'],
@@ -105,7 +111,9 @@ export async function checked<T>(work: () => Promise<T>, steps: NextStep[] = [])
       : error.status === 409 ? 'books_conflict' : error.status === 502 ? 'provider_unavailable' : 'invalid_record'
     const [message, next] = refusals[code]
     const held = code === 'already_recorded' && /^(Payment|Journal|Refund) ([\w-]+)/.exec(error.message)
-    const step = held && /already records this entry/.test(error.message)
+    const step = held && /without its tax code/.test(error.message)
+      ? `pantry://journal/${held[2]} is this entry without its tax code. Do not post the money again. If the tax reports do not count its tax yet, ${COUNT_LATER} If this is separate money of the same amount, call again with a new idempotency_key and separateFrom set to ${held[2]}.`
+      : held && /already records this entry/.test(error.message)
       ? `Read pantry://journal/${held[2]} before deciding. If this is a second, separate purchase, call pantry.journal.record again with the same arguments, a new idempotency_key and separateFrom set to ${held[2]}. The memo can stay the same.`
       : held ? `${next} It is pantry://${held[1].toLowerCase()}/${held[2]}.`
       : [...steps, ...nextSteps].find(([pattern]) => pattern.test(error.message))?.[1] ?? next

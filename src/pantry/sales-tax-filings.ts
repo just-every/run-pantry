@@ -61,7 +61,7 @@ function remittanceQuery(row: Filing, owed: number, through: string, id: string 
       AND NOT EXISTS (SELECT 1 FROM pt_sales_tax_filings f WHERE f.remittance_id = e.id)
     GROUP BY e.id
     HAVING SUM(l.debit_cents) = ?
-      AND SUM(CASE WHEN a.id IN (SELECT account_id FROM pt_tax_codes WHERE state = ?) THEN l.debit_cents ELSE 0 END) = ?
+      AND SUM(CASE WHEN l.tax_code IS NULL AND a.id IN (SELECT account_id FROM pt_tax_codes WHERE state = ?) THEN l.debit_cents ELSE 0 END) = ?
       AND SUM(CASE WHEN a.subtype = 'bank' THEN l.credit_cents ELSE 0 END) = ?
     ORDER BY e.entry_date DESC, e.number DESC`, row.period_start, through, id, id, owed, row.state, owed, owed)
 }
