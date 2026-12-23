@@ -118,10 +118,12 @@ function parse(p: SpreadsheetPackage): Parsed {
     const account = knownAccount(x.account); requireThat(account.subtype === role, `${account.name} is not a ${role} control account`)
     const num = text(x.number, 'Document number', 80), day = usDate(x.date, 'Date'), due = x.due ? usDate(x.due, 'Due date') : day
     requireThat(day <= cutoverDate, `Dated after the cutover date ${cutoverDate}`)
-    const open = cents(x.open, 'Open balance'), original = cents(x.original || x.open, 'Original amount')
+    const signed = cents(x.open, 'Open balance', { signed: true }), open = Math.abs(signed), original = Math.abs(cents(x.original || x.open, 'Original amount', { signed: true }))
+    // Below zero the customer holds money: a payment above what was owed, or a credit given.
+    requireThat(signed > 0 || kind === 'invoice', 'A credit from a supplier cannot come in from a spreadsheet. Leave it out of the payables balance and use it on the supplier’s next bill.')
     requireThat(open <= original, 'Open balance exceeds the original amount')
     const tax = taxDecision(x), name = kind === 'invoice' ? num : `${party}|${num}`
-    return { party, num, date: day, due, open, original, account: account.name, taxDecision: tax, ...identify(key, kind, x, name, kind === 'invoice' ? ids.invoice(num) : ids.bill(party, num)) }
+    return { party, num, date: day, due, open, original, account: account.name, taxDecision: tax, ...(signed < 0 ? { credit: 'Credit' } : {}), ...identify(key, kind, x, name, kind === 'invoice' ? ids.invoice(num) : ids.bill(party, num)) }
   })
   bankRecords(c, p.banks, accountNames, 'spreadsheet', cutoverDate)
   const opening = !!sheets.trialBalance

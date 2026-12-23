@@ -53,7 +53,7 @@ Headers may use your own names. Open **Map … columns**, select a header for ea
 
 Name each chart account, give it a code and choose `asset`, `liability`, `equity`, `income` or `expense`. Its role (`subtype`) is `other`, `bank`, `receivable`, `payable`, `tax` or `retained`. Account references can use a name or code. Items use `service` or `non-inventory`, an income account and a rate; choose `taxable` or `non-taxable` explicitly. A taxable item can name an active Pantry tax-code ID.
 
-Open items name a customer or vendor and the appropriate receivable or payable account. Their positive open amount cannot exceed the original amount. Choose `included` for tax already included in that opening amount, or `non-taxable`; Pantry does not charge the tax again. Use ISO dates or US `MM/DD/YYYY`, and dollar amounts with at most two decimal places.
+Open items name a customer or vendor and the appropriate receivable or payable account. The open amount cannot exceed the original amount. A negative open amount in **Open invoices** is money the customer still has with you, such as an overpayment; it arrives as a credit to set against their next invoice. **Open bills** take no negative amounts. Choose `included` for tax already included in that opening amount, or `non-taxable`; Pantry does not charge the tax again. Use ISO dates or US `MM/DD/YYYY`, and dollar amounts with at most two decimal places.
 
 Opening dimension columns are optional unless the account requires them. Enable the dimensions and create their active values in Pantry first. Separate rows can give one account different class/location/project amounts; bank and control tie-outs still use that account's combined opening.
 
