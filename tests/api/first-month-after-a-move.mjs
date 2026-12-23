@@ -176,6 +176,11 @@ export async function firstMonthAfterAMove(t, timeZone) {
     assert.deepEqual(await state(), settled, label)
   }
   await again('sent again')
+  // The previous release, put back for a while, reads these evenings in UTC and marks what it finds booked on another day.
+  await h.db.prepare("UPDATE pt_stripe_clearing_items SET reason='Provider item changed after observation; review its posting.' WHERE entry_id IS NOT NULL").run()
+  assert.equal((await view('stripe/clearing')).ok, false)
+  await again('after the previous release')
+  assert.equal((await view('stripe/clearing')).ok, true)
 
   // The bank's statement, then the close and the lock with the tools alone.
   const file = { bankAccountId: bank.id, fileName: 'first-month.csv', confirmLast4: '2207', start: d(1), end: lastDay, opening: '980.00', closing: '1280.00', content: `Date,Description,Amount\n${d(10)},ACH ADA QUILL,240.00\n${d(28)},ACH ADA QUILL 2,60.00\n` }
