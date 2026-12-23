@@ -319,6 +319,9 @@ test('emailed financial answers wait for authenticated native confirmation', asy
   let view = await h.view('questions')
   const missing = at(view.open, q => q.kind === 'missing-receipt' && q.subject_id === s.bills.harbor.id)
   const missingMail = h.mail.find(m => m.subject.includes(missing.ref))
+  // A reply Pantry cannot take goes back with the reason.
+  const long = await h.email(reply('owner@example.test', box, missingMail.subject, 'word '.repeat(1000)), { from: 'owner@example.test', to: box })
+  assert.equal(long.status, 400); assert.match(long.text, /at most 4000 characters/)
   await h.email(reply('owner@example.test', box, missingMail.subject.replace(`[Books ${missing.ref}]`, `[Pantry ${missing.ref}]`), '2 lost it'), { from: 'owner@example.test', to: box })
   view = await h.view('questions')
   let pending = at(view.open, q => q.id === missing.id)

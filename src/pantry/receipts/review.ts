@@ -203,14 +203,15 @@ export async function applyRules(db: D1Database, receiptId: string) {
   // The rule acts with the authority of the owner who set it; the audit names the rule.
   const actor: Actor = { kind: 'person', id: 'rule', email: rule.created_by, name: 'Receipt rule', session: '', role: 'owner', grants: { post: true, lock: true, reopen: true } }
   const f: Fields = { vendor: r.read_vendor, invoiceNumber: r.read_invoice_number, date: r.read_date, total: r.read_total_cents, tax: r.read_tax_cents, currency: r.read_currency, accountId: rule.account_id }
-  const plan = await attachPlan(db, actor, r, { kind: found[0].kind, id: found[0].id }, f)
   const by: AuditActor = { email: rule.created_by, kind: 'person' }
   try {
+    const plan = await attachPlan(db, actor, r, { kind: found[0].kind, id: found[0].id }, f)
     await run(db, [guard('EXISTS (SELECT 1 FROM pt_receipt_rules WHERE id = ? AND active = 1)', rule.id), ...plan.statements,
     q('UPDATE pt_receipts SET rule_id = ? WHERE id = ?', rule.id, r.id),
     audit(by, 'receipt.attach-by-rule', 'receipt', r.id, { rule: rule.id, vendor: rule.vendor, target: `${found[0].kind}:${found[0].id}`, linked: `${plan.linked.kind}:${plan.linked.id}` })])
   } catch (error) {
-    if (await flagDuplicate(db, r, f)) return null
+    // A locked month, an inactive account or a concurrent decision leaves the receipt, already kept, for review.
+    if (await flagDuplicate(db, r, f) || error instanceof Fault) return null
     throw error
   }
   return rule.id as string
@@ -220,9 +221,6 @@ export async function applyRules(db: D1Database, receiptId: string) {
  * Receipts without a rule remain suggestions, recomputed by the review door. */
 export async function matchWaitingReceipts(db: D1Database) {
   for (const r of await all(db, "SELECT id FROM pt_receipts WHERE status = 'review' AND read_status = 'read' ORDER BY received_at, id")) {
-    try { await applyRules(db, r.id) } catch (error) {
-      // A lock/reconciliation or a concurrent decision leaves the receipt for review.
-      if (!(error instanceof Fault) || error.status !== 409) throw error
-    }
+    await applyRules(db, r.id)
   }
 }

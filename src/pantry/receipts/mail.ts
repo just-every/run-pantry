@@ -10,7 +10,7 @@ import type { Bindings } from '../../auth.server'
 // @ts-expect-error Base's inbound MIME parser ships without type declarations.
 import { parseMime as parseBaseMime } from '../../modules/mail/src/inbound/mime.mjs'
 import { authority, who } from '../access'
-import { now, requireThat, text, uid, type Data } from '../core'
+import { Fault, now, requireThat, text, uid, type Data } from '../core'
 import { audit, one, q, run } from '../db'
 import type { Command, Context } from '../context'
 import { seal, unseal } from '../seal'
@@ -142,7 +142,11 @@ export async function receiveMail(env: Bindings, recipients: string[], raw: Uint
   const ours = (r: string) => { const a = (/<([^<>]+)>/.exec(r)?.[1] ?? r).trim().toLowerCase(); return !!live && (sameText(a, live.address) || sameText(a, live.exactAddress)) }
   if (!live || !recipients.some(ours)) return { result: 'refused', reason: 'Unknown address' }
   // A reply to one of Pantry's questions answers it; everything else is a receipt.
-  const reply = await receiveReply(env, raw, envelopeFrom)
+  // One Pantry cannot take goes back to its sender with the reason; the same mail sent again would fare no better.
+  const reply = await receiveReply(env, raw, envelopeFrom).catch(error => {
+    if (error instanceof Fault) return { result: 'refused' as const, reason: error.message }
+    throw error
+  })
   if (reply.result === 'refused') return reply
   if (reply.result !== 'not-mine') return { result: 'reply', question: reply.question, outcome: reply.result }
   let parsed: Parsed | null = null
