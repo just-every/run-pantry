@@ -200,8 +200,9 @@ async function unfiled(c: Ctx, lines: Data[]): Promise<Issue[]> {
 
 async function receipts(c: Ctx): Promise<Issue[]> {
   const before = addDays(c.today, -c.settings.file_days), out: Issue[] = []
+  // A bill that came with a move is a balance: its cost, and its document, are in the old books.
   const bills = await all(c.db, `SELECT b.id, b.reference, b.bill_date, b.total_cents, v.name AS vendor FROM pt_bills b JOIN pt_contacts v ON v.id = b.vendor_id
-    WHERE b.status = 'posted' AND b.evidence_waived IS NULL AND b.bill_date <= ? AND b.total_cents >= ?
+    WHERE b.status = 'posted' AND b.opening = 0 AND b.evidence_waived IS NULL AND b.bill_date <= ? AND b.total_cents >= ?
       AND NOT EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind = 'bill' AND d.linked_id = b.id) ORDER BY b.bill_date, b.id`, before, c.settings.receipt_cents)
   for (const b of bills) out.push({
     kind: 'missing-receipt', fingerprint: `receipt:bill:${b.id}`, subjectKind: 'bill', subjectId: b.id, period: b.bill_date.slice(0, 7), recordDate: b.bill_date, amount: -b.total_cents,
