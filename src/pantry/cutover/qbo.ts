@@ -97,7 +97,8 @@ function parse(p: Package): Parsed {
     const rep = report(p.files[file].content, ['date', 'num', 'open balance'], LABELS[file])
     // Open balances of another day can still add up to the trial balance, and would then be the wrong ones.
     const day = asOf(rep.title)
-    requireThat(!day || day === cutoverDate, `${LABELS[file]} was run as of ${day}; run it as of the cutover date ${cutoverDate}`)
+    // Refused like a row, so that one preview still names everything else to export again.
+    if (day && day !== cutoverDate) refuse(kind, file, 0, `${LABELS[file]} was run as of ${day}; run it as of the cutover date ${cutoverDate}`)
     for (const r of rep.rows) attempt(kind, file, r.row, () => {
       // A sub-customer has only its own name as heading, and its full name ("Oak Street:Unit 4") in the contact list.
       const party = known.has(r.path.toLowerCase()) ? r.path : r.group || r.cells['customer'] || r.cells['vendor']
