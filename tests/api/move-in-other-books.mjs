@@ -81,7 +81,14 @@ export async function moveInOtherBooks(t) {
   assert.equal(accounts.find(a => a.code === '2100').type, 'liability')
 
   // Money a customer paid too much is theirs, and goes against their next invoice.
-  const credit = await h.db.prepare("SELECT kind, total_cents FROM pt_invoices WHERE number = '1118'").first()
-  assert.deepEqual([credit.kind, credit.total_cents], ['credit', 5000])
+  const [credit] = arrived.credits
+  assert.deepEqual([credit.party, credit.number, credit.remaining], ['Sitter 9', '1118', 5000])
+  const sitter = await write('contact.record', { kind: 'customer', name: 'Sitter 9' })
+  const prints = await write('invoice.issue', { customerId: sitter.id, issueDate: '2027-04-19', dueDate: '2027-04-26', lines: [{ description: 'Prints', rate: '120.00', accountId: accounts.find(a => a.code === '4000').id, taxCode: 'exempt' }] })
+  await write('credit.apply', { kind: 'customer', creditId: credit.creditId, targetId: prints.id, date: '2027-04-19', amount: '50.00' })
   assert.deepEqual(h.mail, [])
+  await write('invoice.send', { invoiceId: prints.id })
+  // The customer is asked for the same amount in the subject and in the message.
+  assert.match(h.mail[0].subject, /\$70\.00 due Apr 26, 2027/)
+  assert.match(h.mail[0].text, /for \$120\.00\. \$50\.00 is already paid or credited, so you owe \$70\.00, due Apr 26, 2027\./)
 }

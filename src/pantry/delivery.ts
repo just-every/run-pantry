@@ -115,7 +115,11 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
     await run(db, [q("UPDATE pt_deliveries SET status='suppressed',detail=?,finished_at=? WHERE id=?", mailControl.detail, now(), id), audit(actor, 'invoice.remind', 'invoice', inv.id, { recipient, status:'suppressed', step })])
     return one(db, 'SELECT * FROM pt_deliveries WHERE id=?', id)
   }
-  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? `${doc.business} has sent you invoice ${inv.number} for ${moneyText(inv.total_cents)}, due ${longDay(inv.due_date)}.` : `This is a reminder that invoice ${inv.number} from ${doc.business} ${step! < 0 ? `is due on ${longDay(inv.due_date)}` : step === 0 ? 'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
+  // A payment or credit set against the invoice before it goes out: the PDF keeps the total as issued, so the message says what is left.
+  const asked = inv.open_cents < inv.total_cents
+    ? `${moneyText(inv.total_cents)}. ${moneyText(inv.total_cents - inv.open_cents)} is already paid or credited, so you owe ${moneyText(inv.open_cents)}, due ${longDay(inv.due_date)}.`
+    : `${moneyText(inv.total_cents)}, due ${longDay(inv.due_date)}.`
+  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? `${doc.business} has sent you invoice ${inv.number} for ${asked}` :`This is a reminder that invoice ${inv.number} from ${doc.business} ${step! < 0 ? `is due on ${longDay(inv.due_date)}` : step === 0 ? 'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
   // Pantry's relay sender passes neither an attachment nor a reply address, so its message points to the page that
   // holds the PDF and says where to write.
   const relayed = String(runtimeBindings(env).MAIL_PROVIDER) === 'rer', replyTo = settings.reply_to || await ownerEmail(db, env)
