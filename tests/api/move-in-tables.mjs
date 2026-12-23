@@ -104,4 +104,7 @@ export async function moveInTables(t) {
   await h.command('books-agent.run', {})
   assert.equal((await h.db.prepare("SELECT count(*) AS n FROM pt_questions WHERE kind = 'missing-receipt'").first()).n, 0)
   assert.equal((await h.view('dashboard')).work.missingByMonth.filter(m => m.month <= last.slice(0, 7)).length, 0)
+  // Nor does the bill hold up the close of the month it is dated in, or show as undocumented to the helper.
+  assert.deepEqual((await h.view('close/' + last.slice(0, 7))).checks.find(c => c.key === 'evidence').items, [])
+  assert.deepEqual((await read('investigation.inspect', { period: last.slice(0, 7), asOf: last })).bills.map(b => b.documented), [true])
 }

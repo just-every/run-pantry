@@ -36,7 +36,7 @@ export const investigationTools = [
       FROM pt_invoices WHERE status='issued' AND issue_date BETWEEN ? AND ? AND early_reversal_id IS NULL
       ORDER BY issue_date,number`, start, end < b.asOf ? end : b.asOf) : []
     const bills = granted.includes('bills:record') ? await all(db, `SELECT b.id,b.bill_date,b.due_date,b.total_cents,
-      (b.evidence_waived IS NOT NULL OR EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind='bill' AND d.linked_id=b.id)) AS documented
+      (b.opening = 1 OR b.evidence_waived IS NOT NULL OR EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind='bill' AND d.linked_id=b.id)) AS documented
       FROM pt_bills b WHERE b.status='posted' AND b.bill_date BETWEEN ? AND ? ORDER BY b.bill_date,b.id`, start, end < b.asOf ? end : b.asOf) : []
     for (const row of sales) {
       row.sent = row.sent === 1

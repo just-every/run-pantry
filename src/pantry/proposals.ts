@@ -246,7 +246,7 @@ export async function agentContext(c: Context, period?: string) {
     bankAccounts: await all(c.db, 'SELECT id, name, account_id, institution, number_last4 FROM pt_bank_accounts'),
     unmatchedStatementLines: unmatched, unmatchedBankPostings: openPostings,
     documents,
-    billsMissingEvidence: await all(c.db, "SELECT b.id, b.reference, b.bill_date, b.total_cents, b.revision FROM pt_bills b WHERE b.status = 'posted' AND b.evidence_waived IS NULL AND NOT EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind = 'bill' AND d.linked_id = b.id)"),
+    billsMissingEvidence: await all(c.db, "SELECT b.id, b.reference, b.bill_date, b.total_cents, b.revision FROM pt_bills b WHERE b.status = 'posted' AND b.opening = 0 AND b.evidence_waived IS NULL AND NOT EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind = 'bill' AND d.linked_id = b.id)"),
     close: period ? await closeState(c.db, period) : null,
     proposals: await proposalsView(c.db, c.actor.id),
   }
