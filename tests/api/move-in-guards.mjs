@@ -64,6 +64,9 @@ export async function moveInExports(t) {
     trialBalance: qbo.files.trialBalance.replace(/^(.*A\/R\).*?,)"?[\d,.]+"?/m, '$1"6,250.75"').replace(/^(.*Equity,,)"?([\d,.]+)"?/m, (_, a, n) => `${a}"${(Number(n.replace(/,/g, '')) + 0.75).toFixed(2)}"`) } }
   const grouped = await read('move_in.preview', nested)
   assert.deepEqual([grouped.ready, grouped.counts?.openInvoices.accepted], [true, 4], JSON.stringify(grouped.problem ?? [grouped.checks, grouped.refused]))
+  // The contact list can give the full name, "Customer:Sub-customer", where the report's heading has only the last part.
+  const full = await read('move_in.preview', { ...nested, files: { ...nested.files, customers: nested.files.customers.replace('\nCedar Studio West,', `\n${parent}:Cedar Studio West,`) } })
+  assert.deepEqual([full.ready, full.counts?.openInvoices.accepted], [true, 4], JSON.stringify(full.problem ?? [full.checks, full.refused]))
 
   // Both products say what they still have to report, and what no export carries.
   const files = { ...other.files, contacts: other.files.contacts.trimEnd() + '\nQuiet Customer,QUI1,quiet@example.test\n' }
