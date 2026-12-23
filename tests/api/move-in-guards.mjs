@@ -62,8 +62,11 @@ export async function moveInExports(t) {
   // Open items as of another day can add up and still be the wrong ones.
   for (const [file, label] of [['openInvoices', 'Open Invoices'], ['unpaidBills', 'Unpaid Bills']]) {
     const late = await read('move_in.preview', { ...qbo, files: { ...qbo.files, [file]: qbo.files[file].replace('August 31, 2026', 'September 5, 2026') } })
-    assert.deepEqual([late.ready, late.problem], [false, `${label} was run as of 2026-09-05; run it as of the cutover date 2026-08-31`])
+    assert.deepEqual([late.ready, late.problem, late.refused.map(r => r.reason)], [false, undefined, [`${label} was run as of 2026-09-05; run it as of the cutover date 2026-08-31`]])
   }
+  // One preview names every report to export again, not only the first.
+  const several = await read('move_in.preview', { ...qbo, files: { ...qbo.files, openInvoices: qbo.files.openInvoices.replace('August 31, 2026', 'September 5, 2026'), accounts: qbo.files.accounts.replace(/^.*Business Card.*\n/m, '') } })
+  assert.deepEqual([several.ready, several.refused.map(r => r.file).sort()], [false, ['Open Invoices.csv', 'Trial Balance.csv']], JSON.stringify(several.refused))
 
   // Rows after a sub-customer's total belong to the customer above it again.
   const [parent] = qbo.files.openInvoices.match(/(?<=^Total for ).*?(?=,|$)/m)
