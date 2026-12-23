@@ -2343,8 +2343,8 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | # | Section | Claim | Clauses |
 | --- | --- | --- | --- |
-| 1 | Hero | "pulls in your bank and cards" | BANK-001, BANK-003, CONNECT-001, PAN-07 |
-| 2 | Hero | "catches every receipt" | PAN-17, CAPTURE-001, CAPTURE-002, CAPTURE-003 |
+| 1 | Hero | "pulls in your bank and cards through accounts of your own" | BANK-001, BANK-003, CONNECT-001, PAN-07 |
+| 2 | Hero | "files receipts" | PAN-17, CAPTURE-001, CAPTURE-002, CAPTURE-003 |
 | 3 | Hero | "gets invoices paid" | INVOICE-002, INVOICE-004, PAY-001, PAY-003 |
 | 4 | Hero | "closes the month with your accountant" | PAN-13, CLOSE-003 |
 | 5 | Hero | "100% free, open source" | OWN-001 |
@@ -2360,35 +2360,35 @@ The tool column names the target catalogue. The Today column identifies availabl
 | 15 | A month in the books | "Oct 27 · Agent closes 3 loose ends" | PAN-18, AGENT-002, NOTIFY-001 |
 | 16 | A month in the books | "Oct 31 · Books up to date", "Nov 2 · Locked by Jordan Kim, CPA" | PAN-13 |
 | 17 | Bring your books with you | "Import from QuickBooks Online or Xero" | PAN-16, MIGRATE-001, MIGRATE-002 |
-| 18 | Bring your books with you | "Balances, open items … tie out before you switch" (trial balance matched to the cent, signed off by the accountant) | PAN-16 |
-| 19 | Bring your books with you | "… and attachments tie out" | PAN-16, MIGRATE-001, MIGRATE-005 |
+| 18 | Bring your books with you | "Balances and open items tie out before you switch" (trial balance matched to the cent, signed off by the accountant) | PAN-16 |
+| 19 | Bring your books with you | "Free on your own computer. Put it online with your own Cloudflare account." | OWN-001 |
 | 20 | Bring your books with you | Terminal: `git clone …run-pantry.git pantry`, `cd pantry`, `rer install`, `rer setup`, `rer dev` | OWN-001 |
-| 21 | Every transaction, already in. | "Chase, Amex, Stripe and Gusto land in one ledger" | BANK-001, PAN-19, PAN-20, RULE-001 |
+| 21 | Every transaction, already in. | "Chase, Amex, Stripe and Gusto land in one ledger, through accounts and keys of your own" | BANK-001, PAN-19, PAN-20, RULE-001 |
 | 22 | Every transaction, already in. | "Rules code the routine" | RULE-002 |
 | 23 | Every transaction, already in. | "Payouts and payroll split into real entries" | PAN-19, PAN-20, PROC-001, PAYROLL-001 |
 | 24 | Every transaction, already in. | Ledger with "Needs review 2", "Matched to invoice", "Receipt attached" | RULE-001, PAY-003, PAN-17 |
 | 25 | Every transaction, already in. | "Deposit? · For Jordan" | AGENT-002 |
 | 26 | Snap it or forward it. | Snap a photo or forward the email | PAN-17, CAPTURE-001, CAPTURE-002 |
-| 27 | Snap it or forward it. | "reads the vendor, date and total, finds the card charge" | PAN-17, CAPTURE-003, CAPTURE-004 |
-| 28 | Snap it or forward it. | "files each receipt once" ("Emailed copy skipped · already attached") | CAPTURE-005 |
+| 27 | Snap it or forward it. | "With your own AI key, Pantry reads the vendor, date and total and finds the card charge" | PAN-17, CAPTURE-003, CAPTURE-004 |
+| 28 | Snap it or forward it. | "files the receipt when you accept it, or by a rule you set" ("Emailed copy skipped · already attached") | CAPTURE-005 |
 | 29 | Sent. Reminded. Paid. Matched. | "Email the invoice with a card … link" | INVOICE-002, PAY-001 |
 | 30 | Sent. Reminded. Paid. Matched. | "Reminders go out on schedule" | INVOICE-004 |
-| 31 | Sent. Reminded. Paid. Matched. | "the payment matches itself" (emailed, viewed, reminded, paid by ACH bank transfer, matched) | INVOICE-002, INVOICE-003, PAY-003, PAY-004 |
+| 31 | Sent. Reminded. Paid. Matched. | "the payment matches itself" (emailed, viewed, reminded, paid by bank transfer naming the invoice, matched) | INVOICE-002, INVOICE-003, PAY-003, PAY-004 |
 | 32 | Sent. Reminded. Paid. Matched. | Recurring INV-0240; Receivables aging | INVOICE-005, REPORT-004 |
 | 33 | Sent. Reminded. Paid. Matched. | "… or ACH link" | PAY-001 |
 | 34 | When a feed breaks, you see it. | Connection status, last successful sync, the plain-words sign-in error and Re-link | BANK-004 |
 | 35 | When a feed breaks, you see it. | "Next sync" | BANK-004 |
-| 36 | When a feed breaks, you see it. | "Pantry flagged the gap that morning"; "October close · 1 exception" | BANK-004, NOTIFY-001 |
+| 36 | When a feed breaks, you see it. | "Pantry flagged the gap that morning"; "October close waits on Amex ••1009" | BANK-004, NOTIFY-001 |
 | 37 | When a feed breaks, you see it. | "backfilled every missed day once Maya re-linked"; "no duplicates" | BANK-002, BANK-003, BANK-004 |
-| 38 | Loose ends, chased down. | "follows each mismatch across your bank … and inbox until the ledger and the evidence agree" | PAN-18, AGENT-002, CAPTURE-008 |
-| 39 | Loose ends, chased down. | "… across your … payroll" ("Payroll off by $50.00") | PAYROLL-001, AGENT-004 |
-| 40 | Loose ends, chased down. | "Asked Maya by text" | AGENT-002, NOTIFY-001 |
-| 41 | Loose ends, chased down. | "Each fix shows what it changed in the report" | PAN-18, AGENT-003 |
-| 42 | Closed with your accountant. | "Everything reconciles before Jordan opens it" | PAN-09, PAN-13, PAN-17, PROC-003, PAYROLL-002 |
+| 38 | Loose ends, chased down. | "checks your bank lines, receipts and balances, and asks about what doesn’t add up" | PAN-18, AGENT-002 |
+| 39 | Loose ends, chased down. | "Same charge twice · Ace Hardware $41.67" | AGENT-002, AGENT-004 |
+| 40 | Loose ends, chased down. | "Asked Maya by email" | AGENT-002, NOTIFY-001 |
+| 41 | Loose ends, chased down. | "Each answer shows what it changes" | PAN-18, AGENT-003 |
+| 42 | Closed with your accountant. | "Put Pantry online and Jordan signs in too. Everything reconciles first." | PAN-09, PAN-13, PAN-17, PROC-003, PAYROLL-002 |
 | 43 | Closed with your accountant. | "One judgment call, one answer, and October is locked." | PAN-18, PAN-13, CLOSE-003 |
 | 44 | Closed with your accountant. | The accountant answers the deposit question in the close | AGENT-002, AGENT-005 |
-| 45 | Click any number. | "P&L, balance sheet … on cash or accrual" | REPORT-002 |
-| 46 | Click any number. | "… and cash flow" | REPORT-003 |
+| 45 | Click any number. | "P&L and balance sheet on cash or accrual" | REPORT-002 |
+| 46 | Click any number. | "… plus cash flow" | REPORT-003 |
 | 47 | Click any number. | "Every figure opens to the bills, receipts and vendors behind it" | REPORT-005 |
 | 48 | Click any number. | Aging tab | REPORT-004 |
 | 49 | Click any number. | 1099-NEC · 2026, "W-9 on file", "under $2,000" | TAXFORM-001, TAXFORM-002, TAXFORM-003 |

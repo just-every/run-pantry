@@ -20,7 +20,7 @@ function Row({ r }: { r: LedgerRow }) {
 
 export function Ledger() {
   return <HeadSection id="feeds" className="ledger-sec" eyebrow="Oct 1–19 · Bank and card feeds" title="Every transaction, already in."
-    body="Chase, Amex, Stripe and Gusto land in one ledger. Rules code the routine. Payouts and payroll split into real entries."
+    body="Chase, Amex, Stripe and Gusto land in one ledger, through accounts and keys of your own. Rules code the routine. Payouts and payroll split into real entries."
     label={`Ledger, October 2026, all accounts, 2 need review: ${LEDGER.map(r => `${r.date}, ${r.account}, ${r.payee}, ${r.amount}, coded as ${r.coded}, ${r.how}${r.split ? ` (${r.split.map(([w, a]) => `${w} ${a}`).join(', ')})` : ''}`).join('; ')}.`}>
     <div className="card ledger">
       <div className="lg-head">

@@ -14,7 +14,7 @@ function CloseCard() {
 
 export function Close() {
   return <SideSection id="close" artFirst className="close-sec" eyebrow="Nov 2 · Month-end close" title={<>Closed with<br />your accountant.</>}
-    body="Everything reconciles before Jordan opens it. One judgment call, one answer, and October is locked."
+    body="Put Pantry online and Jordan signs in too. Everything reconciles first. One judgment call, one answer, and October is locked."
     label={`October 2026 close: ${CLOSE.map(([w, v]) => `${w} ${v}`).join('; ')}. ${ACCOUNTANT} answered: Prepaid. Expense it in November. Moved to Prepaid expenses. ${LOCKED}.`}>
     <CloseCard />
   </SideSection>

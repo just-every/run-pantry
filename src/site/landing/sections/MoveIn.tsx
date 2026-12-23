@@ -36,8 +36,8 @@ function Terminal() {
 
 export function MoveIn() {
   return <SideSection id="move-in" artFirst className="move-in" eyebrow="Sep 30 · Moving in" title={<>Bring your books<br />with you.</>}
-    body="Import from QuickBooks Online or Xero. Balances, open items and attachments tie out before you switch."
-    extra={<Terminal />}
+    body="Import from QuickBooks Online or Xero. Balances and open items tie out before you switch."
+    extra={<><p className="run-free">Free on your own computer. Put it online with your own Cloudflare account.</p><Terminal /></>}
     label={`Trial balance check, Sep 30, 2026: QuickBooks Online ${TRIAL_BALANCE} and Pantry ${TRIAL_BALANCE}, matched to the cent. ${TIE_OUT.map(([what, qbo, pantry]) => `${what}: ${qbo} in QuickBooks, ${pantry} in Pantry`).join('; ')}. Signed off by ${ACCOUNTANT} on Sep 30.`}>
     <TrialBalance />
   </SideSection>

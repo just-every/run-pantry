@@ -7,7 +7,7 @@ const Pointer = () => <svg className="pl-pointer" viewBox="0 0 20 26"><path d="M
 
 export function Reports() {
   return <HeadSection id="reports" className="reports" eyebrow="Nov 3 · Reports" title="Click any number."
-    body="P&L, balance sheet and cash flow, on cash or accrual. Every figure opens to the bills, receipts and vendors behind it."
+    body="P&L and balance sheet on cash or accrual, plus cash flow. Every figure opens to the bills, receipts and vendors behind it."
     label={`Profit and loss, October 2026, accrual basis: ${PL.map(([w, a]) => `${w} ${a}`).join(', ')}, net income ${NET_INCOME}. Cost of goods sold opens to 14 entries: ${COGS.map(([d, w, a]) => `${d} ${w} ${a}`).join('; ')}; ${COGS_MORE.join(' ')}; total ${COGS_TOTAL}. 1099-NEC 2026: ${CONTRACTORS.map(([, n, a, s]) => `${n} ${a}, ${s}`).join('; ')}.`}>
     <div className="rp-grid">
       <div className="card pl">

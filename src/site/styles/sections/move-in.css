@@ -20,7 +20,8 @@
 .tb-sign { margin-top: 8px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 16px; color: #39405a; }
 .tb-sign span { color: #6b7290; }
 
-.terminal { width: 100%; max-width: 620px; margin-top: 40px; border-radius: 16px; background: linear-gradient(180deg, #19244a, #121a37); box-shadow: 0 30px 60px -28px rgba(16, 26, 51, .55), inset 0 1px 0 rgba(255, 255, 255, .06); color: #e8eaf5; }
+.run-free { max-width: 620px; margin-top: 30px; color: #1f2740; font-size: 19px; font-weight: 600; line-height: 1.45; text-wrap: pretty; }
+.terminal { width: 100%; max-width: 620px; margin-top: 24px; border-radius: 16px; background: linear-gradient(180deg, #19244a, #121a37); box-shadow: 0 30px 60px -28px rgba(16, 26, 51, .55), inset 0 1px 0 rgba(255, 255, 255, .06); color: #e8eaf5; }
 .terminal-bar { display: flex; gap: 9px; padding: 20px 24px 6px; }
 .terminal-bar span { width: 13px; height: 13px; border-radius: 50%; background: #ff5f57; }
 .terminal-bar span:nth-child(2) { background: #febc2e; } .terminal-bar span:nth-child(3) { background: #28c840; }
@@ -49,7 +50,8 @@
   .tb-table td { padding: 11px 0; }
   .tb-table th:not(:first-child), .tb-table td:not(:first-child) { width: 27%; }
   .tb-sign { padding-top: 14px; font-size: 14px; }
-  .terminal { margin-top: 28px; border-radius: 14px; }
+  .run-free { margin-top: 20px; font-size: 16.5px; }
+  .terminal { margin-top: 18px; border-radius: 14px; }
   .terminal-bar { padding: 14px 16px 2px; }
   .terminal pre { padding: 10px 16px 18px; font-size: 13px; line-height: 1.9; }
   .terminal-line { padding-left: 17px; text-indent: -17px; }

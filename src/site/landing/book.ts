@@ -34,7 +34,6 @@ export const TIE_OUT: [string, string, string][] = [
   ['Open invoices', '14', '14'],
   ['Open bills', '9', '9'],
   ['Bank and card balances', '2', '2'],
-  ['Attachments', '1,206', '1,206'],
 ]
 // The one start line every Run Edit Run page shows, then the alternative for people who already have Node, as a comment.
 export const SETUP = ['curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-pantry', '# Already have Node 22 or later? npx -y @runeditrun/rer dev just-every/run-pantry']
@@ -65,8 +64,7 @@ export const ACTIVITY: [string, string, boolean][] = [
   ['Emailed with card and ACH pay link', 'Oct 4, 9:12 AM', false],
   ['Viewed by Brightline Dental', 'Oct 5, 8:47 AM', false],
   ['Reminder sent', 'Oct 15, 9:00 AM', false],
-  ['Paid by ACH bank transfer', 'Oct 19, 6:02 AM', true],
-  [`Matched to ${CHASE} deposit`, 'Oct 19, 6:15 AM', true],
+  [`Paid by bank transfer naming INV\u20110231, matched to ${CHASE}`, 'Oct 19, 6:15 AM', true],
 ]
 export const AGING: [string, string, number][] = [['Current', '$1,550', 1550], ['1–30', '$1,200', 1200], ['31–60', '$0', 0], ['61+', '$0', 0]]
 
@@ -74,8 +72,6 @@ export const AGING: [string, string, number][] = [['Current', '$1,550', 1550], [
 export type Feed = { name: string; ok: boolean; last: string; next: string }
 export const FEEDS: Feed[] = [
   { name: CHASE, ok: true, last: 'Oct 22, 6:00 AM', next: 'Oct 22, 12:00 PM' },
-  { name: 'Stripe', ok: true, last: 'Oct 22, 6:00 AM', next: 'Oct 22, 12:00 PM' },
-  { name: 'Gusto', ok: true, last: 'Oct 22, 5:45 AM', next: 'Oct 22, 11:45 AM' },
   { name: AMEX, ok: false, last: 'Oct 19, 11:58 PM', next: 'After you sign in' },
 ]
 export const BACKFILL: [string, string, string, string, string][] = [
@@ -90,11 +86,11 @@ const SHERWIN = 'Sherwin\u2011Williams'
 export type Case = { icon: 'bank' | 'doc' | 'clip'; tone: 'green' | 'apricot' | 'lavender'; title: string; when: string; outcome: string; steps: string[]; result?: string }
 export const CASES: Case[] = [
   { icon: 'bank', tone: 'green', title: '$2,000 transfer, no memo', when: 'Oct 9', outcome: 'Recoded · owner draw',
-    steps: [`${CHASE} → ••2290, Maya’s personal savings`, 'Asked Maya by text · Oct 9, 4:10 PM', 'Reply: owner draw · Oct 27'], result: 'Net income Oct: $9,040\u00a0→\u00a0$11,040' },
-  { icon: 'doc', tone: 'apricot', title: 'Payroll off by $50.00', when: 'Oct 15', outcome: 'Split',
-    steps: ['Gusto journal $2,840.00 · Chase debit $2,890.00', 'Found in Gusto: D. Park mileage\u00a0$50.00'], result: 'Split: Wages $2,840.00 · Vehicle $50.00' },
+    steps: [`${CHASE} → ••2290, Maya’s personal savings`, 'Asked Maya by email · Oct 9, 4:10 PM', 'Reply: owner draw · Oct 27'], result: 'Net income Oct: does not change' },
+  { icon: 'doc', tone: 'apricot', title: 'Same charge twice · Ace Hardware\u00a0$41.67', when: '', outcome: 'Answered',
+    steps: ['Two card charges, Oct 22 and 24', 'Asked Maya by email', 'Reply: charged twice, refund due'] },
   { icon: 'clip', tone: 'lavender', title: `Receipt missing · ${SHERWIN}\u00a0$228.40`, when: '', outcome: 'Attached',
-    steps: ['Not in inbox or uploads', 'Asked Maya by text · Oct 26', 'Photo received Oct 27, 11:02 AM, total matches'] },
+    steps: ['No receipt attached to the charge', 'Asked Maya by email · Oct 26', 'Photo attached Oct 27, 11:02 AM'] },
 ]
 export const FOR_JORDAN = 'For Jordan: $1,850 Ridgeline Lumber deposit for a November job. Prepaid or October cost?'
 
@@ -103,13 +99,13 @@ export const CLOSE: [string, string][] = [
   [`${CHASE} reconciled`, '$6,320.24'],
   [`${AMEX} reconciled`, '$4,187.33'],
   ['Stripe clearing', '$0.00'],
-  ['Gusto payroll tied out', '2 runs'],
-  ['Receipts attached', '212 of 212'],
+  ['Bank feeds synced through month end', 'Oct 31'],
+  ['Receipts', 'every entry has one'],
 ]
 export const LOCKED = 'October locked · Nov 2, 10:15 AM'
 
 // ---------- Reports (Nov 3) ----------
-export const PL: [string, string][] = [['Revenue', '$24,893.00'], ['Cost of goods sold', '($6,210.00)'], ['Operating expenses', '($7,012.00)'], ['Other', '($631.00)']]
+export const PL: [string, string][] = [['Income', '$24,893.00'], ['Cost of goods sold', '$6,210.00'], ['Other expense accounts', '$7,643.00']]
 export const NET_INCOME = '$11,040.00'
 export const COGS: [string, string, string][] = [
   ['Oct 21', 'Lowe’s · receipt', '$486.20'],

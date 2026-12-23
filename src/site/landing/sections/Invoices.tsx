@@ -7,7 +7,7 @@ const tallest = Math.max(...AGING.map(([, , n]) => n))
 
 export function Invoices() {
   return <HeadSection id="invoices" className="invoices" eyebrow="Oct 4–19 · Invoices" title="Sent. Reminded. Paid. Matched."
-    body="Email the invoice with a card or ACH link. Reminders go out on schedule, and the payment matches itself."
+    body="Email the invoice with a card or ACH link, through your own mail provider and Stripe account. Reminders go out on schedule, and the payment matches itself."
     label={`Invoice ${INVOICE.number} to ${INVOICE.customer}, ${INVOICE.due.toLowerCase()}, ${INVOICE.paid.toLowerCase()}: ${INVOICE.lines.map(([w, a]) => `${w} ${a}`).join(', ')}, total ${INVOICE.total}, paid by ACH. Activity: ${ACTIVITY.map(([w, t]) => `${w}, ${t}`).join('; ')}. Recurring INV-0240, Brightline Dental, $450 a month, next Nov 1. Receivables aging: ${AGING.map(([b, a]) => `${b} ${a}`).join(', ')}.`}>
     <div className="inv-grid">
       <div className="card inv">

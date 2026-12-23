@@ -1,7 +1,7 @@
 import { CASES, FOR_JORDAN } from '../book'
 import { Check, Dots, Icon, SideSection } from '../parts'
 
-/** Oct 9–27: the books agent's work log. Each mismatch it chased ends in an outcome, and the one judgment call
+/** Oct 9–27: the books agent's work log. Each question it asked ends in an outcome, and the one judgment call
  * waits for the accountant. */
 function WorkLog() {
   return <div className="card worklog">
@@ -20,7 +20,7 @@ function WorkLog() {
 
 export function Agent() {
   return <SideSection id="books-agent" className="agent-sec" eyebrow="Oct 27 · The books agent" title={<>Loose ends,<br />chased down.</>}
-    body="The agent follows each mismatch across your bank, payroll and inbox until the ledger and the evidence agree. Each fix shows what it changed in the report."
+    body="The agent checks your bank lines, receipts and balances, and asks about what doesn’t add up. Each answer shows what it changes."
     extra={<p className="agent-tally">3 resolved · 1 left for Jordan</p>}
     label={`Agent work log, October: ${CASES.map(c => `${c.title}${c.when ? `, ${c.when}` : ''}: ${c.steps.join('; ')}${c.result ? `; ${c.result}` : ''}; outcome ${c.outcome}`).join('. ')}. ${FOR_JORDAN}`}>
     <WorkLog />
