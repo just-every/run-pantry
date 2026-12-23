@@ -63,7 +63,7 @@ export function MoveIn() {
     {status.data && cut && <Card title={`Cutover from ${moveInName(cut.source)}`} actions={accepted ? <Chip tone="good">Signed off</Chip> : <Chip tone="warn">Waiting for sign-off</Chip>}>
       <p>{cut.summary}.</p>
       {accepted ? <p>Signed off by {who(accepted.accepted_by)} on {day(accepted.accepted_at)}. Corrections now go through reversing or adjusting entries; the import can no longer be undone.</p> : <>
-        <p>The opening entry is a draft. Signing off checks again that open invoices equal receivables, unpaid bills equal payables and each bank balance equals its statement, then posts it.</p>
+        <p>The opening entry is a draft. Signing off checks again that open invoices equal receivables, unpaid bills equal payables and each bank balance equals its statement, then posts it. From then on the import cannot be undone, only corrected with new entries. The owner can sign once the accountant agrees with the trial balance.</p>
         <div className="row-actions">
           {shared.state.actor.can.post ? <Action tone="primary" run={async () => { await command('move-in.accept', { id: staged.id, revision: staged.revision }); await refresh() }}>Accountant sign-off</Action> : <span className="hint">Sign-off needs the posting grant.</span>}
           {job && shared.state.actor.can.post && <Action tone="danger" run={async () => { await advance('move-in.undo', { id: job.id, state: 'undoing' }); setPreview(null) }}>Undo import</Action>}
