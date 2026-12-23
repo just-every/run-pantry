@@ -60,9 +60,10 @@ test('Bank and card feeds: connect once, choose accounts, and transactions arriv
   assert.deepEqual([after.added, after.fromFeed], [0, 1])
 
   // A signed webhook says updates are available: the pending ride posts, a fee is removed, a name changes.
-  for (const bad of [{ jwt: '' }, { ...(await plaid.webhook({ webhook_type: 'TRANSACTIONS', webhook_code: 'SYNC_UPDATES_AVAILABLE' }, { tamper: true })) }]) {
+  const signed = options => plaid.webhook({ webhook_type: 'TRANSACTIONS', webhook_code: 'SYNC_UPDATES_AVAILABLE' }, options)
+  for (const [bad, status] of [[{ jwt: '' }, 401], [{ jwt: 'not.a.token' }, 401], [await signed({ tamper: true }), 401], [await signed({ key: 'unknown' }), 401], [await signed({ key: 'offline' }), 500]]) {
     const r = await h.send('/api/pantry/feeds/plaid/webhook', bad.body ? JSON.parse(bad.body) : {}, { headers: { 'plaid-verification': bad.jwt } })
-    assert.equal(r.status, 401)
+    assert.equal(r.status, status)
   }
   plaid.state.updatesArrived = true
   const hook = await plaid.webhook({ webhook_type: 'TRANSACTIONS', webhook_code: 'SYNC_UPDATES_AVAILABLE', initial_update_complete: true, historical_update_complete: true })
