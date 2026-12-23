@@ -164,8 +164,11 @@ payment's date. The waiting account ends at zero.
 Wrong rate on a bill: reverse its payment, then the bill, with
 \`pantry.payable.reverse\`, and record the bill again with a suffix. Wrong rate
 on a sale: credit all of it, then issue it again. In a locked month nothing
-changes. Pantry does not send an invoice in another currency to the customer
-or remind them about it, and a bank account is always in the book currency.
+changes. \`pantry.invoice.send\` emails the customer an invoice in the currency of
+the sale. Pantry sends no reminder for it, so the company chases it itself. An
+opening invoice or a billing tool's own is refused as \`foreign_invoice\`: its
+customer has that product's document. A bank account is always in the book
+currency.
 An exchange gain or loss is no payment: no statement shows it, and nothing has
 to be matched or booked for it.
 
