@@ -47,7 +47,7 @@ Pantry on your own computer sends no email. Once it is [online](/docs/hosting) w
 
 ## Recurring invoices
 
-Under **Recurring**, choose **New recurring invoice**: the customer, how often (weekly, every two weeks, monthly, every three months or yearly), the first date, an optional last date and the lines. The next date is shown on the list.
+Under **Recurring**, choose **New recurring invoice**: the customer, how often (weekly, every two weeks, monthly, every three months or yearly), the first date, an optional last date and the lines. The next date is shown on the list. Amounts are in your book currency. For a customer you bill in another one, ask your agent to issue each invoice on its date.
 
 Each invoice is either **created as a draft**, which is approved like any invoice, or **issued and emailed automatically**. Automatic sending starts only after someone other than the preparer, holding the post grant, approves the recurring invoice; any edit sends it back for approval. If a tax rate changes so an invoice no longer matches the approved amounts, that invoice waits as a draft instead. Pantry creates each occurrence once, whether it runs from its schedule or while people use the app, and lists every run with any reason it failed.
 
