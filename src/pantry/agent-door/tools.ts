@@ -11,7 +11,7 @@ import { CurrencyRefusal } from '../currency/foreign'
 import { COUNT_LATER } from '../journal-tax'
 import { requireEntity } from '../settings'
 import { bookkeeper, rehearse, requireDelegation } from './authority'
-import { ownerSummary, type OwnerWords } from './owner-words'
+import { ownerSummary, readSummary, type OwnerWords } from './owner-words'
 import { askFor, missingGrants, namingGrants, reads, type Grant, type Kind } from './read-grants'
 
 export const id = { type: 'string', minLength: 1, maxLength: 200 }
@@ -134,10 +134,12 @@ const base = ({ name, scope, clause, title, description, input }: Definition) =>
   outputSchema: { type: 'object' }, untrusted: true,
 })
 
-export function readTool(def: Definition, read: (b: Data, ctx: ToolContext) => Promise<{ result: Data; count: number }>) {
+/** `asked` is what an owner reads where their policy holds this read. Without it they read the arguments as the agent sent them. */
+export function readTool({ asked, ...def }: Definition & { asked?(b: Data, db: D1Database): Promise<OwnerWords> }, read: (b: Data, ctx: ToolContext) => Promise<{ result: Data; count: number }>) {
   const reader = preparedRead((b: Data, ctx: ToolContext) => checked(() => read(b, ctx)))
   return defineTool({
     ...base(def), readOnly: true, classes: ['standard'],
+    ...(asked ? { summary: async (b: Data, ctx: ToolContext) => readSummary(await asked(b, ctx.db)) } : {}),
     async classify(b, ctx) {
       const { count } = await reader.prepare(b, ctx)
       return [{ class: 'standard', facts: { measure: count } }]

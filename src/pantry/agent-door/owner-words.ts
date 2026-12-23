@@ -56,6 +56,9 @@ export function ownerSummary(words: OwnerWords, value: number | undefined, curre
   }
 }
 
+/** A read changes nothing, so it needs no digest of what it would change. */
+export const readSummary = ({ description, party }: OwnerWords): ApprovalSummary => ({ ...(party ? { target: { name: party } } : {}), items: folded(description) })
+
 /** A name for each ID. An ID with no record keeps standing for itself; the books refuse it right after. */
 async function names(db: D1Database, sql: string, ids: unknown[]) {
   const found = new Map((await all(db, sql, JSON.stringify([...new Set(ids.filter(Boolean))]))).map(r => [r.id as string, r.name as string]))

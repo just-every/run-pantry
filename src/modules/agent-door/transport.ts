@@ -89,7 +89,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
     if (answer.status === 403) return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields }, 403, challenge(rt, answer.scope))
     if (['resource_unavailable', 'tool_not_found'].includes(answer.result.code ?? '')) return rpcError(rpc.id, -32602, words!, 200)
     const resourceMeta = { 'com.runeditrun/decision': agentDecision(answer.result) }
-    if (answer.result.outcome === 'pending') return rpcError(rpc.id, -32000, { ...words!, approval: answer.result.approval, requestState: answer.result.requestState, _meta: resourceMeta }, 200)
+    if (answer.result.outcome === 'pending') return rpcError(rpc.id, -32000, { ...words!, approval: answer.result.approval, ...(answer.result.business_request ? { business_request: answer.result.business_request } : {}), requestState: answer.result.requestState, _meta: resourceMeta }, 200)
     if (answer.result.outcome !== 'done') return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields, _meta: resourceMeta }, answer.status ?? 200)
     return rpcResult(rpc, { ...cache, ...answer.result.result as object, _meta: { ...resourceMeta, ...(answer.result.review ? { 'com.runeditrun/review': answer.result.review } : {}) } })
   }

@@ -66,6 +66,6 @@ export function describeRequest(rt: Runtime, saved: SavedApproval) {
   const text = fit([texts.join('\n\n')], 30_000, 32_000)[0], lines = fit(facts, 1000, 12_000)
   const to = fit(recipients ?? (target?.email ? [target.email] : []), 320, 8_000), subject = fit([withoutIds(target?.name ?? '')], 300, 1_800)[0]
   const allows = saved.standing && kindWords(rt, saved.standing.surface)
-  return { title: cut(actionName(rt, saved.tool), 120, 720), ...(subject ? { subject } : {}), ...(to.length ? { to } : {}), ...(text ? { text } : {}),
+  return { title: cut(actionName(rt, saved.tool, 'uri' in summary ? summary.uri : undefined), 120, 720), ...(subject ? { subject } : {}), ...(to.length ? { to } : {}), ...(text ? { text } : {}),
     ...(lines.length ? { lines } : {}), ...(more ? { more: true } : {}), ...(allows ? { allows: kindLine(allows) } : {}) }
 }

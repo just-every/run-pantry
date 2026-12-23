@@ -1528,7 +1528,21 @@
         "modules/agent-door/types.ts",
         "modules/agent-door/waiting.ts",
         "modules/agent-door/wire.ts"
-      ]
+      ],
+      "adapted": {
+        "src/modules/agent-door/transport.ts": "8a5c7310c9b7404551e078050b19ea5224831b74",
+        "src/modules/agent-door/business-today.ts": "8a5c7310c9b7404551e078050b19ea5224831b74"
+      },
+      "acknowledged": {
+        "src/modules/agent-door/transport.ts": {
+          "sha256": "89654a63d699ef416ecff824cf67e3fa32b9575aa5aef1a2b29ca57ac3aeff61",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/business-today.ts": {
+          "sha256": "bd3fa1c4a34d2779b3c347856284a7f91357b61d1de4c7a40c5ad3a5c5a19aef",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/ai",

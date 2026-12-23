@@ -50,7 +50,7 @@ async function company(t) {
 }
 
 export async function moneyOnToday(t) {
-  const { h, tool, adopt, today, hold, answer, state, again, write, acct, bank, contact, sell, buy, paidBy } = await company(t)
+  const { h, ask, mcp, tool, adopt, today, hold, answer, state, again, write, acct, bank, contact, sell, buy, paidBy } = await company(t)
   const liffey = await contact('customer', 'Liffey Books')
   await contact('vendor', 'Paper Co')
   const lines = [{ description: 'Design', rate: '100', accountId: acct['4000'], taxCode: 'exempt' }]
@@ -127,6 +127,18 @@ export async function moneyOnToday(t) {
   await adopt(approvalPolicy(), { paused: true })
   assert.equal((await today(sent)).status, 404)
   assert.equal(await count('pt_customer_deposits'), 0)
+
+  // A read that waits says what it would show, and a yes shows it. A record's link carries the request too.
+  await adopt({ ...autonomousPolicy(), rules: [{ id: 'all', class: '*', do: 'approval', approver: ['sponsor'], wait: 'P1D' }] })
+  for (const [call, words] of [
+    [() => ask('recurring.inspect', {}), { title: 'List what repeats', lines: ['See every repeating invoice, bill and journal: for whom, how much and when next'] }],
+    [() => ask('deliveries.inspect', { invoice: sale.id }), { title: 'See what a customer was sent for an invoice', subject: 'Liffey Books', lines: [`See each message sent about invoice ${sale.number}, and its next reminder`] }],
+    [() => mcp('resources/read', { uri: 'pantry://bill/P-1' }), { title: 'Supplier bill', lines: ['Record: pantry://bill/P-1'] }],
+  ]) {
+    const held = await call(), request = held.value.error ? held.value.error.data.business_request.arguments : carried(held)
+    assert.deepEqual((await today(request)).value.ask, words)
+    assert.equal((await answer(request, 'approve')).value.approval.state, 'executed')
+  }
 }
 
 export async function firstMailOnToday(t) {
