@@ -1,7 +1,9 @@
 import type { ImportMapping, TargetEffect } from '../../modules/import-kit/src/d1/index'
 import type { Data } from '../core'
 import { mapping } from './plan'
+import { homeCurrency } from '../../money'
 import { spreadsheets } from './spreadsheet'
+import { foreignMemo } from './spreadsheet-foreign'
 import { idsFor, type Parsed } from './source'
 
 /** Stable native ids, imported identity aliases, and exact before revisions are
@@ -25,6 +27,7 @@ export function spreadsheetMapping(r: Parsed, preparedBy: string): ImportMapping
       if (effect.targetKind === 'counterparty') { v.terms_days = x.termsDays ?? 30; v.external_ref = x._external || 'Spreadsheet' }
       if (effect.targetKind === 'invoice') v.customer_id = resolve(v.customer_id)
       if (effect.targetKind === 'bill') v.vendor_id = resolve(v.vendor_id)
+      if (x.foreign) { v.foreign = x.foreign; v.memo = foreignMemo(v.memo, x.foreign, homeCurrency()) }
       if (effect.targetKind === 'bank') v.account_id = resolve(v.account_id)
       if (effect.targetKind === 'cutover') for (const line of v.lines) line.account_id = resolve(line.account_id)
     }

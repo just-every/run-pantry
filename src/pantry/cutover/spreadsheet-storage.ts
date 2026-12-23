@@ -8,6 +8,8 @@ import type { Command, Context } from '../context'
 import { spreadsheetFile } from './spreadsheet-files'
 import { columns, dataset, DATASETS, SHEET_FIELDS, spreadsheetTemplate, suggest, type SheetMappings } from './spreadsheet-schema'
 import type { SpreadsheetPackage } from './spreadsheet'
+import { foreignOpens } from './target-foreign'
+import { bookCurrency } from '../currency/foreign'
 
 export async function savedSpreadsheetMappings(db: D1Database): Promise<SheetMappings> {
   return Object.fromEntries((await all(db, 'SELECT dataset, columns_json FROM pt_spreadsheet_mappings')).map(r => [r.dataset, JSON.parse(r.columns_json)]))
@@ -25,7 +27,9 @@ export async function readSpreadsheets(c: Context, b: Data): Promise<Spreadsheet
   files.mapping = { name: 'column-mapping.json', content: canonicalJson(mappings as any) }
   const tables = { dimensionSettings:'pt_dimension_settings',dimensions:'pt_dimensions',dimensionRequired:'pt_account_dimensions',chart: 'pt_accounts', counterparty: 'pt_contacts', item: 'pt_items', invoice: 'pt_invoices', bill: 'pt_bills', bank: 'pt_bank_accounts', cutover: 'pt_cutovers', 'spreadsheet-key': 'pt_spreadsheet_keys', tax: 'pt_tax_codes', entry: 'pt_journal_entries', line: 'pt_journal_lines' }
   const native = Object.fromEntries(await Promise.all(Object.entries(tables).map(async ([kind, table]) => [kind, await all(c.db, `SELECT * FROM ${table}${kind === 'line' ? ' ORDER BY entry_id, line_no' : ''}`)])))
-  return { files, banks: Array.isArray(b.banks) ? b.banks : [], stop: Array.isArray(b.stop) ? b.stop : [], cutoverDate: date(b.cutoverDate, 'Cutover date'), spreadsheet: { sheets, mappings, keys: native['spreadsheet-key'], native } }
+  const opens = await foreignOpens(c.db)
+  for (const kind of ['invoice', 'bill']) for (const r of native[kind]) { const foreign = opens.get(`${kind}:${r.id}`); if (foreign) r.foreign = foreign }
+  return { files, banks: Array.isArray(b.banks) ? b.banks : [], stop: Array.isArray(b.stop) ? b.stop : [], cutoverDate: date(b.cutoverDate, 'Cutover date'), spreadsheet: { currency: await bookCurrency(c.db), sheets, mappings, keys: native['spreadsheet-key'], native } }
 }
 
 export const spreadsheetCommands: Record<string, Command> = {

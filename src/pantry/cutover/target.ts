@@ -5,6 +5,7 @@
 // to undo.
 import { importedInvoiceDocument } from '../invoice-import-documents'
 import type { D1Sql, D1TargetAdapter, TargetRow } from '../../modules/import-kit/src/d1/index'
+import { foreignOpen, foreignOpens, matchesForeign, removeForeign, writeForeign } from './target-foreign'
 
 const sql = (s: string, ...params: unknown[]): D1Sql => ({ sql: s, params })
 type Database = Parameters<D1TargetAdapter['read']>[0]
@@ -90,7 +91,7 @@ export function targetsFor(prefix: string): D1TargetAdapter {
       if (kind === 'vendor-credit') return readCredit(db, destination, id)
       const k = KINDS[kind]
       const r = await db.prepare(`SELECT * FROM ${k.table} WHERE id = ?`).bind(id).first<Record<string, unknown>>()
-      return r ? { destination, targetKind: kind, targetId: id, revision: String(r.revision), value: owned(r, k) as any } : undefined
+      return r ? { destination, targetKind: kind, targetId: id, revision: String(r.revision), value: { ...owned(r, k), ...await foreignOpen(db as D1Database, kind, id) } as any } : undefined
     },
     matches(row, _destination, kind, id) {
       if (kind === 'cutover') return conjunction(cutoverParts(row, id))
@@ -98,7 +99,7 @@ export function targetsFor(prefix: string): D1TargetAdapter {
       const k = KINDS[kind]
       if (!row) return sql(`NOT EXISTS (SELECT 1 FROM ${k.table} WHERE id = ?)`, id)
       const m = same(every(k), filled(row.value as any, k))
-      return sql(`EXISTS (SELECT 1 FROM ${k.table} WHERE id = ? AND revision = ? AND ${m.where})`, id, row.revision, ...m.params)
+      return conjunction([sql(`EXISTS (SELECT 1 FROM ${k.table} WHERE id = ? AND revision = ? AND ${m.where})`, id, row.revision, ...m.params), ...matchesForeign(kind, id, (row.value as any).foreign)])
     },
     matchesParts(row, destination, kind, id) {
       return kind === 'cutover' ? cutoverParts(row, id) : kind === 'vendor-credit' ? creditParts(row, id) : [this.matches(row, destination, kind, id)]
@@ -114,7 +115,7 @@ export function targetsFor(prefix: string): D1TargetAdapter {
       if (row.targetKind === 'vendor-credit') return [...writeEntry(v, row.revision),
         sql(`INSERT INTO pt_vendor_credits (id, ${CREDIT.join(', ')}) VALUES (?, ${CREDIT.map(() => '?').join(', ')}) ON CONFLICT(id) DO UPDATE SET ${CREDIT.map(c => `${c} = excluded.${c}`).join(', ')}`, row.targetId, ...CREDIT.map(c => v.credit[c] ?? null))]
       const k = KINDS[row.targetKind], columns = every(k), values = filled(v, k) as Record<string, unknown>
-      return [sql(`INSERT INTO ${k.table} (id, ${columns.join(', ')}, revision) VALUES (?, ${columns.map(() => '?').join(', ')}, ?) ON CONFLICT(id) DO UPDATE SET ${columns.map(c => `${c} = excluded.${c}`).join(', ')}, revision = excluded.revision`, row.targetId, ...columns.map(c => values[c] ?? null), row.revision), ...(row.targetKind === 'invoice' ? [...(prefix === 'sheet' ? [sql("DELETE FROM pt_invoice_documents WHERE invoice_id = ? AND basis = 'import'", row.targetId)] : []), ...importedInvoiceDocument(row.targetId)] : [])]
+      return [sql(`INSERT INTO ${k.table} (id, ${columns.join(', ')}, revision) VALUES (?, ${columns.map(() => '?').join(', ')}, ?) ON CONFLICT(id) DO UPDATE SET ${columns.map(c => `${c} = excluded.${c}`).join(', ')}, revision = excluded.revision`, row.targetId, ...columns.map(c => values[c] ?? null), row.revision), ...(k === KINDS.invoice || k === KINDS.bill ? writeForeign(row) : []), ...(row.targetKind === 'invoice' ? [...(prefix === 'sheet' ? [sql("DELETE FROM pt_invoice_documents WHERE invoice_id = ? AND basis = 'import'", row.targetId)] : []), ...importedInvoiceDocument(row.targetId)] : [])]
     },
     remove(_destination, kind, id) {
       if (kind === 'cutover') return [
@@ -127,13 +128,13 @@ export function targetsFor(prefix: string): D1TargetAdapter {
         sql("DELETE FROM pt_journal_lines WHERE entry_id = ? || '-entry'", id),
         sql("DELETE FROM pt_journal_entries WHERE id = ? || '-entry'", id),
       ]
-      return [...(kind === 'invoice' ? [sql("DELETE FROM pt_invoice_documents WHERE invoice_id = ? AND basis = 'import'", id)] : []), sql(`DELETE FROM ${KINDS[kind].table} WHERE id = ?`, id)]
+      return [...(kind === 'invoice' ? [sql("DELETE FROM pt_invoice_documents WHERE invoice_id = ? AND basis = 'import'", id)] : []), ...removeForeign(kind, id), sql(`DELETE FROM ${KINDS[kind].table} WHERE id = ?`, id)]
     },
     async list(db, destination) {
-      const rows: TargetRow[] = []
+      const rows: TargetRow[] = [], opens = await foreignOpens(db as D1Database)
       for (const [kind, k] of kinds) {
         const found = (await db.prepare(`SELECT * FROM ${k.table} WHERE ${IMPORTED}`).all<Record<string, unknown>>()).results
-        rows.push(...found.map(r => ({ destination, targetKind: kind, targetId: String(r.id), revision: String(r.revision), value: owned(r, k) as any })))
+        rows.push(...found.map(r => ({ destination, targetKind: kind, targetId: String(r.id), revision: String(r.revision), value: { ...owned(r, k), ...(opens.has(`${kind}:${r.id}`) ? { foreign: opens.get(`${kind}:${r.id}`) } : {}) } as any })))
       }
       for (const c of (await db.prepare(`SELECT id FROM pt_cutovers WHERE ${IMPORTED}`).all<{ id: string }>()).results) rows.push((await readCutover(db, destination, c.id))!)
       for (const c of (await db.prepare(`SELECT id FROM pt_vendor_credits WHERE ${IMPORTED}`).all<{ id: string }>()).results) rows.push((await readCredit(db, destination, c.id))!)
