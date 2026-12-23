@@ -180,7 +180,10 @@ test('BANK-005 / PAN-07 CSV and OFX statements import against the right bank acc
   const gap = async () => (await h.view(`reconciliation/${paper.statement.id}`)).blockers.find(b => b.kind === 'statement')?.amount
   assert.equal(await gap(), -1250)
   const counted = async () => (await h.view('home')).unmatchedLines, waiting = await counted()
+  const since = async () => { await h.command('books-agent.run', {}); return at((await h.view('questions')).open, q => q.kind === 'balance-mismatch' && q.facts.Account === 'Business card').facts['Transactions since'] }
+  assert.equal(await since(), '-$7.50')
   await leaveOut('Paper wrong way round'); assert.equal(await gap(), undefined); assert.equal(await counted(), waiting - 1)
+  assert.equal(await since(), '-$20.00', 'the question about the balance leaves the duplicate out too')
   await leaveOut('Paper'); assert.equal(await gap(), -1250)
   await h.command('statement.import', { ...base, fileName: 'bad.csv', content: 'When,What\n09/01/2026,x\n', confirmLast4: '4821' }, h.owner, 400)
 })

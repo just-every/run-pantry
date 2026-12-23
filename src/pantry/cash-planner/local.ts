@@ -23,7 +23,8 @@ async function openingBalances(db: D1Database, asOf: string) {
     const boundary = statement?.end_date ?? bank.opening_date
     const amount = statement?.closing_cents ?? bank.opening_cents
     const movement = (await one(db, `SELECT COALESCE(SUM(amount_cents),0) AS amount FROM pt_bank_lines
-      WHERE bank_account_id=? AND posted_date>? AND posted_date<=? AND removed_at IS NULL`, bank.id, boundary, asOf))!.amount
+      WHERE bank_account_id=? AND posted_date>? AND posted_date<=? AND removed_at IS NULL
+      AND NOT (excluded_at IS NOT NULL AND excluded_kind='duplicate')`, bank.id, boundary, asOf))!.amount
     balances.push({ id: bank.id, statement: statement?.id ?? null, boundary, amount, movement })
     bank.balance = amount + movement
     bank.basis = statement ? `Statement through ${boundary}, plus bank movements through ${asOf}`
