@@ -1,10 +1,11 @@
 // Supplier bills and the payments already made for them. Each tool records
 // what the company received or paid. None of them pays a supplier.
 import { authority, who } from '../access'
+import { activeSupplier } from '../active-supplier'
 import type { Command } from '../context'
 import { AGENT_DOCUMENT_BYTES, documentStatements } from '../contacts'
 import { cents, date, requireThat, type Data } from '../core'
-import { all, assertOpen, audit, changed, one, periodOpen, q, run } from '../db'
+import { assertOpen, audit, changed, one, periodOpen, q, run } from '../db'
 import { journalCommands } from '../journal'
 import { bill, billStatements, parseBill, payableCommands } from '../payables'
 import { requiresOwner } from '../receipts/draft-approval'
@@ -39,16 +40,6 @@ const attachDocument: Command = { need: 'record', async run(c, b) {
   return (await one(c.db, 'SELECT id,linked_id FROM pt_documents WHERE id=?', prepared.id))!
 } }
 
-/** The one active supplier with this ID or this name, whatever its capitals. */
-async function supplierId(db: D1Database, supplier: string) {
-  const found = await all(db, `SELECT id FROM pt_contacts WHERE kind='vendor' AND active=1 AND erased_at IS NULL
-    AND (id=? OR lower(name)=lower(?))`, supplier.trim(), supplier.trim())
-  if (found.length === 1) return found[0].id
-  throw new ToolRefusal('supplier_unavailable', found.length ? 'More than one active supplier has this name.' : 'No active supplier has this name or ID.',
-    { next: found.length ? 'Use the ID pantry.contact.record returned, or ask the owner to rename one under Sales & bills.'
-      : 'Add a new supplier with pantry.contact.record and use its ID. Without that grant, ask the owner to add it under Sales & bills.' })
-}
-
 async function postedBill(db: D1Database, billId: string) {
   const current = await bill(db, billId)
   requireThat(current.status === 'posted', 'Posted bill required', 409)
@@ -72,7 +63,7 @@ export function billTools(dispatch: Dispatch) {
       ['supplier', 'reference', 'billDate', 'lines']),
       financial: true, command: recordBill, receipt: row => row,
       async inspect(db, { supplier, ...sent }) {
-        const vendorId = await supplierId(db, supplier), held = await heldBill(db, vendorId, String(sent.reference).trim())
+        const { id: vendorId } = await activeSupplier(db, supplier), held = await heldBill(db, vendorId, String(sent.reference).trim())
         if (held) throw new ToolRefusal('bill_exists', 'This supplier reference is already in the books.', { next: held })
         const { body: b, foreign } = await inBooks(db, { ...sent, vendorId }), body: Data = { ...b, foreign }
         const p = await parseBill(db, body)

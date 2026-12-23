@@ -168,7 +168,6 @@ export async function coursePayoutMonth(t) {
   const { h, read, write, refused, acct, bank, contact, sell } = seller
   const vat = (await write('tax.code.record', { name: 'VAT 23%', country: 'IE', taxName: 'VAT', treatment: 'standard', rate: '23' })).id
   const student = await contact('customer', 'Aoife Student'), exchange = (await write('account.record', { code: '6950', name: 'Exchange differences', type: 'expense' })).id
-  await contact('vendor', 'Stripe')
   const [one, two, abroad, three, four] = [await sell(student, day(2), ['Course', '100', vat]), await sell(student, day(5), ['Course', '200', vat]), await sell(student, day(12), ['Course', '100', vat]), await sell(student, day(20), ['Workbook', '50', vat]), await sell(student, day(30), ['Course', '100', vat])]
   const five = await sell(student, '2026-08-02', ['Course', '100', vat])
   const file = report(
@@ -184,6 +183,11 @@ export async function coursePayoutMonth(t) {
   const { fees: _, ...bare } = send('po_1', '2026-07-08', '362.96')
   const partial = await write('payout.record', bare)
   assert.deepEqual([partial.state, partial.waitingAmount], ['booked-with-lines-waiting', -604])
+  // A processor nobody added yet is a supplier to add, not one to reactivate.
+  const unknown = await refused('payout.record', send('po_1', '2026-07-08', '362.96'))
+  assert.equal(unknown.code, 'supplier_unavailable')
+  assert.match(unknown.next, /Add a new supplier with pantry\.contact\.record/)
+  await contact('vendor', 'Stripe')
   const whole = await write('payout.record', send('po_1', '2026-07-08', '362.96'))
   assert.deepEqual([whole.state, whole.explained.fees], ['booked', -604])
   // A receipt taken back leaves its line waiting, and the payout books it again once.
