@@ -35,13 +35,17 @@ export async function abroad(db: D1Database, links: Link[], held: Awaited<Return
 
 /** What the books hold for this tool's records in one currency: both open balances, and the money of the period. */
 export async function currencyFigures(db: D1Database, currency: string, from: string, to: string, links: Link[], held: Awaited<ReturnType<typeof records>>) {
-  const ids = new Set(links.filter(l => held.state(l) === 'standing').map(l => l.record.id)), sum = { owed: 0 as number | null, bookOwed: 0, billed: 0, money: 0, fees: 0, gain: 0 }
+  const ids = new Set(links.filter(l => held.state(l) === 'standing').map(l => l.record.id)), sum = { owed: 0 as number | null, opening: 0, bookOwed: 0, billed: 0, money: 0, fees: 0, gain: 0 }
   for (const o of await openForeign(db, to, currency)) if (ids.has(o.target_id)) {
     const sign = o.item === 'credit' ? -1 : 1
     sum.owed = sum.owed === null || o.open.foreign === null ? null : sum.owed + sign * o.open.foreign
     sum.bookOwed += sign * o.open.home
   }
-  for (const d of await all(db, "SELECT i.id,d.home_cents FROM pt_currency_documents d JOIN pt_invoices i ON d.kind='invoice' AND i.id=d.target_id WHERE d.currency=? AND i.kind='invoice' AND i.issue_date BETWEEN ? AND ?", currency, from, to)) if (ids.has(d.id)) sum.billed += d.home_cents
+  for (const d of await all(db, "SELECT i.id,i.opening,i.issue_date,d.home_cents,d.foreign_cents FROM pt_currency_documents d JOIN pt_invoices i ON d.kind='invoice' AND i.id=d.target_id WHERE d.currency=? AND i.kind='invoice' AND i.issue_date<=?", currency, to)) if (ids.has(d.id)) {
+    // An invoice from the opening balances was owed before the tool's entries start. It is no sale of these books.
+    if (d.opening) sum.opening += d.foreign_cents
+    else if (d.issue_date >= from) sum.billed += d.home_cents
+  }
   for (const e of await settlements(db)) if (e.currency === currency && e.day >= from && e.day <= to && e.source_kind !== 'credit' && ids.has(e.refund_id ?? e.source_id)) {
     // A returned payment is already below zero. A paid credit is money out.
     sum.money += e.source_kind === 'customer-refund' ? -e.bank_cents : e.bank_cents

@@ -143,8 +143,9 @@ export async function openingInvoicePaid(t) {
   const bank = await h.command('bank-account.save', { name: 'Current account', institution: 'Synthetic Bank', accountId: acct['1000'], numberLast4: '1234', openingDate: '2026-10-01', openingBalance: '0' })
   await h.command('contact.save', { kind: 'customer', name: 'Old Mill' })
   const move = { source: 'spreadsheet', cutoverDate: '2026-10-01', files: {
-    openInvoices: { name: 'open.csv', content: 'number,party,date,due,open,original,account,taxDecision\nM-1,Old Mill,2026-09-15,2026-10-15,240.00,360.00,1200,included' },
-    trialBalance: { name: 'balance.csv', content: 'account,debit,credit\n1200,240.00,0\n4000,0,240.00' } } }
+    // Of EUR 1,200.00 billed in September EUR 1,000.00 is still open. At 0.86 the old books hold it as 860.00.
+    openInvoices: { name: 'open.csv', content: 'number,party,date,due,open,original,account,taxDecision,currency,foreignOpen,rate,rateSource\nM-1,Old Mill,2026-09-15,2026-10-15,240.00,360.00,1200,included,,,,\nM-2,Old Mill,2026-09-20,2026-10-20,860.00,1032.00,1200,included,EUR,1000.00,0.86,Month-end table of the old books' },
+    trialBalance: { name: 'balance.csv', content: 'account,debit,credit\n1200,1100.00,0\n4000,0,1100.00' } } }
   const credential = await h.command('integration.create', { name: 'Billing', scopes: ['contacts:write', 'invoices:write', 'payments:write', 'post'] })
   const call = async (path, body) => (await h.send('/api/pantry/integration/v1/sales-ledger' + path, { shape: 'sales-ledger/1', source: 'till', ...body }, { headers: { authorization: `Bearer ${credential.token}` } })).value
   const send = async entries => (await call('', { startedBy: 'agent', accounts: { income: acct['4000'], bank: bank.id }, entries })).results
@@ -166,7 +167,17 @@ export async function openingInvoicePaid(t) {
   assert.deepEqual((await send([bill, counted, ...later])).map(r => r.code ?? r.status), ['already', 'before_books', 'recorded', 'recorded'])
   assert.deepEqual((await send([bill, ...later])).map(r => r.status), ['already', 'already', 'already'])
   assert.equal((await h.send('/api/pantry/integration/v1/sales-ledger', undefined, { headers: { authorization: `Bearer ${credential.token}` } })).value.booksStart, '2026-10-02')
-  assert.deepEqual((await h.view('sales')).invoices.map(i => [i.number, i.open_cents]), [['M-1', 0]])
-  const check = await call('/check', { from: '2026-11-01', to: '2026-12-31', entries: later, figures: { customersOwe: 0, customersOweBefore: 24000 } })
+  // The opening invoice in euros is settled by euros. The bank paid in 870.00, which is 10.00 more than the books hold it at.
+  const exchange = await h.command('account.save', { code: '7950', name: 'Exchange gains and losses', type: 'income', subtype: 'other' })
+  const inEuros = async entries => (await call('', { startedBy: 'agent', accounts: { income: acct['4000'], bank: bank.id, exchange: exchange.id }, entries })).results
+  const euros = entry('b2', 'invoice', '2026-09-20', { currency: 'EUR', number: 'M-2', due: '2026-10-20', total: 120000, lines: [vat(100000, 20000)], books: { rate: '0.86', source: 'Month-end table' } })
+  const paid = entry('p2', 'payment', '2026-11-20', { currency: 'EUR', amount: 100000, reference: 'OLD MILL 2', applied: [{ invoice: 'b2', amount: 100000 }], books: { amount: 87000 } })
+  const pounds = { ...euros, id: 'b3', currency: 'GBP', books: undefined }
+  assert.deepEqual((await inEuros([pounds])).map(r => [r.code, /in EUR, and this entry is in GBP/.test(r.message)]), [['other_currency', true]])
+  assert.deepEqual((await inEuros([{ ...euros, total: 96000, lines: [vat(80000, 16000)] }])).map(r => r.code), ['number_taken'], 'less than what is still open')
+  assert.deepEqual((await inEuros([euros, paid])).map(r => r.code ?? r.status), ['already', 'recorded'])
+  assert.deepEqual((await h.view('sales')).invoices.map(i => [i.number, i.open_cents]).sort(), [['M-1', 0], ['M-2', 0]])
+  assert.equal((await h.db.prepare("SELECT SUM(l.credit_cents-l.debit_cents) AS n FROM pt_journal_lines l WHERE l.account_id=?").bind(exchange.id).first()).n, 1000)
+  const check = await call('/check', { from: '2026-11-01', to: '2026-12-31', entries: [...later, paid], figures: { customersOwe: 0, customersOweBefore: 24000, currencies: [{ currency: 'EUR', customersOwe: 0, customersOweBefore: 100000 }] } })
   assert.deepEqual([check.agrees, check.differences], [true, []], JSON.stringify(check))
 }

@@ -170,7 +170,7 @@ Never type a customer's payment into Pantry when the billing tool sends it. If t
 
 | `code` | What to do |
 | --- | --- |
-| `other_currency` | The entry is in another currency and brings no `books`. Send its rate and source, or keep it in the tool and tell the owner. An opening invoice is held in the currency of the books only: keep the tool's bill in another currency there, and the accountant records its money by hand. |
+| `other_currency` | The entry is in another currency and brings no `books`. Send its rate and source, or keep it in the tool and tell the owner. An opening invoice also answers this when the opening balances hold it in another currency than the entry: keep the tool's bill there, and the accountant records its money by hand. |
 | `rate_unlikely`, `amounts_disagree` | The rate or the bank amount does not fit the others. Read `message`, and correct it at its source. |
 | `foreign_open_unknown` | Someone settled part of this invoice in Pantry without its foreign amount. Ask the owner to correct that first. |
 | `month_closed` | Ask the accountant for an open date and send again with `recordLateOn`, or ask for the month to be reopened. |

@@ -61,7 +61,7 @@ export async function checkEntries(db: D1Database, b: Data) {
     const compare = (tool: number, books: number | null, start = 0) => ({ tool, pantry: books, difference: books === null ? null : tool - start - books })
     const billed = period.reduce((n, e) => n + (e.kind === 'invoice' && e.books?.rate ? homeAmount(e.total, rateValue(e.books.rate.value, currency)) : 0), 0)
     const money = period.reduce((n, e) => n + (e.kind === 'payment' ? bankMoved(e, 1) : e.kind === 'refund' ? bankMoved(e, -1) : 0), 0)
-    currencies.push({ currency, customersOwe: compare(given?.customersOwe ?? sum, inPantry.owed, given?.customersOweBefore ?? 0),
+    currencies.push({ currency, customersOwe: compare(given?.customersOwe ?? sum, inPantry.owed, (given?.customersOweBefore ?? 0) - inPantry.opening),
       inBooks: { currency: entity.book_currency as string, billed: compare(billed, inPantry.billed), money: compare(money, inPantry.money), customersOwe: inPantry.bookOwed, fees: inPantry.fees, exchangeGain: inPantry.gain } })
   }
   return { source, from, to, currency: entity.book_currency as string, unit: 'minor' as const, agrees: !differences.length && Object.values(figures).every(f => f.difference === 0)
