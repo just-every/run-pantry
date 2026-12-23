@@ -173,6 +173,20 @@
       "clauses": ["PAN-06"]
     },
     {
+      "name": "pantry.deposit.record",
+      "scope": "deposits:record",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["INVOICE-006"]
+    },
+    {
+      "name": "pantry.deposit.apply",
+      "scope": "deposits:apply",
+      "readOnly": false,
+      "classes": ["standard", "commitment"],
+      "clauses": ["INVOICE-006"]
+    },
+    {
       "name": "pantry.refund.send",
       "scope": "refunds:send",
       "readOnly": false,
@@ -740,6 +754,42 @@
         {
           "class": "commitment",
           "facts": {"measure": 400, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "deposit-record",
+      "tool": "pantry.deposit.record",
+      "args": {
+        "customerId": {"$fixture": "books", "pointer": "/customer"},
+        "bankAccountId": {"$fixture": "books", "pointer": "/bank"},
+        "liabilityAccountId": {"$fixture": "books", "pointer": "/deposits"},
+        "date": "2026-10-02",
+        "reference": "Paid ahead",
+        "amount": "5"
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 500, "currency": "USD", "counterparty": "internal"}
+        }
+      ]
+    },
+    {
+      "id": "deposit-apply",
+      "tool": "pantry.deposit.apply",
+      "args": {
+        "depositId": {"$from": "deposit-record", "pointer": "/depositId"},
+        "invoiceId": {"$fixture": "books", "pointer": "/spare/sale"},
+        "date": "2026-10-03",
+        "amount": "3"
+      },
+      "expect": [
+        {"class": "standard", "facts": {"measure": 1}},
+        {
+          "class": "commitment",
+          "facts": {"measure": 300, "currency": "USD", "counterparty": "internal"}
         }
       ]
     },

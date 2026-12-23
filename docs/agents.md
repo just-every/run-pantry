@@ -41,6 +41,8 @@ company may block sensitive and still allow masked investigation.
 | `pantry.currency.revalue` | `currency:revalue` | Write | standard + commitment | CURRENCY-001 |
 | `pantry.credit.issue` | `credits:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.credit.apply` | `credits:apply` | Write | standard + commitment | PAN-06 |
+| `pantry.deposit.record` | `deposits:record` | Write | standard + commitment | INVOICE-006 |
+| `pantry.deposit.apply` | `deposits:apply` | Write | standard + commitment | INVOICE-006 |
 | `pantry.refund.send` | `refunds:send` | Write | standard + money | INVOICE-008 |
 | `pantry.invoice.void` | `invoices:void` | Write | standard + commitment | PAN-04 |
 | `pantry.reminders.stop` | `reminders:stop` | Write | standard | INVOICE-004 |
@@ -100,13 +102,15 @@ decides each call. Setup sends nothing and connects to no bank or provider.
 2. Add each bank or card with `pantry.bank_account.record`. Its opening date
    is the day before the first statement starts. Post one balanced
    `pantry.journal.record` entry on that date with the same bank balance.
-   Books already kept in QuickBooks Online or Xero come in through
+   Books already kept in another product come in through
    [a move](#move-a-company-in) instead of steps 1 to 4: record the company,
    then stop.
 3. Find or add customers and vendors with `pantry.contact.record`. Issue
    agreed sales with `pantry.invoice.issue` and credits with
    `pantry.credit.issue`. Each line needs a tax code ID or `exempt`. Ask the
-   owner which applies. Issuing does not send the invoice.
+   owner which applies. An issued invoice keeps its document, so read
+   `invoicePrints` in `pantry.books.inspect` first and give each customer’s
+   address with the contact. Issuing does not send the invoice.
    `pantry.invoice.send` emails it.
 4. Enter bills with `pantry.bill.record`, naming the supplier or giving the
    ID from step 3. Send the document with the bill, attach it later with
@@ -134,14 +138,27 @@ changes it later. `pantry.books.inspect` returns it with the company's
    amount before tax. Leave the code out and enter the full amount when the
    tax cannot be reclaimed. Record a purchase as a bill first, then match its
    payment: a bank line takes no VAT or GST code.
-4. Read a period with `pantry.tax.inspect`. Report `owed` with
+4. Tax that no bill, invoice or sales receipt carries, such as in a staff
+   claim or cash takings, can be a line of `pantry.journal.record`. Give the
+   line on the tax account `taxCode`, `taxSide` (`sales` or `purchases`) and
+   `taxNet`, the amount before tax. Without them the journal posts and the
+   figures leave its tax out. `taxCountedAlready` in the answer names a record
+   that may carry the same tax: reverse the journal if it does.
+5. To count tax posted without a code, also in a locked month, never post the
+   money again. Post one journal in an open month with two lines for the tax
+   on the same tax account: one that undoes the original debit or credit,
+   without a code, and one that repeats it with `taxCode`, `taxSide` and
+   `taxNet`. The balance stays the same and the tax counts in the open month.
+   First check that no later journal did so.
+6. Read a period with `pantry.tax.inspect`. Report `owed` with
    `withoutCode` and `restsOn`. It is not a tax return. Never call it
    correct, complete or filed.
 
 ## Explain a card payout
 
 A payout is one bank line made of sales, refunds, disputes and fees. Pantry
-books each of them. Never write a journal for one.
+books each of them. Never write a journal for one, except for charges from
+before the books start: see step 6.
 
 1. Get the sales in first. For a shop, pass each page its tool returns to
    `pantry.sales.record` unchanged, such as the answer of
@@ -164,6 +181,15 @@ books each of them. Never write a journal for one.
 5. An open dispute sits in its own account. If it is won, the money returns in
    a later payout. If it is lost, issue the credit and give its ID to
    `pantry.payout.resolve`.
+6. The opening balances already hold what the processor owed on the day before
+   the books start, with its fees taken off. When every line of a payout is
+   from before the books start, do not send it to `pantry.payout.record`,
+   which would book those fees again. Post one `pantry.journal.record` entry
+   for what arrived: debit the bank, credit the account that holds that
+   opening balance. When only some lines are that old, record the payout and
+   settle each of them to that account with `pantry.payout.resolve` and
+   `accountId`. Then take their fees back with one entry: debit that
+   account, credit the fee account.
 
 Refused by name, with nothing recorded: `other_currency`,
 `payout_does_not_add_up`, `test_payout`, `payout_not_paid` and
@@ -210,8 +236,11 @@ payment's date. The waiting account ends at zero.
 Wrong rate on a bill: reverse its payment, then the bill, with
 `pantry.payable.reverse`, and record the bill again with a suffix. Wrong rate
 on a sale: credit all of it, then issue it again. In a locked month nothing
-changes. Pantry does not send an invoice in another currency to the customer
-or remind them about it, and a bank account is always in the book currency.
+changes. `pantry.invoice.send` emails the customer an invoice in the currency of
+the sale. Pantry sends no reminder for it, so the company chases it itself. An
+opening invoice or a billing tool's own is refused as `foreign_invoice`: its
+customer has that product's document. A bank account is always in the book
+currency.
 An exchange gain or loss is no payment: no statement shows it, and nothing has
 to be matched or booked for it.
 
@@ -317,7 +346,10 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
 2. Ask for every export run as of that day, the last bank reconciliation
    report, and the customers who asked not to be reminded. No export names
    those customers.
-3. Call `pantry.move_in.preview` with the unedited CSV text. For each bank
+3. Call `pantry.move_in.preview` with the unedited CSV text. For any other
+   product, write its records out as
+   [the tables below](#from-a-product-other-than-quickbooks-online-or-xero).
+   For each bank
    account give the last reconciled statement's date and balance, and list in
    `outstanding` whatever the books hold that no reconciled statement shows.
    Fix each failed check or refused row in the old product, export again and
@@ -325,8 +357,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    files can hold up to 500 KB. If they are refused as too large, leave out the
    optional `generalLedger` and keep it with the old records.
 4. Send the same arguments and the fingerprint to `pantry.move_in.stage`.
-   Call `pantry.move_in.continue` with a new key each time until the state is
-   `completed`. `pantry.move_in.undo` removes it all before sign-off. Call it
+   Call `pantry.move_in.continue` with the import's `id` and a new key each
+   time until the state is `completed`. `pantry.move_in.undo` removes it all before sign-off. Call it
    with a new key each time until the state is `undone` or `rolled_back`.
    No second import can start in between.
 5. Read `pantry.move_in.inspect` and compare the trial balance, open items,
@@ -339,7 +371,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
 7. After sign-off, set the credits listed in `pantry.move_in.inspect` against
    open invoices or bills with `pantry.credit.apply`. Find those with
    `pantry.receivables.aging` or `pantry.payables.aging`. Applying moves no
-   money and cannot be taken back, so check the item and amount first.
+   money and cannot be taken back, so check the item and amount first. For a
+   customer credit and invoice in the same other currency give `foreignAmount`.
 
 An owner who asks what would have happened had they already switched gets
 `pantry.move_in.compare`. It needs a staged move, not a sign-off, and the
@@ -349,6 +382,47 @@ old books did better, the worst examples, what `not_compared` lists and the
 `url`. A null figure is unknown. A null `better` means the records do not
 show it. If nothing is staged, say so and ask for the exports. Staging posts
 nothing, and `pantry.move_in.undo` removes it.
+
+### From a product other than QuickBooks Online or Xero
+
+The steps are the same with `source` `spreadsheet` and a `cutoverDate`, the
+last day of the old books. In step 3 write the CSV tables yourself from the old
+product's records. Keep each figure as the old records have it. Read
+[what to take out of the old product](/docs/move-in#from-wave-or-another-product)
+first, and for FreshBooks also
+[what to check in its reports](/docs/move-in#from-freshbooks).
+
+- `trialBalance` is the whole trial balance on the last day, in the book
+  currency, one row per account in `accounts`. A year in progress keeps its
+  income and expense rows.
+- `accounts`: `type` is asset, liability, equity, income or expense.
+  `subtype` is bank, receivable, payable, tax or retained where one applies,
+  otherwise other. A credit card is a liability with `subtype` bank. There is
+  one receivable and one payable account.
+- `customers` and `vendors` need a `name`. Leave out archived duplicates and
+  tell the owner which.
+- `openInvoices` and `unpaidBills` hold what was still to be paid at the end
+  of the last day. Leave out drafts, deleted, paid and zero ones. `party` is
+  the customer or vendor by name, `original` the full amount, `open` what is
+  left of it, `account` the receivable or payable account. `taxDecision` is
+  `included` when the amount holds tax and `non-taxable` when it does not.
+  Write dates as YYYY-MM-DD.
+- An open item written in another currency keeps `open` and `original` in the
+  book currency and adds `currency`, `foreignOpen` (what is left in that
+  currency), `rate` (book currency for one unit of it, as the old books or the
+  accountant hold it on the last day) and `rateSource`. If the old product
+  shows no rate, ask the accountant for theirs. Never estimate one, and never
+  enter the item as if it were in the book currency.
+- Money a customer paid ahead, or a credit they have not used, is a row in
+  `openInvoices` with `open`, `original` and any `foreignOpen` below zero.
+  Give it a number of its own. Pantry keeps it with the receivables, so if the
+  old books hold it in a liability account, take it out of that row of the trial
+  balance and out of the receivable row by the same amount, and tell the
+  accountant. It is set against the customer's invoice in step 7. Supplier
+  credits cannot come in this way.
+
+A failed check names both figures. Find the item behind the difference in the
+old records. Never add a row to make the totals meet.
 
 ## Work through the books
 
@@ -372,6 +446,12 @@ nothing, and `pantry.move_in.undo` removes it.
    read shows `notCovered`, say with the profit what it leaves out.
    [Record supplier bills](/docs/agent-work#keep-supplier-bills-and-close-the-month)
    and their completed payments with the document each came from.
+   Hold money a customer paid before any invoice with
+   `pantry.deposit.record`, in the currency they paid. It is not a sale. When
+   the work is billed, set it against the invoice with
+   `pantry.deposit.apply`. `depositsHeld` in `pantry.receivables.aging`
+   lists what is still held. Never post it as a plain journal: no invoice can
+   take it from there.
    Customers, invoices, credits and receipts from another billing tool enter
    through a scoped [integration credential](/docs/integrations#bring-in-a-month-of-sales),
    which the owner creates. That guide gives the order for a whole month.
