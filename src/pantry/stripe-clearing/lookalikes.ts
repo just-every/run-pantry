@@ -90,7 +90,7 @@ export async function bookedTwice(db: D1Database, period?: { start: string; end:
     return all(db, `WITH typed AS (SELECT e.id, e.number, e.entry_date AS date, SUM(l.debit_cents-l.credit_cents) AS amount
         ${FROM} WHERE ${TYPED} AND ${into.sql}
           AND NOT EXISTS (SELECT 1 FROM pt_stripe_clearing_items i WHERE i.entry_id=e.id OR i.fee_entry_id=e.id)
-          AND NOT EXISTS (SELECT 1 FROM pt_periods p WHERE p.status='locked' AND e.entry_date BETWEEN p.start_date AND p.end_date)
+          AND NOT EXISTS (SELECT 1 FROM pt_locked_days p WHERE e.entry_date BETWEEN p.start_date AND p.end_date)
           AND NOT EXISTS (SELECT 1 FROM pt_audit d JOIN pt_stripe_clearing_items i ON i.entry_id=json_extract(d.detail,'$.separateFrom') WHERE d.action='journal.post' AND d.subject_kind='journal' AND d.subject_id=e.id)
         GROUP BY e.id HAVING amount<>0)
       SELECT i.id AS item_id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.net_cents, i.entry_id, i.account_id, i.payment_intent, b.number AS entry_number, t.*

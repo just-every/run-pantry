@@ -27,8 +27,9 @@ export default async function prepare({ request, cookie, origin }) {
   const command = (name, body) => api('command/' + name, body)
   await command('notification.preferences', { billApproval: false, paymentReceived: false })
   if (!(await api('state')).accounts.length) {
+    // The move stays staged, so its month stays open: the first month of the books does not lock over an unsigned opening entry.
     await command('entity.save', { legalName: 'Fixture LLC', entityType: 'single-member-llc', state: 'NY',
-      fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2024-01-01' })
+      fiscalYearStart: 1, taxMethod: 'cash', booksStart: '2023-12-01' })
     const stage = async source => {
       const move = { files: Object.fromEntries(Object.entries({ ...files, ...source }).map(([key, content]) => [key, { name: key + '.csv', content }])), banks }
       const { fingerprint } = await command('move-in.preview', move)

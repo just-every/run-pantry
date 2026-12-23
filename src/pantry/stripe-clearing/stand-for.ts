@@ -45,7 +45,7 @@ async function correction(db: D1Database, s: Data, item: Data, typed: Data, clea
 
 /** An item is corrected on its own day. Once that month is locked, on the day of the record that stands for it. */
 async function correctionDay(db: D1Database, item: Data, typed: Data): Promise<string> {
-  const locked = await one(db, "SELECT 1 FROM pt_periods WHERE status='locked' AND ? BETWEEN start_date AND end_date", item.event_date)
+  const locked = await one(db, 'SELECT 1 FROM pt_locked_days WHERE ? BETWEEN start_date AND end_date', item.event_date)
   return locked && typed.entry_date > item.event_date ? typed.entry_date : item.event_date
 }
 

@@ -28,7 +28,7 @@ export async function generateJournalOccurrence(db: D1Database, t: Data, day: st
   }
   let lines: Awaited<ReturnType<typeof parseLines>>
   try {
-    const locked = await one(db, "SELECT id FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date", day)
+    const locked = await one(db, 'SELECT id FROM pt_locked_days WHERE ? BETWEEN start_date AND end_date', day)
     requireThat(!locked, `${day} is in locked period ${locked?.id}; reopen it before retrying`, 409)
     lines = await parseLines(db, journalInputLines(t.lines))
     if (t.mode === 'post') {

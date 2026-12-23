@@ -89,7 +89,7 @@ export async function completion(db: D1Database, actor: Actor, statementId: stri
   return { state, statements: [
     guard('EXISTS (SELECT 1 FROM pt_bank_accounts WHERE id = ? AND revision = ?)', state.bank.id, state.bank.revision),
     // The proof must still hold at commit: no match changed, lock or posting arrived.
-    guard("NOT EXISTS (SELECT 1 FROM pt_periods WHERE status = 'locked' AND start_date <= ? AND end_date >= ?)", state.statement.end_date, state.statement.start_date),
+    guard('NOT EXISTS (SELECT 1 FROM pt_locked_days WHERE start_date <= ? AND end_date >= ?)', state.statement.end_date, state.statement.start_date),
     guard(`(SELECT COUNT(*) FROM pt_match_bank_lines mb JOIN pt_bank_lines l ON l.id = mb.bank_line_id WHERE mb.active = 1 AND l.bank_account_id = ? AND l.posted_date BETWEEN ? AND ?) = ?`, state.bank.id, state.statement.start_date, state.statement.end_date, state.lines.length),
     guard("(SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id WHERE e.status = 'posted' AND l.account_id = ? AND " + bankDay + ' <= ?) = ?', state.bank.account_id, state.statement.end_date, state.book),
     guard(`NOT EXISTS (SELECT 1 FROM pt_feed_accounts WHERE bank_account_id = ? AND substr(balance_as_of, 1, 10) = ? AND balance_cents IS NOT NULL AND (CASE WHEN kind LIKE 'credit%' OR kind = 'loan line of credit' THEN -balance_cents ELSE balance_cents END) <> ?)`, state.bank.id, state.statement.end_date, state.closing),

@@ -45,7 +45,7 @@ export async function projectedBooks(db: D1Database, statements: Sql[], { unlock
     const name = `effects_${ctes.length}`
     ctes.push(`${name} AS (${select})`); names.set(table, name)
   }
-  if (unlocked) add('pt_periods', "SELECT * FROM pt_periods WHERE status <> 'locked'")
+  if (unlocked) { add('pt_periods', "SELECT * FROM pt_periods WHERE status <> 'locked'"); add('pt_locked_days', 'SELECT * FROM pt_locked_days WHERE 0') }
   for (const statement of statements) {
     const mutation = /^\s*(INSERT INTO|UPDATE|DELETE FROM)\s+(\w+)/i.exec(statement.sql)
     if (!mutation || !TABLES.has(mutation[2])) continue

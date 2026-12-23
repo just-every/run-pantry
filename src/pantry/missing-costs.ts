@@ -179,7 +179,7 @@ export async function moneyOut(db: D1Database, span: Span) {
   const [banks, chart, locked, active, suggested, bills, history, typed, lookalikes, halves] = await Promise.all([
     all(db, 'SELECT * FROM pt_bank_accounts'),
     all(db, 'SELECT id, code, name, type, subtype, active FROM pt_accounts ORDER BY code'),
-    all(db, "SELECT start_date, end_date FROM pt_periods WHERE status = 'locked'"),
+    all(db, 'SELECT start_date, end_date FROM pt_locked_days'),
     rules(db), lineSuggestions(db, lines),
     // Bills with money still open, and bills that wait for the owner's yes.
     all(db, `SELECT * FROM (SELECT b.id, b.status, b.bill_date, v.name AS vendor, d.currency, d.foreign_cents, b.total_cents -COALESCE((SELECT SUM(x.amount_cents) FROM pt_allocations x LEFT JOIN pt_payments p ON x.source_kind = 'payment' AND p.id = x.source_id

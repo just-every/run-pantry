@@ -19,7 +19,7 @@ import { ageing, trialBalance } from './reports'
 import { requireEntity } from './settings'
 import { missingCardCharges, missingReceipts } from './receipts/attachments'
 import { openSummary, periodThread, questionsOutstanding } from './questions/close'
-import { openMonthsBefore } from './close-earlier'
+import { entriesBeforeStart, openMonthsBefore } from './close-earlier'
 import type { Command } from './context'
 import { pendingForClose } from './close-proposals'
 import { packetCitations, reviewEvidence } from './close-evidence'
@@ -31,6 +31,9 @@ export async function periodState(db: D1Database, id: string) {
   const period = await one(db, 'SELECT * FROM pt_periods WHERE id = ?', id)
   return { id, start, end, status: period?.status ?? 'open', period }
 }
+
+/** The first day a month's lock covers: the first month of the books also takes every day before them. */
+const lockedFrom = (entity: Data, id: string, start: string) => entity.books_start.slice(0, 7) === id ? '0001-01-01' : start
 
 async function evaluateClose(db: D1Database, id: string) {
   const { start, end, status, period: p } = await periodState(db, id)
@@ -53,12 +56,14 @@ async function evaluateClose(db: D1Database, id: string) {
     detail: unreconciled.length ? unreconciled.map(b => `${b.name} ${b.through ? 'reconciled through ' + longDay(b.through) : 'not reconciled yet'}`).join('; ')
       : banks.length ? `${banks.length === 1 ? 'The account' : banks.length === 2 ? 'Both accounts' : `All ${banks.length} accounts`} reconciled through ${longDay(end)}` : 'No bank accounts' })
 
-  const drafts = await all(db, "SELECT id, memo, entry_date, source_kind FROM pt_journal_entries WHERE status = 'draft' AND entry_date BETWEEN ? AND ?", start, end)
-  const invoices = await all(db, "SELECT id, number, status FROM pt_invoices WHERE status IN ('draft', 'approved') AND issue_date BETWEEN ? AND ?", start, end)
-  const bills = await all(db, "SELECT id, reference FROM pt_bills WHERE status = 'draft' AND bill_date BETWEEN ? AND ?", start, end)
-  const unposted = drafts.length + invoices.length + bills.length
+  // The lock would stop these for good, so the first month also waits for drafts dated before the books start.
+  const from = lockedFrom(entity, id, start)
+  const drafts = await all(db, "SELECT id, memo, entry_date, source_kind FROM pt_journal_entries WHERE status = 'draft' AND entry_date BETWEEN ? AND ?", from, end)
+  const invoices = await all(db, "SELECT id, number, status, issue_date FROM pt_invoices WHERE status IN ('draft', 'approved') AND issue_date BETWEEN ? AND ?", from, end)
+  const bills = await all(db, "SELECT id, reference, bill_date FROM pt_bills WHERE status = 'draft' AND bill_date BETWEEN ? AND ?", from, end)
+  const unposted = drafts.length + invoices.length + bills.length, early = [...drafts, ...invoices, ...bills].filter(d => (d.entry_date ?? d.issue_date ?? d.bill_date) < start).length
   checks.push({ key: 'drafts', title: 'No unposted drafts', ok: unposted === 0, items: [...drafts.map(d => ({ kind: 'journal', id: d.id, label: d.memo })), ...invoices.map(i => ({ kind: 'invoice', id: i.id, label: i.number })), ...bills.map(b => ({ kind: 'bill', id: b.id, label: b.reference }))],
-    detail: unposted ? `${drafts.length} journal, ${invoices.length} invoice and ${bills.length} bill drafts dated in ${monthName(id)}` : 'Nothing waiting to post' })
+    detail: unposted ? `${drafts.length} journal, ${invoices.length} invoice and ${bills.length} bill drafts dated in ${monthName(id)}${early ? ` or before the books start (${early})` : ''}` : 'Nothing waiting to post' })
 
   // The old books keep the document of a bill that came with a move.
   const missing = await all(db, "SELECT b.id, b.reference, b.bill_date, b.total_cents, c.name AS vendor FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE b.status = 'posted' AND b.opening = 0 AND b.bill_date BETWEEN ? AND ? AND b.evidence_waived IS NULL AND NOT EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind = 'bill' AND d.linked_id = b.id)", start, end)
@@ -153,7 +158,7 @@ export async function closeState(db: D1Database, id: string): Promise<Data> {
   const ready = checks.every(x => x.ok) && tasks.length > 0 && tasks.every(t => t.status === 'done')
   // Every entry keeps its receipt: spending without one is listed here, to add one or say why none is needed.
   const receipts = { missing: await missingReceipts(db, start, end), waived: await all(db, 'SELECT w.*, e.memo, e.entry_date FROM pt_receipt_waivers w JOIN pt_journal_entries e ON e.id = w.entry_id WHERE e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date', start, end) }
-  return { ...state, notes, ready, receipts, openBefore: await openMonthsBefore(db, id), assignees: await closeAssignees(db) }
+  return { ...state, notes, ready, receipts, openBefore: await openMonthsBefore(db, id), beforeStart: await entriesBeforeStart(db, id), assignees: await closeAssignees(db) }
 }
 
 export async function packetFindings(db: D1Database, period: string, packetId: string) {
@@ -265,7 +270,7 @@ export async function lockPlan(db: D1Database, actor: Actor, id: string, note: s
     guard('(SELECT coalesce(max(rowid),0) FROM pt_audit) = ?', watermark),
     // The checked state must still hold: no task reopened, no draft or posting added in the period meanwhile.
     guard("(SELECT COUNT(*) FROM pt_close_tasks WHERE period = ? AND status <> 'done') = 0", id),
-    guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'draft' AND entry_date BETWEEN ? AND ?)", state.start, state.end),
+    guard("NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'draft' AND entry_date BETWEEN ? AND ?)", lockedFrom(entity, id, state.start), state.end),
     guard("NOT EXISTS (SELECT 1 FROM pt_feed_accounts f JOIN pt_feed_items i ON i.id = f.item_id JOIN pt_bank_accounts b ON b.id = f.bank_account_id WHERE i.status <> 'disconnected' AND b.opening_date < ? AND (f.last_synced_at IS NULL OR f.last_synced_at < ?))", state.end, `${state.end}T23:59:59.999Z`),
     guard(`NOT EXISTS (SELECT 1 FROM (${missingCardCharges}) WHERE entry_date BETWEEN ? AND ?)`, state.start, state.end),
     guard(`NOT EXISTS (SELECT 1 FROM pt_questions p WHERE p.period = ? AND ${questionsOutstanding})`, id),

@@ -60,7 +60,7 @@ export async function runDueBills(db: D1Database, today: string) {
       let p: Awaited<ReturnType<typeof parseBill>>
       try {
         p = await parseBill(db, { vendorId: t.vendor_id, reference: `${t.name} ${day}`, billDate: day, dueDate: addDays(day, t.terms_days), memo: t.memo, lines: t.lines })
-        requireThat(!await one(db, "SELECT 1 FROM pt_periods WHERE status='locked' AND ? BETWEEN start_date AND end_date", day), `${day} is locked; prepare a bill after reopening`, 409)
+        requireThat(!await one(db, 'SELECT 1 FROM pt_locked_days WHERE ? BETWEEN start_date AND end_date', day), `${day} is locked; prepare a bill after reopening`, 409)
       } catch (e) {
         if (!(e instanceof Fault)) throw e
         try { await run(db, [fence, q("INSERT INTO pt_recurring_bill_runs VALUES (?,?,?,NULL,'blocked',?,?)", t.id, day, t.revision, e.message, now()), advance, changed(), audit(actor, 'recurring-bill.blocked', 'recurring-bill', t.id, { occurrence: day, reason: e.message })]) }

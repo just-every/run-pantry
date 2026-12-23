@@ -78,6 +78,11 @@ export function Close() {
             <span>Anything dated there changes the balances {monthName(period)} starts from. Lock {s.openBefore.length === 1 ? 'it' : 'them'} too.</span>
             <button type="button" className="btn btn-link" onClick={() => setPeriod(s.openBefore[0])}>Open {monthName(s.openBefore[0])}</button>
           </div>}
+          {s.beforeStart.length > 0 && <div className="callout callout-warn">
+            <strong>{s.beforeStart.length === 1 ? '1 entry is' : `${s.beforeStart.length} entries are`} dated before your books start</strong>
+            <span>{s.beforeStart.some((e: D) => e.after_lock) ? `Posted after ${monthName(period)} was locked, ${s.beforeStart.length === 1 ? 'it' : 'some'} changed the balances the month starts from.` : `The balances ${monthName(period)} starts from include ${s.beforeStart.length === 1 ? 'it' : 'them'}.`} Ask your accountant whether {s.beforeStart.length === 1 ? 'it belongs' : 'they belong'} there.</span>
+            <ul>{s.beforeStart.map((e: D) => <li key={e.id}>Entry {e.number} · {day(e.date)} · {e.memo}{e.after_lock ? ' · after the lock' : ''}</li>)}</ul>
+          </div>}
           {s.status === 'locked' ? <>
             <div className="lock-note"><span className="lock-disc"><Icon name="lock" /></span><p><strong>Locked by {who(s.period.locked_by)} on {day(s.period.locked_at)}.</strong> Nothing dated {day(s.start)} to {day(s.end)} can change.</p></div>
             <p><a className="btn btn-secondary" href={`/api/pantry/package/${period}/accountant-package.zip?basis=${basis}`} download>Download the accountant package for {monthName(period)} · {basis} basis</a></p>

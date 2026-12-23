@@ -13,7 +13,7 @@ import { observe, OPENED } from './store'
 
 const KIND = `CASE WHEN i.type IN ('charge','payment') THEN 'sale' WHEN i.type IN ${REFUND_TYPES} THEN 'refund' WHEN i.type IN ${CASE_TYPES} THEN 'dispute'
   WHEN i.type IN ${PAYOUT_TYPES} THEN 'payout' ELSE 'other' END`
-const LOCKED = "EXISTS (SELECT 1 FROM pt_periods p WHERE p.status='locked' AND i.event_date BETWEEN p.start_date AND p.end_date)"
+const LOCKED = 'EXISTS (SELECT 1 FROM pt_locked_days p WHERE i.event_date BETWEEN p.start_date AND p.end_date)'
 
 // Invoice, card reader and Pantry refund money has its own record. A card
 // dispute on an invoice moves money of its own, so it counts until posted.
