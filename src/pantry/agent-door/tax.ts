@@ -23,7 +23,7 @@ export function taxTools(dispatch: Dispatch) {
       name: 'tax.code.record', scope: 'tax-codes:record', clause: 'PAN-04', title: 'Add a VAT or GST rate',
       description: 'Add one VAT or GST code the owner or accountant confirmed, for sales and purchases. Treatment is standard, reduced, zero, exempt or reverse-charge. Leave rate out for zero and exempt. For reverse-charge give the rate the company accounts for itself on purchases; a sale with that code charges nothing. Add a code for each rate and treatment used. The same code again returns the saved one. A rate never changes: record a new code for a new rate. The owner sets up US state sales tax.',
       input: schema({ name: { type: 'string', minLength: 1, maxLength: 100 }, country: { type: 'string', pattern: '^[A-Z]{2}$', description: 'Two-letter country, such as IE or AU' },
-        taxName: { enum: [...TAX_NAMES] }, treatment: { enum: [...TREATMENTS] }, rate: { type: 'string', pattern: '^[0-9]{1,2}(\\.[0-9]{1,3})?$', description: 'Percentage, such as 23 or 13.5' },
+        taxName: { enum: [...TAX_NAMES], description: 'For Canada give GST, also for HST: a rate above 5% is printed as HST' }, treatment: { enum: [...TREATMENTS] }, rate: { type: 'string', pattern: '^[0-9]{1,2}(\\.[0-9]{1,3})?$', description: 'Percentage, such as 23 or 13.5' },
         accountId: { ...id, description: 'Account with subtype tax. Leave out when the chart has only one' } }, ['name', 'country', 'taxName', 'treatment']),
       command: recordCode, receipt: row => row,
       async inspect(db, b) {

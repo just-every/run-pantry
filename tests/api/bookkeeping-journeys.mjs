@@ -21,6 +21,7 @@ import { printedBalances } from './printed-balances.mjs'
 import { taxCorrections } from './tax-corrections.mjs'
 import { everydayRepeats } from './everyday-repeats.mjs'
 import { hoursOnce } from './hours-once.mjs'
+import { canadianNames } from './canadian-names.mjs'
 import { australianQuarter, invoiceSending, irishQuarter, newZealandQuarter } from './vat-quarter.mjs'
 import { claimedByJournal, filedWithJournal, takingsByJournal } from './journal-tax.mjs'
 import { givenByHand } from './given-by-hand.mjs'
@@ -516,6 +517,7 @@ export const bookkeepingJourneys = [
   ['CURRENCY-001 / PAN-08 a dollar bill paid by card meets its statement line at the bank’s rate, and nothing foreign is told as missing', dollarCardStatements],
   ['PAN-07 a bank list with printed balance rows goes in as the bank gave it, and a row that lost its amount does not', printedBalances],
   ['PAN-12 a New Zealand 15% GST code needs no state and reaches a bill, an invoice and the return figures', newZealandQuarter],
+  ['PAN-12 a Canadian invoice names HST or GST as its province charges it', canadianNames],
   ['PAN-08 a signed bookkeeper explains a month of a Stall shop’s card payouts with GST and locks it', shopPayoutMonth],
   ['PAN-08 a signed bookkeeper explains a month of a course seller’s card payouts with VAT and locks it', coursePayoutMonth],
   ['PAN-08 / PAN-12 a profit says which costs it leaves out, and a signed bookkeeper books them from the statement to the cent', missingCostsMonth],
