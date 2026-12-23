@@ -28,7 +28,7 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
   const deliveries = (data.deliveries as D[]).filter(d => d.invoice_id === i.id)
   const online = (data.onlinePayments as D[]).filter(p => p.invoice_id === i.id)
   const plan = data.reminders as D, next = plan.plans[i.id]
-  const reminder = i.open_cents === 0 ? 'None: the invoice is paid' : i.reminders_paused ? 'Paused for this invoice' : customer?.reminder_days === '[]' ? 'Off for this customer. Change it on the customer' : !i.sent_at ? 'After the invoice is sent' : !plan.on ? 'Reminders are off for the business' : next ? (next === plan.today ? 'Due now; it goes out with the next due-work run' : <>On {day(next)}</>) : 'None left in the schedule'
+  const reminder = i.open_cents === 0 ? 'None: the invoice is paid' : i.reminders_paused ? 'Paused for this invoice' : customer?.reminder_days === '[]' ? 'Off for this customer. Change it on the customer' : !i.sent_at ? 'After the invoice is sent' : !plan.on ? 'Reminders are off for the business' : next ? (next === plan.today ? 'Due now; it goes out with the next due-work run' : <>On {day(next)}</>) : 'None left. Each one has gone out, or its day passed more than 30 days ago. Ring or write to the customer yourself.'
   return <div className="send-panel">
     <h3>Sending</h3>
     <InvoiceTexting invoice={i} />
@@ -51,7 +51,7 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
     {i.open_cents > 0 && !i.sent_at && state.actor.can.record && <details><summary>The customer already has it</summary>
       <Form label="Record the day" submit={b => command('invoice.delivered', { id: i.id, date: b.date, how: b.how })} onDone={onChange}>
         <Field label="Day the customer got it" name="date" type="date" min={i.issue_date} required />
-        <Field label="How" name="how" maxLength={200} required hint="Pantry sends nothing now. Its payment reminders then follow your schedule, and an overdue invoice can get its latest one today." />
+        <Field label="How" name="how" maxLength={200} required hint="Pantry sends nothing now. Its payment reminders then follow your schedule, and an overdue invoice can get its latest one today. A reminder whose day passed more than 30 days ago is not sent." />
       </Form>
     </details>}
     {i.open_cents > 0 && state.actor.can.record && <Action run={async () => { await command('invoice.reminders', { id: i.id, paused: !i.reminders_paused }); await onChange() }}>{i.reminders_paused ? 'Resume reminders' : 'Pause reminders'}</Action>}

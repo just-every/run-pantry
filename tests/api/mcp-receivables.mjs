@@ -103,7 +103,7 @@ export async function agingJourney(t) {
     unappliedPayments: 0, unappliedCredits: 0, subledger: 15042, controlBalance: 15042, unexplained: 0,
     agrees: true, missingEvidence: { control: false, postingCount: 0, dueDateCount: 0 },
     // Neither invoice was ever sent, so neither gets a reminder.
-    reminders: { on: true, notSent: [first.id, second.id], next: 'Pantry sends no reminders for the invoices in notSent. Email each with pantry.invoice.send. For one already handed over another way, record the day with pantry.invoice.delivered.' },
+    reminders: { on: true, notSent: [first.id, second.id], ended: [], next: 'Pantry sends no reminders for the invoices in notSent. Email each with pantry.invoice.send. For one already handed over another way, record the day with pantry.invoice.delivered.' },
   })
   const later = await receipt('2026-10-02', '100.30', first)
   await h.command('journal.reverse', { id: later.journal_id, date: '2026-10-04', memo: 'Private reversal' })
