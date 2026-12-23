@@ -260,8 +260,13 @@ export async function coursePayoutMonth(t) {
   const onItsWay = await write('journal.record', { date: '2026-08-31', memo: 'Card sales on their way', lines: [{ accountId: clearing, debit: '50' }, { accountId: acct['4000'], credit: '50' }] })
   await write('journal.reverse', { id: onItsWay.id, date: '2026-09-01', memo: 'The payout books them' })
   await h.db.prepare("INSERT INTO pt_periods (id,start_date,end_date,status,revision) VALUES ('2026-08','2026-08-01','2026-08-31','locked','locked') ON CONFLICT (id) DO UPDATE SET status = 'locked'").run()
-  await write('payout.record', { bankAccountId: bank.id, payout: { id: 'po_6', provider: 'stripe', arrivalDate: '2026-09-03', currency: 'EUR', amount: '50.00' }, lines: [{ id: 'txn_10', type: 'sale', date: '2026-08-31', gross: '50.00', references: ['pi_3CourseUnknown2'] }] })
+  const sixth = { bankAccountId: bank.id, payout: { id: 'po_6', provider: 'stripe', arrivalDate: '2026-09-03', currency: 'EUR', amount: '50.00' }, lines: [{ id: 'txn_10', type: 'sale', date: '2026-08-31', gross: '50.00', references: ['pi_3CourseUnknown2'] }] }
+  await write('payout.record', sixth)
   await write('payout.resolve', { lineId: 'txn_10', accountId: acct['4000'], reason: 'A course sold by payment link' })
+  // Only a lock is blamed for the later day.
+  assert.equal((await write('payout.record', sixth)).bookedAfterTheirMonth.months, '2026-08')
+  await h.db.prepare("UPDATE pt_periods SET status = 'open' WHERE id = '2026-08'").run()
+  assert.equal((await write('payout.record', sixth)).bookedAfterTheirMonth, undefined)
   const august = { 'Stripe payouts': -7300, 1000: 60532, 4000: -50000, 2200: -10350, 6400: 3368, 6950: 3750 }
   assert.deepEqual([await balances(h, '2026-08-31'), await balances(h, '2026-09-30')], [august, { ...august, 'Stripe payouts': -12300, 1000: 65532 }])
 }

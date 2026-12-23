@@ -41,10 +41,10 @@ export async function unsentInvoices(db: D1Database, ids: string[]) {
 
 /** Says before a reminder goes that a customer who has paid still gets it while the money is not in the books. */
 async function soonReminded(db: D1Database, ids: string[]) {
-  const { today, plans, bankThrough } = await reminderPlans(db)
+  const { today, plans, bank } = await reminderPlans(db)
   const days = ids.flatMap(id => plans[id] ?? []).filter(day => day <= addDays(today, 7)).sort()
-  if (!days.length) return []
-  return [`Pantry emails a payment reminder for ${days.length === 1 ? 'an open invoice here' : `${days.length} open invoices here`} from ${days[0]}. ${bankThrough ? `The bank’s statements in Pantry end on ${bankThrough}` : 'Pantry holds no bank statement'}, so a customer who paid ${bankThrough ? 'after that' : 'by bank'} is still reminded. Before that day load the bank’s file with pantry.statement.import and match it, or record what arrived with pantry.receipt.record.`]
+  if (!days.length || bank?.connected) return []
+  return [`Pantry emails a payment reminder for ${days.length === 1 ? 'an open invoice here' : `${days.length} open invoices here`} from ${days[0]}. ${bank?.through ? `The bank’s statements in Pantry end on ${bank.through}` : 'Pantry holds no bank statement'}, so a customer who paid ${bank?.through ? 'after that' : 'by bank'} is still reminded. Before that day load the bank’s file with pantry.statement.import and match it, or record what arrived with pantry.receipt.record.`]
 }
 
 export const invoiceDelivered: Command = { need: 'record', async run(c, b) {

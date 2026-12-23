@@ -61,6 +61,16 @@ export async function repeatingDrafts(t) {
   assert.match(await reminders(), new RegExp(`from ${daysFrom(1)}\\. Pantry holds no bank statement.*pantry\\.statement\\.import`))
   await write('statement.import', { bankAccountId: bank.id, fileName: 'week.csv', confirmLast4: '1234', start: daysFrom(-14), end: daysFrom(-7), opening: '0', closing: '5', content: `Date,Description,Amount\n${daysFrom(-9)},Interest,5.00\n` })
   assert.match(await reminders(), new RegExp(`end on ${daysFrom(-7)}, so a customer who paid after that is still reminded`))
+  // A bank connection that synced within the day needs no such word. One that stopped does.
+  const synced = async hours => {
+    const at = new Date(Date.now() - hours * 3600000).toISOString()
+    await h.db.prepare("INSERT OR REPLACE INTO pt_feed_items (id,provider,item_id,institution_name,access_token,status,sync_due_at,connected_by,connected_at,revision) VALUES ('feed','plaid','feed','Synthetic Bank','sealed','active','2099-01-01','owner',?1,'one')").bind(at).run()
+    await h.db.prepare("INSERT OR REPLACE INTO pt_feed_accounts (id,item_id,provider_account_id,name,bank_account_id,last_synced_at,revision) VALUES ('fed','feed','fed','Current account',?1,?2,'one')").bind(bank.id, at).run()
+    return reminders()
+  }
+  assert.match(await synced(50), /is still reminded/)
+  assert.equal(await synced(1), null)
+  await h.db.batch(['pt_feed_accounts', 'pt_feed_items'].map(table => h.db.prepare(`DELETE FROM ${table}`)))
   await write('receipt.record', { invoiceId: sale.id, bankAccountId: bank.id, date: today(), amount: '60', reference: 'Harbour Clinic' })
   assert.equal(await reminders(), null)
 }

@@ -35,7 +35,7 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
     <dl className="facts">
       <div><dt>Sent</dt><dd>{i.sent_at ? day(i.sent_at) : 'Not sent yet'}</dd></div>
       <div><dt>Viewed</dt><dd>{i.viewed_at ? <>Opened by the customer {day(i.viewed_at)}</> : i.sent_at ? 'Not opened yet' : '—'}</dd></div>
-      <div><dt>Next reminder</dt><dd>{reminder}{plan.on && next && i.open_cents > 0 && (!plan.bankThrough || plan.bankThrough < next) && <span className="hint"> {plan.bankThrough ? <>Bank statements in Pantry end {day(plan.bankThrough)}. A payment after that</> : 'Pantry holds no bank statement. A payment by bank'} does not stop it until it is recorded.</span>}</dd></div>
+      <div><dt>Next reminder</dt><dd>{reminder}{plan.on && next && i.open_cents > 0 && !plan.bank.connected && <span className="hint"> {plan.bank.through ? <>Bank statements in Pantry end {day(plan.bank.through)}. A payment after that</> : 'Pantry holds no bank statement. A payment by bank'} does not stop it until it is recorded.</span>}</dd></div>
       {i.link_token && <div><dt>Customer page</dt><dd><a href={`/i/${i.link_token}`} target="_blank" rel="noreferrer">Open the customer's view</a></dd></div>}
     </dl>
     {state.actor.can.record && <>

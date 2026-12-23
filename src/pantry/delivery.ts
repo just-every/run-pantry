@@ -319,13 +319,15 @@ export async function reminderPlans(db: D1Database) {
     })
     plans[inv.id] = dates.sort()[0] ?? null
   }
-  return { today, on: true, days: settings.reminder_days, plans, bankThrough: await bankThrough(db) }
+  return { today, on: true, days: settings.reminder_days, plans, bank: await bankSeen(db) }
 }
 
-/** The last day Pantry has a bank's word for, from a statement file or a feed. Money that arrived later is not in the books unless someone recorded it. */
-async function bankThrough(db: D1Database): Promise<string | null> {
-  const bank = "bank_account_id IN (SELECT b.id FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.type = 'asset')"
-  return (await one(db, `SELECT MAX(day) AS day FROM (SELECT MAX(end_date) AS day FROM pt_statements WHERE ${bank} UNION ALL SELECT MAX(posted_date) FROM pt_bank_lines WHERE removed_at IS NULL AND ${bank})`))?.day ?? null
+/** Whether Pantry can know that a customer has paid: a bank connection that synced within the day, or else the last day its bank files cover. */
+async function bankSeen(db: D1Database): Promise<{ connected: boolean; through: string | null }> {
+  const row = (await one(db, `WITH banks AS (SELECT b.id FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.type = 'asset')
+    SELECT (SELECT MAX(end_date) FROM pt_statements WHERE bank_account_id IN banks) AS through,
+      EXISTS (SELECT 1 FROM pt_feed_accounts f JOIN pt_feed_items i ON i.id = f.item_id WHERE i.status <> 'disconnected' AND f.bank_account_id IN banks AND julianday(f.last_synced_at) > julianday('now', '-1 day')) AS connected`))!
+  return { connected: !!row.connected, through: row.through }
 }
 
 /** Send every reminder due today. Paid, paused and never-sent invoices get none; an ACH payment in flight pauses them. */

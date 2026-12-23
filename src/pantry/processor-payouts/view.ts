@@ -43,7 +43,9 @@ export async function payoutView(db: D1Database, payoutId: string) {
   requireThat(rows.length || payout, 'Payout not found', 404)
   const first = new Set(rows.filter(waits).slice(0, LOOKED_UP)), lines = await Promise.all(rows.map(l => shown(db, l, first.has(l)))), total = (...types: string[]) => rows.filter(l => types.includes(l.type)).reduce((n, l) => n + l.amount_cents, 0)
   const waiting = lines.filter(l => l.status === 'waiting')
-  const late = rows.filter(l => !waits(l) && l.type !== 'fees' && l.entry_date?.slice(0, 7) > l.event_date.slice(0, 7)), months = [...new Set(late.map(l => l.event_date.slice(0, 7)))].join(', ')
+  // A receipt someone dated later is not a lock, so only locked months are named.
+  const locked = new Set((await all(db, "SELECT id FROM pt_periods WHERE status = 'locked'")).map(p => p.id as string))
+  const late = rows.filter(l => !waits(l) && l.type !== 'fees' && l.entry_date?.slice(0, 7) > l.event_date.slice(0, 7) && locked.has(l.event_date.slice(0, 7))), months = [...new Set(late.map(l => l.event_date.slice(0, 7)))].join(', ')
   return { id: payoutId, unit: 'minor', state: !payout ? 'unfinished' : waiting.length ? 'booked-with-lines-waiting' : 'booked',
     ...(payout ? { arrivalDate: payout.arrival_date, amount: payout.amount_cents, journalId: payout.entry_id, bankMatch: payout.match_id ?? null,
       explained: { sales: total('sale'), refunds: total('refund'), disputes: total('dispute', 'dispute_won'), other: total('other'), fees: total('fees') },
