@@ -10,6 +10,7 @@ import { matchCommands, matchPlan } from './matching'
 import { moneyOut } from './missing-costs'
 import { recordedEntries } from './questions/recorded'
 import { namesMoney, recordedPaymentCandidates } from './recorded-payments'
+import { toolInvoices } from './sales-ledger/links'
 
 type Offer = { kind: 'payment' | 'payout'; id: string; journalLineId: string; date: string; from: string; named: boolean; byReference: boolean; review?: boolean }
 export type Pair = { bankLineId: string; journalLineId: string; date: string; amount: number; kind: Offer['kind']; id: string; from: string }
@@ -69,11 +70,11 @@ async function otherwiseKnown(db: D1Database, statement: Data, waiting: { line: 
   const bare = waiting.filter(w => !w.could.length).map(w => w.line), known = new Map<string, { why?: string; next?: string; entry?: { journalLineId: string; date?: string } }>()
   if (!bare.length) return known
   const out = new Map((await moneyOut(db, { from: statement.start_date, to: statement.end_date })).items.map(i => [i.line.id as string, i]))
-  const into = bare.filter(l => l.amount_cents > 0), books = into.length ? await recordedEntries(db, into) : null, named = await invoicesNamed(db, into)
+  const into = bare.filter(l => l.amount_cents > 0), books = into.length ? await recordedEntries(db, into) : null, named = await invoicesNamed(db, into), elsewhere = await toolInvoices(db, [...named.values()])
   for (const line of bare) {
     const item = out.get(line.id), own = line.amount_cents > 0 ? books!(line).own : null
     if (own) known.set(line.id, { why: `The books already hold it, dated ${own.date}. Only the match is missing.`, entry: { journalLineId: own.id, date: own.date } })
-    else if (named.has(line.id)) known.set(line.id, { why: 'It names an open invoice and brings exactly what is left on it. The payment is not recorded yet.', next: `Record it with pantry.receipt.record, invoiceId ${named.get(line.id)}, on this line’s date. Then match the statement again.` })
+    else if (named.has(line.id)) known.set(line.id, { why: 'It names an open invoice and brings exactly what is left on it. The payment is not recorded yet.', next: elsewhere.has(named.get(line.id)!) ? 'A billing tool such as Nectar made this invoice. Give it this same file, then send from there. Do not enter the payment here.' : `Record it with pantry.receipt.record, invoiceId ${named.get(line.id)}, on this line’s date. Then match the statement again.` })
     else if (item && (item.kind === 'recorded' || item.kind === 'transfer' || item.evidence?.billId || item.evidence?.journalId))
       known.set(line.id, { why: item.why, ...(item.next ? { next: item.next } : {}), ...(item.evidence?.journalLineId ? { entry: { journalLineId: item.evidence.journalLineId } } : {}) })
   }

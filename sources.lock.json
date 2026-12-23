@@ -6097,7 +6097,7 @@
       "executable": false
     },
     "src/pantry/processor-payouts/held.ts": {
-      "sha256": "bf748a303cfb4be5cb6846c2c063196e4288bad15679978d3ab64fb3b360c234",
+      "sha256": "4fe9093d0705f7b0945199586a8fdf82aca5b9a241579948f8ab51019a67bca1",
       "executable": false
     },
     "src/pantry/processor-payouts/match.ts": {
@@ -6117,7 +6117,7 @@
       "executable": false
     },
     "src/pantry/processor-payouts/resolve.ts": {
-      "sha256": "3232dc5fc8106022dae2b5e30c8e3026f367532b65199f55d4f32292d20def8b",
+      "sha256": "51b3ab4901f24d8ad95b06f2a79d5e060a09eee6a6c7343a0e7c97e7a390b83c",
       "executable": false
     },
     "src/pantry/processor-payouts/shape.ts": {
@@ -6609,7 +6609,7 @@
       "executable": false
     },
     "src/pantry/statement-matching.ts": {
-      "sha256": "40ec729e4b9ce480a89a5dfd70049a6a7b239463aa4c2d6f0b56703016c890bb",
+      "sha256": "06640b8167adb26077191b8065ce3dd5cb333ffb5d48796fb9e10aba829003b2",
       "executable": false
     },
     "src/pantry/statements/access.ts": {
@@ -8561,7 +8561,7 @@
       "executable": false
     },
     "tests/api/two-tools-month.mjs": {
-      "sha256": "afa2b12c416b3c0ba4659d0313e2f98bc8d372e00f60dd4de074c44f1fc6ee4a",
+      "sha256": "e8c380d80f2629d9e15e47ee86e25fd920e77ffcb075ce6dbe66ffb2f217ef52",
       "executable": false
     },
     "tests/api/vat-quarter.mjs": {

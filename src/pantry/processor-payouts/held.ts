@@ -16,8 +16,6 @@ export type Held = { kind: 'receipt' | 'refund'; id: string; journalId: string; 
   invoices: string[]
   /** Processor IDs the record carries. */
   refs: string[]
-  /** The credit a refund gave back. */
-  creditId: string | null
   /** The day the billing tool gave it, when one sent it. */
   toolDate: string | null
   /** The Stripe payment Pantry's own connection recorded, with the fee it booked. */
@@ -44,7 +42,7 @@ export async function readHeld(db: D1Database, refs: string[], invoiceIds: strin
       WHERE p.direction = 'received' AND p.reversal_id IS NULL AND p.customer_deposit_id IS NULL AND ${free('p.journal_id')}
         AND (p.id IN (SELECT value FROM json_each(?3)) OR ${carries('p.reference', 'SELECT value FROM json_each(?1)')}
           OR p.id IN (SELECT source_id FROM pt_allocations WHERE source_kind = 'payment' AND target_kind = 'invoice' AND target_id IN (SELECT value FROM json_each(?2))))`, ...params),
-    all(db, `SELECT r.id, r.journal_id, r.refund_date AS day, COALESCE((SELECT SUM(x.credit_cents - x.debit_cents) FROM pt_journal_lines x WHERE x.entry_id = r.journal_id AND x.account_id = b.account_id), r.amount_cents) AS amount_cents, r.provider_id AS reference, b.account_id, CASE r.source_kind WHEN 'credit' THEN r.source_id END AS credit_id,
+    all(db, `SELECT r.id, r.journal_id, r.refund_date AS day, COALESCE((SELECT SUM(x.credit_cents - x.debit_cents) FROM pt_journal_lines x WHERE x.entry_id = r.journal_id AND x.account_id = b.account_id), r.amount_cents) AS amount_cents, r.provider_id AS reference, b.account_id,
         (SELECT json_group_array(DISTINCT x.id) FROM (SELECT r.invoice_id AS id UNION SELECT credit_for FROM pt_invoices WHERE id = r.source_id
           UNION SELECT target_id FROM pt_allocations WHERE r.source_kind = 'payment' AND source_kind = 'payment' AND source_id = r.source_id AND target_kind = 'invoice') x WHERE x.id IS NOT NULL) AS invoices
       FROM pt_customer_refunds r JOIN pt_bank_accounts b ON b.id = r.bank_account_id JOIN pt_journal_entries e ON e.id = r.journal_id
@@ -57,7 +55,7 @@ export async function readHeld(db: D1Database, refs: string[], invoiceIds: strin
     WHERE r.subject_kind = 'sales-ledger' AND json_extract(a.detail, '$.recordKind') IN ('payment', 'refund') AND json_extract(a.detail, '$.recordId') IN (SELECT value FROM json_each(?))`,
   JSON.stringify([...receipts, ...refunds].map(r => r.id)))).map(r => [r.id as string, r.day as string]))
   const held = (kind: Held['kind']) => (r: Data): Held => ({ kind, id: r.id, journalId: r.journal_id, ledgerId: r.account_id, date: r.day, amount: r.amount_cents, invoices: JSON.parse(r.invoices), refs: [...idsIn(r.reference ?? ''), r.payment_intent].filter(Boolean),
-    creditId: r.credit_id ?? null, toolDate: sent.get(r.id) ?? null, own: r.payment_intent ? { intent: r.payment_intent, fee: r.own_fee } : null })
+    toolDate: sent.get(r.id) ?? null, own: r.payment_intent ? { intent: r.payment_intent, fee: r.own_fee } : null })
   return [...receipts.map(held('receipt')), ...refunds.map(held('refund'))]
 }
 

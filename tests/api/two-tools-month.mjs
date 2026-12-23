@@ -222,8 +222,8 @@ export async function twoToolsMonth(t) {
   assert.equal((await refused('credit.issue', { invoiceId: lost.id, date: '2026-07-30', reason: 'Dispute lost', lines: [{ description: 'Bowl', rate: '30', accountId: acct['4000'], taxCode: code }] })).code, 'period_locked')
   const credit = await write('credit.issue', { invoiceId: lost.id, date: '2026-08-10', reason: 'Dispute lost', lines: [{ description: 'Bowl', rate: '30', accountId: acct['4000'], taxCode: code }] })
   await write('payout.resolve', { lineId: 'txn_d1', creditId: credit.id, date: '2026-08-10', reason: 'Dispute lost' })
-  // Nectar's own bill is taken back in Nectar, which sends the credit with its refund. Naming that credit settles the dispute, on the refund's day.
-  assert.deepEqual(await send(entry('k2', 'credit', '2026-08-12', { number: 'N-C2', invoice: 'n2', total: 24000, lines: [vat(20000, 4000)], reason: 'Dispute lost' }), entry('r2', 'refund', '2026-08-12', { of: 'k2', amount: 24000, reason: 'Dispute lost' })), ['recorded', 'recorded'])
+  // Nectar's own bill is taken back in Nectar, which sends the refund of its payment and then the credit. Naming that credit settles the dispute, on the refund's day.
+  assert.deepEqual(await send(entry('r2', 'refund', '2026-08-12', { of: 'p2', invoice: 'n2', amount: 24000, reason: 'Dispute lost' }), entry('k2', 'credit', '2026-08-12', { number: 'N-C2', invoice: 'n2', total: 24000, lines: [vat(20000, 4000)], reason: 'Dispute lost' })), ['recorded', 'recorded'])
   const taken = await h.db.prepare("SELECT id FROM pt_invoices WHERE number = 'N-C2'").first('id')
   const settled = await write('payout.resolve', { lineId: 'txn_d2', creditId: taken, reason: 'Dispute lost' })
   assert.deepEqual(settled.lines.filter(l => l.type === 'dispute').map(l => l.dispute), ['closed', 'closed'], JSON.stringify(settled.lines))

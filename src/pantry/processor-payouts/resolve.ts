@@ -47,8 +47,9 @@ async function decision(db: D1Database, b: Data) {
   } else if (b.creditId) {
     const credit = books.credits.find(c => c.id === b.creditId), sale = credit && books.sales.get(credit.invoiceId)
     requireThat(credit && sale && !into && (!lost || sale.id === row.dispute_sale), lost ? 'Choose a credit of the disputed sale' : 'Choose an issued credit for money sent back', 409)
-    // A billing tool sends a credit with the refund that uses it up. That refund is this money, so it is taken as it is.
-    const held = credit.available < amount && books.held.find(h => h.creditId === credit.id && h.amount === amount)
+    // A billing tool sends a credit with the refund of the same sale that uses it up. That refund is this money, so it is taken as it is.
+    const back = credit.available < amount ? books.held.filter(h => h.kind === 'refund' && h.amount === amount && h.invoices.includes(sale.id)) : []
+    const held = back.find(h => h.date === credit.date) ?? (back.length === 1 ? back[0] : null)
     if (held) return { row, lost, settled, target: { kind: 'held', held, amount } as Target, fence: books.fence, difference: 0, account }
     requireThat(!sale.currency, `${sale.number} was sold in ${sale.currency}. Record its refund with pantry.refund.record and foreignAmount, then give refundId`, 409)
     const part = share(credit.available, credit.number)
