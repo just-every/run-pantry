@@ -1,6 +1,6 @@
 Pantry's move-in kits bring your books across at a cutover date. From QuickBooks Online and Xero they read the product's own exports: the chart of accounts, customers and vendors, an accountant-approved trial balance, the open invoices and unpaid bills behind it, and a read-only history. From Xero, the files attached to those open invoices and bills come too. From any other product, such as Wave, FreshBooks or Zoho Books, the records come in as [spreadsheet lists](#from-wave-or-another-product) that you or your agent lay out.
 
-Open **Move in from QuickBooks or Xero** under **More** and choose your old system.
+Open **Move in from another product** under **More** and choose your old system.
 
 For your own CSV or Excel files, choose the **Spreadsheet** tab. This tested route brings in lists and an opening, without claiming support for another provider's export package or API.
 
@@ -16,13 +16,15 @@ Pantry does not read the export files of other products. It takes their records 
 
 An invoice your customer already has from the old product keeps its payment link there. Money paid through it still arrives through the old product, less its fee. Record the full amount as the payment and the difference as a fee. Stop recurring invoices and reminders in the old product on the last day.
 
+Pantry's own invoices start at INV-0001. To go on from the old numbers, the owner sets the first unused number under **Sales & bills → Invoice templates → Next invoice sequence number** before the first invoice. The owner also sets up each recurring invoice under **Sales & bills → Recurring**, and the reminder days under **Settings → Invoices and reminders**. An agent has no tool for these three.
+
 ## Books nobody ever compared with the bank
 
 The old balances are then what somebody typed, not what is there. A move does not need years of reconciling. It needs one day on which every figure is true.
 
 - **Bank and cards:** open with the balance the bank's own statement shows on the last day. Enter that as the reconciled statement. Add **Not on that statement yet** only for a check or deposit you know is still on its way.
 - **Customers and suppliers:** go through each old unpaid invoice and bill with the owner. It is still owed, already paid, or never was owed. Bring only what is still owed. If someone paid too much, list the difference as a negative amount under the old invoice number.
-- **This year's income and costs:** take them from the bank and card statements, without private spending, transfers and card payments. Then add the open invoices you bring to income and the open bills to costs, because their later payment is not counted as income or cost again. Tell the owner which part of the result is not paid yet. Bring only what you have checked.
+- **This year's income and costs:** take them from the bank and card statements, without private spending, transfers and card payments. A sole owner's own income tax is private spending too. Then add the open invoices you bring to income and the open bills to costs, because their later payment is not counted as income or cost again. Tell the owner which part of the result is not paid yet. Bring only what you have checked.
 - **The difference:** put what is left over in the owner's equity in one line, and keep a note of what it is made of: income counted twice, costs never entered, a payment never recorded.
 
 Do not change the old books to make them agree. A tax return for an earlier year may rest on the wrong figures. Ask your accountant before you correct one. From the first day in Pantry, reconcile each statement as it arrives.

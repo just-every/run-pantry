@@ -288,6 +288,11 @@ Grant `costs:read` to list the lines and `costs:record` to book them. Existing a
 5. Follow `next` on each of `notCosts`. They are money already recorded, transfers and card settlements, payments of open bills and the owner's own money. A bill in another currency is paid at the bank's own rate, so its line rarely equals what the books hold: Pantry names the open bill, or the recorded payment whose figure differs, and the line waits. Record the payment with the line's own amount, then match it. An exchange gain or loss is no cost on any statement.
 6. Read the profit again. `notCovered` is gone when the statements cover the month and every line is in the books.
 
+Two kinds of line are not booked as a cost:
+
+- **A private purchase on the business card, or money the owner takes out.** Record it with `pantry.journal.record`: debit the owner's equity account and credit the card or bank account, on the line's date. Then match the line to that entry.
+- **A customer's payment that arrives less a card fee.** Record the full amount against the invoice with `pantry.receipt.record`. Then call `pantry.match.record` with the bank line, the payment's posting to the bank account, and the fee under `create`: `{"type": "fee", "accountId": "…", "amount": "14.16"}`. It books the fee and matches the line in one step.
+
 `pantry.costs.record` refuses a line of `notCosts` or one marked `waitsForOwner` and books nothing from that call. When the owner says such a line is a cost of its own, send it with their answer as `ownerSays`. Loading a statement that overlaps an earlier one adds only its new lines. Undo one cost with `pantry.match.undo` and its `matchId`, and the line comes back.
 
 The amounts include any VAT or GST. Enter the supplier's bill instead where the company reclaims it. Split a payment over several accounts with `pantry.match.record`. Pantry cannot see a cost paid from an account it does not know, and it finds a stopped cost only by the name and account used before.
