@@ -11,7 +11,7 @@ const csv = rows => rows.map(r => r.join(',')).join('\n') + '\n'
 const last = '2027-03-31'
 const people = Array.from({ length: 60 }, (_, i) => [`Sitter ${i + 1}`, `sitter-${i + 1}@example.com`])
 const files = {
-  accounts: csv([['name', 'code', 'type', 'subtype'], ['Checking', '1000', 'asset', 'bank'], ['Studio Card', '2100', 'liability', 'bank'], ['Accounts Receivable', '1200', 'asset', 'receivable'],
+  accounts: csv([['name', 'code', 'type', 'subtype'], ['Checking', '1000', 'asset', 'bank'], ['Cascade Card', '2100', 'liability', 'bank'], ['Accounts Receivable', '1200', 'asset', 'receivable'],
     ['Accounts Payable', '2000', 'liability', 'payable'], ['Owner Investment / Drawings', '3000', 'equity', 'other'], ['Retained Earnings', '3900', 'equity', 'retained'],
     ['Sales', '4000', 'income', 'other'], ['Rent', '6100', 'expense', 'other'], ['Card fees', '6200', 'expense', 'other']]),
   customers: csv([['name', 'email'], ...people, ['Brightside Dental', 'office@example.com']]),
@@ -20,9 +20,9 @@ const files = {
     ['1118', 'Sitter 9', '2027-03-04', '2027-03-11', '-50.00', '350.00', 'Accounts Receivable', 'non-taxable'],
     ['1119', 'Sitter 3', '2027-03-20', '2027-04-03', '480.00', '480.00', 'Accounts Receivable', 'non-taxable']]),
   unpaidBills: csv([['number', 'party', 'date', 'due', 'open', 'original', 'account', 'taxDecision'], ['FA-2291', 'Foldwell Albums', '2027-03-27', '2027-04-10', '310.00', '310.00', 'Accounts Payable', 'non-taxable']]),
-  trialBalance: csv([['account', 'debit', 'credit'], ['Checking', '6683.95', ''], ['Studio Card', '', '623.57'], ['Accounts Receivable', '880.00', ''], ['Accounts Payable', '', '310.00'], ['Owner Investment / Drawings', '', '6630.38'], ['Sales', '', '1260.00'], ['Rent', '1260.00', '']]),
+  trialBalance: csv([['account', 'debit', 'credit'], ['Checking', '6683.95', ''], ['Cascade Card', '', '623.57'], ['Accounts Receivable', '880.00', ''], ['Accounts Payable', '', '310.00'], ['Owner Investment / Drawings', '', '6630.38'], ['Sales', '', '1260.00'], ['Rent', '1260.00', '']]),
 }
-const banks = [{ account: 'Checking', institution: 'River Bank', last4: '4821', statementBalance: '6683.95' }, { account: 'Studio Card', institution: 'Cascade', last4: '7730', statementBalance: '-623.57' }]
+const banks = [{ account: 'Checking', institution: 'River Bank', last4: '4821', statementBalance: '6683.95' }, { account: 'Cascade Card', institution: 'Cascade Bank', last4: '7730', statementBalance: '-623.57' }]
 const move = { source: 'spreadsheet', cutoverDate: last, files, banks, stop: ['Brightside Dental'] }
 
 export async function moveInOtherBooks(t) {
@@ -92,14 +92,20 @@ export async function moveInOtherBooks(t) {
 
   // Next week's download starts on the first of the month again. Both weeks are reconciled, and the first stays proved.
   await write('reconciliation.complete', { statementId })
-  const week2 = await write('statement.import', { bankAccountId: checking.id, fileName: 'april-2.csv', confirmLast4: '4821', start: '2027-04-01', end: '2027-04-14', opening: '6683.95', closing: '6839.79', content: 'Date,Description,Amount\n04/05/2027,WAVE PAYMENTS,465.84\n04/09/2027,FOLDWELL ALBUMS,-310.00\n' })
-  assert.equal(week2.added, 1)
+  const week2 = await write('statement.import', { bankAccountId: checking.id, fileName: 'april-2.csv', confirmLast4: '4821', start: '2027-04-01', end: '2027-04-14', opening: '6683.95', closing: '6216.22', content: 'Date,Description,Amount\n04/05/2027,WAVE PAYMENTS,465.84\n04/09/2027,FOLDWELL ALBUMS,-310.00\n04/12/2027,CASCADE CARD AUTOPAY,-623.57\n' })
+  assert.equal(week2.added, 2)
+  // Paying the card is no cost. The purchases on it were.
+  const { notCosts } = await read('costs.inspect', { from: '2027-04-08', to: '2027-04-14' })
+  assert.match(notCosts.find(l => l.amount === 62357).why, /Money moved to Cascade Card/)
+  await write('journal.record', { date: '2027-04-12', memo: 'Cascade Card autopay', lines: [{ accountId: accounts.find(a => a.code === '2100').id, debit: '623.57' }, { accountId: accounts.find(a => a.code === '1000').id, credit: '623.57' }] })
   const bill = await h.db.prepare("SELECT id FROM pt_bills WHERE reference = 'FA-2291'").first()
   await write('bill.payment.record', { billId: bill.id, bankAccountId: checking.id, date: '2027-04-09', amount: '310.00', reference: 'FA-2291' })
   await write('match.record', { statementId: week2.id })
+  const week2Lines = await read('statement.inspect', { id: week2.id })
+  await write('match.record', { bankLineIds: [week2Lines.lines.find(l => l.amount_cents === -62357).id], journalLineIds: [week2Lines.postings.find(p => p.amount === -62357).id] })
   await write('reconciliation.complete', { statementId: week2.id })
   const proofs = (await h.db.prepare('SELECT r.closing_cents AS closing, COUNT(m.id) AS matches FROM pt_reconciliations r JOIN pt_matches m ON m.reconciliation_id = r.id GROUP BY r.id ORDER BY r.end_date').all()).results
-  assert.deepEqual(proofs.map(p => [p.closing, p.matches]), [[714979, 1], [683979, 1]])
+  assert.deepEqual(proofs.map(p => [p.closing, p.matches]), [[714979, 1], [621622, 2]])
 
   // A cash profit cannot count money for what was moved in open, so it says how much that was.
   const inApril = basis => read('report.inspect', { report: 'profit-and-loss', line: 'net-income', from: '2027-04-01', to: '2027-04-30', basis })
