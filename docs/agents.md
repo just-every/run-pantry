@@ -171,6 +171,9 @@ books each of them. Never write a journal for one, except as steps 6 and 7 say.
    `stall.sales.export`. Read `refused` and settle each reason. While
    `remaining` is above 0, send the page again with a new key. For invoices
    issued here, use the invoice number or keep the payment ID in the memo.
+   A billing tool such as Nectar needs
+   [the card payments it did not take itself](/docs/agent-work#card-payments-the-billing-tool-did-not-take)
+   from the same list.
 2. Give the payout and its lines to `pantry.payout.record`: Stripe's own
    objects as `stripe`, its itemised reconciliation report as `file`, or
    `lines` for any other processor. Name the processor as the supplier in

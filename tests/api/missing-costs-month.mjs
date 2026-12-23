@@ -16,7 +16,7 @@ const august = { from: '2026-08-01', to: '2026-08-31' }
 const july = [['2026-07-03', 'MARLOW SCHOOL', '900.00'], ['2026-07-04', 'HETZNER ONLINE 071', '-79.00'], ['2026-07-14', 'VODAFONE PHONE JUL', '-32.50'],
   ['2026-07-18', 'HISCOX INSURANCE', '-61.00'], ['2026-07-22', 'GOOGLE ADS 5512', '-180.00']]
 const inAugust = [['2026-08-04', 'HETZNER ONLINE 082', '-84.20'], ['2026-08-05', 'MARLOW SCHOOL', '1200.00'], ['2026-08-07', 'FIGMA', '-29.00'], ['2026-08-10', 'MARLOW SCHOOL', '800.00'],
-  ['2026-08-14', 'VODAFONE PHONE AUG', '-32.50'], ['2026-08-18', 'HISCOX INSURANCE', '-61.00'], ['2026-08-20', 'PRIYA NAIR DESIGN', '-600.00'], ['2026-08-21', 'TRANSFER TO SAVINGS 9876', '-500.00'],
+  ['2026-08-14', 'VODAFONE PHONE AUG', '-32.50'], ['2026-08-18', 'HISCOX INSURANCE', '-61.00'], ['2026-08-20', 'PRIYA NAIR DESIGN', '-600.00'], ['2026-08-21', 'TFR TO SAVINGS 9876', '-500.00'],
   ['2026-08-22', 'GOOGLE ADS 5907', '-240.00'], ['2026-08-25', 'CREDIT CARD PAYMENT 4321', '-14.99'], ['2026-08-28', 'OWNER DRAW', '-700.00']]
 // The next file starts again on 20 August and runs to 10 September.
 const overlap = [...inAugust.slice(6), ['2026-09-04', 'HETZNER ONLINE 093', '-84.20']]
@@ -60,6 +60,12 @@ export async function missingCostsOnce(t) {
   assert.equal(answers.filter(a => a.status === 'fulfilled').length, 1)
   const { n } = await h.db.prepare("SELECT count(*) n FROM pt_journal_entries WHERE memo='Second label'").first()
   assert.equal(n, 1)
+
+  // A card payout nobody recorded is no customer's payment and no question for the owner: the line names the tool that takes it.
+  const september = { start: '2026-09-01', end: '2026-09-02', opening: money(sum(rows)), closing: money(sum(rows) + 9710) }
+  const { id: statementId } = await write('statement.import', { bankAccountId: bank.id, fileName: 'september.csv', confirmLast4: '1234', ...september, content: csv([['2026-09-02', 'STRIPE PAYOUT', '97.10']]) })
+  const { waiting: [payout] } = await write('match.record', { statementId })
+  assert.match(payout.next, /pantry\.payout\.record/)
 }
 
 export async function missingCostsMonth(t) {
@@ -123,7 +129,7 @@ export async function missingCostsMonth(t) {
     assert.deepEqual((await read('close.inspect', { period: '2026-08' })).notCovered, r.notCovered)
     assert.deepEqual((await read('investigation.inspect', { period: '2026-08', asOf: august.to })).notCovered, r.notCovered)
     await load(card, '4321', 'card.csv', [['2026-08-12', 'NAMECHEAP DOMAIN', '-14.99'], ['2026-08-25', 'PAYMENT THANK YOU', '14.99']], august.from, august.to, 0)
-    await load(savings, '9876', 'savings.csv', [['2026-08-21', 'TRANSFER FROM CHECKING 1234', '500.00']], august.from, august.to, 0)
+    await load(savings, '9876', 'savings.csv', [['2026-08-21', 'TFR FROM CHECKING 1234', '500.00']], august.from, august.to, 0)
 
     costs = await find()
     assert.deepEqual(costs.proposed.map(p => [p.amount, p.accountId]), [[8420, acct['6200']], [3250, phone], [6100, insurance], [24000, adverts]])

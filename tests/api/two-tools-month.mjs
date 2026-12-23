@@ -45,6 +45,9 @@ export async function bankFileTwice(t) {
   // A heading Pantry does not know is named, so an agent can put it right without guessing.
   const unread = await refused('statement.import', { ...july, content: july.content.replace('Description', 'Wording') })
   assert.deepEqual([unread.code, /Description, Details, Payee/.test(unread.next)], ['invalid_record', true])
+  // The ledger account's ID is not the bank's, and wrong digits are somebody else's statement. Each refusal says which it was.
+  const [wrongId, wrongDigits] = [await refused('statement.import', { ...july, bankAccountId: acct['1000'] }), await refused('statement.import', { ...july, confirmLast4: '4321' })]
+  assert.deepEqual([/an ID from banks/.test(wrongId.next), /last four digits/.test(wrongDigits.next)], [true, true])
   // This bank heads the column Details, as banks in New Zealand do.
   july.content = july.content.replace('Description', 'Details')
   const { id: statementId } = await write('statement.import', july)

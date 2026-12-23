@@ -149,11 +149,11 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "ef92ce62b1ce8e2efd874e48df9e06d1f51d1babfe0c9c6bfd70282e38253d62",
+      "sha256": "6f7e45430eef28e6cfa548e06ce727988503939925ba5082d856982d1840bda1",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "c881c5d6371755989b37a422fcda7d287b5d4b976fab9eb60ed5143b578e20d1",
+      "sha256": "61548e894b69b3bc941a99538f06f6b4c582ab3017190db5abe8a75c54e13dc9",
       "executable": false
     },
     "docs/backup.md": {
@@ -245,7 +245,7 @@
       "executable": false
     },
     "docs/sales-ledger.md": {
-      "sha256": "cb555c68b2e3b2974372e93461d5379208734715075f39d5a9655b80388cecc1",
+      "sha256": "48576e68c44962b5980832b551c876b7fe80f169080e9d5be4fc0f5e13d44ac6",
       "executable": false
     },
     "docs/site.json": {
@@ -1421,7 +1421,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "ca830df1bb5339533d2056cd9312a32e045620b3e2873aead584f228af0ce56a",
+      "sha256": "6c466316bab2de5f055b10d02630aae14a05f3aceafcad7cf0d093922d7276ce",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -4825,7 +4825,7 @@
       "executable": false
     },
     "src/pantry/agent-door/banking.ts": {
-      "sha256": "1c368f348175d5f3879643ad191d7201a8513c9274adf002491d27fec7b4fdfb",
+      "sha256": "93b8742101e1da05f48f2af22021fe41e044b8abdc2d8adcf8afd3afdea77c62",
       "executable": false
     },
     "src/pantry/agent-door/bills.ts": {
@@ -6605,7 +6605,7 @@
       "executable": false
     },
     "src/pantry/statement-matching.ts": {
-      "sha256": "40ec729e4b9ce480a89a5dfd70049a6a7b239463aa4c2d6f0b56703016c890bb",
+      "sha256": "30ee047c25574f3d3e275db9d2fba7d27155ad3405bbd71e74e1146bb1451719",
       "executable": false
     },
     "src/pantry/statements/access.ts": {
@@ -6797,7 +6797,7 @@
       "executable": false
     },
     "src/pantry/transfers.ts": {
-      "sha256": "abca36772832b207e7e75db38b046659a27c65dffaca430af6a9d8da4ec6f28b",
+      "sha256": "ac8be45a48180bef22891718ed3d9957a77d8cdb13bc65eab268c4777bbdb571",
       "executable": false
     },
     "src/pantry/vat.ts": {
@@ -8325,7 +8325,7 @@
       "executable": false
     },
     "tests/api/missing-costs-month.mjs": {
-      "sha256": "b1ec32b9aa7eb9b36644a7d8fe2834dd20b1a3cecf50d2ad3ad6231c44da3499",
+      "sha256": "0011079ad92285a2599f9456b00599db7ce23e28e3956c9f2bef138a87b156ff",
       "executable": false
     },
     "tests/api/money-day-journey.mjs": {
@@ -8557,7 +8557,7 @@
       "executable": false
     },
     "tests/api/two-tools-month.mjs": {
-      "sha256": "31a5dd1aae07daa488065f12f3824ee6649a513fbb9d0a85f49d434fda6a69d8",
+      "sha256": "636d7fed5bef904306211f0d889f88d3e57f9111cbaa42ab03ebfbcdb1914678",
       "executable": false
     },
     "tests/api/vat-quarter.mjs": {

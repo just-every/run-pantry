@@ -157,7 +157,7 @@ A currency has two decimals here. A payment must be applied in full to its invoi
 
 A bank file and a card payout both show money the billing tool knows already. Use one [order for the month](/docs/agent-work#the-order-of-a-month) each month:
 
-1. Give the bank's file to the billing tool, such as Nectar with `nectar.statement.record`. It marks the bills paid and asks about transfers it cannot place.
+1. Give the bank's file to the billing tool, such as Nectar with `nectar.statement.record`. It marks the bills paid and asks about transfers it cannot place. Bring it [the card payments it did not take itself](/docs/agent-work#card-payments-the-billing-tool-did-not-take).
 2. Send everything to Pantry with `nectar.books.send`, and compare with `nectar.books.check`.
 3. Give Pantry each card payout with [`pantry.payout.record`](/docs/agent-work#explain-card-payouts). It takes the card payments and refunds the tool sent and books only the fees.
 4. Import the same bank file with `pantry.statement.import`, then call `pantry.match.record` with only its `statementId`. The transfers and payouts match by what the line says.

@@ -226,8 +226,8 @@ The separate rollback across the paired authority upgrade has additional limits.
 
 Money in a month reaches the books from several places. This order books each amount once:
 
-1. When a billing tool such as Nectar bills the customers, give it the bank's file first, with `nectar.statement.record`. Then send with `nectar.books.send` and compare with `nectar.books.check`. Never enter a customer's payment in Pantry as well.
-2. Record each card payout with `pantry.payout.record`.
+1. When a billing tool such as Nectar bills the customers, give it the bank's file first, with `nectar.statement.record`, and [the card payments it did not take itself](#card-payments-the-billing-tool-did-not-take). Then send with `nectar.books.send` and compare with `nectar.books.check`. Never enter a customer's payment in Pantry as well.
+2. Record each card payout with `pantry.payout.record`, also one that arrived in the first days of the next month.
 3. Import the same bank file with `pantry.statement.import`.
 4. Call `pantry.match.record` with only its `statementId`. It matches the lines that name money already in the books, up to 30 a call, and lists the rest once under `waiting`. Call again while `more` is above 0.
 5. Record what is left as what it is, and match it: a payment of an invoice Pantry issued itself with `pantry.receipt.record`, the payment of an open bill with `pantry.bill.payment.record`, money between own accounts once with `pantry.journal.record`. A line that pays a bill in another currency takes the line's own amount. After recording several, call `pantry.match.record` with the `statementId` again: it matches the ones that name their line.
@@ -236,6 +236,17 @@ Money in a month reaches the books from several places. This order books each am
 8. Complete each reconciliation, clear the `stops` in `pantry.close.inspect` and lock the month. A payment that reached the books without its invoice, such as one for an invoice from before the billing tool, is applied with `pantry.credit.apply` and the payment's ID. That needs `credits:apply`.
 
 Bills and their payments you already hold documents for can be recorded at any point before step 4. A repeated file, an overlapping statement and a repeated send add nothing, also after a revaluation and after the lock. A locked month takes no new lines.
+
+### Card payments the billing tool did not take
+
+A company can bill with Nectar and take cards on its own payment page or Stripe account. Nectar then sees no charge, and the bank shows only the payout. Pantry books the payout right without Nectar, but Nectar goes on asking those customers for money. One list from the processor serves both tools:
+
+1. Ask the owner for the itemised list of each payout. In Stripe that is the itemised payout reconciliation report. It has each payment, refund, dispute and fee.
+2. Bring each payment to Nectar with `nectar.card_payments.propose`: the bill, the amount before fees, the day the customer paid, and the processor's payment ID, `pi_…` in Stripe, as `reference`. By that ID Pantry finds the same payment inside the payout. A person says yes at `approve_at`.
+3. Money given back to a customer, by card or by bank transfer, is recorded in Nectar by a person with **Record return** on the invoice. Give the owner the invoice, the amount, the day the money went back, the reason and its reference, `re_…` in Stripe. This makes the credit note, dated that day or in the first open month once that month is closed, so ask for no second one. Money that a customer paid twice and got back changes no sale: a person records it on the customer's page with **Record return of balance**, also with its day. While a customer's bank disputes a payment, record nothing in Nectar: the bill stays paid there, and Pantry holds the money under **Disputed payments**.
+4. Send with `nectar.books.send`. Then give Pantry the same list with `pantry.payout.record`. If the yes takes long, record the payout first and send later. Either order books each payment once.
+
+When one charge paid several bills, Nectar takes one payment for each bill, with the bill's number added to the reference. Give Pantry that payout as `lines` instead of the file and split the charge the same way: one line for each bill, with its amount and that same reference, and the whole fee on one of them.
 
 ## Keep supplier bills and close the month
 
@@ -263,7 +274,7 @@ A bill payment counts as the same when the supplier, account, date, amount and r
 
 Two equal costs on one day can both be real, such as two postage labels. Pantry refuses the second journal with `already_recorded` and names the first. If it is a separate purchase, send the same call with a new `idempotency_key` and `separateFrom` set to that journal ID. The memo can stay the same. Sending that call again names an older entry, so it is refused and nothing posts twice.
 
-Pantry books a transfer between two of your accounts itself once both statements show it and one line names the other account. That can happen between two of the agent's calls. A journal for the same transfer is then refused with `already_recorded`, and both lines are already matched.
+Pantry books a transfer between two of your accounts itself, every half hour, once both statements show it and one line names the other account. An agent need not wait: it can record the journal and match both lines. Pantry's own booking can still come between two of the agent's calls. A journal for the same transfer is then refused with `already_recorded`, and both lines are already matched.
 
 A journal that repeats a sale, refund or fee Pantry booked from Stripe is refused the same way. Grant `card-sales:read`, `card-sales:propose` and `card-sales:decide` to let the agent see [card sales without an invoice](/docs/stripe-and-gusto), prepare how they are booked and say which recorded entry is which sale.
 

@@ -63,6 +63,12 @@ const why = (line: Data, could: Offer[]) => could.length === 1 && could[0].named
   : could.length ? 'A payment of this amount is recorded, but the line does not name it. Is it the same money?'
   : line.amount_cents > 0 ? 'No recorded money names this line. What is it?' : 'The books hold no payment for this line. What was it for?'
 
+/** Whether the bank's words say payout, or name a processor: Stripe, or one whose payouts these books already hold. */
+const cardPayout = (line: Data, processors: string[]) => {
+  const says = `${line.description} ${line.payee ?? ''} ${line.reference}`.toLowerCase()
+  return /\bpayouts?\b/.test(says) || ['stripe', ...processors].some(p => says.includes(p))
+}
+
 /** A line no payment or payout answers can still be money the books hold, such as a refund or a transfer, or pay an open
  *  bill. It is read the way the cost finder reads it, so the two never tell different things about one line. */
 async function otherwiseKnown(db: D1Database, statement: Data, waiting: { line: Data; could: Offer[] }[]) {
@@ -70,10 +76,12 @@ async function otherwiseKnown(db: D1Database, statement: Data, waiting: { line: 
   if (!bare.length) return known
   const out = new Map((await moneyOut(db, { from: statement.start_date, to: statement.end_date })).items.map(i => [i.line.id as string, i]))
   const into = bare.filter(l => l.amount_cents > 0), books = into.length ? await recordedEntries(db, into) : null, named = await invoicesNamed(db, into)
+  const processors = into.length ? (await all(db, "SELECT substr(account_id, 9) AS name FROM pt_stripe_clearing_snapshot WHERE account_id LIKE 'payouts:%'")).map(r => r.name as string) : []
   for (const line of bare) {
     const item = out.get(line.id), own = line.amount_cents > 0 ? books!(line).own : null
     if (own) known.set(line.id, { why: `The books already hold it, dated ${own.date}. Only the match is missing.`, entry: { journalLineId: own.id, date: own.date } })
     else if (named.has(line.id)) known.set(line.id, { why: 'It names an open invoice and brings exactly what is left on it. The payment is not recorded yet.', next: `Record it with pantry.receipt.record, invoiceId ${named.get(line.id)}, on this line’s date. Then match the statement again.` })
+    else if (line.amount_cents > 0 && cardPayout(line, processors)) known.set(line.id, { why: 'It looks like a payout of card payments, and no such payout is recorded yet.', next: 'Record it with pantry.payout.record, from the processor’s own list of the payments, refunds and fees inside it. Ask the owner for that list when you do not have it. The call also matches this line. Never enter it as a sale or a customer’s payment.' })
     else if (item && (item.kind === 'recorded' || item.kind === 'transfer' || item.evidence?.billId || item.evidence?.journalId))
       known.set(line.id, { why: item.why, ...(item.next ? { next: item.next } : {}), ...(item.evidence?.journalLineId ? { entry: { journalLineId: item.evidence.journalLineId } } : {}) })
   }
@@ -92,7 +100,7 @@ const matchStatement = async (c: Parameters<Command['run']>[0], b: Data) => {
     ...(any(w => w.could.length > 0 || !!known.get(w.line.id)?.entry) ? ['For a line with candidates, match it with bankLineIds and that journalLineId once you know it is the same money. Ask the owner when you do not.'] : []),
     ...(any(w => bare(w) && w.line.amount_cents > 0) ? ['Money in that nothing names: a customer paying a bill from a billing tool such as Nectar is recorded there, from this same file, and sent here. Then call this again. Never enter it here as well. Ask the owner about the rest.'] : []),
     ...(any(w => bare(w) && w.line.amount_cents < 0) ? ['Money out that the books do not hold is a cost, a bill payment or a transfer: book it once as what it is, the costs with pantry.costs.inspect and pantry.costs.record. Ask the owner when the words do not say.'] : []),
-    ...(any(w => !w.could.length && !!known.get(w.line.id) && !known.get(w.line.id)!.entry) ? ['Follow why and next on a line that names an invoice, a bill or another account: record it as that, never as new income or a new cost.'] : []),
+    ...(any(w => !w.could.length && !!known.get(w.line.id) && !known.get(w.line.id)!.entry) ? ['Follow why and next on a line that names an invoice, a bill, a payout or another account: record it as that, never as new income or a new cost.'] : []),
     ...(rest.pairs.length || rest.waiting.length ? [] : ['Every line is matched. Check the difference with pantry.statement.inspect, then pantry.reconciliation.complete.'])]
   return { statementId: b.statementId, unit: 'minor',
     matched: (b.pairs as Pair[]).map((p, i) => ({ matchId: plans[i].id, bankLineId: p.bankLineId, date: p.date, amount: p.amount, [p.kind + 'Id']: p.id })), more: rest.pairs.length,

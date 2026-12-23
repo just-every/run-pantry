@@ -14,6 +14,8 @@ const actor = { email: 'pantry:transfers', kind: 'system' as const }
 const normalize = (s: string) => ` ${String(s ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()} `
 const waiting = "status IN ('pending', 'exception')"
 const isTransfer = (l: Data) => /\b(TRANSFER|XFER|TRNSFR)\b|\bPAYMENT (THANK YOU|RECEIVED)\b|\b(AUTO|ONLINE|CREDIT CARD|CARD) PAYMENT\b/.test(normalize(l.description))
+/** Weaker words, such as the TFR of British and Australian banks: a transfer only beside the name of an own account. */
+const mayMove = (l: Data) => /\b(PAYMENT|TFR|TRF)\b/.test(normalize(l.description))
 
 /** US banking business days, including observed federal holidays. */
 function businessDay(day: string) {
@@ -59,7 +61,7 @@ function externalPayee(line: Data, banks: Data[]) {
 /** Whether a line's own wording says it moved between the company's accounts, and to which one when it names it. */
 export function ownTransfer(line: Data, banks: Data[]): { other: Data | null } | null {
   const other = namedAccount(line, banks)
-  if (!isTransfer(line) && !(other && /\bPAYMENT\b/.test(normalize(line.description)))) return null
+  if (!isTransfer(line) && !(other && mayMove(line))) return null
   return !other && externalPayee(line, banks) && !/\bINTERNAL\b/.test(normalize(line.description)) ? null : { other }
 }
 const freeLine = (l: Data) => guard(`EXISTS (SELECT 1 FROM pt_bank_lines WHERE id = ? AND posted_date = ? AND amount_cents = ? AND description = ? AND class_name=? AND location_name=? AND project_name=? AND removed_at IS NULL AND excluded_at IS NULL)
@@ -160,7 +162,7 @@ export async function matchTransfers(db: D1Database) {
   const today = companyDay(await savedZone(db))
   for (const l of lines) {
     const named = namedAccount(l, banks), explicit = l.basis === 'person' ? l.expected_bank_account_id : named?.id
-    if (!isTransfer(l) && !(named && /\bPAYMENT\b/.test(normalize(l.description))) && l.basis !== 'person') continue
+    if (!isTransfer(l) && !(named && mayMove(l)) && l.basis !== 'person') continue
     if (!explicit && externalPayee(l, banks) && !/\bINTERNAL\b/.test(normalize(l.description))) continue
     const otherId = explicit ?? null
     identified.push({ ...l, expected_bank_account_id: otherId })
