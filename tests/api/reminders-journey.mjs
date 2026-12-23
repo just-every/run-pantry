@@ -70,4 +70,11 @@ export async function remindersJourney(t) {
   await h.cron(Date.parse('2026-11-23T04:30:00Z'))
   await h.cron(Date.parse('2026-11-23T05:30:00Z'))
   assert.deepEqual((await count(boundary.inv.id)).map(d=>d.step).sort((a,b)=>a-b),[33,34],'Distinct business days can share a UTC date')
+  // The step for the due date goes out four days late: the customer reads the days that have really passed.
+  await saving({ reminderSubject: '', reminderBody: '' })
+  const behind = await make('Sent after the due date', '0,7')
+  await tick('2026-10-24')
+  assert.deepEqual((await count(behind.inv.id)).map(d => d.step), [0])
+  const sent = h.mail.find(m => m.subject.startsWith(`Reminder: invoice ${behind.inv.number} `))
+  assert.match(sent.subject, /is 4 days overdue$/); assert.match(sent.text, /was due on Oct 20, 2026/)
 }
