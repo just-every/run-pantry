@@ -11,6 +11,8 @@ async function australian() {
   const { accounts, contacts, trialBalance } = pkg.files
   contacts.content = contacts.content.replace(/^Bluebird Bakery,.*$/m, 'Bluebird Bakery,BLUE01,orders@bluebird-bakery.example,Rosa,Lind,7 Kitchener Parade,The Hill,NSW,2300,Australia,0491 570 103,,14,DAYSAFTERBILLDATE')
     .replace(/^(Meridian Health Group,.*),30,DAYSAFTERBILLDATE$/m, '$1,20,OFFOLLOWINGMONTH')
+    // A supplier saved with nothing but a name is still a supplier, with a bill to pay.
+    .replace(/^(Brightline Coworking),.*$/m, '$1,,,,,,,,,,,,,')
   accounts.content = accounts.content.replace('220,Sales Tax,Sales Tax,', '220,GST,GST,').trimEnd() + ['477,Wages and Salaries,Wages Expense', '478,Superannuation,Superannuation Expense', '825,PAYG Withholdings Payable,PAYG Liability', '826,Superannuation Payable,Superannuation Liability'].map(a => `\n${a},BAS Excluded,,No,No,No,`).join('') + '\n'
   trialBalance.content = trialBalance.content.replace('Sales Tax (220)', 'GST (220)')
   return pkg

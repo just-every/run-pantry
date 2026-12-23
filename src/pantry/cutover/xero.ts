@@ -9,7 +9,8 @@ import { bankRecords, collector, leftBehind, type Account, type Left, type Packa
 
 const FILES = ['accounts', 'contacts', 'trialBalance', 'invoices', 'bills', 'bankTransactions'] as const
 const LABELS: Record<string, string> = { accounts: 'Chart of accounts', contacts: 'Contacts', trialBalance: 'Trial Balance', invoices: 'Sales invoices', bills: 'Bills', bankTransactions: 'Account Transactions (bank accounts)' }
-const report = (source: string, required: string[], label: string) => readReport(source, required, label, 'Export it from Xero unchanged as CSV or .xlsx.')
+/** `flat`: a list, where a row holding only a name is a record and not the heading of a group. */
+const report = (source: string, required: string[], label: string, flat = false) => readReport(source, required, label, 'Export it from Xero unchanged as CSV or .xlsx.', flat)
 
 /** Xero account types (as its chart export names them, system accounts included) → Pantry type and role. */
 const XERO_TYPES: Record<string, [string, string]> = {
@@ -99,7 +100,7 @@ function parse(p: Package): Parsed {
   }
 
   // Invoices and bills first: Xero counts a contact as a customer or supplier by the documents that name it.
-  const contactRows = report(p.files.contacts.content, ['contactname'], 'Contacts')
+  const contactRows = report(p.files.contacts.content, ['contactname'], 'Contacts', true)
   const known = new Set(contactRows.rows.map(r => (r.cells['contactname'] ?? '').trim().toLowerCase()))
   // Someone who asked for no reminders comes in as a customer even with nothing open, or the choice would be lost.
   const used = { customer: new Set((p.stop ?? []).map(n => String(n).trim().toLowerCase())), vendor: new Set<string>() }
