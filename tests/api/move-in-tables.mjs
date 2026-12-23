@@ -57,6 +57,13 @@ export async function moveInTables(t) {
   const undated = await read('move_in.preview', { ...move, banks: [{ ...move.banks[0], statementDate: undefined }] })
   assert.deepEqual([undated.ready, undated.refused[0].reason], [false, 'Current account: give the date of the last reconciled statement with the items it does not show'])
 
+  // 05/10/2026 is October in Bristol and May in Boston. Nobody guesses, for an item to clear or an open invoice.
+  const typed = { ...move, files: Object.fromEntries(Object.entries(tables).map(([name, content]) => [name, { name: name + '.csv', content }])), banks: [{ ...bank, outstanding: '05/10/2026, Membership, -£190.00' }] }
+  const slashed = await h.command('move-in.preview', typed)
+  assert.match(JSON.stringify(slashed.refused), /can be read two ways. Write it as YYYY-MM-DD/)
+  const listed = await read('move_in.preview', { ...move, files: { ...tables, openInvoices: tables.openInvoices.replace(/\d{4}-\d{2}-\d{2}/, '05/10/2026') } })
+  assert.ok(listed.refused.some(r => /can be read two ways/.test(r.reason)), JSON.stringify(listed.refused))
+
   // Taken out again, nothing is left, and the same tables go in a second time.
   await untilDone('move_in.undo', 'undone', staged.id)
   for (const table of ['pt_accounts', 'pt_contacts', 'pt_invoices', 'pt_bills', 'pt_bank_accounts', 'pt_journal_entries']) assert.equal((await h.db.prepare(`SELECT count(*) AS n FROM ${table}`).first()).n, 0, table)
