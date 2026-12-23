@@ -16,7 +16,7 @@ const exchangeAccountId = { ...id, description: 'Income or expense account for e
 export const foreignMoney = (moves: string, fee: string) => ({
   amount: { ...amount, description: `${moves}, in the book currency exactly as the bank shows it. Leave it out only for an item in another currency when you have the rate instead` },
   foreignAmount: { ...amount, description: 'For an item in another currency: how much of that currency this settles' },
-  rate: rateInput, fee: { ...schema({ amount, accountId: id }), description: fee }, exchangeAccountId })
+  rate: rateInput, fee: { ...schema({ amount, accountId: id }), description: 'Only for an item in another currency. ' + fee }, exchangeAccountId })
 export const foreignWords = ' For an item in another currency give two of amount, foreignAmount and rate: amount with foreignAmount is best, because the bank’s own figures then give the rate. Pantry settles that share, keeps the fee apart and books the difference as an exchange gain or loss.'
 
 const listRate = { need: 'record' as const, async run(c: Parameters<typeof attestRate>[0], b: Data) {

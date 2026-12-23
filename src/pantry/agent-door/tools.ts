@@ -44,6 +44,7 @@ const nextSteps: NextStep[] = [
   [/^These files hold/, 'The files of one move can hold up to 500 KB together. Leave out generalLedger, keep it with the old records, and preview again.'],
   [/^This credit opens when/, 'A person signs off the opening balances first. Then apply the credit.'],
   [/^This item is in another currency/, 'Reverse this payment, then record it again against the item with foreignAmount: pantry.receipt.record for an invoice, pantry.bill.payment.record for a bill.'],
+  [/^This item is in the book currency/, 'fee, rate, foreignAmount and exchangeAccountId belong to an item in another currency. Here give amount only, as the full sum the item was settled with. When a payment service kept a fee, the bank line is smaller: match it to this record with pantry.match.record and give the fee under create.'],
   [/^Allocations exceed/, 'The credit or payment has less left than this amount, and may already be applied. Read what remains first.'],
   [/^The opening balances are posted/, 'A person has signed off the opening balances, so the move is final. Correct it with an ordinary entry.'],
   [/^Records entered after the import|^An imported record has changed/, 'Someone has worked on the imported records. Ask the owner before removing anything.'],

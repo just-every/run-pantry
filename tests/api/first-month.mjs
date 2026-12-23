@@ -52,6 +52,8 @@ export async function firstMonth(t) {
   await refuse('invoice.issue', { customerId: customer, issueDate: '2026-11-02', lines: [{ ...lines('1')[0], taxCode: 'NY' }] }, 'invalid_record', /tax code/)
   const sale = await write('invoice.issue', { customerId: customer, issueDate: '2026-11-02', lines: lines('4000') })
   assert.equal(sale.total, 400000)
+  // A processor's fee is told when the smaller bank line is matched, not with the receipt.
+  await refuse('receipt.record', { invoiceId: sale.id, bankAccountId: bank, date: '2026-11-10', amount: '3883.70', fee: { amount: '116.30', accountId: acct['6100'] }, reference: 'Card payout' }, 'books_conflict', /full sum.*pantry\.match\.record.*fee under create/)
   await write('receipt.record', { invoiceId: sale.id, bankAccountId: bank, date: '2026-11-10', amount: '4000', reference: 'Card payout' })
   await refuse('credit.issue', { invoiceId: sale.id, date: '2026-11-15', lines: lines('4000.01'), reason: 'Too much' }, 'books_conflict', /more than its invoice/)
   const credit = await write('credit.issue', { invoiceId: sale.id, date: '2026-11-15', lines: lines('500'), reason: 'Dropped page' })
