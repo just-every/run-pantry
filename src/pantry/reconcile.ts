@@ -41,11 +41,13 @@ export async function reconciliationState(db: D1Database, statementId: string): 
 
   const earlier = await one(db, 'SELECT s.end_date FROM pt_statements s LEFT JOIN pt_reconciliations r ON r.statement_id = s.id WHERE s.bank_account_id = ? AND s.end_date < ? AND s.end_date > ? AND r.id IS NULL ORDER BY s.end_date LIMIT 1', bank.id, statement.end_date, previous?.end_date ?? bank.opening_date)
   if (earlier) blockers.push({ kind: 'order', message: `Reconcile the statement ending ${earlier.end_date} first` })
-  const expectedOpening = previous ? previous.closing_cents : bank.opening_cents
-  if (statement.opening_cents !== expectedOpening) blockers.push({ kind: 'opening', amount: statement.opening_cents - expectedOpening, message: `Statement opening ${moneyText(statement.opening_cents)} differs from the ${previous ? 'last reconciled closing' : 'opening statement balance'} ${moneyText(expectedOpening)}` })
-
   const lines = await all(db, `SELECT l.*, m.match_id, mt.automatic, mt.payment_id, mt.note AS match_note FROM pt_bank_lines l LEFT JOIN pt_match_bank_lines m ON m.bank_line_id = l.id AND m.active = 1 LEFT JOIN pt_matches mt ON mt.id = m.match_id
     WHERE l.bank_account_id = ? AND l.posted_date BETWEEN ? AND ? AND (l.removed_at IS NULL OR m.match_id IS NOT NULL) ORDER BY l.posted_date, l.description, l.id`, bank.id, statement.start_date, statement.end_date)
+  // A download that starts inside the last reconciled one follows it when its own lines bring its opening to that closing.
+  const overlaps = previous && statement.start_date <= previous.end_date
+  const opening = statement.opening_cents + (overlaps ? lines.filter(l => l.posted_date <= previous.end_date).reduce((s, l) => s + l.amount_cents, 0) : 0)
+  const expectedOpening = previous ? previous.closing_cents : bank.opening_cents
+  if (opening !== expectedOpening) blockers.push({ kind: 'opening', amount: opening - expectedOpening, message: `${overlaps ? `Statement balance on ${previous.end_date}` : 'Statement opening'} ${moneyText(opening)} differs from the ${previous ? 'last reconciled closing' : 'opening statement balance'} ${moneyText(expectedOpening)}` })
   const lineTotal = lines.reduce((s, l) => s + l.amount_cents, 0)
   if (lineTotal !== statement.closing_cents - statement.opening_cents) blockers.push({ kind: 'statement', amount: statement.closing_cents - statement.opening_cents - lineTotal, message: `Statement lines total ${moneyText(lineTotal)} but the balances move by ${moneyText(statement.closing_cents - statement.opening_cents)}: a line is missing or the balances were entered wrongly` })
   const gone = lines.filter(l => l.removed_at)
@@ -93,7 +95,8 @@ export async function completion(db: D1Database, actor: Actor, statementId: stri
     guard(`NOT EXISTS (SELECT 1 FROM pt_feed_accounts WHERE bank_account_id = ? AND substr(balance_as_of, 1, 10) = ? AND balance_cents IS NOT NULL AND (CASE WHEN kind LIKE 'credit%' OR kind = 'loan line of credit' THEN -balance_cents ELSE balance_cents END) <> ?)`, state.bank.id, state.statement.end_date, state.closing),
     q('INSERT INTO pt_reconciliations (id, bank_account_id, statement_id, end_date, opening_cents, closing_cents, book_cents, outstanding_cents, proof, completed_by, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, state.bank.id, state.statement.id, state.statement.end_date, state.opening, state.closing, state.book, state.outstandingTotal, JSON.stringify(proof), actor.email, now()),
-    ...matchIds.map(m => q('UPDATE pt_matches SET reconciliation_id = ? WHERE id = ?', id, m)),
+    // A line an earlier reconciliation already proved stays frozen by that one, also when this one is undone.
+    ...matchIds.map(m => q('UPDATE pt_matches SET reconciliation_id = ? WHERE id = ? AND reconciliation_id IS NULL', id, m)),
     audit(who(actor), 'reconciliation.complete', 'statement', state.statement.id, { closing: state.closing, outstanding: state.outstandingTotal })] }
 }
 
