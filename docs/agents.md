@@ -30,6 +30,7 @@ company may block sensitive and still allow masked investigation.
 | `pantry.move_in.continue` | `move-in:record` | Write | standard | PAN-16 |
 | `pantry.move_in.undo` | `move-in:record` | Write | standard | PAN-16 |
 | `pantry.move_in.inspect` | `move-in:read` | Read only | standard | PAN-16 |
+| `pantry.move_in.compare` | `move-in:read` | Read only | standard | PAN-16 |
 | `pantry.invoice.issue` | `invoices:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.invoice.send` | `invoices:send` | Write | standard + external | PAN-04 |
 | `pantry.invoice.delivered` | `invoices:delivered` | Write | standard | INVOICE-004 |
@@ -339,6 +340,15 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    open invoices or bills with `pantry.credit.apply`. Find those with
    `pantry.receivables.aging` or `pantry.payables.aging`. Applying moves no
    money and cannot be taken back, so check the item and amount first.
+
+An owner who asks what would have happened had they already switched gets
+`pantry.move_in.compare`. It needs a staged move, not a sign-off, and the
+`generalLedger` export for the months to compare. Without `from` and `to` it
+reads the last whole month of the old books. Pass on the headline, where the
+old books did better, the worst examples, what `not_compared` lists and the
+`url`. A null figure is unknown. A null `better` means the records do not
+show it. If nothing is staged, say so and ask for the exports. Staging posts
+nothing, and `pantry.move_in.undo` removes it.
 
 ## Work through the books
 

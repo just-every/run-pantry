@@ -96,6 +96,13 @@
       "clauses": ["PAN-16"]
     },
     {
+      "name": "pantry.move_in.compare",
+      "scope": "move-in:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-16"]
+    },
+    {
       "name": "pantry.invoice.issue",
       "scope": "invoices:issue",
       "readOnly": false,
@@ -599,6 +606,12 @@
     {
       "id": "move-in-inspect",
       "tool": "pantry.move_in.inspect",
+      "args": {},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "move-in-compare",
+      "tool": "pantry.move_in.compare",
       "args": {},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },

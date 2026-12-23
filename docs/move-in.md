@@ -121,9 +121,20 @@ When every tie-out shows **All match** and no row is refused, choose **Import as
 
 The import writes the accounts, contacts, bank accounts, open items and the opening balances as a draft entry, and keeps the history read-only. Nothing posts yet. The page keeps what came in and what did not. A large import runs in steps. If it is interrupted, choose **Continue import** or undo it. No other import can start until then, and one that is part-way in or out cannot be signed off.
 
-A signed agent can preview, stage, continue, undo and inspect this import. See [Move a company in](/docs/agents#move-a-company-in). Sign-off stays with a person who did not run it.
+A signed agent can preview, stage, continue, undo, inspect and compare this import. See [Move a company in](/docs/agents#move-a-company-in). Sign-off stays with a person who did not run it.
 
 While nothing has been posted or edited, someone with the post grant can choose **Undo import** to remove staged records and attachments carried directly from Xero. Independently reviewed archive originals remain in Pantry and return to the placement queue when their transaction is removed.
+
+## If you had already switched
+
+Once the import is staged, **If you had already switched** on the Move in page answers it for a past month. Nothing needs signing off first, and you can still undo the import. Export the General Ledger for the months you want to see.
+
+Pantry takes each bank line of the old ledger through the bank rules set in Pantry today and shows it beside what your old books recorded: profit, bank balances, what customers owe, what you owe suppliers, tax, the lines Pantry would have filed by itself and the lines that would wait for a person. Every line is listed with its reason. Choose other days with **From** and **To**. A signed agent reads the same with `pantry.move_in.compare`, which leaves names and wording out so the answer can be passed on.
+
+- **Unknown** means the files do not say. A dash means the records do not show which was better.
+- Without the General Ledger only the closing balances are compared. Xero's export has no account for each bank line, so profit and the bookkeeper's choice stay unknown.
+- The files hold your old books' words for each line, not the bank's. Your bank feed may match more or fewer lines.
+- Nothing changes in Pantry or in the old books, and a month closed there stays as it was.
 
 ## Attachments from Xero
 
