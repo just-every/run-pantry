@@ -315,7 +315,14 @@ async function invoiceARecurringInvoiceCreatesDraftsForApproval(t) {
   const draft = at((await h.view('sales')).invoices, i => i.recurring_id === drafts.id)
   assert.equal(draft.status, 'draft'); assert.equal(draft.prepared_by, 'bea@example.test'); assert.equal(draft.issue_date, day)
   await h.command('invoice.approve', { id: draft.id, revision: draft.revision }, bea, 403)
-  await h.command('invoice.approve', { id: draft.id, revision: draft.revision }, ann)
+  // The schedule's own list follows the draft a person takes on from here.
+  const run = async () => at((await h.view('sales')).recurring, r => r.id === drafts.id).runs_list[0].status
+  assert.equal(await run(), 'drafted')
+  const taken = await h.command('invoice.approve', { id: draft.id, revision: draft.revision }, ann)
+  await h.command('invoice.issue', { id: taken.id }, ann)
+  assert.equal(await run(), 'issued')
+  await h.command('invoice.send', { id: taken.id, to: 'ap@willow.example' }, ann)
+  assert.equal(await run(), 'sent')
   assert.equal(at((await h.view('sales')).recurring, r => r.id === drafts.id).next_date, addMonths(day, 3))
 }
 
