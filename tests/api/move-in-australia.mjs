@@ -63,6 +63,7 @@ export async function australianXero(t) {
   await h.command('move-in.accept', { id: move.id, revision: move.revision })
   const id = async sql => (await h.db.prepare(sql).first()).id
   const customerId = await id("SELECT customer_id AS id FROM pt_invoices WHERE number = 'INV-0118'"), targetId = await id("SELECT id FROM pt_invoices WHERE number = 'INV-0118'"), bankAccountId = await id("SELECT id FROM pt_bank_accounts WHERE number_last4 = '4821'")
+  assert.deepEqual((await h.view('home')).missingByMonth, [], 'the old books keep the documents of the bills that came in')
   const september = { from: '2026-09-01', to: '2026-09-30' }, report = basis => h.view(`tax-owed?from=${september.from}&to=${september.to}&basis=${basis}`)
   assert.equal((await report('cash')).movedIn, null)
   await h.command('payment.record', { direction: 'received', contactId: customerId, bankAccountId, date: '2026-09-04', method: 'ach', amount: '2000.00', reference: 'Part of INV-0118', allocations: [{ targetId, amount: '2000.00' }] })
