@@ -1,4 +1,4 @@
-import { isAutopayPayment, syncAutopayPayment } from './autopay'
+import { awaitingAutopay, findUnanswered, isAutopayPayment, syncAutopayPayment } from './autopay'
 import { notifyPayment } from './payment-notices'
 import { STRIPE_PAYMENT_EVENTS } from './stripe-events'
 import { intoStripeBalance } from './stripe-balance'
@@ -164,8 +164,12 @@ async function endEarlierCheckouts(env: Bindings, db: D1Database, key: string, i
 
 /** Start Stripe Checkout for the invoice's open balance; returns the address to send the customer to. */
 export async function startCheckout(env: Bindings, db: D1Database, token: string, method: string) {
-  const inv = await invoiceByLink(db, token)
-  requireThat(inv, 'Invoice not found', 404)
+  const linked = await invoiceByLink(db, token)
+  requireThat(linked, 'Invoice not found', 404)
+  // An automatic payment without an answer may have been taken. Read it from Stripe before asking for the money again.
+  await findUnanswered(env, db, linked.id)
+  requireThat(!await awaitingAutopay(db, linked.id), 'An automatic payment for this invoice is being confirmed. Try again in an hour', 409)
+  const inv = await invoice(db, linked.id)
   requireThat(inv.open_cents > 0, 'This invoice is already paid', 409)
   // A card page collects the book amount, which would settle an invoice made in another currency by the wrong money.
   requireThat(!await currencyDocument(db, 'invoice', inv.id), 'This invoice is in another currency and cannot be paid here. Pay the business directly', 409)
@@ -181,7 +185,8 @@ export async function startCheckout(env: Bindings, db: D1Database, token: string
     success_url: `${link}?checkout={CHECKOUT_SESSION_ID}`, cancel_url: link,
   })
   try {
-    await run(db, [guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND status='issued' AND void_date IS NULL AND revision=? AND link_token=?)",inv.id,inv.revision,token), q("INSERT INTO pt_stripe_payments (id, invoice_id, method, amount_cents, status, created_at, updated_at, early_window_end) VALUES (?, ?, ?, ?, 'open', ?, ?, ?)", session.id, inv.id, method, charge.amount, now(), now(), charge.windowEnd),
+    await run(db, [guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND status='issued' AND void_date IS NULL AND revision=? AND link_token=?)",inv.id,inv.revision,token),
+      guard("NOT EXISTS(SELECT 1 FROM pt_autopay_attempts WHERE invoice_id=? AND (status='processing' OR status='claiming' AND created_at>?))", inv.id, new Date(Date.now() - 3600000).toISOString()), q("INSERT INTO pt_stripe_payments (id, invoice_id, method, amount_cents, status, created_at, updated_at, early_window_end) VALUES (?, ?, ?, ?, 'open', ?, ?, ?)", session.id, inv.id, method, charge.amount, now(), now(), charge.windowEnd),
       audit(pantry('customer'), 'stripe.checkout', 'invoice', inv.id, { method, amount: charge.amount, earlyPaymentWindowEnd: charge.windowEnd })])
     await endEarlierCheckouts(env, db, key, inv.id, session.id)
   } catch (error) {

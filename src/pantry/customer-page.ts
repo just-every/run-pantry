@@ -1,5 +1,5 @@
 import { autopayPanel } from './autopay-page'
-import { publicAutopay, startAutopaySetup, confirmAutopaySetup, revokeAutopay } from './autopay'
+import { awaitingAutopay, publicAutopay, startAutopaySetup, confirmAutopaySetup, revokeAutopay } from './autopay'
 import { processStripeEvent } from './stripe-events'
 // The customer's side of a sent invoice: /i/<token> shows the invoice, its PDF
 // and how to pay it, without signing in. The first opening by someone who is
@@ -95,7 +95,7 @@ customer.get('/i/:token', async c => {
     if (r.meta.changes === 1) await run(db, [audit(pantry('customer'), 'invoice.viewed', 'invoice', inv.id)])
   }
   const issued = await issuedDocument(db, inv.id), doc = issued.document, copy = await currentCopy(db, inv, issued), paid = inv.open_cents <= 0
-  const processing = await one(db, "SELECT 1 FROM pt_stripe_payments WHERE invoice_id = ? AND status = 'processing'", inv.id)
+  const processing = await one(db, "SELECT 1 FROM pt_stripe_payments WHERE invoice_id = ? AND status = 'processing'", inv.id) || await awaitingAutopay(db, inv.id)
   const overdue = !paid && inv.due_date < businessDay(await savedZone(db))
   const chip = inv.disputed_cents > 0 ? '<p class="status due">Payment disputed</p>' : paid ? '<p class="status paid">Paid</p>' : processing ? '<p class="status due">Payment processing</p>' : `<p class="status due">${overdue ? 'Overdue · was due' : 'Due'} ${escape(longDay(inv.due_date))}</p>`
   const offered = paid || processing ? [] : await offeredMethods(c.env, db, inv.customer_id)

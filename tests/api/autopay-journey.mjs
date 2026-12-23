@@ -4,7 +4,7 @@ import { books, harness } from './harness.mjs'
 
 export function autopayProvider() {
   const sessions = new Map(), intents = new Map(), mandates = new Map(), customers = new Map(), writes = []
-  let serial = 0, outcome = 'succeeded', uncertain = false, providerDate = '2026-10-21'
+  let serial = 0, outcome = 'succeeded', uncertain = false, unanswered = false, providerDate = '2026-10-21'
   const id = () => `synthetic-pantry-${++serial}`
   const completeSetup = sessionId => {
     const s = sessions.get(sessionId)
@@ -16,7 +16,7 @@ export function autopayProvider() {
     s.status = 'complete'
     return s
   }
-  return { sessions, intents, mandates, writes, completeSetup, at: date => { providerDate = date }, outcome: value => { outcome = value }, uncertain: () => { uncertain = true },
+  return { sessions, intents, mandates, writes, completeSetup, at: date => { providerDate = date }, outcome: value => { outcome = value }, uncertain: () => { uncertain = true }, unanswered: () => { unanswered = true },
     async outbound(request) {
       const url = new URL(request.url), path = url.pathname.replace('/v1', '')
       assert.equal(url.hostname, 'api.stripe.com')
@@ -40,8 +40,10 @@ export function autopayProvider() {
           latest_charge: { id: id(), status: outcome === 'succeeded' ? 'succeeded' : 'failed', payment_method_details: { type: method, [method]: method === 'card' ? { brand: 'visa', last4: '6789' } : { bank_name: 'Synthetic credit union', last4: '6789' } }, balance_transaction: { id: id(), amount, currency: 'usd', fee: 0, net: amount, created: Date.parse(providerDate + 'T16:00:00Z') / 1000 } },
           ...(outcome === 'requires_payment_method' ? { last_payment_error: { code: 'card_declined' } } : {}) }
         intents.set(pi.id, pi)
+        if (unanswered) { unanswered = false; throw new Error('Synthetic network disconnect after the charge') }
         return outcome === 'requires_payment_method' ? Response.json({ error: { payment_intent: pi } }, { status: 402 }) : Response.json(pi)
       }
+      if (path === '/payment_intents') return Response.json({ data: [...intents.values()].filter(pi => pi.customer === url.searchParams.get('customer')), has_more: false })
       if (path.startsWith('/payment_intents/')) return Response.json(intents.get(path.split('/').at(-1)))
       if (['/events', '/balance_transactions', '/payouts', '/checkout/sessions'].includes(path)) return Response.json({ data: [], has_more: false })
       if (path === '/balance') return Response.json({ available: [{ currency: 'usd', amount: 0 }], pending: [] })
@@ -170,6 +172,15 @@ export async function autopayJourney(t, factory = harness) {
   assert.equal((await state(uncertainScene)).attempts.length, 1)
   assert.equal((await state(uncertainScene)).attempts[0].status, 'uncertain', 'an uncertain submission is retained without automatic replay')
   await h.command('autopay.revoke', { customerId: uncertainScene.customer.id })
+
+  const unanswered = await approve(await scene('Autopay lost answer'))
+  await setup(unanswered, 'card'); provider.outcome('succeeded'); provider.unanswered(); await due('2026-10-21')
+  assert.equal((await state(unanswered)).attempts[0].status, 'uncertain')
+  const at = { headers: { 'x-synthetic-pantry-clock': '2026-10-21T16:10:00Z' } }
+  assert.match((await h.send(unanswered.page, undefined, at)).value, /Payment processing/, 'the customer is not asked to pay while a charge has no answer')
+  assert.match((await h.send(unanswered.page + '/pay', undefined, { raw: 'method=card', headers: { ...at.headers, 'content-type': 'application/x-www-form-urlencoded' } })).value, /already paid/)
+  assert.equal((await state(unanswered)).attempts[0].status, 'succeeded', 'the charge Stripe holds is recorded once')
+  assert.equal((await h.view('sales')).invoices.find(i => i.id === unanswered.invoice.id).open_cents, 0)
 
   const changed = await approve(await scene('Autopay changed recipient'))
   await setup(changed, 'card'); await h.command('contact.save', { ...(await h.view(`customers/${changed.customer.id}`)).customer, kind: 'customer', email: 'changed-autopay@example.test' }); await due('2026-10-21')

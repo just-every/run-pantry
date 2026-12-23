@@ -38,6 +38,33 @@ export async function syncAutopayPayment(env: Bindings, db: D1Database, id: stri
   return one(db, 'SELECT * FROM pt_stripe_payments WHERE id=?', id)
 }
 
+const UNANSWERED = "a.payment_intent IS NULL AND a.status IN('claiming','uncertain')"
+
+/** Follow a charge read from Stripe that names a submission whose answer never came. False when it names none. */
+export async function adoptCharge(env: Bindings, db: D1Database, pi: Data) {
+  const a = await one(db, `SELECT a.*,s.stripe_customer FROM pt_autopay_attempts a JOIN pt_autopay_setups s ON s.id=a.setup_id JOIN pt_stripe p ON p.account_id=s.stripe_account WHERE a.id=? AND ${UNANSWERED}`, String(pi.metadata?.pantry_autopay_attempt ?? ''))
+  if (!a || pi.customer !== a.stripe_customer || pi.currency !== 'usd' || Number(pi.amount) !== a.amount_cents) return false
+  await run(db, [q(`UPDATE pt_autopay_attempts AS a SET payment_intent=?,status='claiming',updated_at=? WHERE id=? AND ${UNANSWERED}`, pi.id, now(), a.id),
+    q('UPDATE pt_stripe_payments SET payment_intent=?,updated_at=? WHERE id=? AND payment_intent IS NULL', pi.id, now(), a.id)])
+  await syncAutopayPayment(env, db, a.id)
+  return true
+}
+
+/** Read from Stripe whether a submission without an answer was taken after all. Nothing is submitted here. */
+export async function findUnanswered(env: Bindings, db: D1Database, invoiceId: string) {
+  const customers = await all(db, `SELECT DISTINCT s.stripe_customer FROM pt_autopay_attempts a JOIN pt_autopay_setups s ON s.id=a.setup_id WHERE ${UNANSWERED} AND a.invoice_id=?`, invoiceId)
+  const settings = customers.length && !managedInstall(env) ? await stripeSettings(db) : null
+  if (!settings) return
+  const key = await unseal(env, settings.key_sealed)
+  for (const { stripe_customer } of customers)
+    for (const pi of (await stripeCall(key, 'GET', '/payment_intents', { customer: stripe_customer, limit: 100 })).data ?? []) await adoptCharge(env, db, pi)
+}
+
+/** For an hour a charge without an answer may still turn up at Stripe, so the customer is not asked to pay as well. */
+export async function awaitingAutopay(db: D1Database, invoiceId: string) {
+  return !!await one(db, `SELECT 1 FROM pt_autopay_attempts a WHERE ${UNANSWERED} AND a.invoice_id=? AND a.created_at>?`, invoiceId, new Date(Date.now() - 3600000).toISOString())
+}
+
 async function attempt(env: Bindings, db: D1Database, inv: Data, today: string) {
   const state = await policyState(env, db, inv.customer_id)
   if (!state.valid || !state.consented || inv.recurring_id !== state.policy!.recurring_id) return
@@ -84,6 +111,8 @@ async function attempt(env: Bindings, db: D1Database, inv: Data, today: string) 
 export async function runDueAutopay(env: Bindings, db: D1Database, today?: string) {
   if (managedInstall(env) || !await stripeSettings(db)) return
   const day = today ?? businessDay((await sendingSettings(db)).time_zone)
+  for (const a of await all(db, `SELECT a.invoice_id FROM pt_autopay_attempts a WHERE ${UNANSWERED} AND a.created_at>? ORDER BY a.created_at LIMIT 20`, new Date(Date.now() - 7 * 86400000).toISOString()))
+    await findUnanswered(env, db, a.invoice_id).catch(error => console.error('An automatic payment without an answer could not be read from Stripe:', error))
   for (const a of await all(db, "SELECT id FROM pt_autopay_attempts WHERE payment_intent IS NOT NULL AND status IN('claiming','processing') LIMIT 100")) await syncAutopayPayment(env, db, a.id)
   const due = await all(db, "SELECT i.id FROM pt_invoices i JOIN pt_autopay_policies p ON p.customer_id=i.customer_id AND p.recurring_id=i.recurring_id WHERE i.kind='invoice' AND i.status='issued' AND i.void_date IS NULL AND i.due_date<=? AND p.enabled=1 ORDER BY i.due_date,i.id LIMIT 200", day)
   for (const row of due) { const inv = await invoice(db, row.id); if (inv.open_cents > 0) await attempt(env, db, inv, day) }
