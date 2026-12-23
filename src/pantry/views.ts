@@ -4,6 +4,7 @@ import { allowed, type Person } from './access'
 import { addDays, longDay, period, type Data } from './core'
 import { all, one } from './db'
 import { feedHealth } from './feeds/health'
+import { questionsOutstanding } from './questions/close'
 import { entity } from './settings'
 
 export async function lookups(db: D1Database) {
@@ -50,7 +51,7 @@ export async function queueCounts(db: D1Database) {
     proposals: await n("SELECT COUNT(*) AS n FROM pt_proposals WHERE status = 'proposed'"),
     receipts: await n("SELECT COUNT(*) AS n FROM pt_receipts WHERE status = 'review'"),
     reopenRequests: await n("SELECT COUNT(*) AS n FROM pt_reopen_requests WHERE status = 'pending'"),
-    questions: await n("SELECT COUNT(*) AS n FROM pt_questions WHERE status IN ('open', 'confirm')"),
+    questions: await n(`SELECT COUNT(*) AS n FROM pt_questions p WHERE ${questionsOutstanding}`),
   }
 }
 

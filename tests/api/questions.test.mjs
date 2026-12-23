@@ -460,6 +460,17 @@ async function booksAgentTheAgentAsksTheOwnerWhat(t) {
   assert.ok(thread.filter(v => v === 'email').length >= 3)
 }
 
+/** A payment Pantry asked about is filed elsewhere. No page asks for it again while the next check is still to come. */
+async function filedOnTheBankPage(h, s, boardWaiting) {
+  const asked = (await h.view('questions')).open.find(x => x.kind === 'unfiled' && x.choices.every(c => !['posting', 'bill'].includes(c.action.type)))
+  const count = async () => [(await h.view('questions')).open.length, (await h.view('home')).questions.total, await boardWaiting(asked.period)]
+  const before = await count()
+  await h.command('match.approve', { bankLineIds: [asked.subject_id], create: [{ type: 'fee', amount: (Math.abs(asked.amount_cents) / 100).toFixed(2), accountId: s.acct['6200'] }] })
+  assert.deepEqual(await count(), before.map(n => n - 1))
+  const settled = at((await h.view('questions')).settled, x => x.id === asked.id)
+  assert.deepEqual([settled.status, settled.answer], ['resolved', 'The bank line is now matched.'])
+}
+
 test('REPORT-005 / CLOSE-003 / ACCOUNTANT questions carry their entry or report, can be answered at close or by the invited recipient’s email, and survive agent checks', async t => {
   const h = await harness(); t.after(() => h.close())
   const s = await september(h)
@@ -514,7 +525,7 @@ test('REPORT-005 / CLOSE-003 / ACCOUNTANT questions carry their entry or report,
   const ownerAnswered = depositThread.questions.find(q => q.id === ownerQuestion.id)
   assert.deepEqual([ownerAnswered.answer, ownerAnswered.answered_by, ownerAnswered.answered_via], ['This is the Cedar Studio deposit.', 'owner@example.test', 'email'])
   assert.equal(await boardWaiting(ownerQuestion.period), ownerWaiting - 1)
-  const bookkeeper = await h.member('close-bookkeeper@example.test', 'bookkeeper')
+  const bookkeeper =await h.member('close-bookkeeper@example.test', 'bookkeeper')
   const bookkeeperQuestion = (await h.command('question.ask', { subjectKind: 'journal', subjectId: entry.id, question: 'Please confirm the opening balance.', assignee: '@close-bookkeeper@example.test' })).question
   const bookkeeperMail = h.mail.find(m => m.subject.includes(bookkeeperQuestion.ref))
   await h.email(reply('close-bookkeeper@example.test', box, bookkeeperMail.subject, 'Confirmed against the statement.'), { from: 'close-bookkeeper@example.test', to: box })
@@ -527,6 +538,7 @@ test('REPORT-005 / CLOSE-003 / ACCOUNTANT questions carry their entry or report,
   await h.command('books-agent.run', {})
   const deposit = (await h.view('questions')).open.find(x => x.kind === 'unmatched-deposit')
   assert.ok(deposit)
+  await filedOnTheBankPage(h, s, boardWaiting)
   await h.command('question.assign', { id: deposit.id, assignee: 'jordan@example.test' })
   const routed = h.mail.findLast(m => m.subject.includes(deposit.ref))
   assert.deepEqual([routed.to].flat(), ['jordan@example.test'])
