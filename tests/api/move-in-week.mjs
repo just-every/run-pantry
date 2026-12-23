@@ -159,6 +159,10 @@ export async function moveInWeek(t) {
     const [ar, ap] = [await read('receivables.aging', { asOf: '2026-12-07' }), await read('payables.aging', { asOf: '2026-12-07' })]
     assert.deepEqual([ar.agrees, ar.subledger, ap.agrees, ap.subledger], [true, expected.get('1200'), true, -expected.get('2000')])
 
+    // No receipt belongs to the opening balances, whatever uncleared checks they carry.
+    assert.ok(cut.opening_entry_id)
+    assert.ok(!(await h.view('close/2026-11')).receipts.missing.some(e => e.id === cut.opening_entry_id))
+
     // On the cash basis nobody knows here what the old invoices and bills were for. The profit says how much it leaves out.
     const week1 = { from: '2026-12-01', to: '2026-12-07' }, leftOut = { received: week.paid.amount + week.part.amount, paid: week.billPaid.amount }
     const profit = basis => read('report.inspect', { report: 'profit-and-loss', line: 'net-income', ...week1, basis })
