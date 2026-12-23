@@ -31,6 +31,8 @@ company may block sensitive and still allow masked investigation.
 | `pantry.move_in.undo` | `move-in:record` | Write | standard | PAN-16 |
 | `pantry.move_in.inspect` | `move-in:read` | Read only | standard | PAN-16 |
 | `pantry.move_in.compare` | `move-in:read` | Read only | standard | PAN-16 |
+| `pantry.move_in.items` | `move-in:read` | Read only | standard | PAN-16 |
+| `pantry.move_in.split` | `move-in:record` | Write | standard | PAN-16 |
 | `pantry.invoice.issue` | `invoices:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.invoice.send` | `invoices:send` | Write | standard + external | PAN-04 |
 | `pantry.invoice.delivered` | `invoices:delivered` | Write | standard | INVOICE-004 |
@@ -158,8 +160,9 @@ changes it later. `pantry.books.inspect` returns it with the company's
    First check that no later journal did so.
 6. Read a period with `pantry.tax.inspect`. Report `owed` with
    `withoutCode`, `movedIn` and `restsOn`. `movedIn` is money paid on
-   items brought in from earlier books: `owed` leaves out the tax inside it.
-   It is not a tax return. Never call it correct, complete or filed.
+   items brought in from earlier books: `owed` leaves out the tax inside it
+   until `pantry.move_in.split` says what those items are made of. The figures
+   are not a tax return. Never call them correct, complete or filed.
 
 ## Explain a card payout
 
@@ -400,6 +403,21 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    customer credit and invoice in the same other currency give `foreignAmount`.
 8. Set up each repeating invoice and bill from the list in step 1 with
    `pantry.recurring.record`, from its first date after today.
+9. If `pantry.move_in.items` answers `taxMethod` `cash`, say what the open
+   items are made of, best before sign-off or the first payment. Follow its
+   `next`:
+   - Match each name in `oldTaxNames` to a tax code with `taxNames`.
+   - Ask the owner whether the old returns counted tax when invoices were paid
+     or when they were dated, and send `earlierReturns`. Do not assume it.
+   - For an item without lines, copy them from the invoice or bill, or from
+     `oldLedger` where the General Ledger came in, and name the source in
+     `evidence`. `oldLedger` has accounts and tax but no tax code.
+   - Never work tax out from a rate. Leave out what nobody knows and name it.
+
+   Each payment then counts its share in `pantry.tax.inspect` and the cash
+   profit on its own day. An item with `state` `owner` was paid in a month
+   that ended or is locked: tell the owner which months it touches. They decide
+   at `/app/move-in`. This works for a company that moved in long ago too.
 
 An owner who asks what would have happened had they already switched gets
 `pantry.move_in.compare`. It needs a staged move, not a sign-off, and the

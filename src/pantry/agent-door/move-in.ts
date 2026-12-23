@@ -11,6 +11,7 @@ import type { Command, Context } from '../context'
 import { addDays, Fault, requireThat, type Data } from '../core'
 import { all, one } from '../db'
 import { requireEntity } from '../settings'
+import { openingSplits } from '../opening-splits/view'
 import { movedCredits } from './credits'
 import { balance, day, id, readTool, schema, writeTool, type Dispatch } from './tools'
 import type { ToolContext } from '../../modules/agent-door/index.ts'
@@ -67,9 +68,11 @@ async function inspect(db: D1Database) {
   const report = await one(db, 'SELECT r.* FROM pt_move_in_reports r JOIN ik_jobs j ON j.id = r.job_id ORDER BY j.rowid DESC LIMIT 1')
   const base = { unit: 'minor', imports: jobs.map(progress), ...(report ? { cameIn: JSON.parse(report.came_in), leftOut: JSON.parse(report.left_out) } : {}) }
   if (!cut) return { ...base, status: jobs.some(j => live.includes(j.state)) ? 'unfinished' : 'none' }
+  const { needed, counts: openItems } = await openingSplits(db)
   return { ...base, status: cut.status === 'accepted' ? 'signed-off' : jobs.some(j => live.includes(j.state) && j.state !== 'completed') ? 'unfinished' : 'waiting-for-sign-off',
     switch: { lastDayInOldBooks: cut.cutover_date, firstDayInPantry: addDays(cut.cutover_date, 1) },
     ...await openingBalances(db, cut), credits: await movedCredits(db),
+    ...(needed ? { taxInOpenItems: { ...openItems, next: 'This company counts tax when it is paid. Read pantry.move_in.items for what each open item still lacks.' } } : {}),
     remindersOff: (await all(db, "SELECT name FROM pt_contacts WHERE kind = 'customer' AND reminder_days = '[]' ORDER BY name")).map(c => c.name),
     signOff: cut.status === 'accepted' ? { by: cut.accepted_by, at: cut.accepted_at } : { needs: 'The owner, or someone with the posting grant who did not run this import, compares the trial balance and signs off at /app/move-in.' } }
 }
