@@ -115,7 +115,7 @@ export function bankRecords(c: ReturnType<typeof collector>, banks: Data[], acco
     const statementDate = b.statementDate ? date(b.statementDate, 'Last reconciled statement date') : cutoverDate
     requireThat(statementDate <= cutoverDate, `${account.name}: the last reconciled statement ends on or before the cutover date ${cutoverDate}`)
     const outstanding = uncleared(b.outstanding, statementDate, cutoverDate)
-    requireThat(!outstanding.length || statementDate < cutoverDate, `${account.name}: give the date of the last reconciled statement, before the cutover date, with the items it does not show`)
+    requireThat(!outstanding.length || b.statementDate, `${account.name}: give the date of the last reconciled statement with the items it does not show`)
     return { account: account.name, institution: text(b.institution, 'Bank', 120), last4, statementBalance: cents(b.statementBalance, 'Reconciled statement balance', { signed: true, zero: true }),
       ...(statementDate < cutoverDate ? { statementDate } : {}), ...(outstanding.length ? { outstanding } : {}) }
   }, () => b.account)

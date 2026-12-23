@@ -45,6 +45,12 @@ export async function moveInExports(t) {
   assert.ok(atZero.checks.some(c => c.key === 'bank:Savings' && c.ok), JSON.stringify(atZero.problem ?? atZero.checks))
   assert.deepEqual(failing(await read('move_in.preview', { ...qbo, banks: [...qbo.banks, { ...savings, outstanding: [] }] })), ['bank:Savings'])
 
+  // A statement that ends on the last day of the old books can still miss a payment. Without its date nothing says which statement that is.
+  const sameDay = { ...savings, statementDate: '2026-08-31' }
+  const onTheDay = await read('move_in.preview', { ...qbo, banks: [...qbo.banks, sameDay] })
+  assert.ok(onTheDay.checks.some(c => c.key === 'bank:Savings' && c.ok), JSON.stringify(onTheDay.problem ?? [onTheDay.checks, onTheDay.refused]))
+  assert.match((await read('move_in.preview', { ...qbo, banks: [...qbo.banks, { ...sameDay, statementDate: undefined }] })).refused[0].reason, /give the date of the last reconciled statement/)
+
   // Open items as of another day can add up and still be the wrong ones.
   for (const [file, label] of [['openInvoices', 'Open Invoices'], ['unpaidBills', 'Unpaid Bills']]) {
     const late = await read('move_in.preview', { ...qbo, files: { ...qbo.files, [file]: qbo.files[file].replace('August 31, 2026', 'September 5, 2026') } })
