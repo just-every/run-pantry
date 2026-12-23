@@ -66,6 +66,10 @@ test('CHECK-001 write expense and bill checks, align and print both stocks, expo
   const beforeMatch = (await h.view('journal')).entries.length
   const connection = await h.command('feed.connect', { publicToken: 'synthetic-checks-token', institution: { name: 'Community Bank' } })
   await h.command('feed.map', { itemId: connection.id, accounts: [{ id: at(connection.accounts, a => a.mask === '0000').id, bankAccountId: bank.id }] })
+  const privacy = at((await h.view('state')).settings.rolePrivacy, r => r.role === 'viewer')
+  await h.command('role-privacy.save', { role: 'viewer', revision: privacy.revision, maskTin: false, maskBank: true })
+  const feedMasks = async cookie => (await h.view('bank/feeds', cookie)).connections[0].accounts.map(a => a.mask)
+  assert.ok((await feedMasks(viewer)).every(mask => mask === '••••')); assert.ok((await feedMasks()).includes('0000'))
   const fed = await h.view('bank/lines'), cleared = fed.lines.filter(l => l.bank_account_id === bank.id && l.match_id)
   assert.deepEqual(cleared.map(l => l.feed_txn_id).sort(), ['check-clearing-0', 'check-clearing-1'])
   assert.equal((await h.view('journal')).entries.length, beforeMatch, 'provider-feed clearing never posts a second payment')

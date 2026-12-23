@@ -98,8 +98,10 @@ function FirstPaymentHolds({ holds, bills, reload }: { holds: D[]; bills: D[]; r
   </Card>
 }
 
-function Batch({ batch, reload }: { batch: D; reload: () => Promise<void> }) {
+function Batch({ batch, profile, reload }: { batch: D; profile?: D; reload: () => Promise<void> }) {
   const { state } = useShared(), [voiding, setVoiding] = useState<D | null>(null), [download, setDownload] = useState('')
+  // The bank's file carries the account number, which this role sees masked.
+  const restricted = (format?: D) => !!state.actor.policy?.maskBank && !!format?.columns.some((c: D) => c.field === 'account')
   return <Card title={`Checks ${batch.checks[0].number}–${batch.checks.at(-1).number}`} actions={<a className="btn btn-secondary" target="_blank" rel="noreferrer" href={`/api/pantry/checks/batches/${batch.id}/print`}>Print batch</a>}>
     <p>{day(batch.check_date)} · {batch.bank_name} · {batch.stock === 'voucher' ? 'Voucher stock' : 'Three per page'}</p>
     <Table heads={['Number', 'Payee / bills', 'Amount', 'Status', '']} figures={[2]}>{batch.checks.map((c: D) => <tr key={c.id}>
@@ -111,8 +113,9 @@ function Batch({ batch, reload }: { batch: D; reload: () => Promise<void> }) {
       <p className="field-wide">The number stays in this batch. Voiding reverses its payment and reopens the paid bills. Undo a cleared check’s bank match first.</p>
       <Field label="Void date" name="date" type="date" required defaultValue={today()} /><Field label="Void reason" name="reason" required />
     </Form>}
-    {state.actor.can.record && <p><Action run={async () => { const file = await command('check.export-positive-pay', { batchId: batch.id }); setDownload(file.url); await reload() }}>Export positive-pay CSV</Action>{download && <> <a className="btn btn-secondary" href={download}>Download positive-pay CSV</a></>}</p>}
-    {batch.exports.length > 0 && <details><summary>Positive-pay export history ({batch.exports.length})</summary><ul>{batch.exports.map((e: D) => <li key={e.id}>{day(e.created_at)} · {e.format.name}{state.actor.can.record && <> · <a href={`/api/pantry/checks/exports/${e.id}.csv`}>Download saved CSV</a></>}</li>)}</ul><p>Each saved file retains its batch state at export. After a void, export a fresh file for the bank.</p></details>}
+    {state.actor.can.record && restricted(profile?.positive_pay) && <p>Positive-pay CSV · original restricted. Ask the owner to export it.</p>}
+    {state.actor.can.record && !restricted(profile?.positive_pay) && <p><Action run={async () => { const file = await command('check.export-positive-pay', { batchId: batch.id }); setDownload(file.url); await reload() }}>Export positive-pay CSV</Action>{download && <> <a className="btn btn-secondary" href={download}>Download positive-pay CSV</a></>}</p>}
+    {batch.exports.length > 0 && <details><summary>Positive-pay export history ({batch.exports.length})</summary><ul>{batch.exports.map((e: D) => <li key={e.id}>{day(e.created_at)} · {e.format.name}{state.actor.can.record && restricted(e.format) ? ' · original restricted' : state.actor.can.record && <> · <a href={`/api/pantry/checks/exports/${e.id}.csv`}>Download saved CSV</a></>}</li>)}</ul><p>Each saved file retains its batch state at export. After a void, export a fresh file for the bank.</p></details>}
   </Card>
 }
 
@@ -127,7 +130,7 @@ export function Checks() {
     <FirstPaymentSettings settings={view.data.firstPayment} reload={reload} />
     {view.data.holds.length > 0 && <FirstPaymentHolds holds={view.data.holds} bills={view.data.bills} reload={reload} />}
     {shared.state.actor.can.record && <div className="split split-wide-left"><div className="stack">{profile ? <Write bankId={bankId} profile={profile} bills={view.data.bills} reload={reload} /> : <Card title="Write checks"><p>Complete check setup for this account first.</p></Card>}</div><div className="stack"><Setup key={`${bankId}:${profile?.revision}`} bankId={bankId} profile={profile} reload={reload} /></div></div>}
-    {view.data.batches.filter((b: D) => b.bank_account_id === bankId).map((b: D) => <Batch key={b.id} batch={b} reload={reload} />)}
+    {view.data.batches.filter((b: D) => b.bank_account_id === bankId).map((b: D) => <Batch key={b.id} batch={b} profile={profile} reload={reload} />)}
     {!view.data.batches.some((b: D) => b.bank_account_id === bankId) && <Card title="Check batches"><p>No checks issued from this account yet.</p></Card>}
   </div>
 }

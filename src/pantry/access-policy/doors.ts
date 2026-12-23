@@ -33,6 +33,7 @@ export async function assertDoor(c: Context, path: string, body?: Data) {
   if (op === 'statement.send' || /^statements\//.test(door)) requireThat(!limitedBanks(actor), 'Customer statements require access to all bank accounts', 403)
   // Original bytes and full accountant packages cannot be field-masked.
   if ((actor.policy?.maskTin || actor.policy?.maskBank) && /^(documents|package)\//.test(door)) requireThat(false, 'Original files and accountant packages require unmasked access; ask the owner', 403)
+  if (actor.policy?.maskTin && door === 'reports/contractors/export') requireThat(false, 'Contractor review files require unmasked access; ask the owner', 403)
   if (narrow(actor)) {
     if (op) {
       const permitted = actor.role === 'time-only' ? op === 'time.save' : actor.role === 'sales' ? saleCommands.has(op) : payableCommands.has(op)
@@ -129,10 +130,13 @@ function payablesBill(bill: Data) {
 }
 function redact(value: any, actor: Person): any {
   if (Array.isArray(value)) return value.map(v => redact(v, actor))
+  // Pantry writes an account's last digits into a sentence as "Checking ••1234".
+  if (typeof value === 'string' && actor.policy?.maskBank) return value.replace(/(?<!•)••\w+/g, '••••')
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(Object.entries(value).filter(([key]) => !key.startsWith('autopay_')).map(([key, v]) => {
     if (actor.policy?.maskTin && /(^|_)(tin|ein|ssn)(_|$)|(tin|ein|ssn)(Last4|Kind|Hash)$|tax.?id|taxpayer/i.test(key)) return [key, v ? '••••' : v]
-    if (actor.policy?.maskBank && /routing|(^|_)last4$|number_last4|account_number|bank_number/i.test(key)) return [key, v ? '••••' : v]
+    // A feed keeps the last digits as `mask`; a positive-pay format keeps the bank's account identifier as `account`.
+    if (actor.policy?.maskBank && (/routing|(^|_|card)last4$|number_last4|account_number|bank_number|^mask$/i.test(key) || (key === 'account' && 'issueCode' in value))) return [key, v ? '••••' : v]
     if (typeof v === 'string' && /^[\[{]/.test(v)) { try { return [key, JSON.stringify(redact(JSON.parse(v), actor))] } catch {} }
     return [key, redact(v, actor)]
   }))

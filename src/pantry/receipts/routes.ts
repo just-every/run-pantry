@@ -3,6 +3,7 @@
 import type { Hono } from 'hono'
 import type { Bindings } from '../../auth.server'
 import { authority, must, person, who } from '../access'
+import { projectAccess } from '../access-policy/doors'
 import { cents, date, Fault, optionalText, requireThat, type Data } from '../core'
 import { all } from '../db'
 import { MAX_DOCUMENT_BYTES } from '../documents'
@@ -116,7 +117,8 @@ export function receiptRoutes(api: Hono<{ Bindings: Bindings }>) {
   api.get('/api/pantry/receipts', async c => {
     const actor = await person(c.req.raw, c.env)
     must(actor, 'read')
-    return c.json(await receiptsView({ db: c.env.DB, env: c.env, request: c.req.raw, actor }))
+    const ctx = { db: c.env.DB, env: c.env, request: c.req.raw, actor }
+    return c.json(await projectAccess(ctx, await receiptsView(ctx)))
   })
 
   // The transactions a receipt may belong to, from details a person typed (no AI key needed).
@@ -135,7 +137,8 @@ export function receiptRoutes(api: Hono<{ Bindings: Bindings }>) {
     const found = waitingForCurrency ? [] : (await candidates(c.env.DB, facts.total, facts.date, facts.vendor, receiptCurrency, {
       tip: q.tip ? cents(q.tip, 'Tip', { zero: true }) : null,
       chargedUsd: q.chargedUsd ? cents(q.chargedUsd, `${bookCurrency} charge`) : null,
-      cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : null,
+      // A role that sees the card masked still matches on the digits read from the document.
+      cardLast4: /^\d{4}$/.test(q.cardLast4 ?? '') ? q.cardLast4 : r && q.cardLast4 === '••••' ? matchFacts(r).cardLast4 : null,
     })).slice(0, 6)
     return c.json({ candidates: waitingForCurrency ? [] : offerOriginal(found, original, facts), duplicate: original, duplicateBasis: duplicate?.basis ?? null })
   })
