@@ -35,7 +35,7 @@ export async function bookFacts(db: D1Database) {
   const entity = (await one(db, 'SELECT tax_method, fiscal_year_start FROM pt_entity WHERE id = 1'))!
   const day = (await one(db, `SELECT coalesce(${cutover}, (SELECT cutover_date FROM pt_cutovers ORDER BY cutover_date DESC LIMIT 1)) AS day`))!.day as string | null
   const today = businessDay((await sendingSettings(db)).time_zone)
-  const locks = await all(db, "SELECT id, start_date, end_date FROM pt_periods WHERE status = 'locked'"), filings = await all(db, 'SELECT state, period_start, period_end, filed_on FROM pt_sales_tax_filings WHERE filed_on IS NOT NULL')
+  const locks = await all(db, 'SELECT id, start_date, end_date FROM pt_locked_days'), filings = await all(db, 'SELECT state, period_start, period_end, filed_on FROM pt_sales_tax_filings WHERE filed_on IS NOT NULL')
   const accounts = await all(db, 'SELECT id, code, name, type, subtype, active FROM pt_accounts ORDER BY code'), codes = await all(db, 'SELECT * FROM pt_tax_codes')
   const locked = (d: string) => locks.some(p => p.start_date <= d && d <= p.end_date)
   const filed = (d: string) => filings.find(f => f.period_start <= d && d <= f.period_end)

@@ -47,9 +47,10 @@ export function MoveInSplits() {
       </div>
     </Form>}
     {waiting.length > 0 && <>
-      <h3>Paid in a month that has ended</h3>
+      <h3>{r.openingLocked ? 'Not counted in locked months' : 'Paid in a month that has ended'}</h3>
+      {r.openingLocked && <p>The first month is locked. Counting an item now changes the cash balances of locked months from {day(r.lastDayInOldBooks)} on. Leave it waiting to keep those figures.</p>}
       <p>Counting these where they were paid changes the tax and cash profit of those months. Do that only if their return is not filed yet, or if you will correct it. Otherwise choose a first day in an open month, and the earlier payments count then. Cash balances from {day(r.lastDayInOldBooks)} on leave these items out until they are paid, in either case.</p>
-      <Table heads={['Item', 'With', 'Open at the move', 'Money that moved']} figures={[2]}>{waiting.map(i => <tr key={i.id}><td>{i.number}</td><td>{i.party}</td><td className="fig">{moneyText(i.open)}</td><td>{i.settled.map((s: D) => `${HOW[s.how]} ${moneyText(Math.abs(s.amount))} on ${dateText(s.date)}${s.monthLocked ? ', month locked' : ''}${s.returnFiled ? ', return filed' : ''}`).join('; ')}</td></tr>)}</Table>
+      <Table heads={['Item', 'With', 'Open at the move', 'Money that moved']} figures={[2]}>{waiting.map(i => <tr key={i.id}><td>{i.number}</td><td>{i.party}</td><td className="fig">{moneyText(i.open)}</td><td>{i.settled.map((s: D) => `${HOW[s.how]} ${moneyText(Math.abs(s.amount))} on ${dateText(s.date)}${s.monthLocked ? ', month locked' : ''}${s.returnFiled ? ', return filed' : ''}`).join('; ') || 'None yet'}</td></tr>)}</Table>
       {decides ? <div className="split even">
         <Action run={async () => { await command('move-in.split-decide', { from: 'when-paid' }); await refresh() }}>Count them when they were paid</Action>
         <Form label="Count them from this day" tone="secondary" submit={b => command('move-in.split-decide', { from: b.from })} onDone={refresh}><Field label="First day" name="from" type="date" required /></Form>
