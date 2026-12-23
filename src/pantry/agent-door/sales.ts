@@ -12,7 +12,7 @@ import { invoice, parseInvoice } from '../invoices'
 import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
 import { deliveredAt, invoiceDelivered, remindersOf } from '../outside-delivery'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
-import { currencyCode, rateInput } from './currency'
+import { countedAs, currencyCode, firstOfCurrency, rateInput } from './currency'
 import { documentLines, sum } from './owner-words'
 import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
@@ -62,8 +62,8 @@ export function salesTools(dispatch: Dispatch) {
       command: { need: 'post', async run(c, b) { const row = await issueSale.run(c, b); return { ...row, reminders: await remindersOf(c.db, row) } } }, scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
       description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way. For a sale agreed in another currency give currency and the rate of the issue date, with line rates in that currency: total is then the book amount, and the invoice its customer gets shows the other currency. Pantry sends no payment reminders for such an invoice: the company chases it itself.',
       input: schema({ customerId: id, issueDate: day, dueDate: day, memo: { type: 'string', maxLength: 1000 }, lines: saleLines,
-        currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' }, rate: rateInput }, ['customerId', 'issueDate', 'lines']),
-      async inspect(db, { currency, rate, ...sent }) {
+        currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' + firstOfCurrency }, rate: rateInput }, ['customerId', 'issueDate', 'lines']),
+      async inspect(db, { currency, rate, ...sent }, ctx) {
         const book = await bookCurrency(db), other = foreignCurrency(currency, book), written = await parseInvoice(db, sent)
         requireThat(other || !rate, 'Give the three-letter code of the other currency with its rate, a two-decimal currency')
         const books = other ? await inBooks(db, other, written, { rate }) : null
@@ -71,9 +71,10 @@ export function salesTools(dispatch: Dispatch) {
         const p = books ? await parseInvoice(db, b, { charged: books.taxes, rounding: books.rounding }) : written
         await assertOpen(db, p.issueDate)
         requireThat(!books || p.total === books.foreign.home, 'The converted lines do not add up to the total', 409)
-        return { count: p.lines.length, value: p.total, source: [p.customer.revision, p.tax], body: b,
+        const counted = books && await countedAs(ctx, books.foreign.of)
+        return { count: p.lines.length, value: p.total, limit: counted?.limit, source: [p.customer.revision, p.tax], body: b,
           description: 'Issue an invoice dated ' + p.issueDate + ', due ' + p.dueDate, party: p.customer.name, sumLabel: 'Total with tax',
-          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), ...await documentLines(db, sent.lines, other ?? book), sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
+          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), counted?.unconfirmed, ...await documentLines(db, sent.lines, other ?? book), sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
       },
     }),
     writeTool(dispatch, {

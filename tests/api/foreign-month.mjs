@@ -170,4 +170,9 @@ export async function dollarSupplier(t) {
   const received = (amount, foreignAmount, fee) => ({ invoiceId: abroad.id, bankAccountId: bank.id, date: '2026-12-10', amount, foreignAmount, reference: 'TT ' + amount, fee: { amount: fee, accountId: acct['6400'] } })
   assert.equal((await refused('receipt.record', received('1', '1000', '1499'))).code, 'approval_required')
   assert.equal((await write('receipt.record', received('296', '200', '4'))).settled, 30000)
+  // No rate so far is the owner's, so even a small dollar bill waits. Once they confirm one, a bill near it counts in the book currency.
+  const small = reference => ({ supplier: 'Mill Supply Inc', reference, billDate: '2026-12-03', currency: 'USD', rate: { value: '1.5', source: 'Synthetic rate, 3 December' }, lines: [{ description: 'Stock', amount: '100', accountId: acct['6300'] }] })
+  assert.equal((await refused('bill.record', small('MS-2'))).code, 'approval_required')
+  await h.command('currency.rate', { currency: 'USD', date: '2026-12-01', usdPerUnit: '1.52', source: 'The owner’s bank' })
+  assert.equal((await write('bill.record', small('MS-3'))).total, 15000)
 }

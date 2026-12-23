@@ -417,6 +417,7 @@ Any other refusal shows the mail service's own code. To withdraw this work, revo
 A supplier may bill you in US dollars while your books are in pounds. Your agent records the bill, the sale and the payments as they were written, and the books hold the exact amount in your own currency.
 
 - **Rates.** Every rate names its source. The agent gives it with the record, reads it from your own list, or lets Pantry work it out from what the bank really took. Without one, Pantry refuses and says what it needs.
+- **Your limits.** A limit in your policy trusts a rate only once you stand behind one near it: you entered it in your list, or said yes to a bill, a sale or a deposit in that currency. Until then the limit counts the sum in the other currency, so under a limit the first one waits for you. A rate the agent adds to the list alone does not count.
 - **Payments.** The bank's own amount goes into the books. The difference from the recorded amount is an exchange gain or loss, and a bank fee stays apart. Part payments settle their share.
 - **Month end.** Grant `currency:revalue` so the agent can bring open amounts to the closing rate. Each entry reverses on the first day of the next month. The company's policy decides whether you approve it first.
 - **Your list of rates.** Grant `currency-rates:record` only if the agent may add rates to the list you attest. Leave it out to keep that list yourself under **Foreign amount worksheets**.

@@ -11,7 +11,7 @@ import { requiresOwner } from '../receipts/draft-approval'
 import { heldBill, newPayment, newReversal } from '../repeats'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { bookCurrency, convertDocument, decimal, documentCurrency, foreignCurrency, foreignResult, noteFor, withNote } from '../currency/foreign'
-import { currencyCode, foreignMoney, foreignWords, rateInput } from './currency'
+import { countedAs, currencyCode, firstOfCurrency, foreignMoney, foreignWords, rateInput } from './currency'
 import { contactName, documentLines, settledBy, sum } from './owner-words'
 import { foreignPayment, recordSettlement, settledReceipt, settlementWords } from './settlement'
 import { attachDocument, attached, evidence, file, source, sourced, sourceStatements } from './source-document'
@@ -53,11 +53,11 @@ export function billTools(dispatch: Dispatch) {
         lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ accountId: id, amount, description,
           taxCode: { ...id, description: 'VAT or GST code ID from pantry.books.inspect. The amount is then before tax' },
           tax: { ...amount, description: 'The tax the supplier printed for this line, when it differs by a cent or two from the rate' } }, ['accountId', 'amount', 'description']) }, source,
-        currency: { ...currencyCode, description: 'The currency the bill is written in, when it is not the book currency. Line amounts and tax are then in it' },
+        currency: { ...currencyCode, description: 'The currency the bill is written in, when it is not the book currency. Line amounts and tax are then in it' + firstOfCurrency },
         rate: rateInput, bankAmount: { ...amount, description: 'Instead of rate, for a bill paid at once: the book currency the bank or card took for the whole bill, without its own fee' } },
       ['supplier', 'reference', 'billDate', 'lines']),
       financial: true, command: recordBill, receipt: row => row,
-      async inspect(db, { supplier, ...sent }) {
+      async inspect(db, { supplier, ...sent }, ctx) {
         const { id: vendorId } = await activeSupplier(db, supplier), held = await heldBill(db, vendorId, String(sent.reference).trim())
         if (held) throw new ToolRefusal('bill_exists', 'This supplier reference is already in the books.', { next: held })
         const { body: b, foreign } = await inBooks(db, { ...sent, vendorId }), body: Data = { ...b, foreign }
@@ -66,10 +66,11 @@ export function billTools(dispatch: Dispatch) {
         const ownerRequired = await requiresOwner(db, { ...p, vendorId: p.vendor.id })
         const costs = p.lines.filter(l => l.taxRole !== 'tax'), tax = (role: string) => costs.filter(l => l.taxRole === role).reduce((n, l) => n + l.tax, 0)
         const book = await bookCurrency(db), taxed = (label: string, n: number) => n && label + ': ' + sum(n, book)
-        return { count: costs.length, value: p.total, source: [p.vendor.revision, ownerRequired],
+        const counted = foreign && await countedAs(ctx, foreign)
+        return { count: costs.length, value: p.total, limit: counted?.limit, source: [p.vendor.revision, ownerRequired],
           body: { ...body, reference: p.reference, ownerRequired, supplierName: p.vendor.name, total: p.total },
           description: 'Enter supplier bill ' + p.reference + ' dated ' + p.billDate + ', due ' + p.dueDate, party: p.vendor.name, sumLabel: 'Total',
-          facts: [taxed('Tax to reclaim', tax('net')), taxed('Reverse-charge tax', tax('reverse')), foreign && 'Billed in another currency: ' + noteFor(foreign), ...await documentLines(db, b.lines, book),
+          facts: [taxed('Tax to reclaim', tax('net')), taxed('Reverse-charge tax', tax('reverse')), foreign && 'Billed in another currency: ' + noteFor(foreign), counted?.unconfirmed, ...await documentLines(db, b.lines, book),
             sent.memo && 'Memo: ' + sent.memo, sourced(sent), ownerRequired ? 'It still waits for your approval in Sales & bills' : 'This pays nothing'] }
       },
     }),

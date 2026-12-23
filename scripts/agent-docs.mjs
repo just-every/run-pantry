@@ -201,6 +201,12 @@ it: a central bank or tax office table for that date, or the bank statement.
    line amounts in it, and \`rate\` with its \`value\` and \`source\` for the
    date of the document. For a bill already paid in full you can give
    \`bankAmount\`, what the bank or card took for it, instead of a rate.
+   Until the owner has confirmed a rate near yours for that currency, a
+   company limit counts the sum in the other currency. The first bill, sale or
+   deposit then waits for the owner under a limit in the book currency, or is
+   refused where the policy forbids all above it. Their yes confirms the rate,
+   and so does a rate they enter in the company's list. Later ones count in
+   the book currency.
 2. Give the payment, receipt or refund the \`amount\` the bank shows and the
    \`foreignAmount\` it settled. Pantry works out the rate from the two. Put a
    fee the bank kept in \`fee\`, with its account: money out has the fee inside

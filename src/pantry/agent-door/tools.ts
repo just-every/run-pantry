@@ -149,7 +149,7 @@ export type Dispatch = { env: Bindings; request: Request; seq: number }
 type Effect = OwnerWords & {
   count: number; value?: number; currency?: string; source?: unknown
   /** What a company limit counts, where that is not the sum the owner reads. */
-  limit?: { value: number }
+  limit?: { value: number; currency?: string }
   body?: Data
   /** For a tool that sends: how many people it writes to, and whether each has had mail from the company before. */
   recipients?: { count: number; known: boolean }
@@ -187,7 +187,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     const facts: ClassAndFacts[] = [{ class: 'standard', facts: { measure: effect.count } }]
     if (valued) {
       if (!Number.isSafeInteger(effect.value)) throw new ToolRefusal('invalid_amount', 'The amount is outside the supported range.', { next: 'Check the amounts and currency.' })
-      facts.push({ class: valued, facts: { measure: effect.limit?.value ?? effect.value!, currency, counterparty: def.money ? 'known' : 'internal' } })
+      facts.push({ class: valued, facts: { measure: effect.limit?.value ?? effect.value!, currency: effect.limit?.currency ?? currency, counterparty: def.money ? 'known' : 'internal' } })
     }
     if (def.statement) facts.push({ class: 'sensitive', facts: { measure: effect.count, kind: 'statement' } })
     if (def.external) facts.push({ class: 'external', facts: { measure: effect.recipients!.count, counterparty: effect.recipients!.known ? 'known' : 'new' } })

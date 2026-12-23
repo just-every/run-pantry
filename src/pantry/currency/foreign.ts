@@ -77,10 +77,22 @@ export async function movedRate(db: D1Database, currency: string, day: string, h
 export const needRate = () => new CurrencyRefusal('rate_needed', 'This needs a rate for its date, and no rate list holds one.',
   'Give rate with its value, the book currency one foreign unit costs, and its source, such as the central bank or tax office table and its date. If the bank already took or paid in the money, give the amount it shows instead. Never estimate a rate.')
 
-/** No offered currency moves by half between two dates a business settles. The rate is upside down or the amounts are swapped.
+/** No offered currency moves by half between two dates a business settles. */
+const near = (value: number, known: number) => value * 2 < known * 3 && value * 3 > known * 2
+
+/** Whether the newest rate a person stands behind is near this one. They entered it, or said yes to a rate, a document or a
+ *  deposit that carries it. A rate an agent or a billing tool gave alone never counts, so such rates cannot lead one another away. */
+export async function confirmedRate(db: D1Database, rate: Rate, asOf: string) {
+  const known = (await one(db, `SELECT COALESCE(json_extract(a.detail,'$.rate'),json_extract(a.detail,'$.usdPerUnit')) AS value FROM pt_record_revisions v JOIN pt_audit a ON a.id=v.revision
+    WHERE v.subject_kind IN ('currency-rate','currency-document','customer-deposit-currency') AND a.action IN ('currency.rate','currency.document','customer-deposit.currency') AND json_extract(a.detail,'$.currency')=?
+      AND (a.actor_kind='person' OR json_array_length(a.detail,'$.business.approvers')>0) AND a.at<=? ORDER BY a.rowid DESC LIMIT 1`, rate.currency, asOf))?.value as number | undefined
+  return known !== undefined && near(rate.value, known)
+}
+
+/** The rate is upside down or the amounts are swapped.
  *  Two currencies near one another pass that test upside down, so a rate that is almost exactly one over the known one is refused too. */
 function plausible(value: number, known: number | undefined | null) {
-  refuse(!known || (value * 2 < known * 3 && value * 3 > known * 2), 'rate_unlikely', 'This rate is more than half as much again as the one the books already use for this currency, or less than two thirds of it.',
+  refuse(!known || near(value, known), 'rate_unlikely', 'This rate is more than half as much again as the one the books already use for this currency, or less than two thirds of it.',
     'One of the two rates is probably upside down, or the bank amount and the foreign amount are swapped. A rate is the book currency one foreign unit costs. If the recorded item has the wrong rate, reverse a bill or credit an invoice in full, and record it again.')
   const turned = !!known && Math.abs((value / 1e8) * (known / 1e8) - 1) <= 0.03 && Math.abs(value / known - 1) > 0.08
   refuse(!turned, 'rate_unlikely', 'This rate is close to one divided by the rate the books already use for this currency, so it looks upside down.',
