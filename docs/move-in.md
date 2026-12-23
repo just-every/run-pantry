@@ -140,7 +140,7 @@ Whichever product you leave, its exports do not carry these. The preview lists t
 
 ## Bank balances
 
-For each bank account on the trial balance, and any at zero with items still to clear, you also need its bank, its last four digits, and the date and balance of its last reconciled statement.
+For each bank account on the trial balance, and any at zero with items still to clear, you also need its bank, its last four digits, and the date and balance of its last reconciled statement. Enter a credit card the same way, with what you owe as a negative balance, or add it under **Bank** after the move to load its statements.
 
 If that statement ends before the cutover date, or a check has not cleared, paste the difference under **Not on that statement yet**: every payment and deposit the old books hold up to the cutover date that no reconciled statement shows. The reconciliation report lists them. The statement balance plus those items must equal the trial balance.
 

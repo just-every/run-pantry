@@ -18,7 +18,7 @@ const ACCOUNT_TYPES: Record<string, [string, string]> = {
   'fixed assets': ['asset', 'other'],
   'other assets': ['asset', 'other'],
   'accounts payable (a/p)': ['liability', 'payable'],
-  'credit card': ['liability', 'other'],
+  'credit card': ['liability', 'bank'],
   'other current liabilities': ['liability', 'other'],
   'long term liabilities': ['liability', 'other'],
   'equity': ['equity', 'other'],

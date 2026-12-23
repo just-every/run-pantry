@@ -6,7 +6,7 @@ import { homeCurrency } from '../../money'
 
 const TYPES: Record<string, [string, string]> = {
  Bank: ['asset', 'bank'], AccountsReceivable: ['asset', 'receivable'], OtherCurrentAsset: ['asset', 'other'], FixedAsset: ['asset', 'other'], OtherAsset: ['asset', 'other'],
- AccountsPayable: ['liability', 'payable'], CreditCard: ['liability', 'other'], OtherCurrentLiability: ['liability', 'other'], LongTermLiability: ['liability', 'other'],
+ AccountsPayable: ['liability', 'payable'], CreditCard: ['liability', 'bank'], OtherCurrentLiability: ['liability', 'other'], LongTermLiability: ['liability', 'other'],
  Equity: ['equity', 'other'], Income: ['income', 'other'], OtherIncome: ['income', 'other'], CostofGoodsSold: ['expense', 'other'], Expense: ['expense', 'other'], OtherExpense: ['expense', 'other'],
 }
 // Intuit report decimals may omit the zero before the decimal point.
