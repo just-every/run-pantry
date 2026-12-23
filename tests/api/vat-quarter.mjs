@@ -113,7 +113,7 @@ export async function irishQuarter(t) {
 }
 
 export async function australianQuarter(t) {
-  const { h, read, write, contact, sell, buy, paidBy, paid } = await studio(t, { legalName: 'Banksia Clinic Pty Ltd', currency: 'AUD', taxMethod: 'cash', timeZone: 'Australia/Sydney' })
+  const { h, read, write, acct, contact, sell, buy, paidBy, paid } = await studio(t, { legalName: 'Banksia Clinic Pty Ltd', currency: 'AUD', taxMethod: 'cash', timeZone: 'Australia/Sydney' })
   const { timeZone, today } = await read('books.inspect')
   assert.equal(timeZone, 'Australia/Sydney')
   assert.match(today, /^\d{4}-\d{2}-\d{2}$/)
@@ -143,6 +143,11 @@ export async function australianQuarter(t) {
   // Billed instead of paid: 33.00 + 10.00 less 44.00 + 150.00 + 200.00.
   const accrual = await read('tax.inspect', { ...quarter, basis: 'accrual' })
   assert.deepEqual([totals(accrual), accrual.ledger.ties], [[4300, 0, 39400, -35100], true])
+
+  // A credit with GST in it is the adjustment note the customer's own return needs.
+  await write('credit.issue', { invoiceId: report.id, date: '2026-10-05', reason: 'Two pages left out', lines: [{ description: 'Medical report', rate: '100', accountId: acct['4000'], taxCode: gst }] })
+  const credit = await h.db.prepare("SELECT i.number, json_extract(d.document, '$.title') AS title FROM pt_invoice_documents d JOIN pt_invoices i ON i.id = d.invoice_id WHERE i.kind = 'credit'").first()
+  assert.equal(credit.title, `Adjustment note ${credit.number}`)
 }
 
 /** New Zealand's 15%, with no US state anywhere: 400.00 billed with 60.00, 120.00 bought with 18.00. */

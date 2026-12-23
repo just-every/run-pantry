@@ -103,8 +103,8 @@ export async function taxLabel(db: D1Database, codes: unknown[]) {
   return rows.length === 1 && rows[0].tax_name ? rows[0].tax_name as string : 'Sales tax'
 }
 
-/** What a sale's document calls itself. In Australia a customer reclaims the GST only from one that says it is a tax invoice. */
-export async function invoiceTitle(db: D1Database, codes: unknown[], tax: number) {
+/** What a sale's document calls itself. In Australia a customer reclaims the GST only from one that says it is a tax invoice, and corrects it from an adjustment note. */
+export async function invoiceTitle(db: D1Database, codes: unknown[], tax: number, credit = false) {
   const australian = tax > 0 && await one(db, "SELECT 1 FROM pt_tax_codes WHERE country = 'AU' AND id IN (SELECT value FROM json_each(?))", JSON.stringify(codes.filter(Boolean)))
-  return australian ? 'Tax invoice' : 'Invoice'
+  return credit ? australian ? 'Adjustment note' : 'Credit' : australian ? 'Tax invoice' : 'Invoice'
 }
