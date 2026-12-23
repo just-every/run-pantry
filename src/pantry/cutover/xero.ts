@@ -17,7 +17,7 @@ const XERO_TYPES: Record<string, [string, string]> = {
   'accounts receivable': ['asset', 'receivable'],
   'current asset': ['asset', 'other'], 'fixed asset': ['asset', 'other'], 'non-current asset': ['asset', 'other'], 'inventory': ['asset', 'other'], 'prepayment': ['asset', 'other'],
   'accounts payable': ['liability', 'payable'],
-  'current liability': ['liability', 'other'], 'liability': ['liability', 'other'], 'non-current liability': ['liability', 'other'], 'credit card': ['liability', 'other'],
+  'current liability': ['liability', 'other'], 'liability': ['liability', 'other'], 'non-current liability': ['liability', 'other'], 'credit card': ['liability', 'bank'],
   'wages payable': ['liability', 'other'], 'unpaid expense claims': ['liability', 'other'], 'historical adjustment': ['liability', 'other'], 'rounding': ['liability', 'other'], 'tracking transfers': ['liability', 'other'],
   'sales tax': ['liability', 'tax'],
   'equity': ['equity', 'other'], 'retained earnings': ['equity', 'retained'],
@@ -162,7 +162,7 @@ function parse(p: Package): Parsed {
     }, () => String(r.row))
   }
   const extraChecks: Checks = []
-  for (const t of tbRows.filter(x => accountNames.get(x.account.toLowerCase())?.subtype === 'bank')) {
+  for (const t of tbRows.filter(x => { const a = accountNames.get(x.account.toLowerCase()); return a?.subtype === 'bank' && a.type === 'asset' })) {
     const f = flow.get(t.account), book = t.debit - t.credit
     const reaches = f ? f.opening + f.moves : 0
     const ok = !!f && reaches === book && (f.closing === null || f.closing === book) && end === cutoverDate

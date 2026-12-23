@@ -63,6 +63,8 @@ export function checks(r: Parsed): Checks {
   const waiting = (b: Rec) => (b.payload.outstanding ?? []).reduce((s: number, x: Data) => s + x.amount, 0)
   for (const t of tbBanks) {
     const b = ok('bank').find(x => x.payload.account === t.account)
+    // A card may come in as its balance alone. Its statements start once its last four digits are added.
+    if (!b && r.accountNames.get(t.account.toLowerCase())?.type === 'liability') continue
     // Items still to clear replace the account's one opening line, so an account split over several rows cannot carry them.
     const split = !!b?.payload.outstanding && r.tbRows.filter(x => x.account === t.account).length > 1
     out.push({ key: `bank:${t.account}`, title: `${t.account} agrees to its reconciled statement`, ok: !!b && !split && b.payload.statementBalance + waiting(b) === t.debit - t.credit,

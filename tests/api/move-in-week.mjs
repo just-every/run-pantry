@@ -177,6 +177,13 @@ export async function moveInWeek(t) {
     assert.equal(plans[sale.id], null)
     assert.ok(plans[other.id])
     assert.equal(await count("pt_contacts WHERE reminder_days = '[]' AND payment_receipts_on = 0"), c.stop.length)
+
+    // The card came in with what was owed on it, and its first statement carries on from there.
+    const card = await write('bank_account.record', { name: 'Business Card', institution: 'Harbor Savings', accountId: account['2100'], numberLast4: '7733', openingDate: '2026-11-30', openingBalance: money(net('2100')) })
+    const fuel = await write('statement.import', { bankAccountId: card.id, fileName: 'card.csv', content: 'Date,Description,Amount\n12/03/2026,BLUEBIRD FUEL 4200,-41.00\n', start: '2026-12-01', end: '2026-12-07', opening: money(net('2100')), closing: money(net('2100') - 4100), confirmLast4: '7733' })
+    const { lines: [line] } = await read('statement.inspect', { id: fuel.id })
+    await write('costs.record', { costs: [{ bankLineId: line.id, accountId: account['6200'] }] })
+    await write('reconciliation.complete', { statementId: fuel.id })
   } finally {
     if (process.env.PANTRY_TRACE) await writeFile(process.env.PANTRY_TRACE, JSON.stringify(trace, null, 2) + '\n')
   }
