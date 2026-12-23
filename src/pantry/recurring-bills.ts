@@ -5,7 +5,7 @@ import type { Command } from './context'
 import { addDays, date, Fault, now, optionalText, requireThat, text, uid, type Data } from './core'
 import { all, audit, changed, guard, one, periodOpen, q, run } from './db'
 import { parseBill } from './payables'
-import { occurrence } from './recurring'
+import { afterPause, occurrence } from './recurring'
 import { savedZone } from './settings'
 import { businessDay } from './time-zone'
 import { billLineStatements } from './vat'
@@ -43,7 +43,9 @@ const status: Command = { need: 'record', async run(c, b) {
   const t = await template(c.db, text(b.id, 'Recurring bill'))
   requireThat(t.revision === b.revision && t.status !== 'ended', 'Template changed or ended; reload', 409)
   requireThat(['active', 'paused'].includes(b.status), 'Pause or resume this schedule')
-  await run(c.db, [authority(c.actor, 'record'), q('UPDATE pt_recurring_bills SET status=? WHERE id=? AND revision=?', b.status, t.id, t.revision), changed(), audit(who(c.actor), 'recurring-bill.status', 'recurring-bill', t.id, { status: b.status })])
+  const { runs, next } = b.status === 'active' && t.status === 'paused' ? afterPause(t, businessDay(await savedZone(c.db))) : { runs: t.runs, next: t.next_date }
+  const to = next ? b.status : 'ended'
+  await run(c.db, [authority(c.actor, 'record'), q('UPDATE pt_recurring_bills SET status=?,runs=?,next_date=? WHERE id=? AND revision=? AND runs=?', to, runs, next, t.id, t.revision, t.runs), changed(), audit(who(c.actor), 'recurring-bill.status', 'recurring-bill', t.id, { status: to })])
   return template(c.db, t.id)
 } }
 

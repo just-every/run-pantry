@@ -62,7 +62,7 @@ function Panel({ t, onChange, onEdit }: { t: D; onChange: () => Promise<void>; o
   return <Card title={<>{t.customer_name} — {t.number}</>} actions={<Chip tone={tone}>{label}</Chip>}>
     <p>{scheduleLabel(t)} from {day(t.start_date)}{t.end_date ? <> until {day(t.end_date)}</> : ''}, originally {moneyText(t.total_cents)} each. {t.mode === 'send' ? 'Approved amounts are issued and emailed automatically; changed prices wait for approval.' : 'Each invoice is created as a draft for approval.'}</p>
     <dl className="facts">
-      <div><dt>Next invoice</dt><dd>{t.next_date && t.status !== 'ended' ? day(t.next_date) : '—'}</dd></div>
+      <div><dt>Next invoice</dt><dd>{t.status === 'paused' ? 'None while paused. Resume goes on from the next date and leaves out the ones that passed.' : t.next_date && t.status !== 'ended' ? day(t.next_date) : '—'}</dd></div>
       <div><dt>Next amount</dt><dd>{t.status !== 'ended' ? moneyText(nextPrice(t).total_cents) : '—'}</dd></div>
       <div><dt>Prepared by</dt><dd>{who(t.prepared_by)}</dd></div>
       {t.mode === 'send' && <div><dt>Approved by</dt><dd>{t.approved_by ? who(t.approved_by) : 'Not yet: the owner, or someone else with the posting grant'}</dd></div>}
@@ -106,7 +106,7 @@ export function Recurring({ data, reload }: { data: D; reload: () => Promise<voi
     <Card title="Recurring invoices" actions={state.actor.can.record && <button type="button" className="btn btn-primary" onClick={() => setEditing({})}>New recurring invoice</button>}>
       <Table heads={['Customer', 'Number', 'Repeats', 'Amount', 'Next invoice', 'Status']} figures={[3]} empty="No recurring invoices yet. Set one up for a retainer or subscription.">
         {templates.map(t => { const [label, tone] = STATUS[t.status]; return <tr key={t.id} className={selected === t.id ? 'selected' : ''} tabIndex={0} onClick={() => setSelected(t.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(t.id) }}>
-          <td>{t.customer_name}</td><td className="nowrap">{t.number}</td><td>{scheduleLabel(t)}</td><td className="fig">{moneyText(nextPrice(t).total_cents)}</td><td>{t.next_date && t.status !== 'ended' ? day(t.next_date) : '—'}</td><td><Chip tone={tone}>{label}</Chip></td></tr> })}
+          <td>{t.customer_name}</td><td className="nowrap">{t.number}</td><td>{scheduleLabel(t)}</td><td className="fig">{moneyText(nextPrice(t).total_cents)}</td><td>{t.next_date && !['paused', 'ended'].includes(t.status) ? day(t.next_date) : '—'}</td><td><Chip tone={tone}>{label}</Chip></td></tr> })}
       </Table>
     </Card>
     {current ? <Panel key={current.id + current.revision + current.status} t={current} onChange={reload} onEdit={priceOnly => setEditing({ t: current, priceOnly })} /> : <Card title="Recurring invoice"><p>Choose a recurring invoice to see its schedule, approve it or pause it.</p></Card>}

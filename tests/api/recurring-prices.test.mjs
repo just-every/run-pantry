@@ -95,6 +95,18 @@ test('INVOICE-005 approving a dated price authorises its exact future amounts; s
   }
   assert.equal((await invoices(h, quarterly.id)).length, 1); assert.equal((await invoices(h, yearly.id)).length, 1)
 
+  // Resumed after dates have passed, a schedule goes on from the next one and leaves those out, a bill's too.
+  const rested = await create({ startDate: addDays(day, -10), unit: 'week' }), over = await create({ startDate: addDays(day, -10), endDate: addDays(day, -3), unit: 'week' })
+  const vendor = await h.command('contact.save', { kind: 'vendor', name: 'Paused supplier' })
+  let bill = await h.command('recurring-bill.save', { name: 'Paused rent', vendorId: vendor.id, startDate: addDays(day, -10), unit: 'week', every: 1, lines: [{ description: 'Rent', accountId: acct['6100'], amount: '50.00' }] })
+  for (const status of ['paused', 'active']) {
+    for (const { id } of [rested, over]) await h.command('recurring.status', { id, status })
+    bill = await h.command('recurring-bill.status', { id: bill.id, revision: bill.revision, status })
+  }
+  await h.cron()
+  assert.deepEqual([(await recurring(h, rested.id)).next_date, (await recurring(h, over.id)).status, bill.next_date], [addDays(day, 4), 'ended', addDays(day, 4)])
+  assert.equal((await invoices(h, rested.id)).length + (await invoices(h, over.id)).length, 0)
+
   // The real mail adapter receives a provider rejection. Its issued invoice
   // and failure reason remain available through sales.
   let failed = await create({ mode: 'send', endDate: day })
