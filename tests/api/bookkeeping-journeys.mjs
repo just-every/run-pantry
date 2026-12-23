@@ -10,6 +10,7 @@ import stripe from './conformance-stripe.mjs'
 import { monthEndWeek } from './month-end-week.mjs'
 import { moveInCompare } from './move-in-compare.mjs'
 import { moveInExports, moveInHolds } from './move-in-guards.mjs'
+import { moveInTables } from './move-in-tables.mjs'
 import { moveInWeek } from './move-in-week.mjs'
 import { dollarSupplier, poundStudio } from './foreign-month.mjs'
 import { dollarCardStatements } from './foreign-statement-month.mjs'
@@ -488,6 +489,7 @@ export const bookkeepingJourneys = [
   ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],
   ['PAN-16 an owner sees a past month of the old books beside what Pantry would have done, to a hand-made table, and nothing changes', moveInCompare],
   ...['America/New_York', 'Pacific/Auckland'].map(zone => ['PAN-16 / PAN-19 a signed bookkeeper moves a company in ' + zone + ' in, keeps its first month with late card money, old invoices and euros, and locks it, each amount once', t => firstMonthAfterAMove(t, zone)]),
+  ['PAN-16 / MIGRATE-007 a signed bookkeeper brings a company in from another product as tables, takes it out and brings it in again', moveInTables],
   ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
   ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
   ['PAN-10 / PAN-12 VAT in a staff claim booked by journal counts to the cent, once, and its reversal gives it back', claimedByJournal],
