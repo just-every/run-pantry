@@ -50,10 +50,11 @@ export function checks(r: Parsed): Checks {
   const sum = (kind: string) => ok(kind).reduce((s, x) => s + (x.payload.credit ? -x.payload.open : x.payload.open), 0)
   const invoices = sum('invoice'), bills = sum('bill')
   const ar = tbNet('receivable'), ap = -tbNet('payable')
+  const above = (items: number, control: number) => r.unlisted && items > control ? `. The open items are ${moneyText(items - control)} more than the trial balance. ${r.unlisted}` : ''
   const out: Checks = [
     { key: 'tb', title: 'Trial balance balances', ok: debit === credit && debit > 0, detail: `Debits ${moneyText(debit)}, credits ${moneyText(credit)}` },
-    { key: 'ar', title: 'Open invoices equal receivables', ok: invoices === ar, detail: `Open invoices ${moneyText(invoices)}; trial balance receivables ${moneyText(ar)}` },
-    { key: 'ap', title: 'Unpaid bills equal payables', ok: bills === ap, detail: `Unpaid bills ${moneyText(bills)}; trial balance payables ${moneyText(ap)}` },
+    { key: 'ar', title: 'Open invoices equal receivables', ok: invoices === ar, detail: `Open invoices ${moneyText(invoices)}; trial balance receivables ${moneyText(ar)}${above(invoices, ar)}` },
+    { key: 'ap', title: 'Unpaid bills equal payables', ok: bills === ap, detail: `Unpaid bills ${moneyText(bills)}; trial balance payables ${moneyText(ap)}${above(bills, ap)}` },
   ]
   const groupedBanks=new Map<string,{account:string;debit:number;credit:number}>()
   for(const t of r.tbRows.filter(x=>r.accountNames.get(x.account.toLowerCase())?.subtype==='bank')){const previous=groupedBanks.get(t.account);if(previous){previous.debit+=t.debit;previous.credit+=t.credit}else groupedBanks.set(t.account,{...t})}

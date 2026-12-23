@@ -24,6 +24,26 @@ export async function australianXero(t) {
   const { results } = await h.db.prepare("SELECT number, issue_date, due_date FROM pt_invoices ORDER BY number").all()
   assert.deepEqual(results.map(i => [i.number, i.issue_date, i.due_date]), [['INV-0112', '2026-07-15', '2026-08-14'], ['INV-0118', '2026-08-10', '2026-09-09']])
 
+  // Credit a customer or a supplier still holds comes in as credit, and lowers what is owed.
+  const held = await australian(), { invoices, bills, trialBalance } = held.files
+  invoices.content = invoices.content.replace(/(CN-0003,.*?,200\.00,0\.00,)200\.00,0\.00(.*),Paid/, '$1150.00,50.00$2,Awaiting Payment')
+  bills.content = bills.content.trimEnd() + '\n' + bills.content.split('\n').find(l => l.includes('BR-0826')).replace('BR-0826', 'CN-203').replaceAll('1600.00', '88.00').replace(',Bill,', ',Bill credit note,') + '\n'
+  trialBalance.content = trialBalance.content.replace('(120),"9,183.45"', '(120),"9,133.45"').replace('(200),,"2,317.08"', '(200),,"2,229.08"').replace('(400),,"58,317.50"', '(400),,"58,267.50"').replace('(500),"17,450.15"', '(500),"17,362.15"')
+  const h2 = await harness(); t.after(() => h2.close())
+  await h2.command('entity.save', { legalName: 'Juniper Lane Design Pty Ltd', entityType: 'other', currency: 'AUD', fiscalYearStart: 7, taxMethod: 'cash', booksStart: '2026-09-01' })
+  const credited = await h2.command('move-in.preview', held)
+  assert.deepEqual([credited.refused, credited.checks.filter(c => !c.ok)], [[], []])
+  await h2.command('move-in.commit', { ...held, fingerprint: credited.fingerprint })
+  const [cut] = (await h2.view('move-in')).cutovers, staged = async (sql) => (await h2.db.prepare(sql).all()).results.map(r => Object.values(r))
+  assert.deepEqual(await staged("SELECT number, total_cents FROM pt_invoices WHERE kind = 'credit'"), [['CN-0003', 5000]])
+  assert.deepEqual(await staged('SELECT reference, amount_cents FROM pt_vendor_credits'), [['CN-203', 8800]])
+  await h2.command('move-in.accept', { id: cut.id, revision: cut.revision })
+  for (const side of ['receivables', 'payables']) assert.equal((await h2.view(`reports/${side}?to=2026-08-31`)).agrees, true, side)
+  // Money a customer paid too much is in the balance and in none of these exports. The check says where to look.
+  trialBalance.content = trialBalance.content.replace('"9,133.45"', '"9,088.45"').replace('"58,267.50"', '"58,222.50"')
+  const over = (await h.command('move-in.preview', held)).checks.find(c => c.key === 'ar')
+  assert.equal(over.ok, false); assert.match(over.detail, /A\$45\.00 more than the trial balance.*overpayment or prepayment/)
+
   // GST keeps the sales tax role, so its codes and figures use the balance that came in. Payroll accounts are ordinary ones.
   const roles = (await h.db.prepare("SELECT name, type, subtype FROM pt_accounts WHERE code IN ('220', '477', '478', '825', '826') ORDER BY code").all()).results
   assert.deepEqual(roles.map(a => [a.name, a.type, a.subtype]), [['GST', 'liability', 'tax'], ['Wages and Salaries', 'expense', 'other'], ['Superannuation', 'expense', 'other'], ['PAYG Withholdings Payable', 'liability', 'other'], ['Superannuation Payable', 'liability', 'other']])
