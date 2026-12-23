@@ -1,5 +1,72 @@
 # Changelog
 
+## 0.3.30 — 2026-12-23
+
+A company can now leave QuickBooks Online or Xero with its open bills, its card and its sub-customers right, and close each month without a workaround. An agent has two new tools: pantry.recurring.record sets up invoices and supplier bills that repeat, as drafts, and pantry.journal.document files a receipt with a bank or card cost that is already booked. They need two new grants, recurring:record and journals:document, and no existing grant gains them. Several existing tools say more in their answers under the grants they had. Ask each client to list tools again. There is no new migration.
+
+OUT OF XERO OUTSIDE THE UNITED STATES: exports that write the day first, as in Britain, Australia and New Zealand, are read that way for the whole move. The GST, VAT, payroll and superannuation accounts come in. A credit note with credit left arrives as credit. Each contact keeps its phone, address and days to pay, and one that has only a name comes too. When money overpaid keeps the import from adding up, the check gives the difference and says where to look. An Australian invoice with GST is headed Tax invoice, and its credit Adjustment note.
+
+OUT OF QUICKBOOKS ONLINE: the open invoices of sub-customers come in under their full name. Before, they stopped the whole move.
+
+FROM ANY PRODUCT: a card that comes in without its last statement is named, with what to do. The first close asks for no paper for a bill that came with the move. Customer balances and Vendor balances count what came with the move. If you pay VAT, GST or sales tax when money moves, the tax report and pantry.tax.inspect name each payment on an old invoice or bill whose tax you must add, and a move from Xero says how much tax each one holds.
+
+EVERY MONTH AFTER: a payment the bank took back on a later day keeps its match and its finished reconciliation. A payout line that went to a later month because its own was locked is named, and the guide says how to avoid it. Before a reminder goes to a customer who may have paid since the last bank file, the invoice and pantry.receivables.aging say so. A company with a working bank connection does not see this. A bank file headed Details or Particulars is read, and a refused one names the columns it lacks.
+
+FAULTS FIXED: (1) A card payment that a billing tool sent with the bank account and its Stripe ID counted twice until its payout line was settled by hand. The payout now finds it. (2) A reminder sent late said the invoice was due today. It now gives the days that have passed. (3) A bill sent on its due date was followed by a reminder within the hour. (4) Overview counted moves between your own accounts as money in and out without saying so, and showed no cash without a bank connection. (5) The downloaded cash profit and the accountant package left out money received and paid on moved-in invoices and bills without saying so. (6) Questions said that everything was explained before a check had looked. (7) An owner's own draw was asked for a receipt. (8) A moved-in invoice said it was the original. (9) A payout whose supplier was missing told the agent to reactivate it. It now says to add it.
+
+CHECK ONCE IF YOU MOVED IN FROM XERO ON 0.3.29 OR EARLIER and Xero writes the day first: compare the dates of the open invoices and bills with Xero. A day of 12 or less may have changed places with its month.
+
+CHECK ONCE IF YOU PAY TAX WHEN MONEY MOVES and moved in with open invoices or bills: open the tax report for each period since the move. Where it names payments, compare the tax you filed.
+
+All of this was tested with invented companies, never with a real bank, a real mail or an account at the old product.
+
+### What the owner still does by hand
+
+- Sign off the opening balances, and turn off recurring invoices, reminders and automatic payments in the old product.
+- Post the bills and approve the invoices that a schedule drafts. Only a person can let one go out by itself, change it, pause it or end it.
+- Approve invoice emails within the hour when the policy asks for approval.
+- Set the invoice template, the next invoice number and the reminder days. An agent has no tool for these.
+- Send a credit note. Pantry cannot email one: download its PDF and send it from your own mailbox.
+- Allocate or refund an overpayment in Xero before you export. None of its exports carries one.
+- Chase invoices in another currency. Pantry sends no reminders for them.
+- Lock the month where the policy keeps that for a person, and file every tax return.
+- Ask the card processor for its tax invoice, because its fees may hold VAT or GST.
+
+### Known money faults
+
+- **Tax in invoices and bills that were moved in open** is still not in the VAT, GST or sales tax figures when they are paid. The report names each payment. If you pay tax when money moves (the cash basis), take the tax in each from the old invoice or bill and add it before you file.
+- **Tax posted by journal without its tax code** is still left out of the VAT, GST or sales tax due. pantry.tax.inspect lists it under `ledger`. Count it as docs/journals.md describes before you file. A reverse charge by journal is refused: record it as a bill.
+- **A card moved in before 0.3.29** stays an ordinary liability, and its statements cannot be loaded. Add a new account of type liability and role bank, move the balance to it with one journal, and add the card under **Bank**.
+- **The PDF of a part-paid invoice** still shows the full amount as due. The email and the customer's page say what is left. Tell a customer who asks for the PDF.
+- **A customer who pays between two bank files** is still reminded if nobody loads the file or records the payment. Pantry says so beforehand. Load the bank's latest file before the day it names.
+- **A card sale without an invoice, in a month you lock before its payout is recorded,** is booked on the first open day. Record the payouts of the first days of the new month before you lock. If you must lock first, post the two entries that docs/agents.md describes.
+- **Stripe entries booked before 0.3.28** can sit in the wrong month beside a month end. The notes of 0.3.28 say how to find them.
+- **A payment typed into Pantry that the billing tool also sends** can be booked twice when the two are more than five days apart or under different customers, or when an unrelated bank line has the same amount. Do not type in payments the tool sends. Compare receipts with the tool each month and reverse the extra one with pantry.receipt.reverse.
+- **A card payment without its Stripe payment ID** can be booked twice when it is a part payment or a sale typed by hand, dated more than five days from the Stripe date. Give the `pi_…` ID, or reverse the typed entry, and compare the income account with Stripe each month.
+- **A journal sent through the integration API** that repeats a Stripe sale is listed as booked twice, not refused. Answer it under **Settings → Online payments (Stripe)**.
+- **A bank line that pays an open bill, for another amount and without the supplier's name**, can be proposed as a new cost. Compare proposals with the open bills first. If one was booked, undo its match with pantry.match.undo and record the bill payment.
+- **A payment in book money against something in another currency**, from the payment screen or the integration API, posts no exchange difference. Reverse it and record it again with `amount` and `foreignAmount`.
+- **An upside-down rate on the first record of a currency** is accepted when there is no rate list. Check the book amount of that record. Reverse the bill, or credit the sale in full, and record it again.
+- **A wrong closing rate in a revaluation** cannot be taken back, but it reverses on the 1st. Before you lock, correct the month end with a journal dated the last day and its opposite dated the 1st.
+- **A bank debit Stripe returns after its payout was booked** opens the invoice again, but the return waits as a line in a later payout. Settle that line to any income or expense account with pantry.payout.resolve, then move the amount to **Stripe balance** with a journal.
+- **A card page left open** after an invoice is settled another way can take a payment until Stripe confirms the page has ended. The money stays unapplied. Refund it.
+- **A failed read of Stripe** is shown on the payments page but does not by itself hold a month open. Check that the last read succeeded before you lock.
+
+### Before you update or undo
+
+Update from signed v0.3.29. Back up the database, documents, identity, configuration, keys and erasure journal together. Keep rer 0.2.262 and migrations through 0138. There is no new migration. Existing grants gain nothing. The owner grants recurring:record and journals:document when wanted. Ask each client to list tools again. Keep imports of real books paused.
+
+To undo, finish and sign off, or remove, any staged import. Lock the months that are ready. If you pay tax when money moves, note the payments that the tax report names. Withdraw the two new grants, pause jobs, decide every held call on this version, drain requests, freeze writers and back up again. Then run the signed previous release, v0.3.29, on the same stores. While it runs:
+
+- Schedules that an agent set up go on making drafts. Pause those you do not want under **Sales & bills**.
+- Do not file a cash-basis tax return from its report. It leaves out the tax in moved-in invoices and bills and does not name them.
+- Do not refund a customer from its Customer balances report, or pay from Vendor balances. Both leave out what came with the move, so a customer who paid an old invoice looks as if you owed them.
+- Do not reverse a payment the bank took back if its deposit is reconciled. It asks for the match to be undone. Wait until you are back on this version. Payments already reversed here keep their match and reconcile.
+- Do not start a move from Xero whose exports write the day first.
+- When a billing tool sends card payments with the bank account, settle each waiting payout line with pantry.payout.resolve and `receiptId`.
+
+This was tried there and back on local stores with the v0.3.29 source, not on a hosted one or the signed package. One store held an invoice and a bill that repeat, set up by an agent, with their first drafts, a receipt filed with a cost already booked, a payment that cleared in July and was returned in August, both reconciled or ready to be, and a payout line of a locked August booked in September. The other held a company moved in from Xero with its days first, with credit left from a customer and from a supplier, and an old invoice partly paid. v0.3.29 showed the same ledger, open items, reconciliations and receipts, and posted nothing on its own. It drafted the next invoice and the next bill once, took a pause, applied the moved-in customer credit to a new invoice, and undid July's reconciliation, which was then ready again. Its customer and vendor balances and its cash-basis tax report left out what came with the move. Back on this version, every figure agreed, and nothing was drafted twice. A card that came in without a statement and the invoice of a sub-customer are ordinary accounts, contacts and invoices, and were not tried there. Nor were a held approval and a card payment sent by a billing tool. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
+
 ## 0.3.29 — 2026-12-23
 
 An agent can now bring a company in from any product, such as Wave or FreshBooks, reconcile the bank's files the way they are downloaded, and close and lock a month in which nothing moved at the end. The two new tools are pantry.deposit.record and pantry.deposit.apply. They need two new grants, deposits:record and deposits:apply, and no existing grant gains them. Existing tools do more under the grants they had: the move-in tools take spreadsheet lists, pantry.journal.record takes a tax code on a tax line, pantry.credit.apply takes a payment that came without its invoice and credits in another currency, and pantry.invoice.send can send an invoice in the customer's currency. Ask each client to list tools again.
