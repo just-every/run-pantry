@@ -87,7 +87,7 @@ export const creditTools = (dispatch: Dispatch) => [
       const applies = cents(bookAmount(b, await shareOf(db, b)), 'Amount')
       return { count: 1, value: applies, source: [credit.revision, credit.unallocated_cents, target.revision, target.open_cents, applies],
         description: `Set credit ${credit.number ?? credit.reference} against ${words(target)} on ${b.date}`, party: party(target), sumLabel: 'Applied',
-        facts: [b.foreignAmount && 'In the invoice’s currency: ' + b.foreignAmount, ...after(target)] }
+        facts: [b.foreignAmount && 'In the invoice’s currency: ' + sum(cents(b.foreignAmount, 'Foreign amount'), (await currencyDocument(db, 'invoice', target.id))!.currency), ...after(target)] }
     },
   }),
 ]

@@ -1,3 +1,4 @@
+import { unfolded } from '../agent-door/owner-words'
 import { all, changed, guard, q, type Sql } from '../db'
 import { scrubDoorCopy } from './door-copies'
 import { MARKER, scrub } from './personal'
@@ -32,10 +33,11 @@ export async function historyStatements(db: D1Database, values: string[], erasur
       q('UPDATE pt_approvals SET note=?,actor_email=?,subject_id=? WHERE id=?',note,actor,subject,row.id),changed())
     counts.pt_approvals+=(note!==row.note?1:0)+(actor!==row.actor_email?1:0)+(subject!==row.subject_id?1:0)
   }
-  // The door keeps what the owner was shown and any saved arguments. A pending
-  // approval no longer matches its evidence afterwards, so it cannot run.
+  // The door keeps what the owner was shown, any saved arguments and why they said
+  // no. A pending approval no longer matches its evidence afterwards, so it cannot run.
   for (const table of ['agent_door_approvals','agent_door_reviews']) for (const row of await all(db,`SELECT id,saved FROM ${table}`)) {
-    const {summary,args,...rest} = JSON.parse(row.saved), before={summary,args}
+    const {summary,args,declined,...rest} = JSON.parse(row.saved)
+    const before = {summary:Array.isArray(summary?.items)?{...summary,items:unfolded(summary.items)}:summary,args,declined}
     const after = scrubDoorCopy(before,values,member?.label ?? MARKER)
     const replaced = valuesChanged(before,after)
     if (!replaced) continue

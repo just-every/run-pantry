@@ -128,16 +128,25 @@ export async function firstMonth(t) {
     await refuse(tool, args, 'period_locked')
   assert.equal(await h.db.prepare('SELECT count(*) n FROM agent_door_approvals').first('n'), 0)
   const name = 'Quillon Private', email = 'quillon@example.test'
-  const person = await write('contact.record', { kind: 'customer', name, email })
-  const invoice = { customerId: person.id, issueDate: '2026-12-02', lines: lines('10') }
+  const home = 'Quillon House, the white gate past the bridge\nLong Quillon Road\nQuillontown, County Quillon'
+  const person = await write('contact.record', { kind: 'customer', name, email, address: home })
+  // The owner reads the address on one line, cut where it is too long, and names the person in a No.
+  const invoice = { customerId: person.id, issueDate: '2026-12-02', memo: 'Send it to ' + home, lines: lines('10') }
   const held = await call('invoice.issue', { ...invoice, idempotency_key: 'held' })
   assert.equal(code(held), 'approval_required')
+  const session = { cookie: h.owner }, page = r => '/agents/api/approvals/' + (r.value.error?.data ?? r.value.result._meta['com.runeditrun/error']).approval.id
+  const decide = async (r, action, more) => {
+    const { revision, summary_sha256 } = (await h.send(page(r), undefined, session)).value.approval
+    return (await h.send(page(r) + '/' + action, { revision, summary_sha256, ...more }, session)).value.approval
+  }
+  const refusedOne = await call('invoice.issue', { ...invoice, memo: 'A second one', idempotency_key: 'refused' })
+  assert.equal((await decide(refusedOne, 'reject', { reason: `${name} pays cash` })).state, 'rejected')
   const copies = async () => JSON.stringify((await h.db.prepare('SELECT saved FROM agent_door_approvals UNION ALL SELECT saved FROM agent_door_reviews').all()).results)
   const supplier = await write('contact.record', { kind: 'vendor', name: 'Quillon Supply' })
   const sent = btoa('Quillon Supply, hosting 8.00')
   assert.equal(code(await call('bill.record', { ...bill('Q-1', '8'), supplier: 'quillon supply', billDate: '2026-12-02',
     source: { ...document, base64: sent }, idempotency_key: 'held-bill' })), 'approval_required')
-  assert.match(await copies(), /Quillon Private/)
+  assert.match(await copies(), /Quillon Private pays cash/)
   assert.ok((await copies()).includes(sent))
   const typedName = { kind: 'customer', name: 'quillon private' }
   assert.equal((await write('contact.record', typedName)).id, person.id)
@@ -148,9 +157,7 @@ export async function firstMonth(t) {
   }
   assert.doesNotMatch(await copies(), /quillon/i)
   assert.ok(!(await copies()).includes(sent))
-  const session = { cookie: h.owner }, path = '/agents/api/approvals/' + (held.value.error?.data ?? held.value.result._meta['com.runeditrun/error']).approval.id
-  const { approval } = (await h.send(path, undefined, session)).value
-  await h.send(path + '/approve', { revision: approval.revision, summary_sha256: approval.summary_sha256 }, session)
+  await decide(held, 'approve')
   assert.equal(await h.db.prepare("SELECT count(*) n FROM pt_invoices WHERE issue_date='2026-12-02'").first('n'), 0)
 
   // Another grant, a blocked class and Stop each still refuse.

@@ -87,14 +87,14 @@ export function correctionTools(dispatch: Dispatch) {
       description: 'Cancel an issued invoice nobody has paid. Posts a dated reversal of its income and sales tax, ends its customer link, its reminders and any open card page, and keeps its number. Refused once money or a credit is applied: credit and refund that invoice instead. Tells the customer nothing. Issue the right invoice with pantry.invoice.issue.',
       input: schema({ invoiceId: id, date: day, reason }), steps: voidSteps, command: delegatedVoid,
       receipt: row => ({ id: row.id, number: row.number, status: row.status, date: row.void_date, alreadySent: !!row.sent_at,
-        next: row.sent_at ? 'The customer was sent this invoice and its link no longer opens. Pantry has not told them it is void.' : 'The customer was never sent this invoice.' }),
+        next: row.sent_at ? 'The customer was sent this invoice and its link no longer opens. Pantry has not told them it is void.' : 'Pantry has no record that the customer was sent this invoice.' }),
       resource: { kind: 'invoice', scope: 'invoices:read' },
       async inspect(db, b) {
         const sale = await invoice(db, b.invoiceId)
         requireThat(!sale.void_date, `Journal ${sale.void_reversal_id} already records this void.`, 409)
         return { count: 1, value: sale.total_cents, source: [sale.revision, sale.open_cents], body: { id: sale.id, date: b.date, reason: b.reason, revision: sale.revision },
           description: 'Void invoice ' + sale.number + ' on ' + b.date, party: sale.customer_name, sumLabel: 'Taken off what they owe',
-          facts: ['Reason: ' + b.reason, sale.sent_at ? 'The customer was sent this invoice. Pantry does not tell them it is void' : 'The customer was never sent this invoice'] }
+          facts: ['Reason: ' + b.reason, sale.sent_at ? 'The customer was sent this invoice. Pantry does not tell them it is void' : 'Pantry has no record that the customer was sent this invoice'] }
       },
     }),
     writeTool(dispatch, {

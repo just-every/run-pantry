@@ -4,9 +4,9 @@
 
 A refund, a payment, a bill or any other call that needs the owner's yes can now reach the owner on their Business's Today, instead of waiting unseen on Pantry's **Agents** page. There are no new tools and no new grants, and no existing grant gains anything. One migration adds a table. Ask each client to list tools again: titles and descriptions changed.
 
-WHAT AN AGENT CAN NOW DO: a held call that only the owner can answer carries `business_request`. The agent passes its arguments, unchanged, to the Business. The owner then reads there who it is for, the sum with its currency, the invoice or bill and the reason, in plain words without record IDs or raw data. A yes carries the call out once, also when it is pressed twice or the agent repeats the call. A no reaches the agent with the owner's reason. The agent carries only IDs and digests, never a name, an address or a sum. On a held read it also carries the number of records the read would open. Pantry's own Agents page works as before, and so does an installation without a Business.
+WHAT AN AGENT CAN NOW DO: when an agent works for the owner through a paired Business and only the owner is asked, a held call carries `business_request`. The agent passes its arguments, unchanged, to the Business. The owner then reads there who it is for, the sum with its currency, the invoice or bill and the reason, in plain words. A held read shows its title and what the agent asked for, which can include a record ID. A yes carries the call out once, also when it is pressed twice or the agent repeats the call. A no reaches the agent with the owner's reason. The agent carries IDs, digests and what your policy measures, such as the sum or the number of records or recipients. It never carries a name, an address or the words of a mail. Pantry's own Agents page works as before, and so does an installation without a Business.
 
-THE FIRST MAIL TO CUSTOMERS NOW ASKS: where the policy lets agents work alone and no rule of yours names writing outside the company, the first invoice an agent wants to email waits for your yes. So does the first time it records that a customer already has an invoice, because that starts reminders. You answer for this one mail, or for that kind from now on, and take a lasting yes back on the Agents page. If your policy has a rule for writing outside the company, that rule decides as before.
+THE FIRST MAIL TO CUSTOMERS NOW ASKS: where the policy lets agents work alone, the first invoice an agent wants to email waits for your yes. So does the first time it records that a customer already has an invoice, if reminders would start. You answer for this one mail, or for that kind from now on, and take a lasting yes back on the Agents page. A rule of yours that names writing outside the company and lets it go covers both, so nothing new is asked. A rule that asks or forbids decides each invoice mail as before, and the first start of reminders now waits too.
 
 A mail that follows from a yes, a sent invoice or a customer's payment asks nothing new: reminders on your schedule, payment receipts and notices. [The guide for agents](docs/agents.md#when-the-owner-has-to-say-yes) lists which is which.
 
@@ -22,7 +22,7 @@ MOVING IN: the ways in from QuickBooks Online, from Xero and from tables were tr
 
 ### What the owner still does by hand
 
-- Answer each request before the wait that your policy sets runs out.
+- Answer each request before the wait that your policy sets runs out. A first yes to customer mail waits 30 days.
 - Sign off the opening balances, and turn off recurring invoices, reminders and automatic payments in the old product.
 - Post the bills and approve the invoices that a schedule drafts. Only a person can let one go out by itself, change it, pause it or end it.
 - Set the invoice template, the next invoice number and the reminder days. An agent has no tool for these.
@@ -38,12 +38,12 @@ None is new in this version. All those [listed under 0.3.30](#known-money-faults
 
 ### Before you update or undo
 
-Update from signed v0.3.30. First answer every request that waits on the **Agents** page. One that is still waiting when you update can be refused afterwards, but a yes to it runs nothing and answers `approval_evidence_changed`: the agent has to ask again with a new key. It also carries no `business_request`. Back up the database, documents, identity, configuration, keys and erasure journal together. For a deployed copy see [the backup guide](docs/backup.md#before-an-update-of-a-hosted-pantry). Move to rer 0.2.278. Apply migration 0139 once, with all old writers stopped and before the new version runs. It adds one empty table for lasting yeses and touches no other. Existing keys and grants keep working and gain nothing. Ask each client to list tools again.
+Update from signed v0.3.30. First answer every request that waits on the **Agents** page. A change that is still waiting when you update can be refused afterwards, but a yes to it runs nothing and answers `approval_evidence_changed`: the agent has to ask again with a new key. It also carries no `business_request`. A read that waits may still open on a yes. Back up the database, documents, identity, configuration, keys and erasure journal together. For a deployed copy see [the backup guide](docs/backup.md#before-an-update-of-a-hosted-pantry). Move to rer 0.2.278. Apply migration 0139 once, with all old writers stopped and before the new version runs. It adds one empty table for lasting yeses and touches no other. Existing keys and grants keep working and gain nothing. Ask each client to list tools again.
 
 To undo, decide every held call on this version, pause jobs, drain requests, freeze writers and back up again. Then run the signed previous release, v0.3.30, on the same stores and keep migration 0139. While it runs:
 
-- A request that this version left waiting can be refused, but a yes to it runs nothing and answers `approval_evidence_changed`. Ask again with a new key.
-- A mail to customers goes out as the policy says, without asking for a first yes. If you do not want that, add a rule for writing outside the company to your policy before you undo.
+- A change that this version left waiting can be refused, but a yes to it runs nothing and answers `approval_evidence_changed`. Ask again with a new key.
+- A mail to customers goes out as the policy says, without asking for a first yes. If you do not want that, first add a rule that asks you before writing outside the company. It does not cover reminders, so withdraw the grant `invoices:delivered` if agents should not start them.
 - Lasting yeses are kept but not shown and not used. They count again on the next update, so take back those you no longer want before you undo.
 - The activity list may mark calls that this version held for a first yes as differing from the policy.
 

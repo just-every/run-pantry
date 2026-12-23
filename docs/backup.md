@@ -77,7 +77,13 @@ Uploaded originals move from transactional D1 staging into verified private R2 o
 
 ## Before an update of a hosted Pantry
 
-The company's agent can do this itself, with the company's own Cloudflare account or, on managed hosting, with the access its Business gives it to this tool's database. Nobody has tried the export on managed hosting yet. Pick a quiet moment: Pantry answers nothing while an export runs. The database is `pantry-production-db`. With `--environment NAME` it is `pantry-NAME-db`.
+The company's agent can do this itself, with the company's own Cloudflare account or, on managed hosting, with the access its Business gives it to this tool's database. Nobody has tried the export on managed hosting yet. Pick a quiet moment: Pantry answers nothing while an export runs. The database is `pantry-production-db`. With `--environment NAME` it is `pantry-NAME-db`, and the buckets below change in the same way. Use your names in every command.
+
+Run them in your `run-pantry` folder. The commands other than `hosted-backup` read `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` from the shell. If both stand in your private deploy file, load it first:
+
+```sh
+set -a; . ./.env.pantry; set +a
+```
 
 1. Note the quick way back. This prints a restore point. It is not a copy to keep:
 
@@ -90,6 +96,7 @@ The company's agent can do this itself, with the company's own Cloudflare accoun
 
    ```sh
    npx wrangler d1 execute pantry-production-db --remote --command "INSERT OR IGNORE INTO rer_portability_state(id,source_identity) VALUES(1,'$(node -p 'crypto.randomUUID()')')"
+   mkdir -p exports
    npx wrangler d1 export pantry-production-db --remote --output exports/DATE.sql
    ```
 

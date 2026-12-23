@@ -12,12 +12,16 @@ function folded(fact: string) {
   const lines: string[] = []
   let rest = fact.replace(/\s+/g, ' ').trim()
   while (rest.length > WIDTH) {
-    const space = rest.lastIndexOf(' ', WIDTH), at = space > WIDTH / 2 ? space : WIDTH
+    const space = rest.lastIndexOf(' ', WIDTH), between = space > WIDTH / 2, at = between ? space : WIDTH
     lines.push(rest.slice(0, at))
-    rest = '… ' + rest.slice(at).trim()
+    rest = (between ? '… ' : '…') + rest.slice(at).trimStart()
   }
   return rest ? [...lines, rest] : lines
 }
+
+/** The facts as they were before `folded`, so that a value an erasure looks for stands in one piece. */
+export const unfolded = (items: string[]) => items.reduce<string[]>((facts, item) =>
+  facts.length && item.startsWith('…') ? [...facts.slice(0, -1), facts.at(-1) + item.slice(1)] : [...facts, item], [])
 
 export const plain = (minor: number) => (minor < 0 ? '-' : '') + (Math.floor(Math.abs(minor) / 100)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + String(Math.abs(minor) % 100).padStart(2, '0')
 export const sum = (minor: number, currency: string) => currency + ' ' + plain(minor)
@@ -70,10 +74,11 @@ export async function documentLines(db: D1Database, lines: Data[], currency: str
     + (l.taxCode ? `, tax ${tax(l.taxCode)}` : '') + (l.tax ? ` ${written(l.tax)}` : ''))
 }
 
-/** Journal lines as debits and credits on named accounts. */
+/** Journal lines as debits and credits on named accounts, and what a tax line adds to the tax report. */
 export async function postingLines(db: D1Database, lines: Data[], currency: string) {
-  const account = await accountNames(db, lines.map(l => l.accountId))
-  return lines.map(l => `${Number(l.debit) ? 'Debit' : 'Credit'} ${account(l.accountId)}: ${currency} ${written(Number(l.debit) ? l.debit : l.credit)}`)
+  const account = await accountNames(db, lines.map(l => l.accountId)), tax = await taxNames(db, lines.map(l => l.taxCode))
+  return lines.map(l => `${Number(l.debit) ? 'Debit' : 'Credit'} ${account(l.accountId)}: ${currency} ${written(Number(l.debit) ? l.debit : l.credit)}`
+    + (l.taxCode ? `, tax ${tax(l.taxCode)} on ${l.taxSide} of ${currency} ${written(l.taxNet)}` : ''))
 }
 
 /** Entries the books hold: number, day and what each says. */

@@ -5,7 +5,8 @@ import type { Data } from '../core'
 import { scrub } from './personal'
 
 const LETTER = '[\\p{L}\\p{N}]'
-const typed = (value: string) => new RegExp(`(?<!${LETTER})${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!${LETTER})`, 'giu')
+// The owner reads an address of several lines as one, so any space stands for any other.
+const typed = (value: string) => new RegExp(`(?<!${LETTER})${value.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?!${LETTER})`, 'giu')
 
 function fileText(base64: string) {
   try { return new TextDecoder().decode(Uint8Array.from(atob(base64), ch => ch.charCodeAt(0))) }

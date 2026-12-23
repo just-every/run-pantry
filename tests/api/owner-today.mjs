@@ -59,6 +59,7 @@ export async function moneyOnToday(t) {
   const credit = await write('credit.issue', { invoiceId: paid.id, date: '2026-07-21', reason: 'Torn', lines: [{ ...lines[0], rate: '15' }] })
   const paper = await buy('Paper Co', 'P-1', '2026-07-12', ['Paper', '200'])
   const ahead = (await write('account.record', { code: '2300', name: 'Customers paid ahead', type: 'liability' })).id
+  const vat = (await write('tax.code.record', { name: 'VAT 23%', country: 'IE', taxName: 'VAT', treatment: 'standard', rate: '23' })).id
   const into = 'Current account …1234', noMoney = 'This moves no money'
   await adopt(approvalPolicy())
 
@@ -79,13 +80,13 @@ export async function moneyOnToday(t) {
     'invoice.issue': [{ customerId: liffey, issueDate: '2026-07-28', lines }, 'Liffey Books',
       ['Issue an invoice dated 2026-07-28, due 2026-08-27', 'Total with tax: EUR 100.00', 'Design: EUR 100.00, account 4000 Service revenue, tax exempt', 'Nothing is sent to the customer']],
     'invoice.void': [{ invoiceId: other.id, date: '2026-07-28', reason: 'Sold twice' }, 'Liffey Books',
-      [`Void invoice ${other.number} on 2026-07-28`, 'Taken off what they owe: EUR 80.00', 'Reason: Sold twice', 'The customer was never sent this invoice']],
+      [`Void invoice ${other.number} on 2026-07-28`, 'Taken off what they owe: EUR 80.00', 'Reason: Sold twice', 'Pantry has no record that the customer was sent this invoice']],
     'credit.issue': [{ invoiceId: sale.id, date: '2026-07-29', reason: 'One page dropped', lines }, 'Liffey Books',
       [`Credit invoice ${sale.number} on 2026-07-29`, 'Credit with tax: EUR 100.00', 'Reason: One page dropped', 'The invoice: EUR 1,250.00, of which EUR 1,250.00 is open', 'Design: EUR 100.00, account 4000 Service revenue, tax exempt', noMoney]],
-    'deposit.record': [{ customerId: liffey, bankAccountId: bank.id, liabilityAccountId: ahead, date: '2026-07-30', amount: '60', reference: 'AHEAD', memo: 'Autumn prints' }, 'Liffey Books',
-      ['Record money a customer paid ahead on 2026-07-30', 'Held for them: EUR 60.00', 'For: Autumn prints', 'Reference: AHEAD', 'Into ' + into, 'Held in 2300 Customers paid ahead', noMoney]],
-    'journal.record': [{ date: '2026-07-31', memo: 'Owner put money in', lines: [{ accountId: acct['1000'], debit: '300' }, { accountId: acct['3000'], credit: '300' }] }, undefined,
-      ['Post an entry on 2026-07-31', 'Total of each side: EUR 300.00', 'Memo: Owner put money in', 'Debit 1000 Operating checking: EUR 300.00', 'Credit 3000 Owner\'s equity: EUR 300.00']],
+    'deposit.record': [{ customerId: liffey, bankAccountId: bank.id, liabilityAccountId: ahead, date: '2026-07-30', amount: '60', currency: 'EUR', fee: { amount: '3', accountId: acct['6400'] }, reference: 'AHEAD', memo: 'Autumn prints' }, 'Liffey Books',
+      ['Record money a customer paid ahead on 2026-07-30', 'Held for them: EUR 63.00', 'For: Autumn prints', 'Reference: AHEAD', 'Into ' + into, 'The bank kept: EUR 3.00', 'Held in 2300 Customers paid ahead', noMoney]],
+    'journal.record': [{ date: '2026-07-31', memo: 'Owner paid for software', lines: [{ accountId: acct['6200'], debit: '100' }, { accountId: acct['2200'], debit: '23', taxCode: vat, taxSide: 'purchases', taxNet: '100' }, { accountId: acct['3000'], credit: '123' }] }, undefined,
+      ['Post an entry on 2026-07-31', 'Total of each side: EUR 123.00', 'Memo: Owner paid for software', 'Debit 6200 Software and subscriptions: EUR 100.00', 'Debit 2200 Sales tax payable: EUR 23.00, tax VAT 23% on purchases of EUR 100.00', 'Credit 3000 Owner\'s equity: EUR 123.00']],
   }
   const requests = {}
   for (const [name, [args, subject, words]] of Object.entries(asks)) {
