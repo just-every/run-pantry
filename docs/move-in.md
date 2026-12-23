@@ -225,4 +225,8 @@ Preview the hashes and placement, then import the reviewed originals. The privat
 
 Open **Export a closed year to another accounting system** under Move in. The owner or an accountant with unmasked access to all books can choose QuickBooks Online or Xero and a closed fiscal year. Review the manifest and download its ZIP. It includes provider CSV resources, native request templates, exact source records, posted history, trial balances, open balances and original documents with hashes. Source history needed for the closing balance is retained; draft entries are excluded.
 
+Every month of the year must be locked, also the month of your cutover date. In the middle of a year, [take your records as plain files](/docs/backup#take-your-records-to-another-product) instead.
+
+Invoices, credits and bills that you moved in were posted as one opening entry, so the package has no request that creates them. It names each one as an issue, and so are the payments made on them. To carry them on, enter the balances of `review/closing-trial-balance.csv` in the destination and add the invoices and bills listed in `review/open-balances.csv`.
+
 The package names destination mappings and unsupported records explicitly. It sends nothing to either destination. Resolve every issue using actual destination accounts and IDs, use one import method for each resource, and compare the destination trial balance, open items and document hashes afterward. Generation of a package does not prove that either provider has accepted it.
