@@ -17,7 +17,7 @@ A business outside the US adds its rates under **Books › Sales tax › VAT and
 
 A saved rate never changes. When a rate changes, retire the code and add another. Invoices and bills that used the old one keep it.
 
-The invoice names the tax as VAT or GST. Add your business's own tax number, and any wording your country requires, to the invoice template.
+The invoice names the tax as VAT or GST. With Australian GST on it, it is headed **Tax invoice**. Add your business's own tax number, and any wording your country requires, to the invoice template.
 
 ### Refund items on a paid invoice
 
