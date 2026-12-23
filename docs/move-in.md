@@ -24,7 +24,7 @@ The old balances are then what somebody typed, not what is there. A move does no
 
 - **Bank and cards:** open with the balance the bank's own statement shows on the last day. Enter that as the reconciled statement. Add **Not on that statement yet** only for a check or deposit you know is still on its way.
 - **Customers and suppliers:** go through each old unpaid invoice and bill with the owner. It is still owed, already paid, or never was owed. Bring only what is still owed. If someone paid too much, list the difference as a negative amount under the old invoice number.
-- **This year's income and costs:** take them from the bank and card statements, without private spending, transfers and card payments. A sole owner's own income tax is private spending too. Then add the open invoices you bring to income and the open bills to costs, because their later payment is not counted as income or cost again. Tell the owner which part of the result is not paid yet. Bring only what you have checked.
+- **This year's income and costs:** take them from the bank and card statements, without private spending, transfers and card payments. A sole owner's own income tax is private spending too. Then add the open invoices you bring to income and the open bills to costs, because their later payment is not counted as income or cost again on the accrual basis. Tell the owner which part of the result is not paid yet. Bring only what you have checked.
 - **The difference:** put what is left over in the owner's equity in one line, and keep a note of what it is made of: income counted twice, costs never entered, a payment never recorded.
 
 Do not change the old books to make them agree. A tax return for an earlier year may rest on the wrong figures. Ask your accountant before you correct one. From the first day in Pantry, reconcile each statement as it arrives.
@@ -135,9 +135,37 @@ Whichever product you leave, its exports do not carry these. The preview lists t
 
 - **Recurring items, reminders and automatic payments.** Turn them off in the old product before the switch, or a customer may be billed or chased twice. Set the recurring ones up again in Pantry before their next date. A signed agent can do it as drafts.
 - **Who wants no reminders.** Ask before you import. Type those customers' names, one per line, and Pantry keeps automatic reminders and payment receipts off for them.
-- **Sales tax before the switch.** It arrives as one balance. File that period from the old product's sales tax report, then record the payment against the sales tax account. Pantry's own report starts the day after, and never includes tax inside the open invoices and credits that came in. If you count GST, VAT or sales tax when it is paid, neither report has the tax on an old invoice paid after the switch. From Xero, the preview lists the tax inside each open item, and [VAT and GST for a period](/docs/reports#vat-and-gst-for-a-period) names each payment it belongs to. Add those amounts to your return yourself.
-- **What an open invoice or bill was for.** Only its open balance arrives. If you pay tax on the cash basis, the cash profit and loss leaves out money later received and paid on these and says how much it is. Keep the old product's invoice and bill details for your accountant.
+- **Sales tax before the switch.** It arrives as one balance. File that period from the old product's sales tax report, then record the payment against the sales tax account. Pantry's own report starts the day after.
+- **What an open invoice or bill was for.** Its open balance arrives in the opening balances. If you count tax when it is paid, Pantry also needs [what each one is made of](#tax-inside-open-invoices-and-bills). Keep the old product's invoice and bill details for your accountant.
 - **1099 totals before the switch.** Pantry counts the contractor payments recorded here. Add the earlier part of the year from the old product.
+
+## Tax inside open invoices and bills
+
+This is for a business that counts VAT, GST or sales tax when it is paid, or reads its profit on the cash basis. If you count tax on the invoice date, the old books' return already had it and you can skip this.
+
+An opening balance is one amount per account, and an open item is one amount per document. Neither says how much of an invoice is tax, under which code, or which income it was. So Pantry cannot count the tax or the income when the invoice is paid until somebody says what it is made of. **Tax in the invoices and bills that came in open**, on the Move in page, lists every item and what is missing.
+
+| Old product | What its files hold |
+| --- | --- |
+| Xero | The invoice and bill exports have a row per line with its account, amount, tax and tax rate name. Pantry reads them with the import. You only match each tax rate name to a tax code. A document whose lines do not add up to its total, or one in another currency, is listed and left for you. |
+| QuickBooks Online | Open Invoices and Unpaid Bills hold the date, type, number, due date, amount and open balance, and nothing about tax or accounts. The General Ledger has the accounts and the tax of each document, without a tax code. When you bring it in, Pantry shows its lines beside the item. The tax code is on the invoice or bill itself, or in a detail report by tax rate if your country's edition has one. |
+| Spreadsheets | The open invoices and open bills lists hold the open amount only. Take the rest from the invoice or bill. |
+
+These columns come from the products' published layouts. None was checked against a real company's export, so compare the first few items with the documents.
+
+1. **Set up your tax codes** under **Books → Sales tax**, if you have not yet.
+2. **Match the old tax names** to them. One answer covers every item with that name.
+3. **Say what the old returns counted.** If they counted tax when invoices were paid, the tax in these items is still to come. If they counted it on the invoice date, it is already filed: Pantry then keeps it out of every tax figure and counts only the income or cost.
+4. **Add the lines that no file holds** from the invoice or bill: account, amount before tax, tax and tax code. Copy the tax. Nothing is worked out from a rate. The lines add up to what was open, or to the whole document if part was paid before the move.
+5. **Leave out what nobody knows.** The item stays on the list, and the reports name each payment on it.
+
+A signed agent does the same with `pantry.move_in.items` and `pantry.move_in.split`, and says where each line comes from.
+
+From then on a payment, a part payment, a credit used, a refund and a reversed payment each count their share of the tax and of the income or cost on their own day. The last payment takes the rounding. A bad debt counts no tax as owed. The opening balances and the trial balance you signed stay as they are, and nothing changes on the accrual basis.
+
+**If you moved in earlier**, add the lines now. An item that was paid in a month that has ended, or is locked, waits. Pantry records no filed VAT or GST return, so it names those months and the owner or accountant decides: count the money when it was paid, which changes the tax and cash profit of those months, or count it from a day in an open month. Cash-basis balances from the last day in the old books on leave the open items out until they are paid, in either case. Compare them with any cash report you already gave away.
+
+Two things stay with you: the tax on a bill under reverse charge, which Pantry does not take here, and any correction of a return already filed. Lines of an item in another currency are entered in that currency.
 
 ## Bank balances
 

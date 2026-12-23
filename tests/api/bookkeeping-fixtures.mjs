@@ -7,8 +7,9 @@ const chart = [['1000', 'Checking', 'Bank', 'Checking'], ['1200', 'Accounts rece
 const files = {
   accounts: csv('Account List', ['Account #', 'Full name', 'Type', 'Detail type'], chart),
   customers: csv('Customer Contact List', ['Customer full name', 'Email'], [['Old Harbor Co', '']]), vendors: csv('Vendor Contact List', ['Vendor', 'Email']),
-  trialBalance: csv('Trial Balance', ['', 'Debit', 'Credit'], [['1200 Accounts receivable', '40.00', ''], ['1500 Equipment', '100.00', ''], ["3000 Owner's equity", '', '140.00']]),
-  openInvoices: csv('Open Invoices', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance'], [['Old Harbor Co'], ['', '12/01/2023', 'Invoice', '1001', '12/31/2023', '40.00', '40.00'], ['Total for Old Harbor Co', '', '', '', '', '40.00', '40.00']]), unpaidBills: csv('Unpaid Bills', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance']),
+  trialBalance: csv('Trial Balance', ['', 'Debit', 'Credit'], [['1500 Equipment', '100.00', ''], ["3000 Owner's equity", '', '100.00']]),
+  // The credit takes the invoice back to nothing, so receivables agree with the ledger while the opening is still a draft.
+  openInvoices: csv('Open Invoices', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance'], [['Old Harbor Co'], ['', '12/01/2023', 'Invoice', '1001', '12/31/2023', '40.00', '40.00'], ['', '12/15/2023', 'Credit memo', '1002', '', '-40.00', '-40.00'], ['Total for Old Harbor Co', '', '', '', '', '0.00', '0.00']]), unpaidBills: csv('Unpaid Bills', ['', 'Date', 'Transaction type', 'Num', 'Due date', 'Amount', 'Open balance']),
 }
 const banks = []
 
@@ -37,7 +38,7 @@ export default async function prepare({ request, cookie, origin }) {
     await command('move-in.undo', { jobId: wrong.id })
     await stage()
   }
-  const { accounts, contacts } = await api('state'), { jobs } = await api('move-in'), [open] = (await api('move-in/items')).items
+  const { accounts, contacts } = await api('state'), { jobs } = await api('move-in'), open = (await api('move-in/items')).items.find(i => i.number === '1001')
   const acct = Object.fromEntries(accounts.map(a => [a.code, a.id]))
   // The clearing account the first payout opens is not one of the phases' banks.
   const index = accounts.filter(a => a.subtype === 'bank' && a.name !== 'Shop Pay payouts').length

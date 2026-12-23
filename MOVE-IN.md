@@ -68,11 +68,25 @@ A signed agent runs steps 1 to 3 through `pantry.move_in.preview`, `stage`, `con
 `pantry.move_in.compare` and the Move in page answer what would have happened in a past month had the company already switched (`src/pantry/cutover/compare.ts`). They read the staged or accepted history lines and pass each bank line through the live transfer, deposit and bank-rule code. They write nothing.
 
 1. **Preview (dry run).** Counts per dataset, every refused row with its file, row and reason, the tie-outs, and the missing-documents note. Nothing is written. The preview has a fingerprint covering the files, the bank details and the mapping.
-2. **Import as staged records** (bookkeeper or above). Allowed only when every tie-out matches, no row is refused, the books are empty and the fingerprint is the one previewed. Writes accounts, customers and vendors, bank accounts, opening invoices and bills (their open balance, original amount in the memo), the opening entry as a **draft**, and the history archive. Opening items post nothing: they are the detail behind the trial balance's control balances, so nothing is counted twice.
+2. **Import as staged records** (bookkeeper or above). Allowed only when every tie-out matches, no row is refused, the books are empty and the fingerprint is the one previewed. Writes accounts, customers and vendors, bank accounts, opening invoices and bills (their open balance, original amount in the memo), the opening entry as a **draft**, and the history archive. Opening items post nothing: they are the detail behind the trial balance's control balances, so nothing is counted twice. What each is made of is [kept beside it](#what-the-open-items-are-made-of).
 3. **Undo** (post grant). Removes everything the import wrote, while nothing has been posted or edited. Records entered afterwards that use imported accounts or contacts block undo.
 4. **Accountant sign-off** (post grant). Re-checks that open invoices still equal opening receivables, unpaid bills equal payables and each bank's opening statement balance plus the items not on it equals its opening book balance, records the approval of that exact cutover version, and posts the opening entry. From then on, corrections are reversing or adjusting entries; undo is refused.
 
 Keep the old system and its full archive available until a real close in Pantry is accepted by the accountant. The owner can review a separate attachment ZIP in Document archive originals. Exact source identities link originals; unmatched files wait for placement.
+
+## What the open items are made of
+
+The opening entry holds one amount per account and an opening item one amount per document. Neither splits a document into its amount before tax, its tax by code and its accounts, and an opening item has no lines and no entry of its own. The cash basis (`src/pantry/basis.ts`) shares each payment out over a document's lines, so a moved-in item had nothing to share and its payments counted nowhere.
+
+`pt_opening_splits` holds those lines beside the item, with their evidence (`src/pantry/opening-splits/`). No opening record, entry or trial balance changes, and the accrual basis never reads it. The cash basis takes the open amount of a counted item out of the opening balances on the cutover date, and each settlement brings its share back on its own day. An item counts only when every line has an account and a tax code (or `none`), the old returns' method is known and, if money moved in a month that has ended or is locked, the owner or accountant has said from when.
+
+- **Xero** (`xero-lines.ts`): `Description`, `AccountCode`, `LineAmount`, `TaxType`, `TaxAmount`, `TaxTotal` and `Currency` of the invoice and bill rows. The lines and `TaxTotal` must come to `Total`, with `LineAmount` before or including tax. Otherwise nothing is taken and the preview says why. `TaxType` is a name, which a person or an agent matches to a tax code after the import.
+- **QuickBooks Online**: Open Invoices and Unpaid Bills have no tax and no account. A General Ledger that came in shows the accounts and tax total of the document with the same number and date, never the code, and is offered as evidence.
+- **Spreadsheets**: none. The lines are given after the import.
+
+The column names follow the products' published layouts and the synthetic files. They were never checked against a real export.
+
+Commands: `move-in.split` (record grant) and `move-in.split-decide` (owner or accountant). View: `move-in/items`. Agent tools: `pantry.move_in.items` and `pantry.move_in.split`.
 
 ## Spreadsheets (CSV and Excel)
 

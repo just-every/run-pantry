@@ -384,7 +384,7 @@ For a company outside the US, grant `tax-codes:record` to add its rates and `tax
 1. Tell the agent the rates your accountant confirmed. It records one code each with `pantry.tax.code.record` and finds their IDs with `pantry.books.inspect`.
 2. It puts a code on every line of `pantry.invoice.issue` and `pantry.bill.record`, with amounts before tax.
    Tax with no bill, invoice or sales receipt, such as in a staff claim or cash takings, goes in `pantry.journal.record`: the tax line takes `taxCode`, `taxSide` and `taxNet`. Tax posted earlier without them can [still count](/docs/journals#count-tax-posted-without-a-code), without reopening its month.
-3. It reads the quarter with `pantry.tax.inspect` and reports `owed`, `withoutCode`, `movedIn` and `restsOn` together. The figures are not a tax return. You or your accountant decide what to file.
+3. It reads the quarter with `pantry.tax.inspect` and reports `owed`, `withoutCode`, `movedIn` and `restsOn` together. If `movedIn` names payments on items from the earlier books, it reads `pantry.move_in.items` for [what they still lack](/docs/move-in#tax-inside-open-invoices-and-bills). The figures are not a tax return. You or your accountant decide what to file.
 4. It emails an issued invoice with `pantry.invoice.send`. It never sees or chooses the address. Each billing contact gets the invoice at most once. It refuses an invoice that is void, paid, being paid or disputed, or whose reminders someone stopped.
 
 | Answer | What the agent does |

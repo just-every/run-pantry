@@ -14,7 +14,7 @@ On the cash basis:
 - a partial payment counts in proportion across the document's lines, tax included, so a fully paid invoice always counts exactly its lines;
 - a credit applied to an invoice settles that share of both, and a reversed payment takes its share back out on the reversal date;
 - unpaid invoices and bills, and the sales tax on them, stay off the balance sheet. Money received or paid but not yet applied stays in receivables or payables;
-- payments, bank items, journal entries and opening balances read the same on both bases. Receivables and payables moved in open from another system stay at their opening value. Their income and costs are in the opening balances, so a cash profit does not count their later payments. The report, its downloads and the accountant package say how much was received and paid for them in their dates. Give that amount to whoever prepares a tax return on the cash basis.
+- payments, bank items, journal entries and opening balances read the same on both bases. An invoice, bill or credit moved in open from another system counts when it is paid too, once Pantry knows [what it is made of](/docs/move-in#tax-inside-open-invoices-and-bills). Until then it stays at its opening value and a cash profit does not count its payments. The report, its downloads and the accountant package then say how much was received and paid for such items in their dates.
 
 The cash profit and loss ends with a bridge from accrual net income to cash net income. Download PDF or CSV on any financial report; every PDF page repeats its basis and range. Customer sales and vendor expenses include an Unassigned row for direct postings without a matching counterparty, so their totals agree with the P&L. Every financial report, the general ledger CSV (a **Basis** column, and `-cash` in the file name) and the accountant package name their basis.
 
@@ -53,7 +53,7 @@ The figures follow the report's basis. On the accrual basis, sales count when is
 
 Corrections count once, in the period they are dated. On the accrual basis a credit lowers the tax on its issue date and a void on the void date; returning the money changes nothing more. On the cash basis a credit lowers the tax when it is set against an invoice or its money goes back, and voiding an unpaid invoice changes nothing. The period of the original sale stays as it was.
 
-Open invoices, bills and credits brought in from earlier books carry no tax here. On the cash basis the section lists the payments made on them in the period, because the tax inside those payments belongs to it and is in no other report: work it out from the old invoices and bills and add it to your return. Setting such a credit against a new invoice leaves the new invoice's tax in full. Take any tax on the credit from the earlier product's report.
+Open invoices, bills and credits brought in from earlier books count on the cash basis as they are paid or used, once Pantry knows [what each is made of](/docs/move-in#tax-inside-open-invoices-and-bills). Until then the section lists the payments made on them in the period, because the tax inside those payments belongs to it and is in no figure here. On the accrual basis their tax belongs to the earlier product's report. The ledger tie shows tax held in the opening balances, and tax on a bad debt, as other entries of the cash basis only.
 
 The **Tax on sales, all codes** figure lower on the page counts sales only. When you have VAT or GST codes, the amount the business owes is the one in the VAT and GST section, after tax on purchases.
 

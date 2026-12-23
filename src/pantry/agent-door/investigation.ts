@@ -121,7 +121,7 @@ export const investigationTools = [
     })
     const movedIn = b.report === 'profit-and-loss' && b.basis === 'cash' ? await movedInCash(db, b.from, b.to) : null
     return { result: { figure: detail.figure, total: detail.total, ties: detail.ties, currency: entity.book_currency,
-      ...(movedIn ? { movedInPayments: { ...movedIn, next: 'Money in these dates for invoices and bills moved in open. This figure leaves it out, because their income and costs are in the opening balances. Say so wherever you give a cash profit.' } } : {}),
+      ...(movedIn ? { movedInPayments: { ...movedIn, next: 'Money in these dates for invoices and bills moved in open. This figure leaves it out, because nobody has said what those items are made of. pantry.move_in.items shows what each lacks. Until then say so wherever you give a cash profit.' } } : {}),
       ...(b.report === 'profit-and-loss' ? await notCoveredNotice(db, b.from, b.to) : {}), rows,
       ...missingGrants(granted, ['journal', 'bank-line', 'invoice', 'payment', 'refund', 'fee']) }, count: rows.length }
   }),
