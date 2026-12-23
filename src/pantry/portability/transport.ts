@@ -42,7 +42,8 @@ export const transportSchema = {
   type: 'object', required: ['format', 'destination', 'operations', 'mappings', 'blockers'],
   properties: {
     format: { const: 'pantry-destination-transport/1' }, destination: { enum: ['qbo','xero'] },
-    operations: { type: 'array', items: { type: 'object', required: ['key','method','path','payload','responseId','journalIds','source'], properties: { key: { type: 'string' }, method: { const: 'POST' }, path: { type: 'string' }, payload: { type: 'object' }, responseId: { type: 'string' }, journalIds: { type: 'array', items: { type: 'string' } }, source: { type: 'string' }, dependsOn: { type: 'array', items: { type: 'string' } } } } },
+    operations: { type: 'array', items: { type: 'object', required: ['key','method','path','payload','responseId','journalIds','source'], properties: { key: { type: 'string' }, method: { const: 'POST' }, path: { type: 'string' }, payload: { type: 'object' }, responseId: { type: 'string' }, journalIds: { type: 'array', items: { type: 'string' } }, source: { type: 'string' }, dependsOn: { type: 'array', items: { type: 'string' } }, opening: { const: true, description: 'From before the cutover. Skip it when the books go back to the company they came from, which has it already, and map its key to the existing record.' } } } },
+    notes: { type: 'array', items: { type: 'object', required: ['source','reason'], properties: { source: { type: 'string' }, reason: { type: 'string' } } } },
     mappings: { type: 'array', items: { type: 'object', required: ['key','reason'], properties: { key: { type: 'string' }, reason: { type: 'string' } } } },
     blockers: { type: 'array', items: { type: 'object', required: ['source','reason'], properties: { source: { type: 'string' }, reason: { type: 'string' } } } },
   },

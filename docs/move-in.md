@@ -227,6 +227,19 @@ Open **Export a closed year to another accounting system** under Move in. The ow
 
 Every month of the year must be locked, also the month of your cutover date. In the middle of a year, [take your records as plain files](/docs/backup#take-your-records-to-another-product) instead.
 
-Invoices, credits and bills that you moved in were posted as one opening entry, so the package has no request that creates them. It names each one as an issue, and so are the payments made on them. To carry them on, enter the balances of `review/closing-trial-balance.csv` in the destination and add the invoices and bills listed in `review/open-balances.csv`.
+What was open when you moved in goes along as opening documents, each for the amount that was still open, with the payments made on it since:
+
+- **Xero** gets your opening balances as conversion balances for the first of the month after the cutover date. Send the request in the package, or type `xero/conversion-balances.csv` in under Conversion balances in Xero's settings, never both. Xero counts what the opening documents post and adds only the rest, so nothing is in it twice. When the cutover date is not the last day of a month, Xero cannot hold these balances for that day and the package names it as an issue.
+- **QuickBooks Online** gets your opening balances as one journal. The journal and the opening documents both use Opening Balance Equity, which must be zero after the import.
+
+Do the books go back to the same Xero or QuickBooks company they came from? It already has everything up to the cutover date. Skip each request marked `"opening": true` and map it to the record that is already there.
+
+Pantry keeps the open amount of a moved-in item, and not its tax or its account. The package never works those out from a rate. It sends such an item as one line without tax, names each one on the page and lists them in `review/moved-in-items-without-tax.csv`. Look the tax and the account up on the original. If you report tax on the cash basis, this matters for every payment on such an item.
+
+VAT and GST are written beside the amount before tax they were charged on, and each line carries its tax type. For Australian GST codes the CSV files use Xero's own names, such as GST on Expenses. For every other code they use the name of the code in Pantry, and you match it to a tax type in the destination.
+
+In QuickBooks Online you apply each credit to its invoice or bill by hand, and US sales tax on an invoice still needs a mapping of its own. The package names both as issues.
+
+These files and requests were never loaded into a real Xero or QuickBooks company. The column names, field names and tax types come from public documentation. Try one small file first.
 
 The package names destination mappings and unsupported records explicitly. It sends nothing to either destination. Resolve every issue using actual destination accounts and IDs, use one import method for each resource, and compare the destination trial balance, open items and document hashes afterward. Generation of a package does not prove that either provider has accepted it.

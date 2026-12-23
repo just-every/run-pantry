@@ -1,5 +1,4 @@
 import type { Data } from '../core'
-import { amount } from './format'
 import { block, mapping, type Plan, type Snapshot } from './types'
 
 export const ownLines = (s: Snapshot, entry: string) => s.lines.filter(l => l.entry_id === entry)
@@ -11,8 +10,9 @@ export const exchanged = (s: Snapshot, p: Data, bankAccount: string) =>
 export const journalIds = (s: Snapshot, doc: Data) => doc.journal_id && s.entries.some(e => e.id === doc.journal_id) ? [doc.journal_id] : []
 export function documentSupported(plan: Plan, s: Snapshot, doc: Data, kind: string) {
   const source = `${kind}:${doc.id}`
-  if (!journalIds(s, doc).length) {
-    block(plan, source, 'Opening subledger record has no independent posted journal; map the retained opening entry and conversion balances together before importing this document.')
+  // A moved-in document is part of the opening entry and has no entry of its own.
+  if (!doc.opening && !journalIds(s, doc).length) {
+    block(plan, source, 'This document has no posted entry in the books, so nothing shows what it posted. Resolve it before importing this document.')
     return false
   }
   if ((doc.void_date && doc.void_date <= s.end) || doc.status === 'void' || (doc.early_reversal_id && s.entries.some(e => e.id === doc.early_reversal_id))) {
@@ -39,14 +39,4 @@ export function completeCoverage(plan: Plan, s: Snapshot) {
     block(plan, `Journal:${e.id}`, 'This posted entry is not represented by an import operation. Resolve the related document or provider restriction before ingestion.')
   if (!s.receivables.agrees || !s.payables.agrees)
     block(plan, 'TrialBalance', 'Open receivables or payables do not agree with their posted control account. The manifest preserves both figures.')
-}
-
-export function xeroLines(plan: Plan, s: Snapshot, lines: Data[], sign = 1) {
-  return lines.map(l => ({
-    Description: l.description ?? l.memo ?? '', Quantity: 1,
-    UnitAmount: amount((l.amount_cents ?? net(l)) * sign),
-    LineAmount: amount((l.amount_cents ?? net(l)) * sign),
-    AccountCode: mapping(plan, `AccountCode:${l.account_id}`, `Use the actual Xero code for Pantry account ${s.accounts.find(a => a.id === l.account_id)?.code}.`),
-    TaxType: 'NONE',
-  }))
 }

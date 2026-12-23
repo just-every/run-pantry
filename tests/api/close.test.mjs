@@ -77,7 +77,7 @@ test('PAN-13 a period closes through its checklist and lock; locked dates refuse
 })
 
 test('PAN-14 the accountant package holds the period\'s reports, reconciliations, approvals and reversal history', async t => {
-  await (await import('./portability-journey.mjs')).destinationPortability(t)
+  await Promise.all([(await import('./portability-journey.mjs')).destinationPortability(t), (await import('./export-after-a-move.mjs')).exportAfterAMove(t)])
   const h = await harness({r2Buckets:{PANTRY_BACKUPS:'synthetic-pantry-backups'}}); t.after(() => h.close())
   const { s, st } = await reconciledSeptember(h)
   await assert.doesNotReject(() => assertSeptemberReports(h), 'PAN-12 report tie-outs before PAN-14 accountant package')
