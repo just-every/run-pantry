@@ -187,7 +187,13 @@ export async function coursePayoutMonth(t) {
   const unknown = await refused('payout.record', send('po_1', '2026-07-08', '362.96'))
   assert.equal(unknown.code, 'supplier_unavailable')
   assert.match(unknown.next, /Add a new supplier with pantry\.contact\.record/)
-  await contact('vendor', 'Stripe')
+  // One the owner retired is not a new one: adding it again would make two.
+  const stripeId = await contact('vendor', 'Stripe')
+  const active = async on => h.command('contact.save', { id: stripeId, kind: 'vendor', revision: (await h.db.prepare('SELECT revision FROM pt_contacts WHERE id = ?').bind(stripeId).first()).revision, active: on })
+  await active(false)
+  const retired = await refused('payout.record', send('po_1', '2026-07-08', '362.96'))
+  assert.deepEqual([retired.code, retired.next.startsWith('Ask the owner to reactivate this contact.')], ['books_conflict', true])
+  await active(true)
   const whole = await write('payout.record', send('po_1', '2026-07-08', '362.96'))
   assert.deepEqual([whole.state, whole.explained.fees], ['booked', -604])
   // A receipt taken back leaves its line waiting, and the payout books it again once.

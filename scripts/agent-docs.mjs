@@ -110,6 +110,9 @@ before the books start: see step 6.
    objects as \`stripe\`, its itemised reconciliation report as \`file\`, or
    \`lines\` for any other processor. Name the processor as the supplier in
    \`fees\`, with the tax code of its fees where they carry VAT or GST.
+   \`supplier_unavailable\` means no supplier has that name, or more than one
+   has it. Add a missing one with \`pantry.contact.record\` and send the
+   payout again.
 3. Read \`state\`. \`booked\` means every line is matched. For
    \`unfinished\`, send the same payout again with a new key. For
    \`booked-with-lines-waiting\`, each waiting line says what is missing and

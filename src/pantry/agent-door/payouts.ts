@@ -53,7 +53,7 @@ export function payoutTools(dispatch: Dispatch) {
         description: 'Stripe’s payout object and every balance transaction listed for that payout, as your Stripe connection returns them. Expand data.source so charges and refunds carry their payment IDs and metadata.' },
         file: { type: 'string', minLength: 1, maxLength: 1_000_000, description: 'The CSV text of Stripe’s itemised payout reconciliation report, unedited. A file covering several payouts can be sent for each.' },
         lines: { type: 'array', minItems: 1, maxItems: 500, items: payoutLine, description: 'The lines of any other processor, with decimal amounts' },
-        fees: { ...schema({ supplier: { ...id, description: 'The processor as a supplier: its name or ID' }, accountId: { ...id, description: 'Expense account for fees' }, taxCode: { ...id, description: 'VAT or GST code of the fees: the code ID for the rate inside them, or for reverse charge. Leave it out when they carry no tax' } }, ['supplier', 'accountId']), description: 'Needed when the payout has fees. Without it they wait.' } }, ['bankAccountId']),
+        fees: { ...schema({ supplier: { ...id, description: 'The processor as a supplier in the books: its name there or its ID from pantry.contact.record, which adds it the first time' }, accountId: { ...id, description: 'Expense account for fees' }, taxCode: { ...id, description: 'VAT or GST code of the fees: the code ID for the rate inside them, or for reverse charge. Leave it out when they carry no tax' } }, ['supplier', 'accountId']), description: 'Needed when the payout has fees. Without it they wait.' } }, ['bankAccountId']),
       financial: true, command: recordPayout, receipt: row => row, inspect: describePayout,
     }),
     writeTool(dispatch, {
