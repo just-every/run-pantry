@@ -39,6 +39,14 @@ function HistoryDetails({ row }: { row: D }) {
   </details>
 }
 
+const DETAIL: Record<string, string> = { name: 'Payee name', address: 'Mailing address', phone: 'Phone number' }
+
+/** What changed on a vendor since its last released or cleared check, for the person who approves or pays. */
+export function VendorChanges({ changes }: { changes: D[] }) {
+  const who = useWho()
+  return <>{changes.map(x => <small className="sub block" key={x.field}><Chip tone="warn">Changed</Chip> {DETAIL[x.field]} {x.was ? `was “${x.was}”, now ${x.now ? `“${x.now}”` : 'blank'}` : `“${x.now}” was added`}. Changed by {who(x.by)} on {day(x.at)}.</small>)}</>
+}
+
 /** The vendor's context: a card beside a manual bill or captured draft, or the vendor's own record (`record`) with the table open and W-9 status folded. */
 export function VendorHistory({ vendorId, record, onEdit }: { vendorId: string; record?: boolean; onEdit?: () => void }) {
   const { state } = useShared()
@@ -54,6 +62,7 @@ export function VendorHistory({ vendorId, record, onEdit }: { vendorId: string; 
   const s = data.summary
   const facts = <>
     {error && <p role="alert" className="error">{error}</p>}
+    <VendorChanges changes={data.changes} />
     <p>{data.vendor.terms_days} day terms · Default account: {data.vendor.account_code ? `${data.vendor.account_code} · ${data.vendor.account_name}` : 'Not set'} · Class: {data.vendor.default_class || 'Unassigned'}</p>
     <p>1099 eligible: {data.vendor.is_1099 ? 'Yes' : 'No'} · Box: {data.vendor.vendor_tax_box} · TIN: {data.vendor.tin || 'Not on file'} · Backup withholding: {data.vendor.backup_withholding ? 'Flagged for review' : 'Not flagged'}</p>
     <p>Preferred payment: {METHOD[data.vendor.provider_payment_method] || 'Not recorded'}{data.vendor.payment_provider ? ` at ${data.vendor.payment_provider}` : ''}. This records a preference; it does not change the provider.</p>

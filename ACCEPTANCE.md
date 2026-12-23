@@ -1034,7 +1034,7 @@ Core · target · **missing** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6 · Regi
 
 Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 
-**Requirement.** A first payment to a vendor over the owner's threshold, a vendor whose bank details changed at the provider in the last 30 days, and an emailed bill whose sender domain imitates a known vendor's domain are each held. Release needs a call-back to a number already on file, recorded as a task, and a second approver. The look-alike rule is exact. A vendor's known domains are the domains on its vendor record and the sender domains of mail already accepted from it. The detailed accounting and custody rules in [the capability record](docs/contract-mechanisms.md#billpay-002) govern the same workflow.
+**Requirement.** A first payment to a vendor over the owner's threshold, a vendor whose bank details changed at the provider in the last 30 days, and an emailed bill whose sender domain imitates a known vendor's domain are each held. So is a check over the threshold to a vendor whose name or mailing address was replaced by somebody who may not approve payments, or by the requester, since the vendor's last released or cleared check, unless another person approved the bill after the change. The hold shows the earlier and present details, who changed them and when. Without a threshold, the payer and the approver of a bill see the change. Release needs a call-back to a number already on file, recorded as a task, and a second approver. The look-alike rule is exact. A vendor's known domains are the domains on its vendor record and the sender domains of mail already accepted from it. The detailed accounting and custody rules in [the capability record](docs/contract-mechanisms.md#billpay-002) govern the same workflow.
 
 **Acceptance.**
 1. Change a vendor's bank details in the provider sandbox, then schedule a payment and see it held.
@@ -1046,7 +1046,7 @@ Core · target · **partial** · Rules D-1, D-2, D-4, D-5, D-7, D-8, D-6
 7. Run 12 months of seeded bill mail from 30 vendors on their own domains, several with similar names, and see no look-alike flag.
 
 **Evidence.** `tests/api/check-holds.test.mjs`, `tests/app/checks.test.mjs`
-**Gap.** Bank › Checks holds first outgoing vendor payments written as checks above the owner’s threshold until a callback to the number on file and a separate authorized approval. Archives preserve the pending task and its callback evidence. First-payment holds on other payment routes, provider bank-detail-change holds and emailed-bill look-alike detection remain open.
+**Gap.** Bank › Checks holds first outgoing vendor payments written as checks above the owner’s threshold, and such checks after an unconfirmed change of the vendor’s name or mailing address, until a callback to the number on file and a separate authorized approval. Archives preserve the pending task and its callback evidence. First-payment holds on other payment routes, provider bank-detail-change holds and emailed-bill look-alike detection remain open.
 
 #### CHECK-001 — Write and print checks
 

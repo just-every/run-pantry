@@ -14,7 +14,7 @@ The credential cannot sign in as a person. It keeps working after the owner sign
 
 | Scope | Allows |
 | --- | --- |
-| `contacts:write` | Read contacts through `state` and create vendors or customers. |
+| `contacts:write` | Read contacts through `state` and create or update vendors or customers. [A changed vendor name](/docs/sales-and-bills#payments) is shown, and can be held, before the next check. |
 | `invoices:write` | Read and create invoices and credits. |
 | `bills:write` | Read and create bills; mark a posted bill received or ready to pay. |
 | `journals:write` | Read and create journal entries. |

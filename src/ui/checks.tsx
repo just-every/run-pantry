@@ -1,4 +1,5 @@
 import { DimensionFormFields } from './dimensions'
+import { VendorChanges } from './vendor-history'
 import { useState } from 'react'
 import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, contactOptions, day, homeCurrency, moneyText, today, useShared, useView, useWho, type D } from './kit'
 
@@ -37,8 +38,10 @@ function Setup({ bankId, profile, reload }: { bankId: string; profile?: D; reloa
   </Card>
 }
 
-function Write({ bankId, profile, bills, reload }: { bankId: string; profile: D; bills: D[]; reload: () => Promise<void> }) {
-  const { state } = useShared(), [kind, setKind] = useState('bill'), [selected, setSelected] = useState<string[]>([]), [held, setHeld] = useState(false)
+function Write({ bankId, profile, bills, vendorChanges, reload }: { bankId: string; profile: D; bills: D[]; vendorChanges: D[]; reload: () => Promise<void> }) {
+  const { state } = useShared(), [kind, setKind] = useState('bill'), [payee, setPayee] = useState('')
+  const changes = (vendorId: string) => <VendorChanges changes={vendorChanges.filter(x => x.vendorId === vendorId && x.field !== 'phone')} />
+  const [selected, setSelected] = useState<string[]>([]), [held, setHeld] = useState(false)
   return <Card title="Write checks"><p>Next number: <strong>{profile.next_number}</strong>. Each selected bill gets its own check. Recording an expense creates and settles its bill in the same action.</p>
     <Form label="Issue checks" onDone={async result => { setHeld(result.status === 'held'); setSelected([]); await reload() }} className="grid-form" submit={b => command('check.issue', { bankAccountId: bankId, revision: profile.revision, date: b.date,
       items: kind === 'bill' ? bills.filter(bill => selected.includes(bill.id)).map(bill => ({ className:b.className,locationName:b.locationName,projectName:b.projectName,kind, contactId: bill.vendor_id, amount: amountText(bill.open_cents), memo: b.memo || bill.reference, allocations: [{ targetId: bill.id, amount: amountText(bill.open_cents) }] }))
@@ -46,9 +49,10 @@ function Write({ bankId, profile, bills, reload }: { bankId: string; profile: D;
       <Field label="Write as" name="kind" value={kind} options={[{ value: 'bill', label: 'Bill payments' }, { value: 'expense', label: 'Expense' }]} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setKind(e.target.value)} />
       <Field label="Check date" name="date" type="date" required defaultValue={today()} />
       {kind === 'bill' ? <div className="field field-wide"><Table heads={['Pay', 'Bill', 'Vendor', 'Open']} figures={[3]} empty="No unpaid recorded bills.">
-        {bills.map(b => <tr key={b.id}><td><input type="checkbox" aria-label={`Pay bill ${b.reference}`} checked={selected.includes(b.id)} onChange={e => setSelected(e.target.checked ? [...selected, b.id] : selected.filter(id => id !== b.id))} /></td><td>{b.reference}</td><td>{b.vendor_name}</td><td className="fig">{moneyText(b.open_cents)}</td></tr>)}
+        {bills.map(b => <tr key={b.id}><td><input type="checkbox" aria-label={`Pay bill ${b.reference}`} checked={selected.includes(b.id)} onChange={e => setSelected(e.target.checked ? [...selected, b.id] : selected.filter(id => id !== b.id))} /></td><td>{b.reference}</td><td>{b.vendor_name}{changes(b.vendor_id)}</td><td className="fig">{moneyText(b.open_cents)}</td></tr>)}
       </Table></div> : <>
-        <Field label="Payee" name="contactId" options={contactOptions(state.contacts, 'vendor')} required />
+        <Field label="Payee" name="contactId" value={payee} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPayee(e.target.value)} options={contactOptions(state.contacts, 'vendor')} required />
+        {changes(payee)}
         <Field label="Expense account" name="accountId" options={accountOptions(state.accounts, a => !['receivable', 'payable', 'bank'].includes(a.subtype) && ['expense', 'asset'].includes(a.type))} required />
         <Field label="Expense amount" name="amount" inputMode="decimal" required />
         <Field label="Expense description" name="description" required />
@@ -63,7 +67,7 @@ function Write({ bankId, profile, bills, reload }: { bankId: string; profile: D;
 function FirstPaymentSettings({ settings, reload }: { settings: D; reload: () => Promise<void> }) {
   const { state } = useShared()
   return <Card title="First-payment threshold">
-    <p>Applies across all checking accounts when a vendor’s first payment is by check. Checks above the threshold need a callback and a second approver.</p>
+    <p>Applies across all checking accounts. A check above the threshold needs a callback and a second approver when it is the vendor’s first payment, or when somebody who may not approve payments changed the vendor’s name or mailing address. Without a threshold, Pantry shows such a change beside the payee.</p>
     {state.actor.can.owner ? <Form key={settings.revision} label="Save first-payment threshold" submit={b => command('check.first-payment-settings', { ...b, revision: settings.revision })} onDone={reload}>
       <Field label={`First-payment threshold (${homeCurrency()})`} name="threshold" inputMode="decimal" defaultValue={settings.threshold_cents === null ? '' : amountText(settings.threshold_cents)} hint="Leave blank to stop creating new holds. Existing holds still need review." />
     </Form> : <p>{settings.threshold_cents === null ? 'New holds are off.' : `Current threshold is ${moneyText(settings.threshold_cents)}.`}</p>}
@@ -84,6 +88,7 @@ function FirstPaymentHolds({ holds, bills, reload }: { holds: D[]; bills: D[]; r
           <p>{h.item.description} · {state.accounts.find((a: D) => a.id === h.item.accountId)?.name ?? h.item.accountId}</p>}
         {h.item.memo && <p>Memo · {h.item.memo}</p>}
         {[h.item.className, h.item.locationName, h.item.projectName].some(Boolean) && <p>{[h.item.className, h.item.locationName, h.item.projectName].filter(Boolean).join(' · ')}</p>}
+        <VendorChanges changes={h.changes} />
         {h.payeeChanged ? <p>The payee name changed. Cancel this hold and start again after verifying the vendor.</p> :
           !h.phone ? <p>The number on file is missing or changed. Cancel this hold and start again after verifying the vendor’s number.</p> :
           h.callback_at ? <p>Callback recorded by {who(h.callback_by)} on {day(h.callback_at)}. A different authorized person must approve and issue the check.</p> :
@@ -129,7 +134,7 @@ export function Checks() {
   return <div className="stack"><Card title="Checks"><p>Write bill payments and expenses, print on preprinted bank stock, and send a positive-pay file in your bank’s format.</p><Field label="Check bank account" name="checkBank" value={bankId} options={banks.map((b: D) => ({ value: b.id, label: `${b.name} · …${b.number_last4}` }))} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setSelectedBank(e.target.value)} /></Card>
     <FirstPaymentSettings settings={view.data.firstPayment} reload={reload} />
     {view.data.holds.length > 0 && <FirstPaymentHolds holds={view.data.holds} bills={view.data.bills} reload={reload} />}
-    {shared.state.actor.can.record && <div className="split split-wide-left"><div className="stack">{profile ? <Write bankId={bankId} profile={profile} bills={view.data.bills} reload={reload} /> : <Card title="Write checks"><p>Complete check setup for this account first.</p></Card>}</div><div className="stack"><Setup key={`${bankId}:${profile?.revision}`} bankId={bankId} profile={profile} reload={reload} /></div></div>}
+    {shared.state.actor.can.record && <div className="split split-wide-left"><div className="stack">{profile ? <Write bankId={bankId} profile={profile} bills={view.data.bills} vendorChanges={view.data.vendorChanges} reload={reload} /> : <Card title="Write checks"><p>Complete check setup for this account first.</p></Card>}</div><div className="stack"><Setup key={`${bankId}:${profile?.revision}`} bankId={bankId} profile={profile} reload={reload} /></div></div>}
     {view.data.batches.filter((b: D) => b.bank_account_id === bankId).map((b: D) => <Batch key={b.id} batch={b} profile={profile} reload={reload} />)}
     {!view.data.batches.some((b: D) => b.bank_account_id === bankId) && <Card title="Check batches"><p>No checks issued from this account yet.</p></Card>}
   </div>

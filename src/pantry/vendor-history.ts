@@ -2,6 +2,7 @@
 import { date, requireThat, text, type Data } from './core'
 import { all, one } from './db'
 import { contactTotals } from './contact-totals'
+import { vendorChanges } from './checks/holds'
 
 const scope = `WITH vendor_bills AS (SELECT * FROM pt_bills WHERE vendor_id = ?),
   vendor_payments AS (SELECT * FROM pt_payments WHERE contact_id = ? AND direction = 'paid'),
@@ -131,7 +132,7 @@ export async function vendorHistory(db: D1Database, rawId: string, from?: string
   const inPeriod = (r: Data) => r.date >= start && r.date <= end
   const periodBills = currentBills.filter(inPeriod), periodCredits = currentCredits.filter(inPeriod), periodPayments = currentPayments.filter(inPeriod)
   const captured = rows.filter(r => r.posted_expense && inPeriod(r))
-  return { vendor: { ...vendor, contacts: JSON.parse(vendor.contacts_json), tin: tax?.tin_last4 ? `•••••${tax.tin_last4}` : null, backup_withholding: !!tax?.backup_withholding } as Data, rows,
+  return { vendor: { ...vendor, contacts: JSON.parse(vendor.contacts_json), tin: tax?.tin_last4 ? `•••••${tax.tin_last4}` : null, backup_withholding: !!tax?.backup_withholding } as Data, rows, changes: await vendorChanges(db, id),
     spend: { from: start, to: end, expense_cents: expenses.rows.find(r => r.id === id)?.amount ?? 0, billed_cents: amount(periodBills, 'total_cents'), credited_cents: amount(periodCredits, 'total_cents'), paid_cents: amount(periodPayments, 'total_cents'), captured_expense_cents: amount(captured, 'total_cents'),
       net_purchases_cents: amount(periodBills, 'total_cents') - amount(periodCredits, 'total_cents') + amount(captured, 'total_cents') }, summary: {
     billed_cents: amount(currentBills, 'total_cents'), paid_cents: amount(currentPayments, 'total_cents'), credited_cents: amount(currentCredits, 'total_cents'),

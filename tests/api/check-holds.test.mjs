@@ -117,6 +117,30 @@ async function billpayHoldsAFirstVendorCheckWithoutPosting(t) {
   await h.command('check.first-payment-settings', { threshold: '100.00', revision: current.revision })
   const regular = await h.command('check.issue', await issue([expense(vendor.id, '120.00'), expense(other.id, '100.00')]))
   assert.deepEqual(regular.checks.map(c => c.number), [3502, 3503], 'prior payment and a first payment exactly at the threshold issue normally')
+
+  // A vendor renamed by a clerk after the owner approved its bill waits for a second person; a bill approved after the rename does not.
+  const clerk = await h.member('clerk@example.test', 'payables-clerk')
+  const addressed = await h.command('contact.save', { id: vendor.id, revision: (await h.view('state')).contacts.find(c => c.id === vendor.id).revision, kind: 'vendor', address: '5 Elm St' })
+  async function approvedBill(reference) {
+    const draft = await h.command('bill.save', { vendorId: vendor.id, reference, billDate: '2026-09-01', lines: [{ description: 'Shop repair', accountId: acct['6000'], amount: '900.00' }] }, clerk)
+    const approved = await h.command('bill.approve', { id: draft.id, revision: draft.revision })
+    await h.command('bill.record', { id: draft.id, revision: approved.revision }, clerk)
+    return { changes: approved.vendorChanges, item: { kind: 'bill', contactId: vendor.id, amount: '900.00', allocations: [{ targetId: draft.id, amount: '900.00' }] } }
+  }
+  const early = await approvedBill('CR-9')
+  await h.command('contact.save', { id: vendor.id, revision: addressed.revision, kind: 'vendor', name: 'Cedar Repairs Group' }, clerk)
+  const renamedHold = await h.command('check.issue', await issue([early.item]), ungranted)
+  assert.equal(renamedHold.status, 'held')
+  const view = await h.view('checks', ungranted)
+  assert.deepEqual(at(view.holds, row => row.id === renamedHold.holdIds[0]).changes.filter(x => x.field === 'name').map(x => [x.was, x.now, x.by]), [['Cedar Repair', 'Cedar Repairs Group', 'clerk@example.test']])
+  assert.deepEqual(view.vendorChanges.map(x => x.vendorId), [vendor.id, vendor.id], 'the payer sees the change beside the payee')
+  await h.command('check.cancel-hold', { id: renamedHold.holdIds[0] }, ungranted)
+  assert.equal((await h.command('check.issue', await issue([early.item]), ungranted)).status, 'held', 'cancelling the hold confirms nothing')
+  await h.command('check.cancel-hold', { id: (await checks()).holds[0].id })
+  const later = await approvedBill('CR-10')
+  assert.equal(later.changes.find(x => x.field === 'name').was, 'Cedar Repair', 'the approver sees the earlier name')
+  const paid = await h.command('check.issue', await issue([later.item]), ungranted)
+  assert.deepEqual([paid.checks[0].payee, paid.vendorChanges.length], ['Cedar Repairs Group', 2])
 }
 
 async function billpayArchiveRestoresCheckSettingsPendingAndReleased(t) {
