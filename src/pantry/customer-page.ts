@@ -110,7 +110,7 @@ customer.get('/i/:token', async c => {
   const online = methods.length
     ? `<h2>Pay ${escape(moneyText(charge?.amount ?? inv.open_cents))}${charge?.windowEnd ? ` by ${escape(longDay(charge.windowEnd))}` : ''}</h2><div class="pay">${methods.map(m => `<form method="post" action="/i/${escape(token)}/pay"><input type="hidden" name="method" value="${m}"><button type="submit">Pay by ${m === 'card' ? 'card' : 'bank account (ACH)'}</button></form>`).join('')}</div><p class="note">Payment is handled by Stripe. Your card or bank details go to Stripe, never to ${escape(doc.business)}'s books.</p>`
     : ''
-  const offline = offered.includes('offline') ? `<h2>How to pay</h2><p class="note">This invoice can be paid to ${escape(doc.business)} directly. Pay with the details they gave you, such as their bank transfer or check details, or reply to the invoice email to ask for them.</p>` : ''
+  const offline = offered.includes('offline') ? `<h2>How to pay</h2><p class="note">This invoice can be paid to ${escape(doc.business)} directly. Pay with the details on the invoice. If it has none, use those they gave you, or reply to the invoice email to ask for them.</p>` : ''
   const pay = online + offline + autopayPanel(token, await publicAutopay(c.env, db, token))
   const money = await customerMoney(db, inv, doc)
   const history = money.foreign ? (await foreignHistory(db, inv.id)).map(h => [h.day, h.foreign === null ? null : money.text(h.foreign), h.words]) : (await all(db, `SELECT p.payment_date, a.amount_cents, p.memo FROM pt_allocations a JOIN pt_payments p ON p.id = a.source_id AND a.source_kind = 'payment'
