@@ -1,6 +1,6 @@
 Pantry's move-in kits bring your books across from QuickBooks Online or Xero at a cutover date: the chart of accounts, customers and vendors, an accountant-approved trial balance, the open invoices and unpaid bills behind it, and a read-only history. From Xero, the files attached to those open invoices and bills come too. Zoho Books and FreshBooks have no kit of their own yet; [From FreshBooks](#from-freshbooks) says how to bring those books in as tables.
 
-Open **Move in from QuickBooks or Xero** under **More** and choose your old system.
+Open **Move in from another product** under **More** and choose your old system.
 
 For your own CSV or Excel files, choose the **Spreadsheet** tab. This tested route brings in lists and an opening, without claiming support for another provider's export package or API. A signed agent can write those lists from any other product's records and bring them in the same way: see [From a product other than QuickBooks Online or Xero](/docs/agents#from-a-product-other-than-quickbooks-online-or-xero).
 
@@ -172,7 +172,7 @@ Review a separate attachment download in **Document archive originals**. Files w
 
 ## Accountant sign-off
 
-Sign-off is by someone with the post grant who did not run the import, or by the owner. They choose **Accountant sign-off**. Pantry re-checks the tie-outs, records the approval and posts the opening balances, so Pantry's trial balance at the cutover date is the old system's, account by account. From then on, corrections are entries, never undo.
+Sign-off is by someone with the post grant who did not run the import, or by the owner. The page lists every opening balance, with the open items and the bank statement behind it, to compare with the old trial balance. They choose **Accountant sign-off**. Pantry re-checks the tie-outs, records the approval and posts the opening balances, so Pantry's trial balance at the cutover date is the old system's, account by account. From then on, corrections are entries, never undo.
 
 Credits that came in can be applied after sign-off, in **Sales & bills** or by a signed agent with `pantry.credit.apply`. Applying one moves no money and cannot be taken back. Pantry's refund steps need the sale behind a credit, so a moved credit cannot be refunded there: ask your accountant for the entry.
 
