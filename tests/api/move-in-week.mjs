@@ -84,7 +84,10 @@ export async function moveInWeek(t) {
     assert.doesNotMatch(JSON.stringify(beside.examples), /a bank account/)
 
     // Until a person signs, the books hold nothing. The importer cannot sign.
-    assert.equal((await read('receivables.aging', { asOf: '2026-11-30' })).agrees, false)
+    for (const report of ['receivables.aging', 'payables.aging']) {
+      const early = await read(report, { asOf: '2026-11-30' })
+      assert.deepEqual([early.agrees, early.moveWaiting.lastDayInOldBooks], [false, '2026-11-30'], report)
+    }
     owner('Compares the staged trial balance with the accountant’s and signs off the opening balances on the Move in page.')
     const cut = (await h.view('move-in')).cutovers[0]
     await h.command('move-in.accept', { id: cut.id, revision: cut.revision })

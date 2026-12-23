@@ -160,7 +160,9 @@ export async function payableOpening(t) {
   assert.equal(imported.job.state, 'completed')
   const native = await h.view('reports/payables?to=' + september)
   assert.deepEqual([native.itemsTotal, native.items[0].due_date, native.control.balance], [1703, '2026-08-12', 0])
-  const staged = await read(september)
+  // The report names the move that waits, and stops once it is signed off.
+  const { moveWaiting, ...staged } = await read(september)
+  assert.equal(moveWaiting.lastDayInOldBooks, pkg.cutoverDate)
   assert.deepEqual([staged.bills, staged.missingEvidence.postingCount, staged.unexplained, staged.agrees], [[], 1, 0, false])
   const { id, revision } = (await h.view('move-in')).cutovers.find(c => c.status === 'staged')
   await h.command('move-in.accept', { id, revision })

@@ -22,6 +22,13 @@ const bill = schema({ billId: id, billDate: optionalDay, ...balance })
 const heldDeposit = schema({ depositId: id, customer: { type: ['string', 'null'] }, date: day, reference: { type: 'string' }, remaining: amount, currency: { type: 'string' }, foreignRemaining: amount, rate: { type: 'string' } }, ['depositId', 'date', 'reference', 'remaining'])
 const evidence = (ctx: ToolContext, result: unknown) => sha256(JSON.stringify([ctx.consent, result]))
 
+/** Moved-in items stay out of these balances until somebody signs the opening off, so the report is short until then. */
+async function waitingMove(db: ToolContext['db']) {
+  const cut = await one(db, "SELECT cutover_date FROM pt_cutovers WHERE status <> 'accepted' LIMIT 1")
+  return cut ? { moveWaiting: { lastDayInOldBooks: cut.cutover_date,
+    next: 'A move from the old books waits for sign-off at /app/move-in. Its open items are missing here and the balances cannot agree until then. Read them with pantry.move_in.inspect.' } } : {}
+}
+
 function agingTool(kind: 'receivables' | 'payables', title: string, description: string) {
   const targetKind = kind + '-aging'
   const scope = targetKind + ':read'
@@ -58,6 +65,7 @@ function agingTool(kind: 'receivables' | 'payables', title: string, description:
       ...fields,
       // Receivables name it only when an invoice in another currency was revalued for this date.
       valuation: amount,
+      moveWaiting: schema({ lastDayInOldBooks: day, next: { type: 'string' } }),
       allocationExceptions: schema({ overappliedItems: count, overdrawnSources: count, unsupportedApplications: count }),
       ...(kind === 'receivables' ? { paidAndAppliedLater: schema({ invoices: { type: 'array', items: schema({ invoiceId: id, amount }) }, next: { type: 'string' } }), depositsHeld: { type: 'array', items: heldDeposit } } : {}),
     }, Object.keys(fields)),
@@ -76,8 +84,8 @@ function agingTool(kind: 'receivables' | 'payables', title: string, description:
           throw new ToolRefusal('approval_evidence_changed', 'Request a fresh decision for this report.')
       }
       // Sending an invoice or renaming a customer changes no balance, so these stay outside the approved evidence.
-      const report = answer.result as Data
-      if (kind === 'payables') return answer
+      const report: Data = { ...answer.result as Data, ...await waitingMove(ctx.db) }
+      if (kind === 'payables') return { ...answer, result: report }
       const names = new Map((await all(ctx.db, 'SELECT i.id, i.number, c.name FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id WHERE i.id IN (SELECT value FROM json_each(?))',
         JSON.stringify(report.invoices.map((i: Data) => i.invoiceId)))).map(i => [i.id, i]))
       const invoices = report.invoices.map(({ invoiceId, ...rest }: Data) => ({ invoiceId, number: names.get(invoiceId)?.number ?? null, customer: names.get(invoiceId)?.name ?? null, ...rest }))
