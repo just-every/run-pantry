@@ -28,7 +28,9 @@ const abroad = async (db: D1Database, ids: string[]) => new Set((await all(db, "
 export async function remindersOf(db: D1Database, inv: Data) {
   const quiet = inv.reminders_paused || await one(db, "SELECT 1 FROM pt_contacts WHERE id = ? AND reminder_days = '[]'", inv.customer_id)
   const state: keyof typeof STATES = (await abroad(db, [inv.id])).size ? 'other_currency' : !(await sendingSettings(db)).reminders_on ? 'off' : quiet ?'stopped' : inv.sent_at ? (await reminderPlans(db, { id: inv.id, sent_at: inv.sent_at })).ended.length ? 'ended' : 'on' : (await toolInvoices(db, [inv.id])).size ? 'billing_tool' : 'not_sent'
-  return { state, next: STATES[state] }
+  // The day the customer last got one tells "all sent" from "too old to send any".
+  const last = (await one(db, "SELECT max(coalesce(reminder_day, substr(at, 1, 10))) AS day FROM pt_deliveries WHERE invoice_id = ? AND kind = 'reminder' AND status = 'accepted'", inv.id))?.day ?? null
+  return { state, ...(last || state === 'ended' ? { lastReminder: last } : {}), next: STATES[state] }
 }
 
 /** The open invoices that get no reminder because Pantry does not know the customer has them, and those with none left. */

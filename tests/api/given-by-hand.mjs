@@ -62,6 +62,7 @@ export async function givenByHand(t) {
   await h.cron()
   assert.deepEqual(await reminded(), [handed.id])
   assert.match((await evidence(old.id)).reminders.next, /none will go.*ring or write/)
+  assert.deepEqual([await evidence(old.id), await evidence(handed.id)].map(e => [e.reminders.state, e.reminders.lastReminder]), [['ended', null], ['ended', today()]])
   assert.deepEqual((await aging()).ended.sort(), [handed.id, old.id].sort())
   assert.match((await aging()).next, /No reminder is left/)
 
