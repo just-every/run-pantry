@@ -3,7 +3,7 @@
 // so the tie-outs, the import plan and the sign-off are the same for both.
 import { sha256 } from '../../modules/import-kit/src/d1/index'
 import { addDays, cents, date, moneyText, optionalText, requireThat, text, type Data } from '../core'
-import { csvRows, usDate } from '../statement-files'
+import { csvRows, plainDate } from '../statement-files'
 import { homeCurrency } from '../../money'
 import type { Checks } from './plan'
 
@@ -96,9 +96,9 @@ function uncleared(value: unknown, from: string, to: string) {
     .map(r => ({ date: r[0], name: r.slice(1, -1).map(c => c.trim()).filter(Boolean).join(' '), amount: r.at(-1) })) : []
   requireThat(list.length <= 1000, 'List at most 1,000 items that are not on a statement yet')
   return list.map((x, i) => {
-    const label = `Item ${i + 1} not on a statement`, day = /^\d{4}-/.test(String(x.date)) ? date(x.date, label) : usDate(String(x.date ?? ''), label)
+    const label = `Item ${i + 1} not on a statement`, day = /^\d{4}-/.test(String(x.date)) ? date(x.date, label) : plainDate(String(x.date ?? ''), label)
     requireThat(day <= to, `${label} is dated after the cutover date ${to}`)
-    const amount = cents(String(x.amount ?? '').replace(/[$,]/g, '').replace(/^\((.*)\)$/, '-$1'), label, { signed: true })
+    const amount = cents(String(x.amount ?? '').replace(/[$£€,]/g, '').replace(/^\((.*)\)$/, '-$1'), label, { signed: true })
     // The first statement brought to Pantry starts after the reconciled one, so an older item counts from that day.
     return { date: day, from: day > from ? day : addDays(from, 1), amount, what: optionalText([x.type, x.number, x.name].filter(Boolean).join(' '), label, 160) }
   })

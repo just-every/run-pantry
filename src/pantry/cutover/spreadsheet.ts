@@ -3,7 +3,7 @@ import { dimensionTags } from '../dimensions'
 // kits. Every physical data row survives in the preview, including zero balances.
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/d1/index'
 import { cents, date, requireThat, text, type Data } from '../core'
-import { usDate } from '../statement-files'
+import { plainDate } from '../statement-files'
 import { bankRecords, collector, idsFor, type Account, type Package, type Parsed, type Source, type TbRow } from './source'
 import { DATASETS, SHEET_LABELS, type Dataset, type SheetMappings } from './spreadsheet-schema'
 import type { Sheet } from './spreadsheet-files'
@@ -117,7 +117,7 @@ function parse(p: SpreadsheetPackage): Parsed {
     requireThat(parties[partyKind].has(fold(party)), `Unknown ${partyKind} "${party}"`)
     nativeIds[ids.contact(partyKind, party)] = parties[partyKind].get(fold(party))!
     const account = knownAccount(x.account); requireThat(account.subtype === role, `${account.name} is not a ${role} control account`)
-    const num = text(x.number, 'Document number', 80), day = usDate(x.date, 'Date'), due = x.due ? usDate(x.due, 'Due date') : day
+    const num = text(x.number, 'Document number', 80), day = plainDate(x.date, 'Date'), due = x.due ? plainDate(x.due, 'Due date') : day
     requireThat(day <= cutoverDate, `Dated after the cutover date ${cutoverDate}`)
     // Below zero a customer row is money they hold with the company: paid ahead, or credited and not used yet.
     const signed = kind === 'invoice', signedOpen = cents(x.open, 'Open balance', { signed }), signedOriginal = cents(x.original || x.open, 'Original amount', { signed })

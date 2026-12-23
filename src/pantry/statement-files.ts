@@ -40,6 +40,12 @@ export function usDate(value: string, label: string) {
   requireThat(realDay(iso), `${label}: "${v}" is not a date (MM/DD/YYYY or YYYY-MM-DD)`)
   return iso
 }
+/** A single date from somebody's own list. Outside the United States and Canada 05/11/2026 can be read two ways, so it is asked for, not guessed. */
+export function plainDate(value: string, label: string) {
+  const slashed = /^\s*(\d{1,2})\/(\d{1,2})\/\d{4}\s*$/.exec(value)
+  requireThat(!slashed || ['USD', 'CAD'].includes(homeCurrency()), `${label}: "${value.trim()}" can be read two ways. Write it as YYYY-MM-DD`)
+  return usDate(value, label)
+}
 const realDay = (iso: string) => { const day = new Date(iso + 'T00:00:00Z'); return !!iso && !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === iso }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
