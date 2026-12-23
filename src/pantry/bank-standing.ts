@@ -41,6 +41,11 @@ export async function bankStanding(db: D1Database, to: string): Promise<BankStan
       AND x.posted_date <= (SELECT MAX(end_date) FROM pt_statements WHERE bank_account_id = x.bank_account_id AND end_date <= ?1)
       AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = x.id AND m.active = 1) GROUP BY x.bank_account_id) waiting ON waiting.bank_account_id = b.id
     WHERE b.id IN (SELECT value FROM json_each(?2))`, to, JSON.stringify(accounts.map(a => a.id)))
+  // A signed move opened each account from its last reconciled statement, so that one stands until Pantry has its own.
+  rows.push(...await all(db, `SELECT b.id, b.opening_date AS end_date, b.opening_cents AS closing_cents, (SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id = l.entry_id
+        WHERE e.status = 'posted' AND l.account_id = b.account_id AND ${bankDay} <= b.opening_date) AS books
+    FROM pt_bank_accounts b WHERE b.id IN (SELECT value FROM json_each(?1)) AND EXISTS (SELECT 1 FROM pt_cutovers c WHERE c.status = 'accepted' AND c.cutover_date >= b.opening_date)`,
+    JSON.stringify(accounts.filter(a => !rows.some(r => r.id === a.id)).map(a => a.id))))
   const positions = accounts.map((a: Data): BankPosition => {
     const row = rows.find(r => r.id === a.id)
     return { bankAccountId: a.id, name: a.name, last4: a.number_last4, statementEnd: row?.end_date ?? null, difference: row ? row.closing_cents - row.books : null,
