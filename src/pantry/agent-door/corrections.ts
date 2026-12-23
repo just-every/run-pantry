@@ -84,7 +84,7 @@ export function correctionTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'invoice.void', scope: 'invoices:void', clause: 'PAN-04', title: 'Void a wrong invoice', financial: true,
-      description: 'Cancel an issued invoice nobody has paid. Posts a dated reversal of its income and sales tax, ends its customer link, its reminders and any open card page, and keeps its number. Refused once money or a credit is applied: credit and refund that invoice instead. Tells the customer nothing. Issue the right invoice with pantry.invoice.issue.',
+      description: 'Cancel an issued invoice nobody has paid. Posts a dated reversal of its income and sales tax, ends its customer link, its reminders and any open card page, and keeps its number. Refused once money or a credit is applied: credit and refund that invoice instead. Tells the customer nothing. Hours of the Time page that it billed wait for an invoice again. Issue the right invoice with pantry.invoice.issue.',
       input: schema({ invoiceId: id, date: day, reason }), steps: voidSteps, command: delegatedVoid,
       receipt: row => ({ id: row.id, number: row.number, status: row.status, date: row.void_date, alreadySent: !!row.sent_at,
         next: row.sent_at ? 'The customer was sent this invoice and its link no longer opens. Pantry has not told them it is void.' : 'Pantry has no record that the customer was sent this invoice.' }),

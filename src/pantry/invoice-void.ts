@@ -53,6 +53,8 @@ const voidWith = (need: Need): Command => ({ need, async run(c, b) {
     ...reversal.statements,
     q('UPDATE pt_invoices SET void_date=?,void_reason=?,void_reversal_id=?,voided_by=?,link_token=NULL,reminders_paused=1,revision=? WHERE id=? AND revision=? AND void_date IS NULL',day,reason,reversal.id,c.actor.email,uid(),inv.id,b.revision),changed(),
     q("UPDATE pt_collection_cases SET status='stopped',approved_by=NULL,approved_revision=NULL,revision=?,updated_at=? WHERE invoice_id=?",uid(),now(),inv.id),
+    // Nothing bills these hours any more, so they wait for the invoice that takes its place.
+    q('UPDATE pt_time_entries SET invoice_id=NULL WHERE invoice_id=?',inv.id),
     audit(who(c.actor),'invoice.void','invoice',inv.id,{number:inv.number,date:day,reason,reversalId:reversal.id,expiredCheckouts:sessions.map(s=>s.id)})])
   return invoice(c.db,inv.id)
 } })
