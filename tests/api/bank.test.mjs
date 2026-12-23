@@ -166,6 +166,9 @@ test('BANK-005 / PAN-07 CSV and OFX statements import against the right bank acc
   await h.command('statement.import', { ...cardUpload, content: content.replace('</CCACCTFROM>', '</CCACCTFROM><CCACCTFROM><ACCTID>77778888</CCACCTFROM>') }, h.owner, 400)
   const cardStatement = await h.command('statement.import', cardUpload)
   assert.deepEqual([cardStatement.added, cardStatement.statement.opening_cents, cardStatement.statement.closing_cents], [1, -50000, -51750])
+  // A card file that writes a purchase without a minus would count every line backwards.
+  const plus = await h.command('statement.import', { bankAccountId: card.id, fileName: 'card-november.csv', content: 'Date,Description,Amount\n2026-11-03,Paper,12.50\n2026-11-20,Payment,-10.00\n', opening: '-507.50', closing: '-510.00', start: '2026-11-01', end: '2026-11-30', confirmLast4: '4821' }, h.owner, 409)
+  assert.match(plus.error, /add up to \$2\.50, but the balances move by -\$2\.50\. Either it writes money out without a minus/)
   const later = content.replace('</BANKTRANLIST>', '<STMTTRN><DTPOSTED>20261008<TRNAMT>10.00<FITID>card-2<NAME>Credit</STMTTRN></BANKTRANLIST>').replace('-517.50','-507.50')
   const cardUpdate = await h.command('statement.import', { ...cardUpload, fileName: 'card.qbo', content: later })
   assert.deepEqual([cardUpdate.added, cardUpdate.duplicates], [1, 1])

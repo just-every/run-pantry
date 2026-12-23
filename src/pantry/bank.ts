@@ -3,7 +3,7 @@ import { matchWaitingReceipts } from './receipts/review'
 // Bank accounts and statement imports. A statement is evidence of what the bank
 // recorded; importing it never posts to the ledger.
 import { authority, who } from './access'
-import { cents, date, now, optionalText, requireThat, sha256, text, uid, type Data } from './core'
+import { cents, date, moneyText, now, optionalText, requireThat, sha256, text, uid, type Data } from './core'
 import { all, assertOpen, audit, changed, guard, one, q, run, type Sql } from './db'
 import { account } from './accounts'
 import { documentInsert } from './contacts'
@@ -91,7 +91,9 @@ const importStatement: Command = { need: 'record', async run(c, b) {
   // OFX carries a closing ledger balance but no opening one; without a stated opening it is derived from the file.
   const opening = b.opening !== undefined && b.opening !== '' ? cents(b.opening, 'Opening balance', { signed: true, zero: true }) : parsed.format === 'ofx' ? closing - total : undefined
   requireThat(opening !== undefined, 'Enter the opening balance printed on the statement')
-  requireThat(dates.length || opening === closing, 'The file has no transactions, but its opening and closing balances differ. Download it again for these days')
+  // Exactly the other way round: many card files write a purchase without a minus. Read so, every line would count backwards.
+  requireThat(!total || closing - opening !== -total, `The lines of this file add up to ${moneyText(total)}, but the balances move by ${moneyText(-total)}. Either it writes money out without a minus, as many card files do, or the opening and closing balances are swapped`, 409)
+  requireThat(dates.length || opening === closing,'The file has no transactions, but its opening and closing balances differ. Download it again for these days')
   const seen = new Map<string, number>(), keyed = await Promise.all(parsed.lines.map(async l => {
     const base = l.fitid ? `fitid:${l.fitid}` : `csv:${await sha256([l.date, l.amount, l.description, l.reference].join('|'))}`
     const n = (seen.get(base) ?? 0) + 1
