@@ -37,7 +37,7 @@ The Xero kit takes six of Xero's standard exports at a cutover date. Lists are X
 | File | Xero export | What Pantry reads |
 | --- | --- | --- |
 | Chart of accounts | Accounting → Chart of accounts → Export (CSV) | `*Code`, `*Name`, `*Type`, `Description` |
-| Contacts | Contacts → All contacts → Export (CSV) | `*ContactName`, `EmailAddress` |
+| Contacts | Contacts → All contacts → Export (CSV) | `*ContactName`, `EmailAddress`, `MobileNumber` or else `PhoneNumber`, the `PO…` address columns, and `DueDateSalesDay`/`Term` for customers and `DueDateBillDay`/`Term` for suppliers. Only `DAYSAFTERBILLDATE` is a number of days in Pantry; terms counted from a month are listed with the contacts they belong to |
 | Trial Balance | Reports → Trial Balance, as at the cutover date | title row `As at 31 August 2026` (or `As of August 31, 2026`); `Account` as `Name (code)` (or an `Account Code` column), `Debit`, `Credit`; group headings, `Total …` rows and `YTD` columns are skipped |
 | Sales invoices | Sales → Invoices → All → Export (CSV), one row per line item | `*ContactName`, `*InvoiceNumber`, `*InvoiceDate`, `*DueDate`, `Total`, `InvoiceAmountDue`, `Type`, `Status` |
 | Bills | Purchases → Bills → All → Export (CSV), one row per line item | as sales invoices; a bill with no number is told apart by supplier, date and total |

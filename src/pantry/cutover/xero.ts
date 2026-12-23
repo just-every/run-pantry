@@ -46,6 +46,19 @@ function documents(rows: Row[], bills: boolean): Doc[] {
   return [...by.values()]
 }
 
+/** A contact's postal address as it stands on a letter. */
+function postalAddress(cells: Row['cells']) {
+  const at = (...keys: string[]) => keys.map(k => cells[`po${k}`]).filter(Boolean)
+  return [...at('addressline1', 'addressline2', 'addressline3', 'addressline4'), at('city', 'region', 'postalcode').join(' '), ...at('country')].filter(Boolean).join('\n').slice(0, 500)
+}
+
+/** Days a contact has to pay: 30 where Xero holds no terms of its own, undefined where it counts them from a month. */
+function termsDays(cells: Row['cells'], kind: 'customer' | 'vendor') {
+  const side = kind === 'customer' ? 'duedatesales' : 'duedatebill', days = cells[`${side}day`] ?? '', from = (cells[`${side}term`] ?? '').toUpperCase()
+  if (!days || !from) return 30
+  return from === 'DAYSAFTERBILLDATE' && /^\d{1,3}$/.test(days) && Number(days) <= 365 ? Number(days) : undefined
+}
+
 function parse(p: Package): Parsed {
   const c = collector(), { attempt, refuse } = c
   const left: Left[] = []
@@ -128,6 +141,7 @@ function parse(p: Package): Parsed {
   for (let i = c.out.length - 1; i >= 0; i--) if (c.out[i].payload.skip) c.out.splice(i, 1)
 
   const names = new Set<string>()
+  const monthly: string[] = []
   let unused = 0
   for (const r of contactRows.rows) {
     const name = (r.cells['contactname'] ?? '').trim(), email = (r.cells['emailaddress'] ?? '').trim().toLowerCase()
@@ -136,8 +150,14 @@ function parse(p: Package): Parsed {
     names.add(name.toLowerCase())
     const kinds = (['customer', 'vendor'] as const).filter(k => used[k].has(name.toLowerCase()))
     if (!kinds.length) unused++
-    for (const kind of kinds) c.out.push({ kind, sourceId: name, payload: { name, email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : '' }, artifact: 'contacts', row: r.row })
+    const phone = (r.cells['mobilenumber'] || r.cells['phonenumber'] || '').slice(0, 40), address = postalAddress(r.cells)
+    for (const kind of kinds) {
+      const terms = termsDays(r.cells, kind)
+      if (terms === undefined) monthly.push(name)
+      c.out.push({ kind, sourceId: name, payload: { name, email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : '', ...(phone ? { phone } : {}), ...(address ? { address } : {}), ...(terms === undefined ? {} : { terms }) }, artifact: 'contacts', row: r.row })
+    }
   }
+  leave('Payment terms counted from a month', monthly.length, `Pantry counts due days from the invoice or bill date, so these contacts have 30 days: ${[...new Set(monthly)].slice(0, 20).join('; ')}${new Set(monthly).size > 20 ? '; and others' : ''}. Set their due date on each invoice or bill, or change their days.`)
   leave('Contacts on no invoice or bill', unused, 'Xero makes a contact a customer or supplier only once an invoice or bill names them; add them in Pantry when you first need them.')
 
   bankRecords(c, p.banks, accountNames, 'Xero', cutoverDate)
