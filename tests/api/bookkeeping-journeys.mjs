@@ -99,6 +99,8 @@ async function reviewed(t) {
       }
       const commitment = step.expect.find(c => c.class === 'commitment')
       if (commitment) await checkApprovalDisplay(h, id, commitment.facts)
+      // The owner decides from the page alone: it says what the customer is asked to pay, and when.
+      if (step.id === 'invoice-send') assert.match(JSON.stringify((await h.send('/agents/api/approvals/' + id, undefined, { cookie: h.owner })).value.approval.summary), /Email invoice INV-\d+, \d+\.\d\d USD due \d{4}-\d\d-\d\d, to 1 billing contact/)
       const approval = await decide(h, id)
       assert.equal(approval.state, 'executed', step.tool + ' ' + approval.code)
       response = await call(step.tool, args)
