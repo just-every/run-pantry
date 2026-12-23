@@ -54,6 +54,9 @@ export async function moveInTables(t) {
   const { preview, staged, move } = await bring(tables)
   assert.match(preview.notImported[0].why, /time not billed yet.*stay in the old product/)
 
+  const undated = await read('move_in.preview', { ...move, banks: [{ ...move.banks[0], statementDate: undefined }] })
+  assert.deepEqual([undated.ready, undated.refused[0].reason], [false, 'Current account: give the date of the last reconciled statement with the items it does not show'])
+
   // Taken out again, nothing is left, and the same tables go in a second time.
   await untilDone('move_in.undo', 'undone', staged.id)
   for (const table of ['pt_accounts', 'pt_contacts', 'pt_invoices', 'pt_bills', 'pt_bank_accounts', 'pt_journal_entries']) assert.equal((await h.db.prepare(`SELECT count(*) AS n FROM ${table}`).first()).n, 0, table)
