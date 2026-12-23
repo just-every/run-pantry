@@ -29,7 +29,8 @@ export async function closeDocuments(db: D1Database, start: string, end: string)
 /** SQL condition: the entry `alias` keeps at least one document. */
 export const hasDocument = (alias: string) => '(' + PATHS.map(p => `EXISTS (SELECT 1 FROM (${p}) x WHERE x.entry_id = ${alias}.id)`).join(' OR ') + ')'
 
-const needsReceipt = (entry: string) => `${entry}.status = 'posted' AND ${entry}.reversed_by_id IS NULL AND ${entry}.reverses_id IS NULL
+// Opening balances buy nothing, though a payment the bank had not taken yet is money out of the bank in them.
+const needsReceipt = (entry: string) => `${entry}.status = 'posted' AND ${entry}.source_kind <> 'opening' AND ${entry}.reversed_by_id IS NULL AND ${entry}.reverses_id IS NULL
   AND NOT ${hasDocument(entry)}
   AND NOT EXISTS (SELECT 1 FROM pt_receipt_waivers w WHERE w.entry_id = ${entry}.id)`
 

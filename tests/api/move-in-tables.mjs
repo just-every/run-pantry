@@ -80,4 +80,9 @@ export async function moveInTables(t) {
   await write('match.record', { bankLineIds: [statement.lines[0].id], journalLineIds: [statement.postings.find(p => p.amount === -19000).id] })
   await write('reconciliation.complete', { statementId: id })
   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM pt_journal_entries').first()).n, 1)
+
+  // The bill and the card payment of 30 October were booked in the old product, and their papers are there. The owner is not asked for them.
+  await h.command('books-agent.run', {})
+  assert.equal((await h.db.prepare("SELECT count(*) AS n FROM pt_questions WHERE kind = 'missing-receipt'").first()).n, 0)
+  assert.equal((await h.view('dashboard')).work.missingByMonth.filter(m => m.month <= last.slice(0, 7)).length, 0)
 }
