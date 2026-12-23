@@ -3,6 +3,7 @@ import { assertDoor, financialSourceAllowed } from '../access-policy/doors'
 import type { Context } from '../context'
 import { date, monthBounds, requireThat, type Data } from '../core'
 import { all, one } from '../db'
+import { splits as openingSplits } from '../opening-splits/store'
 import { appliedAsOf } from '../open-items'
 import { entryDocuments } from '../receipts/attachments'
 import { ageing, prevDay, trialBalance } from '../reports'
@@ -39,7 +40,7 @@ export async function readSnapshot(c: Context, options: ExportOptions): Promise<
   }
   const db = c.db, end = bounds.end
   const [accounts, contacts, items, entries, lines, invoices, invoiceLines, bills, billLines, payments, vendorCredits, banks, links, receivables, payables, opening, closing, arAllocations, apAllocations,
-    salesReceipts, salesReceiptLines, salesDeposits, salesDepositReceipts, taxCodes, cutovers] = await Promise.all([
+    salesReceipts, salesReceiptLines, salesDeposits, salesDepositReceipts, taxCodes, cutovers, splits] = await Promise.all([
     all(db, 'SELECT * FROM pt_accounts ORDER BY code, id'),
     // Explicit allowlist: tax identities, bank credentials and invoice-link tokens never leave here.
     all(db, "SELECT id, kind, name, email, phone, address, billing_address, service_address, CASE WHEN kind='customer' THEN billing_address ELSE address END AS export_address, terms_days, external_ref, active, revision FROM pt_contacts ORDER BY kind, name, id"),
@@ -65,6 +66,7 @@ export async function readSnapshot(c: Context, options: ExportOptions): Promise<
       WHERE d.deposit_date <= ? ORDER BY d.deposit_date, dr.deposit_id, dr.receipt_id`, end),
     all(db, 'SELECT id, COALESCE(retired_name, name) AS name, country, state, tax_name, treatment, rate_milli_percent, reverse_rate_milli_percent, account_id, active FROM pt_tax_codes ORDER BY name, id'),
     all(db, "SELECT c.id, c.source, c.cutover_date, c.opening_entry_id FROM pt_cutovers c JOIN pt_journal_entries e ON e.id = c.opening_entry_id WHERE c.status = 'accepted' AND e.status = 'posted' AND c.cutover_date <= ? ORDER BY c.cutover_date, c.id", end),
+    openingSplits(db),
   ])
   requireThat(closing.balanced && opening.balanced, 'Posted trial balance does not balance', 409)
   for (const e of entries) {
@@ -74,7 +76,7 @@ export async function readSnapshot(c: Context, options: ExportOptions): Promise<
   const ids = new Set(entries.flatMap(e => (links[e.id] ?? []).map(d => d.id)))
   const documents = (await all(db, 'SELECT id,name,media_type,size,sha256,linked_kind,linked_id,erased_at FROM pt_documents ORDER BY id')).filter(d => ids.has(d.id))
   const allocations: Data[] = [...arAllocations.map(a => ({ ...a, target_kind: 'invoice' })), ...apAllocations.map(a => ({ ...a, target_kind: 'bill' }))]
-  return { entity, year: bounds.year, start: bounds.start, end, periods, accounts, contacts, items, entries, lines, invoices, invoiceLines, bills, billLines,
+  return { destination: options.destination, entity, year: bounds.year, start: bounds.start, end, periods, accounts, contacts, items, entries, lines, invoices, invoiceLines, bills, billLines,
     payments, vendorCredits, banks, documents, entryDocuments: links, receivables, payables, opening, closing, allocations,
-    salesReceipts, salesReceiptLines, salesDeposits, salesDepositReceipts, taxCodes, cutovers }
+    salesReceipts, salesReceiptLines, salesDeposits, salesDepositReceipts, taxCodes, cutovers, splits }
 }

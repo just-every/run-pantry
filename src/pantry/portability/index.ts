@@ -5,7 +5,7 @@ import { assertSnapshotStillClosed, originalFiles } from './archive'
 import { recordFiles } from './files'
 import { decimal } from './format'
 import { qboPlan } from './qbo'
-import { withoutSplit } from './lines'
+import { taxCountedBefore, toComplete } from './lines'
 import { readSnapshot } from './read'
 import { block, type ExportOptions } from './types'
 import { requiredReferences, transportSchema } from './transport'
@@ -28,8 +28,11 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
   const keys = new Set(plan.operations.map(op => op.key)), mappingKeys = new Set(plan.mappings.map(m => m.key))
   const operations = plan.operations.map(op => ({ ...op, dependsOn: requiredReferences(op) }))
   for (const op of operations) for (const key of op.dependsOn) if (!keys.has(key) && !mappingKeys.has(key)) block(plan, op.source, `Required source resource ${key} has no supported create operation or explicit destination mapping.`)
-  // Each item is named on its own: nothing in Pantry says what part of it is tax or which account it was for.
-  for (const i of withoutSplit(s)) plan.notes.push({ source: plan.operations.find(op => op.key.endsWith(`:${i.id}`))?.key ?? `${i.kind}:${i.id}`, reason: `${i.kind} ${i.reference} of ${i.contact}, ${decimal(i.amount)}: moved in without its tax and its account, so it goes out as one line without tax. Look both up on the original. When the business reports tax on the cash basis, the tax in what was paid on it since the move is in no figure of this package.` })
+  // Each item is named on its own, with what Pantry does not know about it.
+  const incomplete = toComplete(s), before = taxCountedBefore(s)
+  for (const i of incomplete) plan.notes.push({ source: plan.operations.find(op => op.key.endsWith(`:${i.id}`))?.key ?? `${i.kind}:${i.id}`, reason: `${i.kind} ${i.reference} of ${i.contact}, ${decimal(i.amount)}: ${i.why}` })
+  if (before.counted.length) plan.notes.push({ source: 'Moved-in tax', reason: `The returns of the earlier books already counted the tax in ${before.counted.join(', ')}. A return on the cash basis at the destination counts it again when they are paid: take it out there.` })
+  if (before.unknown.length) plan.notes.push({ source: 'Moved-in tax', reason: `Nobody has said whether the returns of the earlier books already counted the tax in ${before.unknown.join(', ')}. A return on the cash basis at the destination counts it when they are paid. Ask whoever filed them.` })
   const originals = await originalFiles(c, s, plan, destination)
   const represented = new Set(operations.flatMap(op => op.journalIds)), missing = s.entries.filter(e => !represented.has(e.id))
   const balance = (tb: Data) => ({ asOf: tb.asOf, debitMinor: tb.debit, creditMinor: tb.credit, balanced: tb.balanced, accounts: tb.rows.map((r:Data) => ({ sourceId:r.id,code:r.code,name:r.name,debitMinor:r.debitBalance,creditMinor:r.creditBalance,netMinor:r.net })) })
@@ -66,9 +69,9 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
       ...(s.cutovers.length ? [
         destination === 'xero'
           ? `The opening balances of ${s.cutovers[0].cutover_date} go to Xero as conversion balances, and the invoices, bills and credits that were open then as documents from before the conversion date. Xero counts what those documents post and adds only the rest, so neither is entered twice. Send the ConversionBalances request, or type xero/conversion-balances.csv in under Conversion balances in Xero's settings, never both. The request replaces the conversion balances of the company it is sent to.`
-          : `The opening balances of ${s.cutovers[0].cutover_date} go to QuickBooks as one journal, and the invoices, bills and credits that were open then as documents. Both name Opening Balance Equity for the same amounts on opposite sides. Check that this account is zero after the import.`,
+          : `The opening balances of ${s.cutovers[0].cutover_date} go to QuickBooks as one journal, and the invoices, bills and credits that were open then as documents. Both name Opening Balance Equity for the same amounts on opposite sides. Where Pantry knows the lines of a document, it posts its own sales or costs and its tax, and the journal leaves those out. Check that this account is zero after the import.`,
         'If the books go back to the same company they came from, it already has its history up to that day. Skip every request marked "opening": true and map its key to the record that is already there. Otherwise those records are in it twice.',
-        ...(withoutSplit(s).length ? ['Pantry does not know the tax or the account of the moved-in items in review/moved-in-items-without-tax.csv. They go out as one line without tax. Look both up on the originals: Pantry does not work them out from a rate.'] : []),
+        ...(incomplete.length ? ['review/moved-in-items-to-complete.csv lists the moved-in items of which Pantry does not know everything, and what is missing on each. Pantry does not work any of it out from a rate.'] : []),
       ] : []),
       `VAT and GST are beside the amount before tax they were charged on, with the tax type of that line, never as a line of their own. A tax type in a CSV is ${destination === 'xero' ? "Xero's own name for the Australian GST codes, and otherwise the name of the code in Pantry" : 'the name of the code in Pantry'}. ${destination === 'xero' ? 'Choose amounts before tax when Xero asks how the amounts of a file are stated.' : ''}`.trim(),
       `No file or request of this package was ever loaded into a real ${destination === 'xero' ? 'Xero' : 'QuickBooks'} company. Its column names, field names and tax types come from public documentation. Try one small file first.`,

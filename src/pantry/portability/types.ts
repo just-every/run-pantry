@@ -1,4 +1,5 @@
 import type { Data } from '../core'
+import type { Split } from '../opening-splits/store'
 
 export type Destination = 'qbo' | 'xero'
 export type ExportOptions = { destination: Destination; year?: number; asOf?: string }
@@ -15,14 +16,14 @@ export type Operation = {
 /** A blocker stops the import. A note names something a person completes, and stops nothing. */
 export type Plan = { operations: Operation[]; blockers: Blocker[]; notes: Blocker[]; mappings: { key: string; reason: string }[] }
 export type Snapshot = {
-  entity: Data; year: number; start: string; end: string; periods: Data[]
+  destination: Destination; entity: Data; year: number; start: string; end: string; periods: Data[]
   accounts: Data[]; contacts: Data[]; items: Data[]; entries: Data[]; lines: Data[]
   invoices: Data[]; invoiceLines: Data[]; bills: Data[]; billLines: Data[]
   salesReceipts: Data[]; salesReceiptLines: Data[]; salesDeposits: Data[]; salesDepositReceipts: Data[]
   payments: Data[]; vendorCredits: Data[]; allocations: Data[]; banks: Data[]
   documents: Data[]; entryDocuments: Record<string, Data[]>; receivables: Data; payables: Data
   opening: Data; closing: Data
-  taxCodes: Data[]; cutovers: Data[]
+  taxCodes: Data[]; cutovers: Data[]; splits: Map<string, Split>
 }
 
 export function operation(plan: Plan, resource: string, id: string, path: string, payload: Data, responseId: string, journalIds: string[] = [], opening = false) {

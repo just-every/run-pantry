@@ -1,6 +1,6 @@
 import type { Data } from '../core'
 import { csv, csvNumber as decimal } from './format'
-import { billLines, invoiceLines, journalLines as withTax, usesVat, vatCode, withoutSplit, type DocLine } from './lines'
+import { billLines, invoiceLines, journalLines as withTax, openingJournal, toComplete, usesVat, vatCode, type DocLine } from './lines'
 import { emptyPlan, type Destination, type Plan, type Snapshot } from './types'
 import { conversionBalances, xeroTaxName, xeroUntaxed } from './xero'
 
@@ -10,8 +10,9 @@ export function recordFiles(s: Snapshot, destination: Destination, plan: Plan): 
   const account = (id: string) => s.accounts.find(a => a.id === id)!, contact = (id: string) => s.contacts.find(c => c.id === id)!
   const journalIds = new Set(plan.operations.filter(op => /\/(journalentry|ManualJournals)$/.test(op.path)).flatMap(op => op.journalIds))
   // The plan already names a tax line that fits nothing, so the second reading here needs no notes.
-  const journals = s.entries.filter(e => journalIds.has(e.id)).flatMap(e => withTax(emptyPlan(), '', s.lines.filter(l => l.entry_id === e.id)).map(l => ({ e, l })))
-  const vat = usesVat(s), openingEntries = new Set(s.cutovers.map(c => c.opening_entry_id)), owed = (id: string) => ['receivable','payable'].includes(account(id).subtype)
+  const openingEntries = new Set(s.cutovers.map(c => c.opening_entry_id))
+  const journals = s.entries.filter(e => journalIds.has(e.id)).flatMap(e => withTax(emptyPlan(), '', openingEntries.has(e.id) ? openingJournal(s, plan, e.id) : s.lines.filter(l => l.entry_id === e.id)).map(l => ({ e, l })))
+  const vat = usesVat(s), owed = (id: string) => ['receivable','payable'].includes(account(id).subtype)
   const files: ExportFile[] = [], add = (name: string, rows: unknown[][]) => files.push({ name, data: csv(rows) })
   if (destination === 'qbo') {
     const types: Record<string,string> = { asset:'Other Current Asset', liability:'Other Current Liability', equity:'Equity', income:'Income', expense:'Expense' }
@@ -52,13 +53,13 @@ export function recordFiles(s: Snapshot, destination: Destination, plan: Plan): 
     add('xero/open-bills.csv', [headers, ...bills.map(({ b, l }) =>
       [contact(b.vendor_id).name,b.reference,b.bill_date,b.due_date,l.description,1,decimal(l.amount),code(l),xeroTaxName(s, l, 'purchases'),decimal(l.tax),s.entity.book_currency])])
   }
-  const unsplit = withoutSplit(s)
-  if (unsplit.length) add('review/moved-in-items-without-tax.csv', [['Kind','Reference','Contact','Date','Amount open at the move','Source ID'], ...unsplit.map(i => [i.kind,i.reference,i.contact,i.date,decimal(i.amount),i.id])])
+  const incomplete = toComplete(s)
+  if (incomplete.length) add('review/moved-in-items-to-complete.csv', [['Kind','Reference','Contact','Date','Amount open at the move','Source ID','What is missing'], ...incomplete.map(i => [i.kind,i.reference,i.contact,i.date,decimal(i.amount),i.id,i.why])])
   add('review/open-balances.csv', [['Kind','Source ID','Contact','Reference','Original total','Remaining at export'], ...[['invoice',s.receivables],['bill',s.payables]].flatMap(([kind,r]) => (r as Data).items.map((i: Data) => [kind,i.id,i.contact,i.ref,decimal(i.total_cents),decimal(i.open)]))])
   for (const [label,tb] of [['opening',s.opening],['closing',s.closing]] as const) add(`review/${label}-trial-balance.csv`, [['Account code','Account','Debit','Credit'], ...tb.rows.map((r:Data) => [r.code,r.name,decimal(r.debitBalance),decimal(r.creditBalance)]),['','Total',decimal(tb.debit),decimal(tb.credit)]])
   const source = { accounts:s.accounts, contacts:s.contacts, items:s.items, postedEntries:s.entries, postedLines:s.lines, invoices:s.invoices, invoiceLines:s.invoiceLines,
     bills:s.bills, billLines:s.billLines, payments:s.payments, vendorCredits:s.vendorCredits, allocations:s.allocations,
-    salesReceipts:s.salesReceipts, salesReceiptLines:s.salesReceiptLines, salesDeposits:s.salesDeposits, salesDepositReceipts:s.salesDepositReceipts, taxCodes:s.taxCodes }
+    salesReceipts:s.salesReceipts, salesReceiptLines:s.salesReceiptLines, salesDeposits:s.salesDeposits, salesDepositReceipts:s.salesDepositReceipts, taxCodes:s.taxCodes, openingSplits:[...s.splits.values()] }
   for (const [key,value] of Object.entries(source)) files.push({ name:`source/${key}.json`, data:JSON.stringify(value,null,2) })
   return files
 }

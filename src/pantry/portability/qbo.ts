@@ -1,7 +1,7 @@
 import type { Data } from '../core'
 import { completeCoverage, dimensionBlock, documentSupported, EXCHANGED, exchanged, journalIds, ownLines, sourceMappings } from './common'
 import { amount } from './format'
-import { billLines, invoiceLines, journalLines, openingCredit, openingLines, plain, total, usesVat, vatCode, type DocLine } from './lines'
+import { billLines, invoiceLines, journalLines, openingCredit, openingJournal, openingLines, plain, total, usesVat, vatCode, type DocLine } from './lines'
 import { block, emptyPlan, mapping, operation, ref, type Snapshot } from './types'
 
 /** Native resources represent document journals once; remaining posted journals use JournalEntry. */
@@ -9,7 +9,7 @@ export function qboPlan(s: Snapshot) {
   const plan = emptyPlan(), held = new Set<string>(), vat = usesVat(s)
   sourceMappings(plan, s, 'qbo')
   // The opening journal and the moved-in documents both name this account, for the same amounts on opposite sides, so it ends at zero.
-  const opening = () => mapping(plan, 'Account:opening', 'Select the existing QBO account Opening Balance Equity. The opening journal and the moved-in invoices, bills and credits post the same amounts to it on opposite sides, so it ends at zero.')
+  const opening = () => mapping(plan, 'Account:opening', 'Select the existing QBO account Opening Balance Equity. The opening journal and the moved-in invoices, bills and credits post the same amounts to it on opposite sides, so it ends at zero. An amount whose own account Pantry knows is on that account instead, and in the document only.')
   const account = (id: string | null) => id ? ref(`Account:${id}`) : opening()
   // QBO keeps the sales and purchase rate of a VAT or GST under one tax code. A US company marks lines TAX or NON instead.
   const taxCode = (l: { code: string | null }) => {
@@ -42,7 +42,7 @@ export function qboPlan(s: Snapshot) {
     if (lines.some(l => l.tax && !vatCode(s, l.code)) || doc.discount_cents || doc.after_tax_discount_cents) { block(plan, source, 'Tax and discount postings require QBO tax-service and discount-account mappings; no tax or discount amounts were silently changed.'); continue }
     if (total(lines) !== doc.total_cents) { block(plan, source, 'Invoice line total differs from the recorded posted total.'); continue }
     const item = (l: DocLine) => l.itemId ? ref(`Item:${l.itemId}`) : l.accountId ? mapping(plan, `SalesItem:${l.accountId}`, 'Select an existing QBO product or service with this exact income account for source invoice lines without an item; Pantry does not invent one.')
-      : mapping(plan, 'SalesItem:opening', 'Select a QBO product or service whose income account is Opening Balance Equity, for moved-in invoices and credits. Their sales are in the opening journal.')
+      : mapping(plan, 'SalesItem:opening', 'Select a QBO product or service whose income account is Opening Balance Equity, for moved-in invoices and credits. Use it for lines whose own account Pantry does not know: their sales are in the opening journal.')
     const payload: Data = { DocNumber: doc.number, TxnDate: doc.issue_date, ...(type === 'Invoice' ? { DueDate: doc.due_date } : {}), CustomerRef: { value: ref(`Customer:${doc.customer_id}`) }, PrivateNote: doc.memo, ...taxed(lines), Line: lines.map(l => ({ DetailType: 'SalesItemLineDetail', Description: l.description, Amount: amount(l.amount), SalesItemLineDetail: { ItemRef: { value: item(l) }, Qty: l.quantityMilli / 1000, UnitPrice: amount(l.unit), TaxCodeRef: { value: vat ? taxCode(l) : 'NON' } } })) }
     operation(plan, type, doc.id, path(type), payload, `${type}.Id`, journalIds(s, doc), Boolean(doc.opening))
   }
@@ -79,7 +79,9 @@ export function qboPlan(s: Snapshot) {
   for (const a of s.allocations.filter(a => a.source_kind === 'credit')) block(plan, `Allocation:${a.id}`, 'QBO credit application needs an explicit zero-cash credit-to-document linking operation. The original allocation is retained; do not import as a new cash payment.')
   for (const e of s.entries) {
     if (held.has(e.id)) continue
-    const own = ownLines(s, e.id), movedIn = s.cutovers.some(c => c.opening_entry_id === e.id)
+    const movedIn = s.cutovers.some(c => c.opening_entry_id === e.id), own = movedIn ? openingJournal(s, plan, e.id) : ownLines(s, e.id)
+    // The moved-in documents can post all of a small company's opening balances. Then they stand for the entry.
+    if (!own.length) { plan.operations.find(op => op.opening)?.journalIds.push(e.id); continue }
     if (dimensionBlock(plan, `Journal:${e.id}`, own)) continue
     const owed = (l: Data) => ['receivable','payable'].includes(s.accounts.find(a => a.id === l.account_id)!.subtype)
     if (!movedIn && own.some(l => owed(l) && !l.contact_id)) { block(plan, `Journal:${e.id}`, 'QBO requires a customer or vendor on each A\u002fR or A\u002fP journal line; the source line has none.'); continue }
