@@ -52,4 +52,23 @@ export async function everydayRepeats(t) {
   // At one moment, one of two equal calls posts.
   await Promise.all(['a', 'b'].map(k => ask('journal.record', { ...label, separateFrom: second, idempotency_key: 'race-' + k })))
   assert.equal(await labels(), 3)
+
+  // The card is paid from checking. Pantry pairs the two lines by itself while the
+  // bookkeeper still reads that an entry is missing, so the typed one would be the second.
+  const ledger = (await write('account.record', { code: '2150', name: 'Company card', type: 'liability', subtype: 'bank' })).id
+  const card = await write('bank_account.record', { name: 'Company card', institution: 'Synthetic Bank', accountId: ledger, numberLast4: '9921', openingDate: '2026-07-31', openingBalance: '-500' })
+  const load = (account, last4, line, opening, closing) => write('statement.import', { bankAccountId: account.id, fileName: last4 + '.csv', content: 'Date,Description,Amount\n' + line + '\n', start: '2026-08-01', end: '2026-08-31', opening, closing, confirmLast4: last4 })
+  await load(bank, '1234', '2026-08-20,CARDMEMBER SERVICES PAYMENT 9921,-500.00', '0', '-500')
+  await load(card, '9921', '2026-08-20,PAYMENT RECEIVED THANK YOU,500.00', '-500', '0')
+  const owed = async () => (await read('balances.inspect', { asOf: '2026-08-31' })).accounts.find(a => a.code === '2150')?.balance ?? 0
+  assert.equal((await read('costs.inspect', { from: '2026-08-01', to: '2026-08-31' })).notCosts[0].kind, 'transfer')
+  await h.cron()
+  assert.equal(await owed(), 50000)
+  const payment = { date: '2026-08-20', memo: 'Card paid from checking', lines: [{ accountId: ledger, debit: '500.00' }, { accountId: acct['1000'], credit: '500.00' }] }
+  const again = await refused('journal.record', payment)
+  assert.equal(again.code, 'already_recorded')
+  assert.match(again.next, /found both sides of this transfer.*Nothing is left to match/)
+  assert.equal(await owed(), 50000)
+  await write('journal.record', { ...payment, separateFrom: /separateFrom set to ([\w-]+)/.exec(again.next)[1] })
+  assert.equal(await owed(), 100000)
 }
