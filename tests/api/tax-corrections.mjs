@@ -49,6 +49,9 @@ export async function taxCorrections(t) {
   const wrong = await sale('Wrong Order', '500')
   await write('invoice.void', { invoiceId: wrong.id, date: daysAgo(3), reason: 'Billed twice' })
   assert.match((await refused('invoice.send', { invoiceId: wrong.id })).next, /replaced it/)
+  // A list of the month's invoices says which are void, from the day they are, so nobody counts or chases them.
+  const listed = async asOf => (await read('investigation.inspect', { period: daysAgo(40).slice(0, 7), asOf })).sales.filter(s => 'voidedOn' in s).map(s => [s.id, s.voidedOn])
+  assert.deepEqual([await listed(daysAgo(0)), await listed(daysAgo(4))], [[[wrong.id, daysAgo(3)]], []])
 
   // 400.00 and 80.00: half paid in the first period, the other half credited in the second.
   const half = await sale('Half Payer', '400')

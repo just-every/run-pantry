@@ -21,7 +21,7 @@ import { day, id, month, readTool, schema } from './tools'
 export const investigationTools = [
   readTool({
     name: 'investigation.inspect', scope: 'investigations:read', clause: 'PAN-18', title: 'Investigate open items',
-    description: 'Run the native discrepancy checks as of a date. List masked findings, and by grant the month’s issued invoices and credits (invoices:read) and posted bills with open balances and missing documents (bills:record). A finding with alreadyRecorded true is a bank line whose money is already in the books: match the two with pantry.match.record and never record it again. An invoice with sent false gets no payment reminders; pantry://invoice/ID says what to do. notCovered appears only when costs or statements are known to be missing from the month, with counts, amounts and what to do. No contact, changes or model calls.',
+    description: 'Run the native discrepancy checks as of a date. List masked findings, and by grant the month’s issued invoices and credits (invoices:read) and posted bills with open balances and missing documents (bills:record). A finding with alreadyRecorded true is a bank line whose money is already in the books: match the two with pantry.match.record and never record it again. An invoice with sent false gets no payment reminders; pantry://invoice/ID says what to do. One with voidedOn is cancelled: nothing is owed on it and it was no sale. notCovered appears only when costs or statements are known to be missing from the month, with counts, amounts and what to do. No contact, changes or model calls.',
     input: schema({ period: month, asOf: day }),
   }, async (b, { db, scopes: granted }) => {
     const { start, end } = monthBounds(b.period)
@@ -31,13 +31,17 @@ export const investigationTools = [
       const links = Object.hasOwn(scopes, key) && granted.includes(scopes[key]) ? [link(key, i.subjectId)] : []
       return { kind: i.kind, date: i.recordDate, amount: i.amount, ...(i.facts[RECORDED] ? { alreadyRecorded: true } : {}), links }
     })
-    const sales = granted.includes(scopes.invoice) ? await all(db, `SELECT id,kind,number,issue_date,total_cents,credit_for,sent_at IS NOT NULL AS sent
+    const sales = granted.includes(scopes.invoice) ? await all(db, `SELECT id,kind,number,issue_date,total_cents,credit_for,sent_at IS NOT NULL AS sent,void_date
       FROM pt_invoices WHERE status='issued' AND issue_date BETWEEN ? AND ? AND early_reversal_id IS NULL
       ORDER BY issue_date,number`, start, end < b.asOf ? end : b.asOf) : []
     const bills = granted.includes('bills:record') ? await all(db, `SELECT b.id,b.bill_date,b.due_date,b.total_cents,
       (b.evidence_waived IS NOT NULL OR EXISTS (SELECT 1 FROM pt_documents d WHERE d.linked_kind='bill' AND d.linked_id=b.id)) AS documented
       FROM pt_bills b WHERE b.status='posted' AND b.bill_date BETWEEN ? AND ? ORDER BY b.bill_date,b.id`, start, end < b.asOf ? end : b.asOf) : []
-    for (const row of sales) row.sent = row.sent === 1
+    for (const row of sales) {
+      row.sent = row.sent === 1
+      if (row.void_date && row.void_date <= b.asOf) row.voidedOn = row.void_date
+      delete row.void_date
+    }
     for (const row of bills) {
       row.documented = row.documented === 1
       row.open_cents = await openBalance(db, 'bill', row.id, row.total_cents, b.asOf)
