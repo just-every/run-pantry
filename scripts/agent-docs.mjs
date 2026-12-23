@@ -283,6 +283,15 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    \`pantry.receivables.aging\` or \`pantry.payables.aging\`. Applying moves no
    money and cannot be taken back, so check the item and amount first.
 
+An owner who asks what would have happened had they already switched gets
+\`pantry.move_in.compare\`. It needs a staged move, not a sign-off, and the
+\`generalLedger\` export for the months to compare. Without \`from\` and \`to\` it
+reads the last whole month of the old books. Pass on the headline, where the
+old books did better, the worst examples, what \`not_compared\` lists and the
+\`url\`. A null figure is unknown. A null \`better\` means the records do not
+show it. If nothing is staged, say so and ask for the exports. Staging posts
+nothing, and \`pantry.move_in.undo\` removes it.
+
 ## Work through the books
 
 1. Find accounts and statements with \`pantry.books.inspect\`. Check open

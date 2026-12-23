@@ -9,7 +9,7 @@ import { xeroExports } from './xero.mjs'
 
 const error = r => r.value.error?.data ?? r.value.result?._meta?.['com.runeditrun/error']
 
-async function door(t) {
+export async function door(t) {
   const installation = await businessInstallation(t, { entry: t.entry })
   await installation.pair()
   await installation.adopt(autonomousPolicy())

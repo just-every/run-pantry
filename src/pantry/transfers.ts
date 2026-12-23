@@ -117,6 +117,24 @@ async function pair(db: D1Database, outgoing: Data, incoming: Data, banks: Data[
   try { await run(db, statements); return true } catch (e) { if (e instanceof Fault && e.status === 409) return false; throw e }
 }
 
+/** Pair each line going out with the one line coming in that can only be its other side. `join` says whether the pair was made. */
+export async function pairTransfers(identified: Data[], join: (out: Data, into: Data) => Promise<boolean>) {
+  const compatible = (a: Data, b: Data) => a.bank_account_id !== b.bank_account_id && a.amount_cents === -b.amount_cents
+    && (!a.expected_bank_account_id || a.expected_bank_account_id === b.bank_account_id)
+    && (!b.expected_bank_account_id || b.expected_bank_account_id === a.bank_account_id)
+    && (a.expected_bank_account_id === b.bank_account_id || b.expected_bank_account_id === a.bank_account_id)
+  const consumed = new Set<string>(); let paired = 0
+  for (const out of identified.filter(l => l.amount_cents < 0 && !l.locked && !l.reconciled)) {
+    if (consumed.has(out.id)) continue
+    const candidates = identified.filter(l => !l.locked && !l.reconciled && !consumed.has(l.id) && compatible(out, l))
+    if (candidates.length !== 1) continue
+    const into = candidates[0]
+    if (identified.filter(l => !consumed.has(l.id) && compatible(into, l)).length !== 1) continue
+    if (await join(out, into)) { consumed.add(out.id); consumed.add(into.id); paired++ }
+  }
+  return paired
+}
+
 /** Run after arrivals and from the due-work scheduler; replays cannot post twice. */
 export async function matchTransfers(db: D1Database) {
   const banks = await all(db, `SELECT b.* FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.active = 1`)
@@ -143,19 +161,7 @@ export async function matchTransfers(db: D1Database) {
         l.id, otherId, l.basis === 'person' ? 'person' : named ? 'account name or last four' : 'transfer description; choose the other account', due, status, now(), uid())])
     }
   }
-  const compatible = (a: Data, b: Data) => a.bank_account_id !== b.bank_account_id && a.amount_cents === -b.amount_cents
-    && (!a.expected_bank_account_id || a.expected_bank_account_id === b.bank_account_id)
-    && (!b.expected_bank_account_id || b.expected_bank_account_id === a.bank_account_id)
-    && (a.expected_bank_account_id === b.bank_account_id || b.expected_bank_account_id === a.bank_account_id)
-  const consumed = new Set<string>(); let paired = 0
-  for (const out of identified.filter(l => l.amount_cents < 0 && !l.locked && !l.reconciled)) {
-    if (consumed.has(out.id)) continue
-    const candidates = identified.filter(l => !l.locked && !l.reconciled && !consumed.has(l.id) && compatible(out, l))
-    if (candidates.length !== 1) continue
-    const into = candidates[0]
-    if (identified.filter(l => !consumed.has(l.id) && compatible(into, l)).length !== 1) continue
-    if (await pair(db, out, into, banks)) { consumed.add(out.id); consumed.add(into.id); paired++ }
-  }
+  const paired = await pairTransfers(identified, (out, into) => pair(db, out, into, banks))
   // Removed lines stop waiting. A manually matched transfer may still need
   // its other side: retain that identity until the counterpart arrives.
   await run(db, [q(`UPDATE pt_transfer_halves SET status = 'dismissed', reason = 'Removed by the bank', revision = ? WHERE ${waiting}

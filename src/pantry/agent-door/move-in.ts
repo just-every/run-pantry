@@ -3,6 +3,7 @@
 // shows what arrived. Staging posts nothing: a person who did not run the
 // import signs off the opening balances on the Move in page.
 import { live, moveInCommands, prepare } from '../cutover/commands'
+import { compareMoveIn } from '../cutover/compare'
 import { waitsForStatement } from '../cutover/opening-bank'
 import type { Command, Context } from '../context'
 import { addDays, Fault, requireThat, type Data } from '../core'
@@ -148,5 +149,10 @@ export function moveInTools(dispatch: Dispatch) {
       description: 'The state of the move, what came in and what was left out, the opening trial balance by account, open items and bank balances against it, credits with an amount left for pantry.credit.apply, customers with reminders off, the last day of the old books and who signed off. Amounts are book currency minor units.',
       input: schema({}),
     }, async (_, { db }) => ({ result: await inspect(db), count: 1 })),
+    readTool({
+      name: 'move_in.compare', scope: read, clause: 'PAN-16', title: 'What would have happened if the company had already switched',
+      description: 'For an owner thinking of switching from QuickBooks Online or Xero: runs the bank lines of a past month in the old General Ledger through Pantry’s rules and sets the result beside what the old books recorded. Give from and to (days included), or neither for the last whole month before the switch. Works once the move is staged; nothing needs sign-off. Returns a headline, measures, up to 12 example lines with the worst differences first, what cannot be compared, and the page where the owner sees every line. A null figure is unknown, and better is null unless the records show it: say so rather than calling it fine. Changes nothing.',
+      input: schema({ from: day, to: day }, []),
+    }, async (b, ctx) => ({ result: (await compareMoveIn(context(ctx, dispatch), b)).answer, count: 1 })),
   ]
 }

@@ -126,7 +126,7 @@ export async function rules(db: D1Database, { includePending = false } = {}): Pr
 }
 
 const precedes = (a: Rule, b: Rule) => a.priority - b.priority || (String(a.created_at) < String(b.created_at) ? -1 : String(a.created_at) > String(b.created_at) ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-const splitHold = (rule: Rule, line: Data) => rule.split_mode === 'amount' && rule.splits.reduce((n, s) => n + s.amountCents!, 0) !== Math.abs(line.amount_cents) ? 'Split amounts must equal the statement line amount' : null
+export const splitHold = (rule: Rule, line: Data) => rule.split_mode === 'amount' && rule.splits.reduce((n, s) => n + s.amountCents!, 0) !== Math.abs(line.amount_cents) ? 'Split amounts must equal the statement line amount' : null
 
 /** Lines no match holds, the bank has not removed and no undo has taken out of rules. */
 const OPEN_LINES = `SELECT l.* FROM pt_bank_lines l WHERE l.removed_at IS NULL AND l.excluded_at IS NULL AND l.rules_off = 0
@@ -143,13 +143,8 @@ async function blocked(db: D1Database, line: Data) {
 
 const notReconciled = (line: Data) => guard('NOT EXISTS (SELECT 1 FROM pt_reconciliations r JOIN pt_statements s ON s.id = r.statement_id WHERE r.bank_account_id = ? AND ? BETWEEN s.start_date AND s.end_date)', line.bank_account_id, line.posted_date)
 
-/** The batch that files one line by a rule: a posted bank entry and a match naming the rule. */
-export async function fileStatements(db: D1Database, rule: Rule, line: Data, filer: Filer): Promise<Sql[]> {
-  requireThat(rule.mode !== 'suggest' || !!filer.permission, 'Suggest-only rules never post entries', 409)
-  requireThat(!splitHold(rule, line), 'Split amounts must equal the statement line amount', 409)
-  const bank = (await one(db, 'SELECT * FROM pt_bank_accounts WHERE id = ?', line.bank_account_id))!
-  const abs = Math.abs(line.amount_cents), out = line.amount_cents < 0
-  const code = rule.tax_code_id ? await one(db, 'SELECT * FROM pt_tax_codes WHERE id = ?', rule.tax_code_id) : null
+/** What a rule files of a line's amount to each account, sales tax taken out first. */
+export function ruleParts(rule: Rule, abs: number, code: Data | null | undefined) {
   const tax = code ? scale(abs, code.rate_milli_percent, 100000 + code.rate_milli_percent) : 0
   const net = abs - tax
   let remaining = net
@@ -163,10 +158,21 @@ export async function fileStatements(db: D1Database, rule: Rule, line: Data, fil
     return { accountId: split.accountId, amount }
   })
   if (code && tax) parts.push({ accountId: code.account_id, amount: tax })
+  return parts.filter(p => p.amount > 0)
+}
+
+/** The batch that files one line by a rule: a posted bank entry and a match naming the rule. */
+export async function fileStatements(db: D1Database, rule: Rule, line: Data, filer: Filer): Promise<Sql[]> {
+  requireThat(rule.mode !== 'suggest' || !!filer.permission, 'Suggest-only rules never post entries', 409)
+  requireThat(!splitHold(rule, line), 'Split amounts must equal the statement line amount', 409)
+  const bank = (await one(db, 'SELECT * FROM pt_bank_accounts WHERE id = ?', line.bank_account_id))!
+  const abs = Math.abs(line.amount_cents), out = line.amount_cents < 0
+  const code = rule.tax_code_id ? await one(db, 'SELECT * FROM pt_tax_codes WHERE id = ?', rule.tax_code_id) : null
+  const parts = ruleParts(rule, abs, code)
   const memo = rule.memo || line.description
   const tags={...dimensionTags(line),...(typeof rule.dimension_actions==='string'?JSON.parse(rule.dimension_actions):rule.dimension_actions??{})}
   const lines = [
-    ...parts.filter(p => p.amount > 0).map(p => ({ ...tags,accountId: p.accountId, debit: out ? p.amount : 0, credit: out ? 0 : p.amount, memo, contactId: rule.contact_id ?? null })),
+    ...parts.map(p => ({ ...tags,accountId: p.accountId, debit: out ? p.amount : 0, credit: out ? 0 : p.amount, memo, contactId: rule.contact_id ?? null })),
     { ...dimensionTags(line),accountId: bank.account_id, debit: out ? 0 : abs, credit: out ? abs : 0, memo },
   ]
   const entryId = uid(), matchId = uid()

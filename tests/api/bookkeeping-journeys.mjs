@@ -6,6 +6,7 @@ import { cardSaleOnceRecorded } from './card-sale-once-recorded.mjs'
 import { cardSaleOnceFaults } from './card-sale-once-faults.mjs'
 import stripe from './conformance-stripe.mjs'
 import { monthEndWeek } from './month-end-week.mjs'
+import { moveInCompare } from './move-in-compare.mjs'
 import { moveInExports, moveInHolds } from './move-in-guards.mjs'
 import { moveInWeek } from './move-in-week.mjs'
 import { dollarSupplier, poundStudio } from './foreign-month.mjs'
@@ -478,6 +479,7 @@ export const bookkeepingJourneys = [
   ['PAN-16 signed bookkeeper moves a company out of QuickBooks Online and keeps its first week, each item once', moveInWeek],
   ['PAN-16 a move refuses exports of another day, a second import and a bank balance that would be dropped', moveInExports],
   ['PAN-16 Pause, Stop, a removal under way and a missing sign-off hold the move, and moved credits apply once', moveInHolds],
+  ['PAN-16 an owner sees a past month of the old books beside what Pantry would have done, to a hand-made table, and nothing changes', moveInCompare],
   ['PAN-12 a signed bookkeeper keeps an Irish quarter with VAT to its hand-made ledger on both bases', irishQuarter],
   ['PAN-12 a signed bookkeeper keeps an Australian quarter with GST to its hand-made ledger on both bases', australianQuarter],
   ['CURRENCY-001 a signed bookkeeper keeps a UK month of dollar bills and a dollar sale to its hand-made ledger', poundStudio],
