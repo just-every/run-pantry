@@ -191,6 +191,13 @@ export async function missingCostsMonth(t) {
     }
     await whole()
     assert.equal((await read('close.inspect', { period: '2026-08' })).notCovered, undefined)
+    // A question that waits names the entry it is about, and settles once the receipt is kept with it.
+    await h.command('books-agent.run', {})
+    const asked = async () => (await read('close.inspect', { period: '2026-08' })).stops.find(s => s.check === 'questions')?.items.filter(q => first.booked.some(b => b.journalId === q.about.id)) ?? []
+    const [question] = await asked()
+    assert.equal(question.about.kind, 'journal')
+    await write('journal.document', { journalId: question.about.id, fileName: 'receipt.txt', mediaType: 'text/plain', base64: Buffer.from('Receipt').toString('base64') })
+    assert.ok(!(await asked()).some(q => q.id === question.id))
     // The bank holds 547.50 + 2000.00 - 2261.69 = 285.81 and so do the books. The card is settled.
     const ledger = async code => (await h.db.prepare('SELECT sum(l.debit_cents - l.credit_cents) n FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id WHERE a.code = ?').bind(code).first()).n
     assert.deepEqual([await ledger('1000'), sum(july) + sum(inAugust), await ledger('2100'), await ledger('1010')], [28581, 28581, 0, 50000])

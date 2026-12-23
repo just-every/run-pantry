@@ -18,7 +18,7 @@ const clears: Record<string, [who: string, how: string]> = {
   'card-sales-twice': ['bookkeeper', 'Pantry booked each item from Stripe and somebody recorded it too. Compare them in bookedTwice of pantry.card_sales.inspect, then answer with pantry.card_sales.decide.'],
   'stripe-clearing': ['bookkeeper', 'Read each item’s reason with pantry.card_sales.inspect. Answer the ones with lookalikes with pantry.card_sales.decide. The owner reviews anything else under Online payments.'],
   proposals: ['owner or accountant', 'Decide each proposal in Agent work.'],
-  questions: ['owner or the person asked', 'Answer each question in Questions from Pantry.'],
+  questions: ['owner or the person asked', 'Answer each question in Questions from Pantry. about names the entry or bank line it asks about. One about a receipt settles once the document is kept with pantry.journal.document or, for a bill, pantry.bill.document.'],
 }
 
 /** Everything between an open month and its lock. Contacts and free text stay out. Dates and
@@ -31,7 +31,9 @@ export async function closeStops(db: D1Database, state: Data, granted: readonly 
     const items: Data[] = []
     for (const item of check.items ?? []) {
       if (check.key !== 'bank') {
-        if (item.kind && item.id) items.push({ kind: item.kind, id: item.id,
+        // A question has no words here, so name the record it is about.
+        const asked = item.kind === 'question' ? state.questions.find((q: Data) => q.id === item.id) : null
+        if (item.kind && item.id) items.push({ kind: item.kind, id: item.id, ...(asked ? { about: { kind: asked.subject_kind, id: asked.subject_id } } : {}),
           ...(item.kind === 'card-sale' && granted.includes('card-sales:read') ? { date: item.date, amount: item.amount_cents } : {}),
           ...(item.kind === 'journal' && granted.includes('journals:read') && Number.isSafeInteger(item.amount_cents) ? { date: item.date, amount: item.amount_cents } : {}) })
         continue
