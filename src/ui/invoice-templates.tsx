@@ -19,6 +19,20 @@ export function InvoiceDocumentPreview({ invoiceId, templateId }: { invoiceId: s
   </Card>
 }
 
+const ON_THE_PAGE = ['Billed to', 'Issued', 'Due', 'Terms']
+/** What a draft will show the customer besides its lines, such as the business number and how to pay, read before it is approved. */
+export function DraftDocument({ invoiceId }: { invoiceId: string }) {
+  const path = `invoice-documents/${encodeURIComponent(invoiceId)}`, { data, error } = useView<D>(`${path}/preview`)
+  if (!data) return <Loading error={error} what="what the customer will see" />
+  const facts = data.document.facts.filter(([label]: string[]) => !ON_THE_PAGE.includes(label))
+  return <section aria-label="On the invoice">
+    <p><strong>On the invoice</strong> · {data.document.title} · <a href={`/api/pantry/${path}/pdf`} target="_blank" rel="noreferrer">Open PDF preview</a></p>
+    {facts.length > 0 && <dl className="facts">{facts.map(([label, value]: string[], n: number) => <div key={n}><dt>{label}</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value || '—'}</dd></div>)}</dl>}
+    {data.document.notes.map((note: string, n: number) => <p key={n} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{note}</p>)}
+    {data.templateChanged && <div className="callout callout-warn"><strong>The invoice template changed after this draft was saved</strong><span>This draft keeps the earlier one. To use the template as it is now, choose Edit and save the draft again.</span></div>}
+  </section>
+}
+
 export function InvoiceTemplates() {
   const { state, reload: reloadShared } = useShared(), { data, error, reload } = useView<D>('invoice-documents'), { data: sales, reload: reloadSales } = useView<D>('sales')
   const [editing, setEditing] = useState<string | null>(null), [templateId, setTemplateId] = useState(''), [customerId, setCustomerId] = useState(''), [previewId, setPreviewId] = useState('')

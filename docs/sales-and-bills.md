@@ -17,7 +17,7 @@ A business outside the US adds its rates under **Books › Sales tax › VAT and
 
 A saved rate never changes. When a rate changes, retire the code and add another. Invoices and bills that used the old one keep it.
 
-The invoice names the tax as VAT or GST. With Australian GST on it, it is headed **Tax invoice**, and a credit **Adjustment note**. Add your business's own tax number, and any wording your country requires, to the invoice template.
+The invoice names the tax as VAT or GST. With Australian GST on it, it is headed **Tax invoice**, and a credit **Adjustment note**. Add your business's own tax number, such as an ABN, and any wording your country requires, to the invoice template. A draft shows them under **On the invoice**, so you can check before you approve. It keeps the template as it was when the draft was saved and says when the template has changed since: choose **Edit** and save the draft again to use the new one.
 
 ### Refund items on a paid invoice
 
@@ -41,7 +41,7 @@ Pantry on your own computer sends no email. Once it is [online](/docs/hosting) w
 
 ## Recurring invoices
 
-Under **Recurring**, choose **New recurring invoice**: the customer, how often (weekly, every two weeks, monthly, every three months or yearly), the first date, an optional last date and the lines. The next date is shown on the list.
+Under **Recurring**, choose **New recurring invoice**: the customer, how often (weekly, every two or three weeks, monthly, every three months or yearly), the first date, an optional last date and the lines. The next date is shown on the list.
 
 Each invoice is either **created as a draft**, which is approved like any invoice, or **issued and emailed automatically**. Automatic sending starts only after someone other than the preparer, holding the post grant, approves the recurring invoice; any edit sends it back for approval. If a tax rate changes so an invoice no longer matches the approved amounts, that invoice waits as a draft instead. Pantry creates each occurrence once, whether it runs from its schedule or while people use the app, and lists every run with any reason it failed.
 
