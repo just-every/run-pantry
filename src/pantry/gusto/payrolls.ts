@@ -5,13 +5,14 @@ import { dimensionTags } from '../dimensions'
 // when they arrive. A payroll is posted once however often it is read again.
 import type { Bindings } from '../../auth.server'
 import { pantry } from '../access'
-import { addDays, Fault, now, uid, moneyText, type Data } from '../core'
+import { addDays, Fault, now, requireThat, uid, moneyText, type Data } from '../core'
 import { all, audit, changed, one, q, run, type Sql } from '../db'
 import { entryStatements } from '../journal'
 import { entryMatch, matchEntry } from '../provider-match'
 import { open, seal } from '../feeds/vault'
 import { availability, gusto, GustoError, type Payroll } from './client'
 import { payrollEntry, type PayrollEntry, type Role } from './entry'
+import { entryFree, handEntries, mayRecord, payrollQuestions } from './questions'
 
 const EVERY_MS = 6 * 3600_000, LEASE_MS = 5 * 60_000
 const today = () => new Date().toISOString().slice(0, 10)
@@ -53,8 +54,30 @@ function bookStatements(g: Data, p: Payroll, e: PayrollEntry, entryId: string, b
 const row = (p: Payroll, e: PayrollEntry, status: 'booked' | 'held', reason: string, entryId: string | null) =>
   q(`INSERT INTO pt_gusto_payrolls (uuid, check_date, period_start, period_end, off_cycle, gross_cents, employer_tax_cents, withheld_cents, net_cents, debit_cents, status, reason, entry_id, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (uuid) DO UPDATE SET check_date = excluded.check_date, gross_cents = excluded.gross_cents, employer_tax_cents = excluded.employer_tax_cents, withheld_cents = excluded.withheld_cents, net_cents = excluded.net_cents, debit_cents = excluded.debit_cents, status = excluded.status, reason = excluded.reason, entry_id = excluded.entry_id, read_at = excluded.read_at
-    WHERE pt_gusto_payrolls.status <> 'booked'`,
+    WHERE pt_gusto_payrolls.status <> 'booked' OR EXISTS (SELECT 1 FROM pt_journal_entries WHERE id = pt_gusto_payrolls.entry_id AND reversed_by_id IS NOT NULL)`,
     uuidOf(p), p.check_date, p.pay_period?.start_date ?? null, p.pay_period?.end_date ?? null, p.off_cycle ? 1 : 0, e.gross, e.employerTaxes, e.withheld, e.net, e.debit, status, reason, entryId, now())
+
+/** The batch that posts one payroll, once. */
+function postPayroll(g: Data, p: Payroll, e: PayrollEntry, bankLedger: string): Sql[] {
+  const entryId = uid()
+  return [...bookStatements(g, p, e, entryId, bankLedger), row(p, e, 'booked', '', entryId), changed(),
+    audit(pantry('gusto'), 'gusto.payroll', 'gusto-payroll', uuidOf(p), { checkDate: p.check_date, gross: e.gross, employerTaxes: e.employerTaxes, withheld: e.withheld, net: e.net, debit: e.debit })]
+}
+
+/** What a person said about one waiting payroll: the entry that records it, or none, to post it now. The statements commit beside it. */
+export type PayrollAnswer = { payroll: Data; entryId: string | null; statements: Sql[] }
+
+async function settle(db: D1Database, g: Data, p: Payroll | undefined, a: PayrollAnswer, bankLedger: string) {
+  if (a.entryId) {
+    requireThat((await handEntries(db, g, a.payroll)).some(e => e.id === a.entryId), 'That entry was reversed or records another payroll; reload and choose again', 409)
+    return run(db, [...a.statements, entryFree(a.entryId, a.payroll.uuid),
+      q("UPDATE pt_gusto_payrolls SET status = 'booked', reason = '', entry_id = ?, read_at = ? WHERE uuid = ? AND entry_id IS ?", a.entryId, now(), a.payroll.uuid, a.payroll.entry_id), changed()])
+  }
+  requireThat(p, 'Gusto no longer lists this payroll, so there is nothing to post', 409)
+  const e = payrollEntry(p.totals)
+  requireThat(e.ok, e.reason, 409)
+  return run(db, [...a.statements, ...postPayroll(g, p, e, bankLedger)])
+}
 
 /** Processed payrolls since `from`, read in windows Gusto allows (a year at most each). */
 async function processedPayrolls(env: Bindings, token: string, company: string, from: string) {
@@ -71,28 +94,33 @@ async function processedPayrolls(env: Bindings, token: string, company: string, 
   return out
 }
 
-/** Read processed payrolls and post each one not yet posted. One reader at a time. */
-export async function syncPayrolls(env: Bindings, db: D1Database) {
+/** Read processed payrolls and post each one not yet posted. One reader at a time. An answer to a waiting payroll is taken first. */
+export async function syncPayrolls(env: Bindings, db: D1Database, answer?: PayrollAnswer) {
   const claim = await db.prepare('UPDATE pt_gusto SET claim_until = ? WHERE id = 1 AND bank_account_id IS NOT NULL AND (claim_until IS NULL OR claim_until < ?)').bind(new Date(Date.now() + LEASE_MS).toISOString(), now()).run()
-  if (claim.meta.changes !== 1) return { claimed: false }
+  if (claim.meta.changes !== 1) return { claimed: false, error: '', refusal: '' }
   const counts = { read: 0, booked: 0, held: 0, matched: 0 }
-  let error = ''
+  let error = '', refusal = ''
   try {
     const g = (await gustoSettings(db))!, token = await accessToken(env, db, g)
     const bank = (await one(db, 'SELECT * FROM pt_bank_accounts WHERE id = ?', g.bank_account_id))!
-    const booked = new Set((await all<{ uuid: string }>(db, "SELECT uuid FROM pt_gusto_payrolls WHERE status = 'booked'")).map(r => r.uuid))
     const seen = new Set<string>()
-    const payrolls = (await processedPayrolls(env, token, g.company_uuid, g.payrolls_from))
-      .filter(p => p.processed && !p.external && p.check_date >= g.payrolls_from && !booked.has(uuidOf(p)) && !seen.has(uuidOf(p)) && seen.add(uuidOf(p)))
+    const listed = (await processedPayrolls(env, token, g.company_uuid, g.payrolls_from))
+      .filter(p => p.processed && !p.external && p.check_date >= g.payrolls_from && !seen.has(uuidOf(p)) && seen.add(uuidOf(p)))
       .sort((a, b) => a.check_date.localeCompare(b.check_date))
-    for (const p of payrolls) {
+    if (answer) try { await settle(db, g, listed.find(p => uuidOf(p) === answer.payroll.uuid), answer, bank.account_id) } catch (x) {
+      if (!(x instanceof Fault)) throw x
+      refusal = x.message
+    }
+    const known = new Map((await all(db, 'SELECT uuid, status FROM pt_gusto_payrolls')).map(r => [r.uuid, r.status]))
+    for (const p of listed.filter(p => known.get(uuidOf(p)) !== 'booked')) {
       counts.read++
       const e = payrollEntry(p.totals)
       if (!e.ok) { await run(db, [row(p, e, 'held', e.reason, null)]); counts.held++; continue }
-      const entryId = uid()
+      // While it was held somebody may have posted it by hand, as Pantry asks.
+      const alike = known.has(uuidOf(p)) ? (await handEntries(db, g, { uuid: uuidOf(p), check_date: p.check_date, gross_cents: e.gross, employer_tax_cents: e.employerTaxes, net_cents: e.net, debit_cents: e.debit })).filter(x => x.alike) : []
+      if (alike.length) { await run(db, [row(p, e, 'held', mayRecord(alike), null)]); counts.held++; continue }
       try {
-        await run(db, [...bookStatements(g, p, e, entryId, bank.account_id), row(p, e, 'booked', '', entryId), changed(),
-          audit(pantry('gusto'), 'gusto.payroll', 'gusto-payroll', uuidOf(p), { checkDate: p.check_date, gross: e.gross, employerTaxes: e.employerTaxes, withheld: e.withheld, net: e.net, debit: e.debit })])
+        await run(db, postPayroll(g, p, e, bank.account_id))
         counts.booked++
       } catch (x) {
         if (!(x instanceof Fault)) throw x
@@ -106,7 +134,7 @@ export async function syncPayrolls(env: Bindings, db: D1Database) {
     if (!(e instanceof Fault || e instanceof GustoError)) console.error('Pantry Gusto payrolls failed:', e)
   }
   await run(db, [q('UPDATE pt_gusto SET synced_at = ?, sync_error = ?, claim_until = NULL WHERE id = 1', now(), error)])
-  return { claimed: true, ...counts, error }
+  return { claimed: true, ...counts, error, refusal }
 }
 
 /** Posted payrolls whose bank debits are not matched yet, matched where one set of lines fits. */
@@ -129,6 +157,11 @@ export async function syncDuePayrolls(env: Bindings, db: D1Database) {
 }
 
 export async function payrollsView(db: D1Database) {
+  const g = await one(db, 'SELECT * FROM pt_gusto WHERE id = 1'), waiting = await payrollQuestions(db)
   const rows = await all(db, 'SELECT * FROM pt_gusto_payrolls ORDER BY check_date DESC, uuid LIMIT 50')
-  return Promise.all(rows.map(async r => ({ ...r, match: await entryMatch(db, r.entry_id) })))
+  const older = waiting.filter(w => !rows.some(r => r.uuid === w.uuid))
+  return Promise.all([...rows, ...older].map(async r => {
+    const asked = waiting.find(w => w.uuid === r.uuid)
+    return { ...r, match: await entryMatch(db, r.entry_id), ...(asked ? { question: asked.question, choices: g ? await handEntries(db, g, r) : [] } : {}) }
+  }))
 }

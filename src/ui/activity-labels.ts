@@ -17,7 +17,7 @@ const ACTIONS: Record<string, string> = {
   'document.upload': 'Uploaded a document',
   'entity.create': 'Set up the business', 'entity.update': 'Changed the business details',
   'feed.connect': 'Connected a bank or card', 'feed.map': 'Chose where bank feed accounts go', 'feed.relink': 'Re-linked a bank or card', 'feed.disconnect': 'Disconnected a bank or card',
-  'gusto.connect': 'Connected Gusto', 'gusto.settings': 'Changed Gusto payroll settings', 'gusto.payroll': 'Booked a Gusto payroll', 'gusto.disconnect': 'Disconnected Gusto',
+  'gusto.connect': 'Connected Gusto', 'gusto.settings': 'Changed Gusto payroll settings', 'gusto.payroll': 'Booked a Gusto payroll', 'gusto.payroll-decide': 'Answered a waiting Gusto payroll','gusto.disconnect': 'Disconnected Gusto',
   'invoice.draft': 'Drafted an invoice', 'invoice.edit': 'Changed an invoice draft', 'invoice.approve': 'Approved an invoice', 'invoice.issue': 'Issued an invoice',
   'invoice.void': 'Voided an invoice', 'customer-refund.prepare': 'Drafted a customer refund', 'customer-refund.approve': 'Approved a customer refund', 'customer-refund.send': 'Sent a refund to Stripe', 'customer-refund.outcome': 'Recorded a refund outcome', 'customer-refund.cancel': 'Canceled a customer refund',
   'invoice.send': 'Sent an invoice', 'invoice.delivered-outside': 'Recorded that a customer already had an invoice', 'invoice.remind': 'Sent a payment reminder', 'invoice.viewed': 'Opened the invoice link', 'invoice.reminders-paused': "Paused an invoice's reminders", 'invoice.reminders-resumed': "Resumed an invoice's reminders",

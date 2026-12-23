@@ -266,6 +266,24 @@ async function reportCloseClosePayrollAGustoPayrollPosts(t) {
   assert.equal(reversedPayroll.payroll.find(p => p.uuid === p2.uuid).ties, false)
   assert.ok(reversedPayroll.checks.find(c => c.key === 'year-end-payroll').items.some(p => p.id === p2.uuid))
 
+  // A held payroll somebody posted by hand is asked about when Gusto's totals are right, and tied to the entry named.
+  const waiting = async uuid => (await h.view('connected')).gusto.payrolls.find(p => p.uuid === uuid)
+  const wagesId = at((await h.view('state')).accounts, a => a.name === 'Wages and salaries').id
+  const draft = await h.command('journal.save-draft', { date: '2026-10-16', memo: 'Bonus payroll by hand', lines: [{ accountId: wagesId, debit: '1000.00', className: 'Studio payroll', locationName: 'New York payroll', projectName: 'Cedar payroll' }, { accountId: acct['1000'], credit: '1000.00' }] })
+  await h.command('journal.post', { id: draft.id, revision: draft.revision })
+  Object.assign(payrolls[2].totals, { tax_debit: '326.50', company_debit: '1076.50' })
+  await h.command('gusto.sync', {})
+  assert.equal((await entriesFor(h, p3.uuid)).length, 0)
+  const asked = await waiting(p3.uuid)
+  assert.match(asked.question, /May already be in the books: entry \d+ of 2026-10-16/); assert.deepEqual(asked.choices.map(e => e.id), [draft.id])
+  await h.command('gusto.payroll-decide', { payroll: p3.uuid, entryId: draft.id })
+  // Reversing the entry a payroll is tied to asks again; the answer can be to post it now.
+  assert.match((await waiting(p2.uuid)).question, /was reversed/)
+  await h.command('gusto.payroll-decide', { payroll: p2.uuid, post: true })
+  await h.command('gusto.payroll-decide', { payroll: p2.uuid, post: true }, h.owner, 409)
+  assert.equal((await entriesFor(h, p2.uuid)).length, 2, 'the reversed entry and the one posted now')
+  assert.ok((await h.view('year-end/2026')).payroll.every(p => p.ties))
+
   // RER Managed cannot reach Gusto yet: one plain line, and connecting is refused.
   const m = await harness({ bindings: { ...GUSTO, ...MANAGED } }); t.after(() => m.close())
   await books(m)

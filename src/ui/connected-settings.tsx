@@ -68,6 +68,14 @@ function GustoSettings({ g, onDone }: { g: D; onDone: () => Promise<void> }) {
   </Form>
 }
 
+/** A payroll that waits: the person names the entry that records it, or has Pantry post it. */
+function PayrollQuestion({ p, can, onDone }: { p: D; can: boolean; onDone: () => Promise<void> }) {
+  const decide = async (answer: D) => { await command('gusto.payroll-decide', { payroll: p.uuid, ...answer }); await onDone() }
+  return <><Chip tone="warn">Needs you</Chip><small className="sub block">{p.question}</small>
+    {can && <>{p.choices.map((e: D) => <div key={e.id}><a href={`/app/reports?record=${encodeURIComponent(`entry:${e.id}`)}`}>Entry {e.number} of {day(e.date)}</a> <small className="sub">{e.memo}</small> <Action run={() => decide({ entryId: e.id })}>Already posted by hand: this entry</Action></div>)}
+      <Action run={() => decide({ post: true })}>Post it now</Action></>}</>
+}
+
 function Payroll({ g, onDone }: { g: D; onDone: () => Promise<void> }) {
   const owner = useShared().state.actor.can.owner, can = useShared().state.actor.can.record, c = g.connected, a = g.availability
   const failed = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('gusto_error')
@@ -86,8 +94,7 @@ function Payroll({ g, onDone }: { g: D; onDone: () => Promise<void> }) {
       {owner && (c.bank ? <details className="details"><summary>Change payroll settings</summary><GustoSettings g={g} onDone={onDone} /></details> : <GustoSettings g={g} onDone={onDone} />)}
       <Table heads={['Paid', 'Gross wages', 'Employer taxes', 'Withheld', 'Net pay', 'Debited', 'Status']} figures={[1, 2, 3, 4, 5]} empty="No processed payrolls since the start date yet.">
         {g.payrolls.map((p: D) => <tr key={p.uuid}><td className="nowrap">{day(p.check_date)}{p.off_cycle ? <small className="sub"> off-cycle</small> : null}</td><td className="fig">{moneyText(p.gross_cents)}</td><td className="fig">{moneyText(p.employer_tax_cents)}</td><td className="fig">{moneyText(p.withheld_cents)}</td><td className="fig">{moneyText(p.net_cents)}</td><td className="fig">{moneyText(p.debit_cents)}</td>
-          <td>{p.status === 'booked' ? <>{p.match ? <Chip tone="good">Posted · matched</Chip> : <Chip tone="info">Posted · waiting for the debit</Chip>}{p.match && <small className="sub block">{matchState(p.match)}</small>}</>
-            : <><Chip tone="warn">Needs you</Chip><small className="sub block">{p.reason}</small></>}</td></tr>)}
+          <td>{p.question ? <PayrollQuestion p={p} can={can && a.available && !!c.bank} onDone={onDone} /> : <>{p.match ? <Chip tone="good">Posted · matched</Chip> : <Chip tone="info">Posted · waiting for the debit</Chip>}{p.match && <small className="sub block">{matchState(p.match)}</small>}</>}</td></tr>)}
       </Table>
       {owner && <Action tone="danger" run={async () => { if (window.confirm(`Disconnect Gusto? Payrolls already posted stay.`)) { await command('gusto.disconnect', {}); await onDone() } }}>Disconnect Gusto</Action>}
     </> : owner ? <>
@@ -98,7 +105,7 @@ function Payroll({ g, onDone }: { g: D; onDone: () => Promise<void> }) {
         <li>Pantry adds Wages and salaries, Payroll taxes, Employee benefits, Employee reimbursements and Payroll liabilities to your chart and posts each processed payroll.</li>
       </ol></details>
     </> : <p className="hint">The owner connects Gusto.</p>}
-    <Help label="How payrolls are posted"><p>Each processed Gusto payroll posts as one balanced entry on its check date: gross wages and employer taxes, the taxes and deductions withheld, and net pay. Pantry matches it to Gusto's bank debits when they arrive.</p></Help>
+    <Help label="How payrolls are posted"><p>Each processed Gusto payroll posts as one balanced entry on its check date: gross wages and employer taxes, the taxes and deductions withheld, and net pay. Pantry matches it to Gusto's bank debits when they arrive.</p><p>A payroll Pantry cannot post waits here. If you post it by hand, choose that entry here so the wages count once.</p></Help>
   </Card></div>
 }
 
