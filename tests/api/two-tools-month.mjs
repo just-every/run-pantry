@@ -82,6 +82,8 @@ export async function bankFileTwice(t) {
   const n4 = '03/08/2026,MARLOW SCHOOL N-4,,120.00,355.00', next = { ...july, start: '2026-08-01', opening: '235.00' }
   const closed = await refused('statement.import', { ...next, start: '2026-07-07', end: '2026-08-14', opening: '180.00', closing: '355.00', content: file(...rows.slice(2), n4) })
   assert.deepEqual([closed.code, /only the open days/.test(closed.next)], ['period_locked', true])
+  // The Worker has just started, and nobody opened a page yet. 03/08/2026 is still the third of August in these books.
+  await h.restart()
   const half = await write('statement.import', { ...next, end: '2026-08-14', closing: '355.00', content: file(n4) })
   assert.equal(half.added, 1)
   const second = await write('statement.import', { ...next, end: '2026-08-31', closing: '350.00', content: file(n4, '20/08/2026,BANK CHARGES,5.00,,350.00') })
