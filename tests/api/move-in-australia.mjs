@@ -8,7 +8,9 @@ import { xeroExports } from './xero.mjs'
 async function australian() {
   const pkg = await xeroExports()
   for (const file of Object.values(pkg.files)) file.content = file.content.replace(/\b(\d\d)\/(\d\d)\/(\d{4})\b/g, '$2/$1/$3')
-  const { accounts, trialBalance } = pkg.files
+  const { accounts, contacts, trialBalance } = pkg.files
+  contacts.content = contacts.content.replace(/^Bluebird Bakery,.*$/m, 'Bluebird Bakery,BLUE01,orders@bluebird-bakery.example,Rosa,Lind,7 Kitchener Parade,The Hill,NSW,2300,Australia,0491 570 103,,14,DAYSAFTERBILLDATE')
+    .replace(/^(Meridian Health Group,.*),30,DAYSAFTERBILLDATE$/m, '$1,20,OFFOLLOWINGMONTH')
   accounts.content = accounts.content.replace('220,Sales Tax,Sales Tax,', '220,GST,GST,').trimEnd() + ['477,Wages and Salaries,Wages Expense', '478,Superannuation,Superannuation Expense', '825,PAYG Withholdings Payable,PAYG Liability', '826,Superannuation Payable,Superannuation Liability'].map(a => `\n${a},BAS Excluded,,No,No,No,`).join('') + '\n'
   trialBalance.content = trialBalance.content.replace('Sales Tax (220)', 'GST (220)')
   return pkg
@@ -23,6 +25,11 @@ export async function australianXero(t) {
   await h.command('move-in.commit', { ...pkg, fingerprint: preview.fingerprint })
   const { results } = await h.db.prepare("SELECT number, issue_date, due_date FROM pt_invoices ORDER BY number").all()
   assert.deepEqual(results.map(i => [i.number, i.issue_date, i.due_date]), [['INV-0112', '2026-07-15', '2026-08-14'], ['INV-0118', '2026-08-10', '2026-09-09']])
+
+  // A customer keeps their own days to pay, phone and address. Days Pantry cannot count are named, not guessed.
+  const customer = await h.db.prepare("SELECT phone, billing_address, terms_days FROM pt_contacts WHERE kind = 'customer' AND name = 'Bluebird Bakery'").first()
+  assert.deepEqual(Object.values(customer), ['0491 570 103', '7 Kitchener Parade\nThe Hill NSW 2300\nAustralia', 14])
+  assert.match(preview.notImported.find(n => n.what === 'Payment terms counted from a month').why, /have 30 days: Meridian Health Group\./)
 
   // Credit a customer or a supplier still holds comes in as credit, and lowers what is owed.
   const held = await australian(), { invoices, bills, trialBalance } = held.files
