@@ -33,6 +33,9 @@ All of this was tested with invented companies, never with a real bank, a real m
 
 ### Known money faults
 
+- **Tax in invoices and bills that were moved in open** is left out of the VAT, GST or sales tax figures when they are paid, and nothing says so. If you pay tax when money moves (the cash basis), the return comes out wrong. The cash profit and loss says how much was received and paid on them. Take the tax in each payment from the old invoice or bill and add it before you file.
+- **The Customer balances and Vendor balances reports** leave out invoices and bills that were moved in open. A customer who paid one looks as if you owed them that money. Do not refund from these reports. Use **Open invoices** and **Unpaid bills**.
+- **A Xero export that writes the day first**, as in Britain, Australia and New Zealand, is read month first, so 05/11/2026 becomes 11 May. A day above 12 is refused. Write every date as 2026-11-05 before the preview. If such a company is already in Pantry, compare its open invoice and bill dates with Xero.
 - **Tax posted by journal without its tax code** is still left out of the VAT, GST or sales tax due. pantry.tax.inspect lists it under `ledger`. Count it as docs/journals.md describes before you file. A reverse charge by journal is refused: record it as a bill.
 - **A card moved in before this version** stays an ordinary liability, and its statements cannot be loaded. Add a new account of type liability and role bank, move the balance to it with one journal, and add the card under **Bank**.
 - **A receipt cannot be attached by an agent to a cost that is already booked.** Give the receipt when the cost is recorded, or let a person attach it under **Receipts**.
