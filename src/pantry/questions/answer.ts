@@ -3,7 +3,9 @@
 // a transfer), attaches the receipt or keeps the reason, and, when the owner
 // says so, makes a bank rule so the next ones file themselves. Words the owner
 // wrote are read by the install's model into one of those answers and wait for
-// a yes. Nothing is ever filed without the owner's answer.
+// a yes. So does every answer or receipt that comes by email: its From address
+// says who it may be from, and a signed-in person settles it. Nothing is ever
+// filed without the owner's answer.
 import type { Bindings } from '../../auth.server'
 import { authority, allowed, who, type Person } from '../access'
 import { date, now, optionalText, requireThat, text, uid, moneyText, type Data } from '../core'
@@ -143,18 +145,40 @@ async function learn(db: D1Database, qn: Question, accountId: string, by: Answer
   return { id: rule.id }
 }
 
+const recordName = (qn: Question) => qn.subject_kind === 'bill' ? 'bill' : 'entry'
+
 /** Keep the original and settle the exact question in the same write. */
 export async function attachQuestionReceipt(db: D1Database, qn: Question, file: NonNullable<Answer['document']>, note: string, by: Pick<Answerer, 'audit' | 'via'>, fence: Sql) {
-  requireThat(qn.kind === 'missing-receipt' && OPEN.includes(qn.status), 'This question no longer needs a receipt', 409)
   const doc = await documentInsert({ actor: by.audit }, { ...file, linkedKind: qn.subject_kind, linkedId: qn.subject_id, note: `Sent in answer to Pantry's question${by.via === 'email' ? ' by email' : ''}` })
+  return receiptAttached(db, qn, { id: doc.id, name: file.name, sha256: doc.sha256 }, note, by, fence, doc.statements)
+}
+
+/** Settle a receipt question with its file. `from` is the address an emailed file arrived from. */
+async function receiptAttached(db: D1Database, qn: Question, file: { id: string; name: string; sha256: string }, note: string, by: Pick<Answerer, 'audit' | 'via'>, fence: Sql, link: Sql[], from?: string) {
+  requireThat(qn.kind === 'missing-receipt' && OPEN.includes(qn.status), 'This question no longer needs a receipt', 409)
   await run(db, [fence,
     ...(qn.subject_kind === 'journal' ? [guard(journalReceiptOutstanding('?'), qn.subject_id), periodOpen(qn.record_date)] : []),
-    ...doc.statements, ...settle(qn, 'filed', by, `Sent the receipt (${file.name})${note ? `: ${note}` : ''}`, { kind: 'document', id: doc.id }),
-    say(qn.id, by.audit.email, by.via, `Sent ${file.name}${note ? ` — ${note}` : ''}`),
-    say(qn.id, AGENT.email, 'agent', `Attached ${file.name} to the ${qn.subject_kind === 'bill' ? 'bill' : 'entry'}.`),
-    audit(by.audit, 'question.answer', 'question', qn.id, { kind: qn.kind, via: by.via, document: doc.id, sha256: doc.sha256 })])
+    ...link, ...settle(qn, 'filed', by, `${from ? `The receipt emailed from ${from}` : 'Sent the receipt'} (${file.name})${note ? `: ${note}` : ''}`, { kind: 'document', id: file.id }),
+    say(qn.id, by.audit.email, by.via, from ? `Yes, attach ${file.name}` : `Sent ${file.name}${note ? ` — ${note}` : ''}`),
+    say(qn.id, AGENT.email, 'agent', `Attached ${file.name} to the ${recordName(qn)}.`),
+    audit(by.audit, 'question.answer', 'question', qn.id, { kind: qn.kind, via: by.via, document: file.id, sha256: file.sha256, ...(from ? { emailedFrom: from } : {}) })])
   return question(db, qn.id)
 }
+
+/** Settle a person's question with the words of its answer. */
+async function answerKept(db: D1Database, qn: Question, words: string, by: Answerer, from?: string) {
+  await run(db, [by.authority('record'), ...settle(qn, 'answered', by, from && from !== by.audit.email ? `By email from ${from}: ${words}` : words),
+    say(qn.id, by.audit.email, by.via, from ? 'Yes, keep this answer' : words),
+    audit(by.audit, 'question.answer', qn.subject_kind, qn.subject_id, { question: qn.id, via: by.via, ...(from ? { emailedFrom: from } : {}) })])
+  return question(db, qn.id)
+}
+
+/** Keep an answer on the question until someone signed in says yes. An emailed one names the address it came from. */
+const hold = (qn: Question, said: string, pending: Data, message: string, by: Answerer): Sql[] => [
+  by.authority('record'),
+  q("UPDATE pt_questions SET status = 'confirm', pending = ?, revision = ? WHERE id = ? AND revision = ?", JSON.stringify(pending), uid(), qn.id, qn.revision), changed(),
+  say(qn.id, by.audit.email, by.via, said), say(qn.id, AGENT.email, 'agent', message), audit(AGENT, 'question.read', 'question', qn.id, { via: by.via, read: pending.label }),
+]
 
 /** Apply a definite answer. Returns the question as it now stands. */
 export async function answer(env: Bindings, db: D1Database, id: string, a: Answer, by: Answerer): Promise<Question> {
@@ -163,6 +187,15 @@ export async function answer(env: Bindings, db: D1Database, id: string, a: Answe
   requireThat(OPEN.includes(qn.status), qn.status === 'resolved' ? 'This no longer needs an answer' : 'This question is already answered', 409)
   const note = optionalText(a.note, 'Note', 500)
   // A receipt sent for a cost without one: kept byte for byte and attached to the record.
+  // One sent by email is kept too, and attached once someone signed in says yes.
+  if (a.document && by.via === 'email') {
+    const { name, mediaType } = a.document, from = by.audit.email, said = `${name}${note ? ` — ${note}` : ''}`
+    const doc = await documentInsert({ actor: { email: `mail:${from}` } }, { ...a.document, note: `Emailed from ${from} in answer to Pantry's question` })
+    const effect = `Yes attaches it to the ${recordName(qn)}. If it is not the receipt, choose Not that.`
+    await run(db, [...doc.statements, ...hold(qn, said, { document: { id: doc.id, name, mediaType, sha256: doc.sha256 }, note, read: said, label: `Attach ${name}`, effect, from },
+      `${name} came by email from ${from}. It is kept, and waits for a yes in Pantry before it is attached.`, by)])
+    return question(db, id)
+  }
   if (a.document) return attachQuestionReceipt(db, qn, a.document, note, by, by.authority('record'))
   const c = await chosen(db, qn, a)
   const said = `${c.label}${note ? ` — ${note}` : ''}`
@@ -215,12 +248,16 @@ export async function hear(env: Bindings, db: D1Database, id: string, words: str
   const qn = await question(db, id), said = text(words, 'Your answer', 4000)
   requireThat(OPEN.includes(qn.status), 'This question is already answered', 409)
   if (qn.kind === 'accountant') {
-    await run(db, [by.authority('record'), ...settle(qn, 'answered', by, said), say(qn.id, by.audit.email, by.via, said), audit(by.audit, 'question.answer', qn.subject_kind, qn.subject_id, { question: id, via: by.via })])
-    return { result: 'answered', question: await question(db, id), message: 'Answer kept with the record.' }
+    if (by.via === 'app') return { result: 'answered', question: await answerKept(db, qn, said, by), message: 'Answer kept with the record.' }
+    const from = by.audit.email, message = `An answer came by email from ${from}. It is kept with the question, and waits for a yes in Pantry before it settles it.`
+    await run(db, hold(qn, said, { read: said, label: 'Answer by email', effect: 'Yes keeps it with this record and settles the question. It does not post an entry.', from }, message, by))
+    return { result: 'confirm', question: await question(db, id), message }
   }
   const model = await modelState(db, env)
   const unclear = async (message: string) => {
-    await run(db, [by.authority('record'), q("UPDATE pt_questions SET status = 'open', pending = NULL, revision = ? WHERE id = ? AND revision = ?", uid(), qn.id, qn.revision), changed(),
+    // An emailed reply Pantry cannot read leaves the answer that already waits as it is.
+    const waits = by.via === 'email' && qn.status === 'confirm'
+    await run(db, [by.authority('record'), ...(waits ? [] : [q("UPDATE pt_questions SET status = 'open', pending = NULL, revision = ? WHERE id = ? AND revision = ?", uid(), qn.id, qn.revision), changed()]),
       say(qn.id, by.audit.email, by.via, said), say(qn.id, AGENT.email, 'agent', message)])
     return { result: 'unclear' as const, question: await question(db, id), message }
   }
@@ -236,10 +273,9 @@ export async function hear(env: Bindings, db: D1Database, id: string, words: str
 /** The owner's words, read into one answer that waits for their yes. */
 export async function awaitYes(db: D1Database, qn: Question, said: string, read: Omit<Reading, 'understood'>, by: Answerer): Promise<Heard> {
   const c = await chosen(db, qn, { choice: read.choice, accountId: read.accountId })
-  const pending: Data = { choice: read.choice, accountId: read.accountId, remember: read.remember && !!c.learn, note: read.note, read: said, label: c.label, effect: c.effect }
+  const pending: Data = { choice: read.choice, accountId: read.accountId, remember: read.remember && !!c.learn, note: read.note, read: said, label: c.label, effect: c.effect, ...(by.via === 'email' ? { from: by.audit.email } : {}) }
   let message = `I read that as: ${c.label}. ${c.effect}${pending.remember ? ' And from now on, the same for this payee.' : ''} Nothing changes until you say yes.`
-  await run(db, [by.authority('record'), q("UPDATE pt_questions SET status = 'confirm', pending = ?, revision = ? WHERE id = ? AND revision = ?", JSON.stringify(pending), uid(), qn.id, qn.revision), changed(),
-    say(qn.id, by.audit.email, by.via, said), say(qn.id, AGENT.email, 'agent', message), audit(AGENT, 'question.read', 'question', qn.id, { via: by.via, read: c.label })])
+  await run(db, hold(qn, said, pending, message, by))
   if (filesBooks(c)) {
     pending.effects = await questionEffects(db, qn.id, pending, by)
     pending.date = pending.effects.date; pending.previewToken = pending.effects.token
@@ -250,20 +286,19 @@ export async function awaitYes(db: D1Database, qn: Question, said: string, read:
   return { result: 'confirm', question: await question(db, qn.id), message }
 }
 
-/** The owner's yes (or no) to an answer read from their words. */
+/** A signed-in person's yes (or no) to an answer read from words, or one that came by email. */
 export async function confirm(env: Bindings, db: D1Database, id: string, yes: boolean, by: Answerer): Promise<Question> {
+  questionScope(by)
   const qn = await question(db, id)
   requireThat(qn.status === 'confirm' && qn.pending, 'There is nothing waiting for your yes on this question', 409)
-  if (by.via === 'email') {
-    await run(db, [by.authority('record'), say(qn.id, by.audit.email, 'email', yes ? 'Yes' : 'No'),
-      say(qn.id, AGENT.email, 'agent', 'For your security, this answer still waits for confirmation in Pantry.')])
-    return question(db, id)
-  }
   if (!yes) {
     await run(db, [by.authority('record'), q("UPDATE pt_questions SET status = 'open', pending = NULL, revision = ? WHERE id = ? AND revision = ?", uid(), qn.id, qn.revision), changed(),
-      say(qn.id, by.audit.email, by.via, 'Not that.'), say(qn.id, AGENT.email, 'agent', 'Understood; nothing changed. Choose an answer, or tell Pantry in other words.')])
+      say(qn.id, by.audit.email, by.via, 'Not that.'), say(qn.id, AGENT.email, 'agent', `Understood; nothing changed.${qn.pending.document ? ' The file stays in Documents.' : ''} Choose an answer, or tell Pantry in other words.`)])
     return question(db, id)
   }
   const p = qn.pending
+  if (qn.kind === 'accountant') return answerKept(db, qn, p.read, by, p.from)
+  if (p.document) return receiptAttached(db, qn, p.document, p.note, by, by.authority('record'),
+    [q('UPDATE pt_documents SET linked_kind = ?, linked_id = ? WHERE id = ? AND linked_kind IS NULL', qn.subject_kind, qn.subject_id, p.document.id), changed()], p.from)
   return answer(env, db, id, { choice: p.choice, accountId: p.accountId, remember: p.remember, note: p.note, date: p.date, previewToken: p.previewToken }, by)
 }
