@@ -4,7 +4,7 @@
 // parsed into one import record. See MOVE-IN.md.
 import { date, requireThat, text, moneyText } from '../core'
 import type { Checks } from './plan'
-import { amount, asOf, exportDate, periodEnd, report as readReport, type Row } from './report'
+import { amount, asOf, exportDates, periodEnd, report as readReport, type Row } from './report'
 import { bankRecords, collector, leftBehind, type Account, type Left, type Package, type Parsed, type Source, type TbRow } from './source'
 
 const FILES = ['accounts', 'contacts', 'trialBalance', 'invoices', 'bills', 'bankTransactions'] as const
@@ -88,9 +88,13 @@ function parse(p: Package): Parsed {
   const known = new Set(contactRows.rows.map(r => (r.cells['contactname'] ?? '').trim().toLowerCase()))
   // Someone who asked for no reminders comes in as a customer even with nothing open, or the choice would be lost.
   const used = { customer: new Set((p.stop ?? []).map(n => String(n).trim().toLowerCase())), vendor: new Set<string>() }
+  const documentRows = (file: 'invoices' | 'bills') => report(p.files[file].content, ['contactname', 'invoicenumber', 'invoicedate'], LABELS[file])
+  const reports = { invoices: documentRows('invoices'), bills: documentRows('bills') }
+  // Account Transactions: per account, an opening balance, its lines, and a closing balance that must meet the trial balance.
+  const at = report(p.files.bankTransactions.content, ['date', 'debit', 'credit'], 'Account Transactions')
+  const exportDate = exportDates([...reports.invoices.rows, ...reports.bills.rows, ...at.rows].flatMap(r => [r.cells['invoicedate'], r.cells['duedate'], r.cells['date']].filter(Boolean)))
   const items = (file: 'invoices' | 'bills', kind: 'invoice' | 'bill') => {
-    const what = kind === 'invoice' ? 'invoices' : 'bills'
-    const rep = report(p.files[file].content, ['contactname', 'invoicenumber', 'invoicedate'], LABELS[file])
+    const what = kind === 'invoice' ? 'invoices' : 'bills', rep = reports[file]
     const count: Record<string, number> = { paid: 0, draft: 0, voided: 0, after: 0, credits: 0 }
     for (const d of documents(rep.rows, kind === 'bill')) attempt(kind, file, d.first.row, () => {
       const cell = (k: string) => d.first.cells[k] ?? ''
@@ -138,8 +142,6 @@ function parse(p: Package): Parsed {
 
   bankRecords(c, p.banks, accountNames, 'Xero', cutoverDate)
 
-  // Account Transactions: per account, an opening balance, its lines, and a closing balance that must meet the trial balance.
-  const at = report(p.files.bankTransactions.content, ['date', 'debit', 'credit'], 'Account Transactions')
   const end = periodEnd(at.title)
   const flow = new Map<string, { opening: number; moves: number; closing: number | null; lines: number }>()
   let history = 0

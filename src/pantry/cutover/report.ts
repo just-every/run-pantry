@@ -4,6 +4,7 @@
 // row after it), a total row and sometimes a footer. See MOVE-IN.md.
 import { cents, Fault, requireThat } from '../core'
 import { csvRows } from '../statement-files'
+import { homeCurrency } from '../../money'
 
 export type Row = { row: number; group: string; cells: Record<string, string> }
 export type Report = { title: string[]; header: string[]; rows: Row[] }
@@ -79,11 +80,19 @@ export function periodEnd(title: string[]): string | null {
   return null
 }
 
-/** An export's date cell: MM/DD/YYYY (a US company's exports), YYYY-MM-DD, or "31 Aug 2026". */
-export function exportDate(value: string, label: string) {
-  const v = value.trim()
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v)
-  const day = m ? iso(m[3], Number(m[1]) - 1, m[2]) : /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : written(v)
-  requireThat(day && real(day), `${label}: "${v}" is not a date (MM/DD/YYYY, YYYY-MM-DD or 31 Aug 2026)`)
-  return day
+const slashed = (value: string) => /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim())
+
+/** Reads one organisation's date cells: DD/MM/YYYY or MM/DD/YYYY, YYYY-MM-DD, or "31 Aug 2026".
+ * All its exports are written the same way round. A day above 12 anywhere in them shows which; otherwise the books' country does. */
+export function exportDates(values: string[]) {
+  const over = (part: 1 | 2) => values.find(v => Number(slashed(v)?.[part]) > 12)
+  const day = over(1), month = over(2)
+  requireThat(!day || !month, `"${day}" only reads day first and "${month}" only month first. Export every file with the same date format`)
+  const dayFirst = !!day || !month && !['USD', 'CAD'].includes(homeCurrency())
+  return (value: string, label: string) => {
+    const v = value.trim(), m = slashed(v), [d, n] = dayFirst ? [1, 2] : [2, 1]
+    const read = m ? iso(m[3], Number(m[n]) - 1, m[d]) : /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : written(v)
+    requireThat(read && real(read), `${label}: "${v}" is not a date (${dayFirst ? 'DD/MM/YYYY' : 'MM/DD/YYYY'}, YYYY-MM-DD or 31 Aug 2026)`)
+    return read
+  }
 }
