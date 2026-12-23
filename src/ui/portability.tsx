@@ -33,6 +33,7 @@ export function Portability({ initialYear = new Date().getFullYear()-1, endpoint
       <a href={`${endpoint}?${new URLSearchParams({destination:m.destination,year:String(m.period.year),format:'json'})}`} download>Download manifest and native request plan</a>
     </Card>
     {m.blockers.length>0&&<Card title="Records needing attention"><Table heads={['Source record','Required resolution']} empty="No unsupported records.">{m.blockers.map((b:D,i:number)=><tr key={i}><td>{b.source}</td><td>{b.reason}</td></tr>)}</Table></Card>}
+    {m.notes.length>0&&<Card title="Records to complete by hand"><p>These do not stop the import. Pantry has no answer for them and did not fill one in.</p><Table heads={['Source record','What to look up']} empty="Nothing to complete.">{m.notes.map((n:D,i:number)=><tr key={i}><td>{n.source.split(':')[0]}</td><td>{n.reason}</td></tr>)}</Table></Card>}
     <Card title="Destination mappings"><Table heads={['Source type','Destination selection']} empty="No additional mappings.">{m.mappings.map((mapping:D)=><tr key={mapping.key}><td>{mapping.key.split(':')[0]}</td><td>{mapping.reason}</td></tr>)}</Table></Card></>}
   </div>
 }

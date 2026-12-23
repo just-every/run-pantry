@@ -5,6 +5,7 @@ import { assertSnapshotStillClosed, originalFiles } from './archive'
 import { recordFiles } from './files'
 import { decimal } from './format'
 import { qboPlan } from './qbo'
+import { withoutSplit } from './lines'
 import { readSnapshot } from './read'
 import { block, type ExportOptions } from './types'
 import { requiredReferences, transportSchema } from './transport'
@@ -27,6 +28,8 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
   const keys = new Set(plan.operations.map(op => op.key)), mappingKeys = new Set(plan.mappings.map(m => m.key))
   const operations = plan.operations.map(op => ({ ...op, dependsOn: requiredReferences(op) }))
   for (const op of operations) for (const key of op.dependsOn) if (!keys.has(key) && !mappingKeys.has(key)) block(plan, op.source, `Required source resource ${key} has no supported create operation or explicit destination mapping.`)
+  // Each item is named on its own: nothing in Pantry says what part of it is tax or which account it was for.
+  for (const i of withoutSplit(s)) plan.notes.push({ source: plan.operations.find(op => op.key.endsWith(`:${i.id}`))?.key ?? `${i.kind}:${i.id}`, reason: `${i.kind} ${i.reference} of ${i.contact}, ${decimal(i.amount)}: moved in without its tax and its account, so it goes out as one line without tax. Look both up on the original. When the business reports tax on the cash basis, the tax in what was paid on it since the move is in no figure of this package.` })
   const originals = await originalFiles(c, s, plan, destination)
   const represented = new Set(operations.flatMap(op => op.journalIds)), missing = s.entries.filter(e => !represented.has(e.id))
   const balance = (tb: Data) => ({ asOf: tb.asOf, debitMinor: tb.debit, creditMinor: tb.credit, balanced: tb.balanced, accounts: tb.rows.map((r:Data) => ({ sourceId:r.id,code:r.code,name:r.name,debitMinor:r.debitBalance,creditMinor:r.creditBalance,netMinor:r.net })) })
@@ -42,11 +45,11 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
     counts: { accounts:s.accounts.length,contacts:s.contacts.length,items:s.items.length,postedEntries:s.entries.length,postedLines:s.lines.length,openInvoices:s.receivables.items.length,openBills:s.payables.items.length,documents:s.documents.length },
     ledgerCoverage: { postedEntries:s.entries.length,representedEntries:represented.size,unrepresentedEntries:missing.map(e => e.id),unrepresentedAccountMinor:s.accounts.map(a => ({ sourceId:a.id,code:a.code,netMinor:s.lines.filter(l => l.account_id===a.id && !represented.has(l.entry_id)).reduce((n,l) => n+l.debit_cents-l.credit_cents,0) })).filter(a => a.netMinor!==0) },
     status: plan.blockers.length ? 'blocked' : 'requires-destination-mapping-and-verification',
-    destinationVerified:false, blockers:plan.blockers, mappings:plan.mappings, documents:originals.inventory,
+    destinationVerified:false, blockers:plan.blockers, notes:plan.notes, mappings:plan.mappings, documents:originals.inventory,
     verificationRequired: ['Read back destination trial balance by source account mapping at the export date; compare every debit and credit balance in minor units.', 'Read back each open invoice and bill remaining amount and all unapplied balances; compare the openItems manifest.', 'Read back uploaded original bytes and verify their SHA-256 against the document inventory.', 'Retain actual provider create and read response IDs and validation errors. Export generation is not provider acceptance.'],
     providerDocumentation:sources[destination],
   }
-  const transport = { format:'pantry-destination-transport/1',destination,operations,mappings:plan.mappings,blockers:plan.blockers,attachments:originals.attachments }
+  const transport = { format:'pantry-destination-transport/1',destination,operations,mappings:plan.mappings,blockers:plan.blockers,notes:plan.notes,attachments:originals.attachments }
   const files = [...recordFiles(s,destination,plan),...originals.files,
     { name:'transport/plan.json',data:JSON.stringify(transport,null,2) },
     { name:'transport/schema.json',data:JSON.stringify(transportSchema,null,2) },
@@ -60,6 +63,16 @@ export async function destinationPackage(c: Context, options: ExportOptions) {
       'Read responseId as a dot path (numeric components are array indexes), save under operation.key, and reject any provider ValidationErrors or Fault before proceeding. A successful HTTP status alone is insufficient.',
       'All posted history from books start is represented once by native invoices, bills, credits and payments or remaining journals. Import native requests OR the corresponding CSV resources, never both. journals.csv contains only supported remaining journal operations. source/postedEntries.json and source/postedLines.json preserve every posted entry including unsupported entries.',
       'CSV files use provider column names but require destination field, tax and account mapping and review of provider import limits. System and control accounts must map to existing destination accounts. Xero chart import can archive omitted destination accounts: review the full destination chart before confirming.',
+      ...(s.cutovers.length ? [
+        destination === 'xero'
+          ? `The opening balances of ${s.cutovers[0].cutover_date} go to Xero as conversion balances, and the invoices, bills and credits that were open then as documents from before the conversion date. Xero counts what those documents post and adds only the rest, so neither is entered twice. Send the ConversionBalances request, or type xero/conversion-balances.csv in under Conversion balances in Xero's settings, never both. The request replaces the conversion balances of the company it is sent to.`
+          : `The opening balances of ${s.cutovers[0].cutover_date} go to QuickBooks as one journal, and the invoices, bills and credits that were open then as documents. Both name Opening Balance Equity for the same amounts on opposite sides. Check that this account is zero after the import.`,
+        'If the books go back to the same company they came from, it already has its history up to that day. Skip every request marked "opening": true and map its key to the record that is already there. Otherwise those records are in it twice.',
+        ...(withoutSplit(s).length ? ['Pantry does not know the tax or the account of the moved-in items in review/moved-in-items-without-tax.csv. They go out as one line without tax. Look both up on the originals: Pantry does not work them out from a rate.'] : []),
+      ] : []),
+      `VAT and GST are beside the amount before tax they were charged on, with the tax type of that line, never as a line of their own. A tax type in a CSV is ${destination === 'xero' ? "Xero's own name for the Australian GST codes, and otherwise the name of the code in Pantry" : 'the name of the code in Pantry'}. ${destination === 'xero' ? 'Choose amounts before tax when Xero asks how the amounts of a file are stated.' : ''}`.trim(),
+      `No file or request of this package was ever loaded into a real ${destination === 'xero' ? 'Xero' : 'QuickBooks'} company. Its column names, field names and tax types come from public documentation. Try one small file first.`,
+      'Income and costs of earlier years are in the closing trial balance on their own accounts. The destination shows them in retained earnings.',
       'Open invoice and bill CSVs contain original supported line amounts, not fabricated remaining-balance lines. Replay their actual payment and credit allocation operations to reproduce the remaining amounts in review/open-balances.csv. Do not import these CSVs again after native resource ingestion.',
       'CSV formula-leading text is prefixed with an apostrophe for spreadsheet safety; exact original names, memos and identifiers remain in source JSON. Use native transport for exact text when a CSV field was protected.',
       'Inactive catalog flags and all original quantities and tags remain in source JSON. Restore destination inactive status after historical ingestion if required; no source records are silently deleted.',

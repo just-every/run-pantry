@@ -26,7 +26,7 @@ export async function originalFiles(c: Context, s: Snapshot, plan: Plan, destina
         attachments.push({ ...common, method: 'POST', path: '/v3/company/{realmId}/upload', encoding: 'multipart/form-data', metadataPart: 'file_metadata_01', contentPart: 'file_content_01', metadata: { FileName: safeName(d.name), ContentType: d.media_type, AttachableRef: [{ EntityRef: { type: resource, value: ref(target.key) } }] } })
       } else {
         const endpoint = target.path.split('/')[3]
-        if (!['Invoices','CreditNotes','ManualJournals','BankTransactions','BankTransfers'].includes(endpoint)) { block(plan, `Document:${d.id}`, `Xero does not expose a supported original-file attachment endpoint for ${endpoint}; retain the hashed original archive.`); continue }
+        if (!['Invoices','CreditNotes','ManualJournals','BankTransactions','BankTransfers'].includes(endpoint)) { plan.notes.push({ source: `Document:${d.id}`, reason: `Xero takes no file on ${endpoint === 'Setup' ? 'conversion balances' : 'a payment'}, so ${d.name} stays in originals/ of this package. Keep the package.` }); continue }
         attachments.push({ ...common, method: 'POST', path: `/api.xro/2.0/${endpoint}/{ref:${target.key}}/Attachments/${encodeURIComponent(safeName(d.name))}`, encoding: 'raw bytes' })
       }
     }
