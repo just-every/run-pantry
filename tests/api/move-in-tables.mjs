@@ -91,7 +91,8 @@ export async function moveInTables(t) {
   const [waiting] = (await write('match.record', { statementId: paid.id })).waiting
   assert.match(waiting.why, /names an open invoice/)
   assert.ok(waiting.next.includes(moved), waiting.next)
-  await write('receipt.record', { invoiceId: moved, bankAccountId: arrived.banks[0].id, date: waiting.date, amount: '1440.00', reference: '0000412' })
+  // The bank leaves out the "Ltd" of Harbour Press Ltd, as banks do. It is still their money.
+  await write('receipt.record', { invoiceId: moved, bankAccountId: arrived.banks[0].id, date: waiting.date, amount: '1440.00', reference: 'Bank transfer' })
   const matched = await write('match.record', { statementId: paid.id })
   assert.deepEqual([matched.matched.length, matched.waitingCount], [1, 0])
 
