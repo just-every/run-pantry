@@ -23,6 +23,7 @@ import { everydayRepeats } from './everyday-repeats.mjs'
 import { australianQuarter, invoiceSending, irishQuarter, newZealandQuarter } from './vat-quarter.mjs'
 import { claimedByJournal, filedWithJournal, takingsByJournal } from './journal-tax.mjs'
 import { givenByHand } from './given-by-hand.mjs'
+import { repeatingDrafts } from './repeating-drafts.mjs'
 import { coursePayoutMonth, shopPayoutMonth } from './payout-months.mjs'
 import { bankFileTwice, twoToolsMonth } from './two-tools-month.mjs'
 import { missingCostsMonth, missingCostsOnce } from './missing-costs-month.mjs'
@@ -521,6 +522,7 @@ export const bookkeepingJourneys = [
   ['PAN-08 / CURRENCY-001 a receipt typed in and matched to a line that does not name it is asked about when the billing tool sends the money, and a second payment the bank shows is booked', typedThenSent],
   ['PAN-08 / API-001 Pantry’s own Stripe connection, a billing tool and a payout book a payment, its fee and its refund once', ownConnectionOnce],
   ['INVOICE-004 / PAN-04 an unsent invoice says it gets no reminders, and a recorded hand-over starts them', givenByHand],
+  ['INVOICE-005 / PAN-10 / INVOICE-004 a signed bookkeeper sets up what repeats as drafts, files a late receipt and hears of a reminder first', repeatingDrafts],
   ['PAN-18 / PAN-10 weekly equal payments raise no question, a possible double payment does, and two equal purchases both record once', everydayRepeats],
   ['PAN-04 / PAN-12 a card refund, a void and credits after the period lower the tax once on both bases, and no void, paid or stopped invoice is emailed', taxCorrections],
   ['PAN-04 a signed bookkeeper emails each invoice at most once and learns why one was refused', invoiceSending],

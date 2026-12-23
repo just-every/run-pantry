@@ -236,6 +236,13 @@
       "clauses": ["PAN-06"]
     },
     {
+      "name": "pantry.recurring.record",
+      "scope": "recurring:record",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["INVOICE-005"]
+    },
+    {
       "name": "pantry.payable.reverse",
       "scope": "payables:reverse",
       "readOnly": false,
@@ -310,6 +317,13 @@
       "scope": "journals:post",
       "readOnly": false,
       "classes": ["standard", "commitment"],
+      "clauses": ["PAN-10"]
+    },
+    {
+      "name": "pantry.journal.document",
+      "scope": "journals:document",
+      "readOnly": false,
+      "classes": ["standard"],
       "clauses": ["PAN-10"]
     },
     {
@@ -1129,6 +1143,35 @@
           "facts": {"measure": 100, "currency": "USD", "counterparty": "internal"}
         }
       ]
+    },
+    {
+      "id": "journal-document",
+      "tool": "pantry.journal.document",
+      "args": {
+        "journalId": {"$from": "journal-record", "pointer": "/id"},
+        "fileName": "receipt.txt",
+        "mediaType": "text/plain",
+        "base64": {"$fixture": "books", "pointer": "/receiptFile"}
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "recurring-record",
+      "tool": "pantry.recurring.record",
+      "args": {
+        "supplier": {"$from": "contact-record", "pointer": "/id"},
+        "name": "Hosting",
+        "firstDate": "2099-01-31",
+        "unit": "month",
+        "lines": [
+          {
+            "description": {"$fixture": "books", "pointer": "/billReference"},
+            "accountId": {"$fixture": "books", "pointer": "/expense"},
+            "amount": "8"
+          }
+        ]
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {
       "id": "journal-reverse",

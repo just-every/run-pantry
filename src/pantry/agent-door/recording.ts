@@ -16,7 +16,7 @@ import { pairedLike } from '../transfers'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { foreignMoney, foreignWords } from './currency'
 import { foreignPayment, recordSettlement, settledReceipt } from './settlement'
-import { evidence, source, sourced, sourceStatements } from './source-document'
+import { attachDocument, attached, evidence, file, source, sourced, sourceStatements } from './source-document'
 import { amount, day, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 /** A receipt or refund is right to record even when Pantry booked its card payment already. Say so in the answer, so one of them gives way. */
@@ -148,6 +148,20 @@ export function recordingTools(dispatch: Dispatch) {
         return { id, ...(b.source ? { evidence: await evidence(db, 'journal', id, true) } : {}), ...(counted.length ? { taxCountedAlready: { records: counted,
           next: 'Recorded. The books already count tax with the same code and amounts here. If it is the same tax, reverse this journal with pantry.journal.reverse. If it is another sale or purchase, nothing is left to do.' } } : {}) }
       } },
+    }),
+    writeTool(dispatch, {
+      name: 'journal.document', scope: 'journals:document', clause: 'PAN-10', title: 'Attach a receipt to a booked cost',
+      description: 'Keep the receipt or other source file with an entry the books already hold, such as a card or bank cost booked from its statement line. Take journalId from the answer that booked the cost or from pantry.close.inspect. The entry itself does not change, and its month must be open. For a supplier bill use pantry.bill.document. evidence is duplicate when the file looks like one already kept and a person must decide.',
+      input: schema({ journalId: id, ...file }), evidence: ['journal'],
+      command: attachDocument, receipt: attached,
+      async inspect(db, b) {
+        const booked = await entry(db, b.journalId)
+        requireThat(booked.status === 'posted' && !booked.reversed_by_id && !booked.reverses_id, 'Posted entry without a reversal required', 409)
+        if (booked.source_kind === 'bill') throw new ToolRefusal('bill_document', 'This entry comes from a supplier bill.', { next: 'Attach the file to the bill with pantry.bill.document. The entry and its payments then have it too.' })
+        await assertOpen(db, booked.entry_date)
+        return { count: 1, source: booked.revision, description: 'Attach ' + b.fileName + ' to entry ' + booked.number + ' on ' + booked.entry_date + ' · ' + booked.memo,
+          body: { name: b.fileName, mediaType: b.mediaType, base64: b.base64, linkedKind: 'journal', linkedId: booked.id, day: booked.entry_date } }
+      },
     }),
     writeTool(dispatch, {
       name: 'journal.reverse', scope: 'journals:reverse', clause: 'PAN-11', title: 'Reverse a manual posting',

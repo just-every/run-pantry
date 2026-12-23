@@ -98,5 +98,5 @@ export default async function prepare({ request, cookie, origin }) {
   return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], deposits: acct['2300'], customer: customer.id,
     newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
     order: 'ORDER-' + index, orderPayment: 'pi_fixture' + index, payout: 'po_' + index, payoutSale: 'po_' + index + '_sale', payoutOther: 'po_' + index + '_rent',
-    billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), sale: sale.id, credit: credit.id, cardCredit: cardCredit.id, cardSale, mistake: mistake.id, spare, period, routinePeriod, packetId: packet.id } } }
+    billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), receiptFile: Buffer.from('Synthetic parking receipt ' + index + ', 1.00').toString('base64'), sale: sale.id, credit: credit.id, cardCredit: cardCredit.id, cardSale, mistake: mistake.id, spare, period, routinePeriod, packetId: packet.id } } }
 }

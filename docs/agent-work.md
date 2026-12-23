@@ -250,7 +250,7 @@ A signed bookkeeper can take a month from its supplier bills to the lock. Grant 
 
 A document can be up to 3 MB in a signed call, or about 1.3 MB when a person must approve the call. Add a larger one in Pantry.
 
-Grant more only if you want the agent to do more of this work. `contacts:record` lets it add a new supplier. `bills:record` also lets it attach a document to a posted bill with `pantry.bill.document`, and `bills:waive-document` lets it record why there is none. `payables:reverse` lets it reverse a bill or bill payment that a signed agent recorded. A reversed bill keeps its reference, so the corrected one needs a suffix such as `-2`. Without these grants, that work stays with you. Recording why a card receipt is missing always stays with a person.
+Grant more only if you want the agent to do more of this work. `contacts:record` lets it add a new supplier. `bills:record` also lets it attach a document to a posted bill with `pantry.bill.document`, and `bills:waive-document` lets it record why there is none. `journals:document` lets it attach a receipt to a bank or card cost that is already booked, with `pantry.journal.document`. `recurring:record` lets it set up invoices and bills that repeat, as drafts only. `payables:reverse` lets it reverse a bill or bill payment that a signed agent recorded. A reversed bill keeps its reference, so the corrected one needs a suffix such as `-2`. Without these grants, that work stays with you. Recording why a card receipt is missing always stays with a person.
 
 Pantry checks a write against the books before it asks for approval, so work it can already see the books would refuse does not reach you. A repeated journal is refused only when it would post.
 
@@ -313,6 +313,11 @@ A signed bookkeeper can turn each card payout into the sales, refunds, disputes 
 A receipt already matched to a bank line is not used. Undo that match first, because the bank shows the payout and not the single payment.
 
 Sending the same payout or page again records nothing twice. A sale in a locked month is booked on the first open day, at the latest on the day the payout arrived.
+
+Card money on its way at a month end needs no entry by hand. Record the payouts of the first days of the new month before you lock the old one: each line lands on its own day, and the clearing account shows what was on its way. If the month must be locked first, an invoiced sale stays with what customers owe until its payout is recorded. Card sales without an invoice then need two entries:
+
+1. On the last day of the month, debit the processor's clearing account with what the customers paid, and credit the income account, with any VAT or GST on its own line.
+2. On the first day of the next month, reverse that entry. The payout then books the sales once.
 
 | What happened | What Pantry does |
 | --- | --- |

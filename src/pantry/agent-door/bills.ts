@@ -3,9 +3,8 @@
 import { authority, who } from '../access'
 import { activeSupplier } from '../active-supplier'
 import type { Command } from '../context'
-import { AGENT_DOCUMENT_BYTES, documentStatements } from '../contacts'
 import { cents, date, requireThat, type Data } from '../core'
-import { assertOpen, audit, changed, one, periodOpen, q, run } from '../db'
+import { assertOpen, audit, changed, one, q, run } from '../db'
 import { journalCommands } from '../journal'
 import { bill, billStatements, parseBill, payableCommands } from '../payables'
 import { requiresOwner } from '../receipts/draft-approval'
@@ -14,7 +13,7 @@ import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { bookCurrency, convertDocument, decimal, documentCurrency, foreignCurrency, foreignResult, noteFor, withNote } from '../currency/foreign'
 import { currencyCode, foreignMoney, foreignWords, rateInput } from './currency'
 import { foreignPayment, recordSettlement, settledReceipt } from './settlement'
-import { evidence, file, source, sourced, sourceStatements } from './source-document'
+import { attachDocument, attached, evidence, file, source, sourced, sourceStatements } from './source-document'
 import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 const recordBill: Command = { need: 'record', async run(c, { source: sent, ownerRequired, supplierName, total, foreign, ...b }) {
@@ -34,11 +33,6 @@ async function inBooks(db: D1Database, { currency, rate, bankAmount, ...b }: Dat
   const lines = b.lines.map((l: Data, i: number) => ({ ...l, amount: decimal(c.nets[i]), ...(costs[i].taxRole === 'net' ? { tax: decimal(c.taxes[i]) } : { tax: undefined }) }))
   return { body: { ...b, lines, memo: withNote(b.memo, noteFor(c.of)) }, foreign: c.of }
 }
-const attachDocument: Command = { need: 'record', async run(c, b) {
-  const prepared = await documentStatements(c, b, AGENT_DOCUMENT_BYTES)
-  await run(c.db, [...prepared.statements, periodOpen(b.day)])
-  return (await one(c.db, 'SELECT id,linked_id FROM pt_documents WHERE id=?', prepared.id))!
-} }
 
 async function postedBill(db: D1Database, billId: string) {
   const current = await bill(db, billId)
@@ -81,7 +75,7 @@ export function billTools(dispatch: Dispatch) {
       name: 'bill.document', scope: 'bills:record', clause: 'PAN-05', title: 'Attach the source document to a bill',
       description: 'Keep the exact file a supplier sent as evidence for a posted bill. evidence is duplicate when the file looks like one already kept and a person must decide.',
       input: schema({ billId: id, ...file }),
-      command: attachDocument, receipt: row => ({ id: row.id, evidence: row.linked_id === null ? 'duplicate' : 'attached' }),
+      command: attachDocument, receipt: attached,
       async inspect(db, b) {
         const current = await postedBill(db, b.billId)
         return { count: 1, source: current.revision, description: 'Attach ' + b.fileName + ' to bill ' + current.reference + ' from ' + current.vendor_name,

@@ -8,7 +8,7 @@ const clears: Record<string, [who: string, how: string]> = {
   bank: ['bookkeeper', 'Import the missing statement, or match each listed line and complete the reconciliation. Ask the owner about a line nothing explains, then record and match their answer. Never guess an account.'],
   drafts: ['person with the posting grant', 'Post or discard each draft in Books or Sales & bills. The owner approves a bill that company rules send to them.'],
   evidence: ['bookkeeper', 'Attach the document with pantry.bill.document, or record why there is none with pantry.bill.no_document. A person can do both in Sales & bills.'],
-  'card-receipts': ['person', 'Attach the receipt in Close. Someone with the posting grant can record why there is none.'],
+  'card-receipts': ['bookkeeper', 'Attach each receipt with pantry.journal.document. A person can do it in Close, where someone with the posting grant can also record why there is none.'],
   subledgers: ['accountant', 'Compare both aging reports with their control accounts and correct the difference.'],
   unapplied: ['bookkeeper', 'Apply each payment to its invoice or bill with pantry.credit.apply: creditId is the payment’s ID. Ask the owner when it is not clear which one was paid. A person can do it in Sales & bills under Payments.'],
   feeds: ['owner', 'Reconnect or sync the bank feed under Connections.'],

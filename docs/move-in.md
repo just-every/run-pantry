@@ -16,7 +16,7 @@ Pantry does not read the export files of other products. It takes their records 
 
 An invoice your customer already has from the old product keeps its payment link there. Money paid through it still arrives through the old product, less its fee. Record the full amount as the payment and the difference as a fee. Stop recurring invoices and reminders in the old product on the last day.
 
-Pantry's own invoices start at INV-0001. To go on from the old numbers, the owner sets the first unused number under **Sales & bills → Invoice templates → Next invoice sequence number** before the first invoice. The owner also sets up each recurring invoice under **Sales & bills → Recurring**, and the reminder days under **Settings → Invoices and reminders**. An agent has no tool for these three.
+Pantry's own invoices start at INV-0001. To go on from the old numbers, the owner sets the first unused number under **Sales & bills → Invoice templates → Next invoice sequence number** before the first invoice. The owner also sets the reminder days under **Settings → Invoices and reminders**. An agent has no tool for these two. It can set up each recurring invoice and bill as drafts with `pantry.recurring.record`. An invoice that should go out by itself is set up by a person under **Sales & bills → Recurring**.
 
 ## Books nobody ever compared with the bank
 
@@ -133,7 +133,7 @@ Pantry brings in the invoices and bills that were awaiting payment on the cutove
 
 Whichever product you leave, its exports do not carry these. The preview lists them too.
 
-- **Recurring items, reminders and automatic payments.** Turn them off in the old product before the switch, or a customer may be billed or chased twice. Set the recurring ones up again in Pantry before their next date.
+- **Recurring items, reminders and automatic payments.** Turn them off in the old product before the switch, or a customer may be billed or chased twice. Set the recurring ones up again in Pantry before their next date. A signed agent can do it as drafts.
 - **Who wants no reminders.** Ask before you import. Type those customers' names, one per line, and Pantry keeps automatic reminders and payment receipts off for them.
 - **Sales tax before the switch.** It arrives as one balance. File that period from the old product's sales tax report, then record the payment against the sales tax account. Pantry's own report starts the day after, and never includes tax inside the open invoices and credits that came in. If you count GST, VAT or sales tax when it is paid, neither report has the tax on an old invoice paid after the switch. From Xero, the preview lists the tax inside each open item, and [VAT and GST for a period](/docs/reports#vat-and-gst-for-a-period) names each payment it belongs to. Add those amounts to your return yourself.
 - **What an open invoice or bill was for.** Only its open balance arrives. If you pay tax on the cash basis, the cash profit and loss leaves out money later received and paid on these and says how much it is. Keep the old product's invoice and bill details for your accountant.

@@ -50,6 +50,7 @@ company may block sensitive and still allow masked investigation.
 | `pantry.bill.document` | `bills:record` | Write | standard | PAN-05 |
 | `pantry.bill.no_document` | `bills:waive-document` | Write | standard | PAN-05 |
 | `pantry.bill.payment.record` | `bill-payments:record` | Write | standard + commitment | PAN-06 |
+| `pantry.recurring.record` | `recurring:record` | Write | standard | INVOICE-005 |
 | `pantry.payable.reverse` | `payables:reverse` | Write | standard + commitment | PAN-11 |
 | `pantry.receipt.record` | `receipts:record` | Write | standard + commitment | PAN-06 |
 | `pantry.card_sales.inspect` | `card-sales:read` | Read only | standard | PAN-19 |
@@ -61,6 +62,7 @@ company may block sensitive and still allow masked investigation.
 | `pantry.payout.record` | `payouts:record` | Write | standard + commitment | PAN-08 |
 | `pantry.payout.resolve` | `payouts:record` | Write | standard + commitment | PAN-08 |
 | `pantry.journal.record` | `journals:post` | Write | standard + commitment | PAN-10 |
+| `pantry.journal.document` | `journals:document` | Write | standard | PAN-10 |
 | `pantry.journal.reverse` | `journals:reverse` | Write | standard + commitment | PAN-11 |
 | `pantry.statement.import` | `statements:import` | Write | standard + sensitive | PAN-07 |
 | `pantry.statement.correct` | `statements:correct` | Write | standard + commitment | PAN-07 |
@@ -119,7 +121,11 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    `pantry.bill.payment.record`. `awaiting-owner` means the company's bill
    rules reserve that bill for the owner. Correct a signed mistake with
    `pantry.payable.reverse`, then record the right bill with a suffix such
-   as `-2` on its reference.
+   as `-2` on its reference. Attach a receipt to a bank or card cost that is
+   already booked with `pantry.journal.document`.
+5. Set up an invoice or bill that repeats with `pantry.recurring.record`. On
+   each date Pantry prepares a draft. A person approves or posts it, so nothing
+   goes out or into the books by itself.
 
 ## Keep a company outside the United States
 
@@ -158,8 +164,7 @@ changes it later. `pantry.books.inspect` returns it with the company's
 ## Explain a card payout
 
 A payout is one bank line made of sales, refunds, disputes and fees. Pantry
-books each of them. Never write a journal for one, except for charges from
-before the books start: see step 6.
+books each of them. Never write a journal for one, except as steps 6 and 7 say.
 
 1. Get the sales in first. For a shop, pass each page its tool returns to
    `pantry.sales.record` unchanged, such as the answer of
@@ -194,6 +199,17 @@ before the books start: see step 6.
    settle each of them to that account with `pantry.payout.resolve` and
    `accountId`. Then take their fees back with one entry: debit that
    account, credit the fee account.
+7. Card money on its way at a month end needs no entry by hand when you record
+   the payouts that arrive in the first days of the next month before you lock
+   this one. Each line lands on its own day, and the processor's clearing
+   account shows what was still on its way. If you must lock first, a sale
+   invoiced here stays with what customers owe until the payout is recorded.
+   For card sales without an invoice post two entries. On the last day call
+   `pantry.journal.record`: debit the clearing account the first payout
+   opened, such as Stripe payouts, with what the customers paid, and credit the
+   income account, with any VAT or GST on its own line. Then call
+   `pantry.journal.reverse` for it, dated the first day of the next month. The
+   payout then books the sales once.
 
 Refused by name, with nothing recorded: `other_currency`,
 `payout_does_not_add_up`, `test_payout`, `payout_not_paid` and
@@ -276,6 +292,11 @@ That sends nothing itself. Reminders then follow the company's schedule as for
 an emailed invoice, so one already overdue can get its latest reminder the same
 day. Record only a day you have evidence for. A bill Nectar or Glove made is
 sent and chased there, so Pantry sends no reminder for it.
+
+A customer who has paid is still reminded while the money is not in the books.
+When a reminder goes out within a week, `pantry.receivables.aging` says so,
+with its first day and the last day the bank's statements cover. Before that
+day load the bank's file and match it, or record the receipt.
 
 ## Put an invoice right
 
@@ -377,6 +398,8 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    `pantry.receivables.aging` or `pantry.payables.aging`. Applying moves no
    money and cannot be taken back, so check the item and amount first. For a
    customer credit and invoice in the same other currency give `foreignAmount`.
+8. Set up each repeating invoice and bill from the list in step 1 with
+   `pantry.recurring.record`, from its first date after today.
 
 An owner who asks what would have happened had they already switched gets
 `pantry.move_in.compare`. It needs a staged move, not a sign-off, and the
