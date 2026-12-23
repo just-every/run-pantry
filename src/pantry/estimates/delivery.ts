@@ -35,7 +35,7 @@ export async function sendEstimate(c:Context,b:Data) {
     ...(p.validity?[guard("strftime('%Y-%m-%dT%H:%M:%fZ','now') < ?",p.validity.expiresAt)]:[]),
     guard("EXISTS(SELECT 1 FROM pt_estimates WHERE id=? AND revision=? AND status IN ('draft','sent') AND erased_at IS NULL)",row.id,row.revision),
     ...(retained?[]:[q('INSERT INTO pt_estimate_documents(estimate_id,revision,document,pdf_base64,sha256,retained_at)VALUES(?,?,?,?,?,?)',row.id,row.revision,JSON.stringify(document),bytesBase64(pdf),hash,at)]),
-    q("UPDATE pt_estimates SET status='sent',link_token=?,sent_at=COALESCE(sent_at,?) WHERE id=? AND revision=?",token,at,row.id,row.revision),changed(),
+    q("UPDATE pt_estimates SET status='sent',link_token=?,sent_at=COALESCE(sent_at,?) WHERE id=? AND revision=? AND link_token IS ?",token,at,row.id,row.revision,row.link_token),changed(),
     ...deliveries.map(d=>q("INSERT INTO pt_estimate_deliveries(id,estimate_id,revision,recipient,status,at,attachment_sha256)VALUES(?,?,?,?,'sending',?,?)",d.id,row.id,row.revision,d.recipient,at,hash)),
     audit(who(c.actor),'estimate.sent','estimate',row.id,{revision:row.revision,sha256:hash,recipients:recipients.length})])
   const link=`${runtimeBindings(c.env).AUTH_ORIGIN}/e/${token}`,settings=await sendingSettings(c.db)

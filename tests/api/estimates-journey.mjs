@@ -117,6 +117,16 @@ export async function estimateInheritedJourney(h,x){
  assert.equal(untouched.status,'sent');assert.equal(untouched.acceptance,null);assert.equal(untouched.accepted_pdf_sha256,null)
  assert.equal(untouched.deliveries.filter(d=>d.kind==='acceptance').length,0)
  assert.equal((await h.send(`/api/pantry/estimates/${revised.id}/accepted.pdf`,undefined,{cookie:h.owner})).status,404)
+ // A withdrawn link is replaced once: every mail that leaves carries the link that opens.
+ await h.command('estimate.link-revoke',{id:revised.id,revision:revised.revision})
+ // The trigger is somebody else sending between this request's read and its write.
+ await h.db.prepare(`CREATE TRIGGER sent_first AFTER INSERT ON pt_guard BEGIN UPDATE pt_estimates SET link_token='${'s'.repeat(32)}' WHERE id='${revised.id}' AND link_token IS NULL; END`).run()
+ const mails=h.mail.length
+ await h.command('estimate.send',{id:revised.id,revision:revised.revision},bookkeeper,409)
+ assert.equal(h.mail.length,mails)
+ await h.db.prepare('DROP TRIGGER sent_first').run()
+ revised=await h.command('estimate.send',{id:revised.id,revision:revised.revision})
+ assert.equal((await h.send(h.mail.at(-1).text.match(/\/e\/[A-Za-z0-9_-]+/)[0])).status,200)
  const oldPath=revised.public_path,oldRevision=revised.revision
  await h.command('estimate.link-revoke',{id:revised.id,revision:revised.revision},bookkeeper,403)
  revised=await h.command('estimate.save-draft',{...revised.input,id:revised.id,revision:revised.revision,memo:'Revised scope'})
