@@ -135,7 +135,7 @@ function parse(p: SpreadsheetPackage): Parsed {
   for (const rec of c.out) {
     // A new source revision can supersede a prior import while the target id stays
     // stable; expected native revisions fence preview → commit and undo.
-    const target = TARGET[rec.kind], targetId = rec.payload._target ?? (rec.kind === 'bank' ? ids.bank(rec.payload.account) : ''), revision = targetId ? snapshots[`${target ?? rec.kind}:${targetId}`] ?? '' : ''
+    const target = TARGET[rec.kind], targetId = rec.payload._target ?? (rec.kind === 'bank' && rec.payload.account ? ids.bank(rec.payload.account) : ''), revision = targetId ? snapshots[`${target ?? rec.kind}:${targetId}`] ?? '' : ''
     rec.sourceId += ':' + sha256(canonicalJson({ payload: rec.payload, revision, keysRevision: rec.payload._target ? snapshots[`spreadsheet-key:${rec.payload._target}`] ?? '' : '', cutoverRevision: rec.kind === 'cutover' ? snapshots[`cutover:${ids.cutover(cutoverDate)}`] ?? '' : '' })).slice(0, 20)
   }
   return { list: c.out, cutoverDate, accountNames, tbRows, nativeIds, snapshots, nativeValues,
