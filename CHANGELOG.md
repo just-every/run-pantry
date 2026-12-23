@@ -1,5 +1,96 @@
 # Changelog
 
+## 0.3.33 — 2026-12-23
+
+Update today. This version holds only mends, and you have nothing new to learn. It closes faults of these kinds: a customer charged twice, or for an older invoice they never agreed to pay automatically; mail or a check that could reach the wrong party; a person, a connection or an agent that could pass a limit you set or read numbers its role hides; an answer by email that settled something before anybody in the company confirmed it; and a payroll, a refund or an expense booked twice.
+
+There is no migration. There is nothing new to grant: there are no new tools, and every key, role and grant keeps working as it is. Ask each client to list tools again, because titles, descriptions and answers changed.
+
+### Look once, after the update
+
+The update changes nothing that is already in the books. Look at these records from before it. If you do not use what a line names, skip it.
+
+- **Automatic payments.** Open each customer who has one, under **Saved payment and autopay**. If an attempt says `uncertain`, look for the charge in Stripe. Pantry finds those of the last seven days by itself. If the customer was charged and also paid another way, refund one of the two. Then look at charges for invoices that were due before the customer agreed. Ask the customer whether they wanted those, and refund them if not.
+- **Customers that a connection added or linked.** Compare the email address of each with the one you know, before the next invoice or reminder goes out. If a contact stands for two parties, put the right address back and add the other party as a contact of its own. Contacts that were already joined stay joined.
+- **Answers and receipts that came by email.** Read those that settled a question, and check the ones you do not recognise with the person named.
+- **Receipts and payments in another currency** that a person or an agent with a limit recorded. Compare the sum in that currency with the sum in your books.
+- **Checks to a vendor whose name was changed.** Compare the payee with the bill.
+- **Payrolls from Gusto that somebody also posted by hand.** Look for the same payroll twice, and reverse one.
+- **Refunds made in Stripe that somebody also recorded by hand.** Look for the same refund twice, and reverse one.
+- **Expenses from CSV statements that overlap.** Look for the same day and sum twice in different words. Pantry asks about new ones but does not find those already booked. Undo the match of the extra one.
+
+### What you will notice
+
+- An answer or a receipt sent by email waits in Pantry until somebody who may answer chooses **Yes, do it**. Out-of-office notes answer nothing.
+- An agent asks you once before it mails a customer at an address it entered itself. You can answer for that mail or for all such addresses from then on. It also asks about the first bill, sale or deposit in a new currency when your policy sets a limit, and about a bank line that may not be a new cost. Recording that a customer already has an invoice counts as mail when it starts reminders. Where your policy forbids mail outside the company, the agent stops the reminders first.
+- Somebody with a limit is sent to the owner more often: for a customer refund, a transfer they name, or a line their bank rule would file above it. A bank rule now files feed lines for the person who last saved it.
+- A check waits for a second person when the vendor's name or address was changed after the bill was approved, by somebody who may not approve payments or by the person who asks for the check. If the vendor's phone number was replaced, the second person sees both numbers and confirms the new one with the same button. This needs a **First-payment threshold** under **Bank → Checks**.
+- A role that hides bank or tax numbers asks the owner for the positive-pay file and the contractor files.
+- A line of a later CSV with the day and sum of an earlier one, but other words, asks one question under **Bank and card feeds**. So does a payroll or a refund that may already be in the books, on its own settings page.
+- Automatic payment starts with invoices due on or after the day the customer agrees. Older ones stay theirs to pay, and get your usual reminders. A disputed invoice is not charged until you resume it.
+- A customer can press Pay 20 times in ten minutes for one invoice, then has to wait.
+- The mail that confirms an accepted estimate no longer repeats the name that was typed. The PDF names who signed.
+
+ALSO RIGHT NOW:
+
+1. A refund that Stripe refuses is marked failed, and the customer's balance is free again.
+2. The daily comparison with Stripe goes on when one event needs a person, and names that event.
+3. A posted payroll that changes at Gusto, or is no longer listed there, is shown to you with both figures.
+4. A bad debt that comes in parts counts together against your write-off limit.
+5. A bill with an owner-only class on any of its lines waits for the owner.
+6. An early-payment discount is kept when two parts of a payment arrive at the same moment.
+7. Words from outside stay words in every CSV file. Amounts stay numbers.
+8. A long or oddly built email is read as quickly as any other.
+9. A receipt for a locked month is kept once, for review. A date that does not exist is refused by name. An estimate that is sent again carries a link that opens. A bank-feed message with an unreadable signature is refused.
+10. Requests to the owner name whose invoice a card payout settles, what an import will book and who loaded it. They promise only what is saved.
+
+These mends come from a check of parts of Pantry, not of all of it. Each was tried with invented companies, never with a real one, a real bank, a real Stripe or Gusto account or a real mail.
+
+### Known faults
+
+None of these is new in this version. They were not listed before:
+
+- **A vendor credit is not held to anybody's limit.** Read new vendor credits before you use them on a bill.
+- **The same payment recorded twice is booked twice.** Compare payments with the bank before you lock a month, and reverse the extra one.
+- **A rule that lets agents write outside the company to known parties only** also counts for new ones. Add a rule that asks you when `counterparty` is `new`. A call about money always counts its party as known.
+- **Whether a bank line is a new cost is asked for costs only.** Compare the journals and the income your agents record with the bank before you lock.
+- **The first-payment hold looks at one check at a time, and at checks only.** Before you release a run, add up what each new vendor gets. Take a vendor's number from a source of your own, not from the invoice you are checking.
+- **A bill is accepted in the new name of a vendor renamed after approval.** Its check is then held, or shows the change. A mailing address filled in later is shown and not held. Read what stands beside the payee.
+- **The page of a proposal** does not show the party, the sum or the memo, and calls every passage a quote from the document. Open the document before you decide.
+- **A repeated bank line that waits for your answer** can still be matched, by hand, by an agent, or by a payout or a payroll. Answer it first. A bookkeeper who may see only some bank accounts cannot answer. OFX lines whose bank ID changed are not asked about.
+- **A payroll posted by hand before Pantry first read Gusto** is not asked about, and one about a year old can be missed. Compare the first payrolls with the books.
+- **Two receipts for one invoice in one bank match** miss the early-payment discount. Credit it by hand.
+- **A customer's invoice link also opens their automatic payment.** The page shows its schedule and billing address, also after it is turned off, and can turn it off without telling you. A setup page left open can be finished later. Send the link to the customer only, and look at **Saved payment and autopay** when a charge does not come.
+- **A card page opened before you withdraw a link can still take a payment.** Refund it if you do not want it.
+- **An unclear answer from Stripe ends that run of automatic payments or page checks.** The rest waits for a later run. Pantry does not compare the currency of a Stripe payment with the invoice, so do that in Stripe. After you change the Stripe account, Pay may fail for up to a day.
+- **The request for a currency revaluation** shows only how many balances move and their total. Read the report before you say yes. `pantry.move_in.undo` counts as a standard call: name it in your policy if you want to be asked.
+- **Words and files from outside.** Characters that change the reading direction stay in what you read, and a file named PDF is not checked to be one. Go by the sums and records, and open files from strangers with care.
+- **Contractor review mail** can be scheduled to a colleague whose role hides tax numbers. Check who gets it.
+- **The agent guide says that imports are for evidence only.** A rule, a transfer or a standing permission of yours can still book their lines. To see them first, have your policy ask about `sensitive`.
+
+Not settled is whether a Terminal payment can be charged twice. Compare Terminal payments with Stripe each month.
+
+The money faults [listed under 0.3.32](#known-money-faults) and [under 0.3.30](#known-money-faults-2) are still there, with what to do about each, except the two that 0.3.32 names as mended.
+
+### Before you update or undo
+
+Update from signed v0.3.32. First answer every request that waits on the **Agents** page. One that still waits can be answered afterwards, except a mail to an address that an agent entered: that answers `approval_evidence_changed`, and the agent asks again with a new key. Back up the database, documents, identity, configuration, keys and erasure journal together. For a deployed copy see [the backup guide](docs/backup.md#before-an-update-of-a-hosted-pantry). Keep rer 0.2.278. There is no migration to apply. The update by itself changes no balance.
+
+To undo, first finish on this version what the older one handles differently:
+
+- Answer each payroll and each refund that waits. The older version does not ask: it posts such a payroll again.
+- Turn automatic payment off for each customer who has an open invoice from before they agreed, with **Disable scheduled charges**. The older version charges those too. The customer has to agree again later.
+- Answer each question where an emailed answer or receipt waits. The older version cannot take the yes for all of them.
+- Decide every held call.
+
+Then pause jobs, drain requests, freeze writers and back up again. Run the signed previous release, v0.3.32, on the same stores. While it runs, every fault this version closes is open again, so go back to this version as soon as you can. In particular:
+
+- An answer by email settles a question at once.
+- Mail to an address that an agent entered goes out on the lasting yes for other customers. A lasting yes for such addresses is kept but not shown, and counts again on the next update.
+- A repeated bank line that waits looks like any other open line, and no rule files it. The question comes back with this version.
+
+This was tried there and back on local stores with v0.3.32 built from its source, not on a hosted one or the signed package. They held journals, a receipt and mails that waited on each side, a lasting yes of each kind, emailed answers, repeated bank lines, a payroll that was also posted by hand, an automatic payment whose answer was lost, and older invoices of a customer with automatic payment. The trial balance was the same after each step, each approved call ran once, nobody was charged or mailed twice, and the lost charge was found once. v0.3.32 posted the payroll that was left waiting and charged the older invoices, as said above. A waiting refund was not tried there. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
+
 ## 0.3.32 — 2026-12-23
 
 A company that moved in with open invoices and bills, and pays VAT, GST or sales tax when money moves, can now get the right figure from Pantry without adding anything by hand. An agent new to Pantry finds one order for a month's work, also where Nectar bills the customers. There are two new tools and one migration that adds a table. There are no new grants. A key that already holds `move-in:read` or `move-in:record` can use the new tools with it, and no key gains anything else. Ask each client to list tools again: there are two new tools, and titles, descriptions and answers changed.
