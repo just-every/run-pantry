@@ -232,8 +232,9 @@ export async function runDueRecurring(env: Bindings, db: D1Database, today: stri
   for (const r of await all(db, "SELECT recurring_id, occurrence FROM pt_recurring_runs WHERE status = 'issued'")) await sendRun(env, db, r.recurring_id, r.occurrence)
 }
 
-export async function recurringView(db: D1Database) {
-  const templates = await all(db, 'SELECT r.*, c.name AS customer_name FROM pt_recurring r JOIN pt_contacts c ON c.id = r.customer_id ORDER BY r.number DESC LIMIT 200')
+/** The newest `limit` templates; -1 for every one. */
+export async function recurringView(db: D1Database, limit = 200) {
+  const templates = await all(db, 'SELECT r.*, c.name AS customer_name FROM pt_recurring r JOIN pt_contacts c ON c.id = r.customer_id ORDER BY r.number DESC LIMIT ?', limit)
   // A run is recorded as a draft and stays so. What a person did with that draft since is the invoice's own state.
   const runs = await all(db, `SELECT r.recurring_id, r.occurrence, r.invoice_id, r.detail, r.at, i.number AS invoice_number,
       CASE WHEN r.status <> 'drafted' OR i.journal_id IS NULL THEN r.status WHEN i.void_date IS NOT NULL THEN 'void' WHEN i.sent_at IS NULL THEN 'issued' ELSE 'sent' END AS status

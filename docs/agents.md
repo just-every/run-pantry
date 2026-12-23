@@ -34,6 +34,7 @@ company may block sensitive and still allow masked investigation.
 | `pantry.invoice.issue` | `invoices:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.invoice.send` | `invoices:send` | Write | standard + external | PAN-04 |
 | `pantry.invoice.delivered` | `invoices:delivered` | Write | standard | INVOICE-004 |
+| `pantry.deliveries.inspect` | `deliveries:read` | Read only | standard | INVOICE-004 |
 | `pantry.tax.code.record` | `tax-codes:record` | Write | standard | PAN-04 |
 | `pantry.tax.inspect` | `tax:read` | Read only | standard | PAN-12 |
 | `pantry.currency.inspect` | `currency:read` | Read only | standard | CURRENCY-001 |
@@ -50,6 +51,7 @@ company may block sensitive and still allow masked investigation.
 | `pantry.bill.document` | `bills:record` | Write | standard | PAN-05 |
 | `pantry.bill.no_document` | `bills:waive-document` | Write | standard | PAN-05 |
 | `pantry.bill.payment.record` | `bill-payments:record` | Write | standard + commitment | PAN-06 |
+| `pantry.recurring.inspect` | `recurring:read` | Read only | standard | INVOICE-005 |
 | `pantry.recurring.record` | `recurring:record` | Write | standard | INVOICE-005 |
 | `pantry.payable.reverse` | `payables:reverse` | Write | standard + commitment | PAN-11 |
 | `pantry.receipt.record` | `receipts:record` | Write | standard + commitment | PAN-06 |
@@ -125,7 +127,12 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    already booked with `pantry.journal.document`.
 5. Set up an invoice or bill that repeats with `pantry.recurring.record`. On
    each date Pantry prepares a draft. A person approves or posts it, so nothing
-   goes out or into the books by itself.
+   goes out or into the books by itself. `pantry.recurring.inspect` lists
+   every schedule with its next date and what its latest date made. Never work
+   one out from the cash forecast.
+6. Read one bill at `pantry://bill/ID`, with the ID `pantry.payables.aging`
+   gives or the supplier's reference: its supplier, lines, open amount and
+   payments.
 
 ## Keep a company outside the United States
 
@@ -292,6 +299,11 @@ That sends nothing itself. Reminders then follow the company's schedule as for
 an emailed invoice, so one already overdue can get its latest reminder the same
 day. Record only a day you have evidence for. A bill Nectar or Glove made is
 sent and chased there, so Pantry sends no reminder for it.
+
+`pantry.deliveries.inspect` answers what a customer got for one invoice: each
+email and text with its day and result, a handover someone recorded, and the day
+of the next reminder or why none goes. `accepted` there means the same as
+above. It never shows an address.
 
 A customer who has paid is still reminded while the money is not in the books.
 When a reminder goes out within a week, `pantry.receivables.aging` says so,
@@ -571,6 +583,7 @@ them, so an agent that keeps the books needs these beside its tools.
 | `pantry://period/{id}` | `periods:read` | whether a month is open or locked |
 | `pantry://statement/{id}` | `statements:read` | imported statements, their balances and what still blocks reconciliation |
 | `pantry://journal/{id}` | `journals:read` | journal entries, and the posting IDs a bank match needs |
+| `pantry://bill/{id}` | `bills:read` | supplier bills, their lines, what is still open and the payments applied |
 
 To import a statement, match it and lock the month, an agent needs
 `statements:read`, `bank-lines:read` and `journals:read` beside its tools.

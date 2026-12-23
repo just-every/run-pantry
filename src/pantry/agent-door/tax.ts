@@ -15,7 +15,7 @@ const recordCode: Command = { need: 'post', async run(c, b) {
   const found = await same(c.db, await parseTaxCode(c.db, b))
   return found ? { id: found.id, existing: true } : { id: (await accountCommands['tax-code.save'].run(c, b)).id, existing: false }
 } }
-const recordScope: Record<string, string> = { invoice: 'invoices:read', credit: 'invoices:read', bill: 'bills:record', journal: 'journals:read' }
+const recordScopes: Record<string, string[]> = { invoice: ['invoices:read'], credit: ['invoices:read'], bill: ['bills:record', 'bills:read'], journal: ['journals:read'] }
 
 export function taxTools(dispatch: Dispatch) {
   return [
@@ -37,7 +37,7 @@ export function taxTools(dispatch: Dispatch) {
       input: schema({ from: day, to: day, basis: { enum: ['cash', 'accrual'] }, purchasesBasis: { enum: ['cash', 'accrual'] } }, ['from', 'to']),
     }, async (b, { db, scopes }) => {
       const entity = await requireEntity(db), report = await taxOwed(db, b), codes = await all(db, 'SELECT id FROM pt_tax_codes WHERE country IS NOT NULL AND active = 1')
-      const shown = (kind: string, recordId: string | null) => recordId && scopes.includes(recordScope[kind] ?? '') ? { id: recordId } : {}
+      const shown = (kind: string, recordId: string | null) => recordId && recordScopes[kind]?.some(scope => scopes.includes(scope)) ? { id: recordId } : {}
       const entries = report.entries.map(({ record, ...e }) => ({ ...e, record: { kind: record.kind, number: record.number, ...shown(record.kind, record.id) } }))
       const bills = report.withoutCode.bills.map(({ id: billId, ...row }) => ({ ...row, ...shown('bill', billId) }))
       const ledger = report.ledger && { ...report.ledger, accounts: report.ledger.accounts.map(a => ({ ...a, otherEntries: a.otherEntries.map(({ id: entryId, ...e }) => ({ ...e, ...(scopes.includes('journals:read') ? { id: entryId } : {}) })) })) }

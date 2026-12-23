@@ -21,7 +21,7 @@ export async function businessInstallation(t, {
   const company = {
     signer, surface, origin: h.origin, business, person: { sub: ownerId, email: ownerEmail },
     agentId, consent: randomUUID(), seq: 0, revision: 0,
-    resourceScopes: ['journals:read', 'statements:read', 'invoices:read', 'payments:read', 'bank-lines:read', 'reconciliations:read', 'periods:read', 'refunds:read', 'fees:read'],
+    resourceScopes: ['journals:read', 'statements:read', 'invoices:read', 'payments:read', 'bank-lines:read', 'reconciliations:read', 'periods:read', 'refunds:read', 'fees:read', 'bills:read'],
   }
   async function pair(detached = false) {
     const iat = seconds()

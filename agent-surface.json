@@ -124,6 +124,13 @@
       "clauses": ["INVOICE-004"]
     },
     {
+      "name": "pantry.deliveries.inspect",
+      "scope": "deliveries:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["INVOICE-004"]
+    },
+    {
       "name": "pantry.tax.code.record",
       "scope": "tax-codes:record",
       "readOnly": false,
@@ -234,6 +241,13 @@
       "readOnly": false,
       "classes": ["standard", "commitment"],
       "clauses": ["PAN-06"]
+    },
+    {
+      "name": "pantry.recurring.inspect",
+      "scope": "recurring:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["INVOICE-005"]
     },
     {
       "name": "pantry.recurring.record",
@@ -498,7 +512,8 @@
     "pantry://reconciliation/{id}",
     "pantry://period/{id}",
     "pantry://statement/{id}",
-    "pantry://journal/{id}"
+    "pantry://journal/{id}",
+    "pantry://bill/{id}"
   ],
   "resourceGrants": {
     "pantry://invoice/{id}": {"scope": "invoices:read", "for": "issued invoices and credits, and what each still has open"},
@@ -509,7 +524,8 @@
     "pantry://reconciliation/{id}": {"scope": "reconciliations:read", "for": "completed reconciliations and the IDs an undo needs"},
     "pantry://period/{id}": {"scope": "periods:read", "for": "whether a month is open or locked"},
     "pantry://statement/{id}": {"scope": "statements:read", "for": "imported statements, their balances and what still blocks reconciliation"},
-    "pantry://journal/{id}": {"scope": "journals:read", "for": "journal entries, and the posting IDs a bank match needs"}
+    "pantry://journal/{id}": {"scope": "journals:read", "for": "journal entries, and the posting IDs a bank match needs"},
+    "pantry://bill/{id}": {"scope": "bills:read", "for": "supplier bills, their lines, what is still open and the payments applied"}
   },
   "witness": {"tool": "pantry.setup.status", "args": {}},
   "journey": [
@@ -837,6 +853,12 @@
       "id": "reminders-stop",
       "tool": "pantry.reminders.stop",
       "args": {"invoiceId": {"$fixture": "books", "pointer": "/mistake"}, "reason": "Asked for no reminders"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "deliveries-inspect",
+      "tool": "pantry.deliveries.inspect",
+      "args": {"invoice": {"$fixture": "books", "pointer": "/mistake"}},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {
@@ -1172,6 +1194,12 @@
         ]
       },
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "recurring-inspect",
+      "tool": "pantry.recurring.inspect",
+      "args": {},
+      "expect": [{"class": "standard"}]
     },
     {
       "id": "journal-reverse",

@@ -104,7 +104,7 @@ export function cashProjection({ env, seq }: Dispatch) {
   return defineTool({
     name: 'pantry.cash_projection.inspect', scope: 'cash-projection:read', clauses: ['CASH-001'],
     title: 'Find the first projected cash shortfall',
-    description: 'Estimate weekly closes from asOf through day 90 in home currency minor units. Report the first week closing below zero and coverage limits. No live payroll, scenarios or settlement verification.',
+    description: 'Estimate weekly closes from asOf through day 90 in home currency minor units. Report the first week closing below zero and coverage limits. It names no repeating invoice or bill: pantry.recurring.inspect lists those. No live payroll, scenarios or settlement verification.',
     inputSchema: schema({ asOf: day }), outputSchema, readOnly: true, classes: ['standard'], untrusted: true,
     async target(args, ctx) {
       return { kind: 'cash-projection', id: (await target.prepare(args, ctx)).digest }
