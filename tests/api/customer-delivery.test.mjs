@@ -210,7 +210,7 @@ test('INVOICE-001 branded templates, owner sequence, customer defaults and real-
   const hosted = await h.send(path)
   for (const value of ['PO-231', base.footer, 'Issued invoice PDF']) assert.ok(hosted.value.includes(value))
   assert.doesNotMatch(hosted.value, new RegExp(PRIVATE))
-  const projects = await h.command('invoice-template.save', { ...base, name: 'Projects', layout: 'banner', accentColor: '#b15837', logoBase64: LOGO_B, message: 'Project milestones.', fields: [{ key: 'project', label: 'Project reference', defaultValue: 'P-81' }] })
+  const projects = await h.command('invoice-template.save', { ...base, name: 'Projects', layout: 'banner', accentColor: '#b15837', logoBase64: LOGO_B, message: 'Project milestones.', paymentInstructions: 'In dollars, by transfer: account 4410\nIn pounds, by wire: account 7702', fields: [{ key: 'project', label: 'Project reference', defaultValue: 'P-81' }] })
   const sales = await h.member('document-sales@example.test', 'sales')
   const clerk = await h.member('document-payables@example.test', 'payables-clerk')
   const selection = { customerId: other.id, revision: other.revision, templateId: projects.id }
@@ -233,6 +233,8 @@ test('INVOICE-001 branded templates, owner sequence, customer defaults and real-
   assert.ok(secondDoc.document.facts.some(f => f[0] === 'Project reference'))
   assert.ok(!secondDoc.document.facts.some(f => f[0] === 'PO number'))
   assert.notEqual(secondDoc.sha256, hash)
+  // Two ways to pay, typed on two lines, stay on two lines.
+  for (const row of ['In dollars, by transfer: account 4410', 'In pounds, by wire: account 7702']) assert.ok(Buffer.from(secondDoc.pdfBase64, 'base64').toString('latin1').includes(`(${row}) Tj`))
   // Customer, entity, default and payment edits leave the issued file untouched.
   await h.command('contact.save', { id: changed.id, revision: changed.revision, kind: 'customer', name: 'Cedar renamed after issue', billingAddress: 'New address', termsDays: 10 })
   const state = await h.view('state'), entity = state.settings.entity

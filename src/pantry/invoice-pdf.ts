@@ -95,7 +95,7 @@ export function invoicePdf(doc: InvoiceDocument): Uint8Array<ArrayBuffer> {
   room(24 + doc.totals.length * 16); y += 6; rule(); y -= 18
   for (const [k, v] of doc.totals) { text(W - M - 230, 10, k, k === 'Amount due'); right(W - M, 10, v, k === 'Amount due'); y -= 16 }
   y -= 12
-  for (const n of doc.notes) for (const r of wrap(n, 95)) { room(13); text(M, 9, r); y -= 13 }
+  for (const n of doc.notes) for (const r of n.split('\n').flatMap(row => wrap(row, 95))) { room(13); text(M, 9, r); y -= 13 }
 
   // Objects: 1 catalog, 2 pages, 3 Helvetica, 4 Helvetica-Bold, then page + content pairs.
   const objects: string[] = []
