@@ -22,10 +22,10 @@ export function InvoiceTemplateEditor({ template, onSaved, onCancel }: { templat
       {template?.logo && <><img src={`data:image/jpeg;base64,${template.logo.base64}`} alt={`${template.name} logo`} width="100" /><label className="check"><input type="checkbox" checked={removeLogo} onChange={e => setRemoveLogo(e.target.checked)} />Remove saved logo</label></>}
       <div className="grid-form">
         <Field label="Business address on invoices" name="address" type="textarea" defaultValue={template?.address} />
-        <Field label="Remit to" name="remitTo" type="textarea" defaultValue={template?.remitTo} />
-        <Field label="Payment instructions" name="paymentInstructions" type="textarea" defaultValue={template?.paymentInstructions} />
+        <Field label="Remit to" name="remitTo" type="textarea" defaultValue={template?.remitTo} hint="Where the payment goes, for example the name and address for cheques. Printed near the top." />
+        <Field label="Payment instructions" name="paymentInstructions" type="textarea" defaultValue={template?.paymentInstructions} hint="How to pay, for example your bank account or e-transfer address. Printed below the total." />
         <Field label="Template message" name="message" type="textarea" defaultValue={template?.message} />
-        <Field label="Invoice footer" name="footer" type="textarea" defaultValue={template?.footer} />
+        <Field label="Invoice footer" name="footer" type="textarea" defaultValue={template?.footer} hint="Printed last. Your VAT or GST number can go here." />
       </div>
       <fieldset className="allocations"><legend>Custom invoice fields</legend>
         {fields.map((f, i) => <div className="grid-form" key={i}>

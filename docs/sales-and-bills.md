@@ -19,6 +19,10 @@ A saved rate never changes. When a rate changes, retire the code and add another
 
 The invoice names the tax as VAT or GST. For Canada choose GST for HST too: a rate above 5% prints as HST. With Australian GST on it, it is headed **Tax invoice**, and a credit **Adjustment note**. Add your business's own tax number, and any wording your country requires, to the invoice template.
 
+### Customers who pay another way
+
+A template holds one set of payment instructions. When some customers pay by e-transfer and others by wire from abroad, make a template for each, under **Sales & bills › Invoice templates**. Then choose the template for each customer under **Customer invoice default** on the same page. Their next invoices carry it. An invoice already issued keeps the instructions it was issued with.
+
 ### Refund items on a paid invoice
 
 Open the paid invoice and choose **Refund invoice items**. Enter the quantities to return, select your cash-on-hand asset account, and choose **Prepare item refund**. Review the net and tax amounts calculated from the original sale. The owner or a second person with the posting grant approves the refund. If your credit limit covers the refund, you can approve and record it in one step. A correction to an invoice you self-approved requires another approver.

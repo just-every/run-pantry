@@ -51,6 +51,8 @@ Use one file per list, with unique, nonempty headers in the first row. Download 
 | Open bills | `externalId`, `number`, `party`, `date`, `due`, `open`, `original`, `account`, `taxDecision`, `currency`, `foreignOpen`, `rate`, `rateSource` |
 | Opening trial balance | `account`, `debit`, `credit`, `className`, `locationName`, `projectName` |
 
+The customer list takes one `email` for each customer. When invoices go to a second person too, add that contact on the customer's page after the move, with the billing role.
+
 Headers may use your own names. Open **Map … columns**, select a header for each field, then **Save … mapping**. Each list keeps its own editable mapping. Preview also saves the selected mappings. Optional fields may stay unmapped; a header cannot supply two fields. If a later file removes a saved header, map that field again.
 
 Name each chart account, give it a code and choose `asset`, `liability`, `equity`, `income` or `expense`. Its role (`subtype`) is `other`, `bank`, `receivable`, `payable`, `tax` or `retained`. A credit card is a `liability` with the role `bank`. Account references can use a name or code. Items use `service` or `non-inventory`, an income account and a rate; choose `taxable` or `non-taxable` explicitly. A taxable item can name an active Pantry tax-code ID.
