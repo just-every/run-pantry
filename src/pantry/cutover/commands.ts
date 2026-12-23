@@ -42,7 +42,7 @@ const unfinished = `destination = 'books' AND state IN (${live.filter(s => s !==
 
 /** `admitted`: the agent door has already decided this read; planning only reads. */
 function context(c: Context, source: Source, version: string, need: Need, admitted = false): D1ImportContext {
-  return { destination: 'books', namespace: source.namespace, mappingVersion: version, storage: { database: c.db, targets: targetsFor(source.prefix) }, ...(source === spreadsheets ? { batchSize: 10, maxBatches: 1, maxBatchBytes: 8 * 1024 * 1024 } : { batchSize: 50, maxBatches: 40 }),
+  return { destination: 'books', namespace: source.namespace, mappingVersion: version, storage: { database: c.db, targets: targetsFor(source.prefix) }, ...(source === spreadsheets ? { batchSize: 10, maxBatches: c.actor.kind === 'person' ? 1 : 10, maxBatchBytes: 8 * 1024 * 1024 } : { batchSize: 50, maxBatches: 40 }),
     authorization: { principalId: PRINCIPAL, predicate: action => { if (admitted && (action === 'plan' || action === 'read')) return { sql: '1=1', params: [] }; const { sql, params } = authorityCondition(c.actor as Actor, need), allowed = { sql, params }; return source === spreadsheets && action !== 'plan' && action !== 'read' ? { sql: `(${allowed.sql}) AND NOT EXISTS (SELECT 1 FROM pt_journal_entries WHERE status = 'posted') AND NOT EXISTS (SELECT 1 FROM pt_cutovers WHERE status = 'accepted')`, params: allowed.params } : allowed as any } } }
 }
 

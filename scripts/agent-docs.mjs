@@ -259,7 +259,10 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
 2. Ask for every export run as of that day, the last bank reconciliation
    report, and the customers who asked not to be reminded. No export names
    those customers.
-3. Call \`pantry.move_in.preview\` with the unedited CSV text. For each bank
+3. Call \`pantry.move_in.preview\` with the unedited CSV text. For any product
+   other than QuickBooks Online or Xero, use \`source\` \`spreadsheet\`, give
+   \`cutoverDate\` and lay its records out as
+   [Pantry's lists](/docs/move-in#from-wave-or-another-product). For each bank
    account give the last reconciled statement's date and balance, and list in
    \`outstanding\` whatever the books hold that no reconciled statement shows.
    Fix each failed check or refused row in the old product, export again and

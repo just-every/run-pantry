@@ -4,7 +4,7 @@ import { dimensionTags } from '../dimensions'
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/d1/index'
 import { cents, date, requireThat, text, type Data } from '../core'
 import { usDate } from '../statement-files'
-import { bankRecords, collector, idsFor, type Account, type Package, type Parsed, type Source, type TbRow } from './source'
+import { bankRecords, collector, idsFor, leftBehind, type Account, type Package, type Parsed, type Source, type TbRow } from './source'
 import { DATASETS, SHEET_LABELS, type Dataset, type SheetMappings } from './spreadsheet-schema'
 import type { Sheet } from './spreadsheet-files'
 
@@ -139,7 +139,7 @@ function parse(p: SpreadsheetPackage): Parsed {
   }
   return { list: c.out, cutoverDate, accountNames, tbRows, nativeIds, snapshots, nativeValues,
     extraChecks: hasOpen && !opening ? [{ key: 'opening-required', title: 'Open items have an opening trial balance', ok: false, detail: 'Upload the opening trial balance alongside the open invoices and bills' }] : [],
-    notImported: [], listOnly: !opening && !hasOpen }
+    notImported: opening ? leftBehind(null, 'Spreadsheets', { cutoverDate, tbRows, accountNames }) : [], listOnly: !opening && !hasOpen }
 }
 
 export const spreadsheets: Source = { key: 'spreadsheet', name: 'Spreadsheet', prefix: 'sheet', namespace: 'spreadsheet-cutover', files: DATASETS, labels: SHEET_LABELS, parse: p => parse(p as SpreadsheetPackage), missingDocuments: n => `${n} open invoices and bills have no source document in these spreadsheets. Upload their originals in Documents.` }

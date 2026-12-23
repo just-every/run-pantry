@@ -1,9 +1,11 @@
-// Moving a company in from QuickBooks Online or Xero. The agent reads the old
-// product's own exports, clears what does not agree, stages the records and
-// shows what arrived. Staging posts nothing: a person who did not run the
+// Moving a company in from QuickBooks Online, Xero or any other product. The
+// agent reads the old product's own exports, or lays them out as Pantry's
+// spreadsheet lists, clears what does not agree, stages the records and shows
+// what arrived. Staging posts nothing: a person who did not run the
 // import signs off the opening balances on the Move in page.
 import { live, moveInCommands, prepare } from '../cutover/commands'
 import { waitsForStatement } from '../cutover/opening-bank'
+import { SHEET_FIELDS, SHEET_LABELS } from '../cutover/spreadsheet-schema'
 import type { Command, Context } from '../context'
 import { addDays, Fault, requireThat, type Data } from '../core'
 import { all, one } from '../db'
@@ -16,11 +18,14 @@ import type { ToolContext } from '../../modules/agent-door/index.ts'
 const read = 'move-in:read', record = 'move-in:record'
 const label = { type: 'string', minLength: 1, maxLength: 200 }
 const LABELS: Data = { accounts: 'Account list', customers: 'Customer Contact List', vendors: 'Vendor Contact List', trialBalance: 'Trial Balance', openInvoices: 'Open Invoices', unpaidBills: 'Unpaid Bills', generalLedger: 'General Ledger',
-  contacts: 'Contacts', invoices: 'Sales invoices', bills: 'Bills', bankTransactions: 'Account Transactions' }
+  contacts: 'Contacts', invoices: 'Sales invoices', bills: 'Bills', bankTransactions: 'Account Transactions', items: 'Items' }
+const PRODUCT: Data = { 'quickbooks-online': 'QuickBooks Online', xero: 'Xero', spreadsheet: 'spreadsheets' }
+const lists = Object.entries(SHEET_FIELDS).map(([key, fields]) => `${key} (${fields.join(', ')})`).join('; ')
 const input = {
-  source: { enum: ['quickbooks-online', 'xero'] },
+  source: { enum: ['quickbooks-online', 'xero', 'spreadsheet'], description: 'The old product. Use spreadsheet for any other one, such as Wave or FreshBooks, and lay its records out as the lists files describes.' },
+  cutoverDate: { ...day, description: 'The last day in the old books. Give it with spreadsheet only: the other exports carry their own date.' },
   files: { ...schema(Object.fromEntries(Object.keys(LABELS).map(key => [key, { type: 'string', minLength: 1 }])), ['accounts', 'trialBalance']),
-    description: 'The unedited CSV text of each export. QuickBooks Online: accounts (inactive ones included), customers, vendors, trialBalance, openInvoices, unpaidBills, and generalLedger if the history should come. Xero: accounts, contacts, trialBalance, invoices, bills, bankTransactions. Together the files can hold up to 500 KB. If they are refused as too large, leave out generalLedger and keep it with the old records.' },
+    description: 'The unedited CSV text of each export. QuickBooks Online: accounts (inactive ones included), customers, vendors, trialBalance, openInvoices, unpaidBills, and generalLedger if the history should come. Xero: accounts, contacts, trialBalance, invoices, bills, bankTransactions. Spreadsheet: CSV text with exactly these headers in the first row: ' + lists + '. What each column takes is in /docs/move-in#from-spreadsheets-templates-and-mappings. Together the files can hold up to 500 KB. If they are refused as too large, leave out generalLedger and keep it with the old records.' },
   banks: { type: 'array', maxItems: 50, items: schema({ account: label, institution: { ...label, maxLength: 120 }, last4: { type: 'string', pattern: '^[0-9]{4}$' }, statementBalance: balance, statementDate: day,
     outstanding: { type: 'array', maxItems: 1000, items: schema({ date: day, amount: { ...balance, description: 'Money out is negative.' }, type: { type: 'string', maxLength: 60 }, number: { type: 'string', maxLength: 60 }, name: { type: 'string', maxLength: 200 } }, ['date', 'amount']) },
   }, ['account', 'institution', 'last4', 'statementBalance']),
@@ -32,8 +37,13 @@ const FILES_LIMIT = 500_000
 // The page and the agent share one import. Its files carry a name as well as text.
 const body = (b: Data): Data => {
   const size = Object.values(b.files as Record<string, string>).reduce((n, content) => n + content.length, 0)
+  if (b.source === 'spreadsheet') {
+    requireThat(b.cutoverDate, 'Give cutoverDate, the last day in the old books')
+    const strange = Object.keys(b.files).filter(key => !Object.hasOwn(SHEET_FIELDS, key))
+    requireThat(!strange.length, `Spreadsheets do not take ${strange.join(', ')}. The lists are ${Object.keys(SHEET_FIELDS).join(', ')}.`)
+  } else requireThat(!b.cutoverDate, 'cutoverDate goes with spreadsheet only. These exports carry their own date.')
   requireThat(size <= FILES_LIMIT, `These files hold ${size} characters together. A move takes up to ${FILES_LIMIT}. Leave out generalLedger and keep it with the old records.`)
-  return { ...b, files: Object.fromEntries(Object.entries(b.files).map(([key, content]) => [key, { name: LABELS[key] + '.csv', content }])) }
+  return { ...b, files: Object.fromEntries(Object.entries(b.files).map(([key, content]) => [key, { name: (b.source === 'spreadsheet' ? (SHEET_LABELS as Data)[key] : LABELS[key]) + '.csv', content }])) }
 }
 const context = (ctx: ToolContext, dispatch: Dispatch): Context => ({ db: ctx.db, env: dispatch.env, request: dispatch.request,
   actor: { kind: 'agent', id: ctx.agent.id, email: 'agent:' + ctx.agent.id, name: ctx.agent.name, tokenHash: '' } })
@@ -43,7 +53,7 @@ const progress = (job: Data) => ({ id: job.id, state: job.state, done: job.check
       : ['undoing', 'rolling_back'].includes(job.state) ? 'Call pantry.move_in.undo again until the state is undone or rolled_back.'
         : 'Call pantry.move_in.continue again until the state is completed.' })
 const job = async (db: D1Database, value: string) => {
-  const row = await one(db, "SELECT * FROM ik_jobs WHERE id = ? AND destination = 'books' AND namespace IN ('qbo-cutover', 'xero-cutover')", value)
+  const row = await one(db, "SELECT * FROM ik_jobs WHERE id = ? AND destination = 'books' AND namespace IN ('qbo-cutover', 'xero-cutover', 'spreadsheet-cutover')", value)
   requireThat(row, 'Import not found', 404)
   return row
 }
@@ -84,8 +94,8 @@ export function moveInTools(dispatch: Dispatch) {
   } }
   return [
     readTool({
-      name: 'move_in.preview', scope: read, clause: 'PAN-16', title: 'Check a move from QuickBooks Online or Xero',
-      description: 'Dry run of the old product’s exports. Returns counts, tie-outs, refused rows with reasons, what will not come in, and the fingerprint pantry.move_in.stage needs. ready true means it can be staged. Changes nothing. Record the company first. Run every export for the same last day, after the old books stop.',
+      name: 'move_in.preview', scope: read, clause: 'PAN-16', title: 'Check a move from the old books',
+      description: 'Dry run of the old product’s exports, or of its records laid out as spreadsheet lists. Returns counts, tie-outs, refused rows with reasons, what will not come in, and the fingerprint pantry.move_in.stage needs. ready true means it can be staged. Changes nothing. Record the company first. Run every export for the same last day, after the old books stop.',
       input: schema(input, ['source', 'files', 'banks', 'stop']),
     }, async (b, ctx) => {
       try {
@@ -114,7 +124,7 @@ export function moveInTools(dispatch: Dispatch) {
         requireThat(!preview.refused.length && preview.checks.every(c => c.ok), 'Resolve before importing', 409)
         const total = preview.trialBalance.reduce((s, t) => s + t.debit, 0), n = preview.counts as Data
         return { count: plan.entries.length, value: total, source: plan.fingerprint, body: body(b),
-          description: `Stage the move from ${b.source === 'xero' ? 'Xero' : 'QuickBooks Online'} as of ${preview.cutoverDate} · trial balance ${(total / 100).toFixed(2)} each side · ${n.openInvoices.accepted} open invoices · ${n.unpaidBills.accepted} unpaid bills · reminders off for ${b.stop.length} · posts nothing until sign-off` }
+          description: `Stage the move from ${PRODUCT[b.source]} as of ${preview.cutoverDate} · trial balance ${(total / 100).toFixed(2)} each side · ${n.openInvoices.accepted} open invoices · ${n.unpaidBills.accepted} unpaid bills · reminders off for ${b.stop.length} · posts nothing until sign-off` }
       },
     }),
     writeTool(dispatch, {

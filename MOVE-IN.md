@@ -63,7 +63,7 @@ The synthetic files in [`fixtures/xero`](fixtures/xero) are written in these lay
 
 ## What happens (both kits)
 
-A signed agent runs steps 1 to 3 through `pantry.move_in.preview`, `stage`, `continue`, `undo` and `inspect`, on the same code. Step 4 stays with a person who did not run the import. An import takes about a hundred records a call. An unfinished one is continued with `move-in.continue` or taken back with `move-in.undo`.
+A signed agent runs steps 1 to 3 through `pantry.move_in.preview`, `stage`, `continue`, `undo` and `inspect`, on the same code, for spreadsheets too (`source: "spreadsheet"` with a `cutoverDate`). Step 4 stays with a person who did not run the import. An import takes about a hundred records a call. An unfinished one is continued with `move-in.continue` or taken back with `move-in.undo`.
 
 1. **Preview (dry run).** Counts per dataset, every refused row with its file, row and reason, the tie-outs, and the missing-documents note. Nothing is written. The preview has a fingerprint covering the files, the bank details and the mapping.
 2. **Import as staged records** (bookkeeper or above). Allowed only when every tie-out matches, no row is refused, the books are empty and the fingerprint is the one previewed. Writes accounts, customers and vendors, bank accounts, opening invoices and bills (their open balance, original amount in the memo), the opening entry as a **draft**, and the history archive. Opening items post nothing: they are the detail behind the trial balance's control balances, so nothing is counted twice.

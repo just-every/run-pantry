@@ -17,7 +17,7 @@ async function downloadTemplate(dataset: string) {
 export function MoveInSpreadsheets({ status, reload }: { status: D; reload: () => Promise<void> }) {
   const shared = useShared(), [uploads, setUploads] = useState<Record<string, Upload>>({}), [cutoverDate, setDate] = useState('')
   const [banks, setBanks] = useState([blankBank()]), [preview, setPreview] = useState<D | null>(null), [pkg, setPkg] = useState<D | null>(null)
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [progress, setProgress] = useState(''), [leaveOut, setLeaveOut] = useState(false)
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [progress, setProgress] = useState(''), [leaveOut, setLeaveOut] = useState(false), [stop, setStop] = useState('')
   const [rowPage, setRowPage] = useState(0), [rowFilter, setRowFilter] = useState('all')
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
   const invalidate = () => { setPreview(null); setLeaveOut(false) }
@@ -36,6 +36,7 @@ export function MoveInSpreadsheets({ status, reload }: { status: D; reload: () =
       <p>Choose CSV or Excel (.xlsx) files for the lists you need. Use one sheet per list, with headers on the first row. Download a template to see the fields. Formulas must be replaced with values.</p>
       <p className="hint">For open invoices and bills, upload an opening trial balance too. Open amounts must equal its receivables and payables. Use “included” for tax already included in an open amount, or “non-taxable”; items use “taxable” or “non-taxable”. Chart types are asset, liability, equity, income and expense; roles are other, bank, receivable, payable, tax and retained.</p>
       <Field label="Spreadsheet cutover date" name="spreadsheet-cutover" type="date" value={cutoverDate} onChange={(e: any) => { setDate(e.target.value); invalidate() }} required />
+      <Field label="Customers who asked for no reminders" name="spreadsheet-stop" value={stop} type="textarea" hint="One name per line, as in the customer list. Old exports rarely carry this." onChange={(e: any) => { setStop(e.target.value); invalidate() }} />
       {pending && <div className="row-actions"><Chip tone="warn">{pending.checkpoint} of {pending.total} records imported</Chip><button className="btn btn-primary" disabled={busy} onClick={() => run(async () => { const result = await command('move-in.continue', { jobId: pending.id }); await resume(result.job) })}>Continue spreadsheet import</button></div>}
       {undoing && shared.state.actor.can.post && <Action run={async () => { let result = await command('move-in.undo', { jobId: undoing.id }); while (result.job.state === 'undoing') result = await command('move-in.undo', { jobId: undoing.id }); await reload() }}>Continue undo</Action>}
     </Card>
@@ -61,7 +62,7 @@ export function MoveInSpreadsheets({ status, reload }: { status: D; reload: () =
     </Card>
     <div className="row-actions"><button className="btn btn-primary" disabled={busy || !cutoverDate || Object.keys(uploads).length === 0 || !!pending || !!undoing} onClick={() => run(async () => {
       for (const [key, upload] of Object.entries(uploads)) await saveMapping(key, upload)
-      const data = { source: 'spreadsheet', cutoverDate, files: Object.fromEntries(Object.entries(uploads).map(([key, u]) => [key, u.file])), banks: banks.filter(b => b.account) }
+      const data = { source: 'spreadsheet', cutoverDate, files: Object.fromEntries(Object.entries(uploads).map(([key, u]) => [key, u.file])), banks: banks.filter(b => b.account), stop: stop.split('\n').map(s => s.trim()).filter(Boolean) }
       setPkg(data); setPreview(await command('move-in.preview', data)); setRowPage(0); setRowFilter('all'); setLeaveOut(false)
     })}>{busy ? 'Checking…' : 'Preview spreadsheets'}</button>{progress && <span role="status">{progress}</span>}</div>
     {preview && <>
@@ -78,6 +79,7 @@ export function MoveInSpreadsheets({ status, reload }: { status: D; reload: () =
         <Table heads={['File', 'Row', 'Result', 'Values / reason']} empty="No rows in this view.">{pageRows.map((r: D, i: number) => <tr key={i}><td>{r.file}</td><td>{r.row}</td><td><Chip tone={r.status === 'refused' ? 'bad' : r.status === 'update' ? 'info' : 'good'}>{r.status}</Chip></td><td>{r.reason && <p>{r.reason}</p>}<details><summary>View values</summary><dl>{(r.values.cells ? r.values.cells.map((cell: D) => [cell.column, cell.content]) : Object.entries(r.values).filter(([k]) => !k.startsWith('_'))).map(([key, value]: [string, any]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl></details></td></tr>)}</Table>
         <div className="row-actions"><button className="btn btn-secondary" disabled={rowPage === 0} onClick={() => setRowPage(p => p - 1)}>Previous rows</button><span>{rows.length ? rowPage * 25 + 1 : 0}–{Math.min(rows.length, (rowPage + 1) * 25)} of {rows.length}</span><button className="btn btn-secondary" disabled={(rowPage + 1) * 25 >= rows.length} onClick={() => setRowPage(p => p + 1)}>Next rows</button></div>
       </Card>
+      {preview.notImported.length > 0 && <Card title="What will not come in, and why"><Table heads={['What', 'Why']}>{preview.notImported.map((l: D) => <tr key={l.what}><td>{l.what}</td><td>{l.why}</td></tr>)}</Table></Card>}
       <p className="hint">{preview.missingDocuments}</p>
       {preview.refused.length > 0 && <label className="check"><input type="checkbox" checked={leaveOut} onChange={e => setLeaveOut(e.target.checked)} /> Leave the {preview.refused.length} refused rows out of this import</label>}
       <div className="row-actions"><button className="btn btn-primary" disabled={busy || !preview.checks.every((c: D) => c.ok) || (preview.refused.length > 0 && !leaveOut) || !shared.state.actor.can.record} onClick={() => run(async () => { const result = await command('move-in.commit', { ...pkg, fingerprint: preview.fingerprint, leaveRefusedOut: leaveOut }); await reload(); await resume(result.job) })}>Import spreadsheet records as staged</button></div>
