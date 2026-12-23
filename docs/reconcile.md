@@ -4,7 +4,7 @@ Your bank statement is the bank's record. Reconciling proves that your books agr
 
 1. Download the statement from your bank as OFX (also called Web Connect or QFX) or CSV.
 2. In **Bank**, under **Import a statement**, choose the bank account and the file.
-3. For a CSV file, enter the opening and closing balances printed on the statement, its start and end dates, and the account's last four digits, because a CSV file does not name the account. An OFX file carries its own account and closing balance. Load the file as the bank gave it. Pantry reads **Amount**, **Debit** and **Credit**, or **Paid out** and **Paid in**, and dates written day first or month first. A day above 12 settles which. When no date does, books in US or Canadian dollars are read month first and all others day first.
+3. For a CSV file, enter the opening and closing balances printed on the statement, its start and end dates, and the account's last four digits, because a CSV file does not name the account. An OFX file carries its own account and closing balance. Load the file as the bank gave it. Its first row names the columns: a date, what the bank says (**Description**, **Details**, **Payee** or **Particulars**) and the money. Pantry reads **Amount**, **Debit** and **Credit**, or **Paid out** and **Paid in**, and dates written day first or month first. A day above 12 settles which. When no date does, books in US or Canadian dollars are read month first and all others day first.
 4. Choose **Import statement**.
 
 Importing the same file again adds nothing, and an overlapping download adds only the lines Pantry does not already have. Statement lines never post anything by themselves.

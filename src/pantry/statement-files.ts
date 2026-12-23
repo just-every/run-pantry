@@ -60,6 +60,8 @@ function bankDates(values: string[], usual: 'DMY' | 'MDY') {
 const HEADERS = {
   date: ['date', 'posting date', 'posted date', 'transaction date'],
   description: ['description', 'transaction description', 'payee', 'name', 'counter party', 'memo'],
+  // What banks in New Zealand, Australia and Ireland call it. Read only when no heading above is there, so a file read before reads the same.
+  details: ['details', 'transaction details', 'other party', 'narrative', 'particulars'],
   amount: ['amount', 'value'],
   debit: ['debit', 'debit amount', 'withdrawal', 'withdrawals', 'paid out', 'money out'],
   credit: ['credit', 'credit amount', 'deposit', 'deposits', 'paid in', 'money in'],
@@ -73,10 +75,10 @@ export function parseCsvStatement(source: string): ParsedStatement {
   requireThat(rows.length >= 2, 'The CSV file has no transactions')
   // "Amount (GBP)" and "Paid in £" are the same columns as without their currency.
   const head = rows[0].map(h => h.trim().toLowerCase().replace(/\s*(\([a-z£$€]+\)|[£$€])$/, ''))
-  const find = (names: string[]) => head.findIndex(h => names.includes(h))
-  const col = { date: find(HEADERS.date), description: find(HEADERS.description), amount: find(HEADERS.amount), debit: find(HEADERS.debit), credit: find(HEADERS.credit), reference: find(HEADERS.reference) }
+  const find = (names: string[]) => head.findIndex(h => names.includes(h)), described = find(HEADERS.description)
+  const col = { date: find(HEADERS.date), description: described < 0 ? find(HEADERS.details) : described, amount: find(HEADERS.amount), debit: find(HEADERS.debit), credit: find(HEADERS.credit), reference: find(HEADERS.reference) }
   if (col.date < 0 || col.description < 0 || (col.amount < 0 && (col.debit < 0 || col.credit < 0)))
-    throw new Fault(400, `Unrecognized statement columns (${rows[0].join(', ')}). Pantry reads a header with a date (Date, Posting Date), a description (Description, Payee) and either Amount or Debit and Credit columns, also as Paid out and Paid in.`)
+    throw new Fault(400, `Unrecognized statement columns (${rows[0].join(', ')}). Pantry reads a header with a date (Date, Posting Date), a description (Description, Details, Payee) and either Amount or Debit and Credit columns, also as Paid out and Paid in.`)
   const dates = bankDates(rows.slice(1).map(r => r[col.date] ?? ''), usual), plain = (value: string) => value?.trim().replace(/^(-?)£/, '$1')
   const lines = rows.slice(1).map((r, i) => {
     const label = `Row ${i + 2}`

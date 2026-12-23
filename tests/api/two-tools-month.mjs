@@ -42,6 +42,11 @@ export async function bankFileTwice(t) {
   const rows = ['03/07/2026,MARLOW SCHOOL N-1,,120.00,120.00', '06/07/2026,MARLOW SCHOOL N-2,,60.00,180.00', '07/07/2026,FP 88213 R KEMP,,60.00,240.00', '14/07/2026,BANK CHARGES,5.00,,235.00']
   const file = (...lines) => ['Date,Description,Paid out,Paid in,Balance', ...lines].join('\r\n')
   const july = { bankAccountId: bank.id, fileName: 'july.csv', confirmLast4: '1234', start: from, end: to, opening: '0', closing: '235.00', content: file(...rows) }
+  // A heading Pantry does not know is named, so an agent can put it right without guessing.
+  const unread = await refused('statement.import', { ...july, content: july.content.replace('Description', 'Wording') })
+  assert.deepEqual([unread.code, /Description, Details, Payee/.test(unread.next)], ['invalid_record', true])
+  // This bank heads the column Details, as banks in New Zealand do.
+  july.content = july.content.replace('Description', 'Details')
   const { id: statementId } = await write('statement.import', july)
   const matched = () => h.db.prepare('SELECT count(*) n FROM pt_match_bank_lines WHERE active = 1').first('n')
   await adopt(autonomousPolicy(), { paused: true })

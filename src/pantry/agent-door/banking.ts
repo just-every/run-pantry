@@ -23,7 +23,9 @@ export function bankingTools(dispatch: Dispatch) {
         const imported = await bankCommands['statement.import'].run(c, b)
         return { ...imported, left: await importedCosts(c.db, b.start, b.end) }
       } }, nextReads: ['statement', 'bank-line', 'journal'],
-      steps: [[/^The statement reaches into a locked month/, 'Nothing was imported and the locked month stays as it is. Import only the open days: start on the first day after that month, with the balance at that point as opening and without the earlier lines in content.']],
+      steps: [[/^Unrecognized statement columns/, 'Nothing was imported. The first row of a CSV file names its columns: a date (Date, Posting Date), a description (Description, Details, Payee) and either Amount or Debit and Credit, also as Paid out and Paid in. In a copy, change only the headings that differ, keep every line as the bank gave it, and import that.'],
+        [/ is not a date \(|^Some dates in this file/, 'Nothing was imported. Every line needs a date, all written the same way round: 31/08/2026, 31 Aug 2026 or 2026-08-31. Leave out lines that are not transactions, such as a total or an opening balance.'],
+        [/^The statement reaches into a locked month/, 'Nothing was imported and the locked month stays as it is. Import only the open days: start on the first day after that month, with the balance at that point as opening and without the earlier lines in content.']],
       receipt: r => ({ id: r.statement.id, duplicate: r.duplicate, added: r.added, ...r.left, ...(r.duplicate ? {} : {
         next: 'Call pantry.match.record with only this id as statementId. It matches the lines whose payments and payouts the books hold and lists the rest. Do not enter a line as a new receipt or cost before that.' }) }),
       async inspect(db, b) {
