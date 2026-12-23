@@ -93,6 +93,11 @@ export async function moveInWeek(t) {
     await h.command('move-in.accept', { id: cut.id, revision: cut.revision })
     assert.equal((await read('move_in.inspect')).status, 'signed-off')
     await refused('move_in.undo', { id: staged.id, idempotency_key: 'late' })
+    // The reconciled statements the move opened with stand until Pantry has its own.
+    const standing = (await read('close.inspect', { period: '2026-11' })).bank
+    assert.equal(standing.agrees, null)
+    assert.match(standing.message, /…4410 has no statement after 2026-10-31\./)
+    assert.doesNotMatch(standing.message, /nothing shows/)
 
     // Catch up November: the bank has 60 lines, the old books knew most of them.
     const { accounts } = await read('books.inspect')
