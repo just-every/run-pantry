@@ -10,7 +10,7 @@ const clears: Record<string, [who: string, how: string]> = {
   evidence: ['bookkeeper', 'Attach the document with pantry.bill.document, or record why there is none with pantry.bill.no_document. A person can do both in Sales & bills.'],
   'card-receipts': ['person', 'Attach the receipt in Close. Someone with the posting grant can record why there is none.'],
   subledgers: ['accountant', 'Compare both aging reports with their control accounts and correct the difference.'],
-  unapplied: ['person', 'Apply each payment to its invoice or bill in Sales & bills under Payments.'],
+  unapplied: ['bookkeeper', 'Apply each payment to its invoice or bill with pantry.credit.apply: creditId is the payment’s ID. Ask the owner when it is not clear which one was paid. A person can do it in Sales & bills under Payments.'],
   feeds: ['owner', 'Reconnect or sync the bank feed under Connections.'],
   'trial-balance': ['accountant', 'Find and correct the unbalanced posting.'],
   'routine-evidence': ['owner or accountant', 'Reopen each task marked with changed evidence in Close and review it again.'],

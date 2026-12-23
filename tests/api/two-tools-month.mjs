@@ -24,7 +24,7 @@ const charge = (id, date, amount, fee, intent, description) => transaction(id, '
  *  each transfer once, by what its line says, also beside a receipt somebody typed in first. Figures worked out by hand. */
 export async function bankFileTwice(t) {
   const school = await studio(t, { legalName: 'Tarn Classes Ltd', currency: 'GBP', taxMethod: 'accrual', timeZone: 'Europe/London' })
-  const { h, ask, write, refused, adopt, acct, bank } = school
+  const { h, ask, read, write, refused, adopt, acct, bank } = school
   await write('tax.code.record', { name: 'VAT 20%', country: 'GB', taxName: 'VAT', treatment: 'standard', rate: '20' })
   const credential = await h.command('integration.create', { name: 'Billing', scopes: ['contacts:write', 'invoices:write', 'payments:write', 'post'] })
   const ledger = async (path, body) => (await h.send('/api/pantry/integration/v1/sales-ledger' + path, { shape: 'sales-ledger/1', source: 'nectar', ...body }, { headers: { authorization: `Bearer ${credential.token}` } })).value
@@ -70,7 +70,15 @@ export async function bankFileTwice(t) {
   await close(school, statementId)
 
   // The next file starts in the locked July. The refusal says to give the open days alone. Then two files overlap in August.
-  assert.equal((await send(paid('p4', '2026-08-03', 12000, 'MARLOW SCHOOL N-4', 'n4')))[0].status, 'recorded')
+  // The billing tool could not say which bill this one pays. The bookkeeper applies the payment once, and only for what it holds.
+  assert.equal((await send(paid('p4', '2026-08-03', 12000, 'MARLOW SCHOOL N-4', 'n4', { applied: [] })))[0].status, 'recorded')
+  const stop = (await read('close.inspect', { period: '2026-08' })).stops.find(s => s.check === 'unapplied')
+  assert.match(stop.how, /pantry\.credit\.apply/)
+  const apply = { kind: 'customer', creditId: stop.items[0].id, targetId: await h.db.prepare("SELECT id FROM pt_invoices WHERE number = 'N-4'").first('id'), date: '2026-08-03', amount: '120' }
+  assert.equal((await refused('credit.apply', { ...apply, amount: '120.01' })).code, 'invalid_record')
+  assert.deepEqual(await write('credit.apply', apply), { id: apply.creditId, appliedTo: apply.targetId, applied: 12000, remaining: 0 })
+  assert.match((await refused('credit.apply', apply)).next, /already (be )?applied/)
+  assert.equal((await read('close.inspect', { period: '2026-08' })).stops.some(s => s.check === 'unapplied'), false)
   const n4 = '03/08/2026,MARLOW SCHOOL N-4,,120.00,355.00', next = { ...july, start: '2026-08-01', opening: '235.00' }
   const closed = await refused('statement.import', { ...next, start: '2026-07-07', end: '2026-08-14', opening: '180.00', closing: '355.00', content: file(...rows.slice(2), n4) })
   assert.deepEqual([closed.code, /only the open days/.test(closed.next)], ['period_locked', true])
