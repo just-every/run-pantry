@@ -327,7 +327,8 @@ first, and for FreshBooks also
   income and expense rows.
 - \`accounts\`: \`type\` is asset, liability, equity, income or expense.
   \`subtype\` is bank, receivable, payable, tax or retained where one applies,
-  otherwise other. There is one receivable and one payable account.
+  otherwise other. A credit card is a liability with \`subtype\` bank. There is
+  one receivable and one payable account.
 - \`customers\` and \`vendors\` need a \`name\`. Leave out archived duplicates and
   tell the owner which.
 - \`openInvoices\` and \`unpaidBills\` hold what was still to be paid at the end

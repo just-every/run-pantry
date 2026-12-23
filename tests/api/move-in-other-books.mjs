@@ -11,7 +11,7 @@ const csv = rows => rows.map(r => r.join(',')).join('\n') + '\n'
 const last = '2027-03-31'
 const people = Array.from({ length: 60 }, (_, i) => [`Sitter ${i + 1}`, `sitter-${i + 1}@example.com`])
 const files = {
-  accounts: csv([['name', 'code', 'type', 'subtype'], ['Checking', '1000', 'asset', 'bank'], ['Studio Card', '1050', 'asset', 'bank'], ['Accounts Receivable', '1200', 'asset', 'receivable'],
+  accounts: csv([['name', 'code', 'type', 'subtype'], ['Checking', '1000', 'asset', 'bank'], ['Studio Card', '2100', 'liability', 'bank'], ['Accounts Receivable', '1200', 'asset', 'receivable'],
     ['Accounts Payable', '2000', 'liability', 'payable'], ['Owner Investment / Drawings', '3000', 'equity', 'other'], ['Retained Earnings', '3900', 'equity', 'retained'],
     ['Sales', '4000', 'income', 'other'], ['Rent', '6100', 'expense', 'other']]),
   customers: csv([['name', 'email'], ...people, ['Brightside Dental', 'office@example.com']]),
@@ -70,6 +70,12 @@ export async function moveInOtherBooks(t) {
   await h.command('move-in.accept', { id: cut.id, revision: cut.revision })
   const { accounts } = await read('balances.inspect', { asOf: last })
   assert.equal(accounts.find(a => a.code === '1000').balance, 668395)
+
+  // The card is a card everywhere else: its own statement file goes in, and it is a debt, not cash.
+  const card = arrived.banks.find(b => b.last4 === '7730')
+  const ofx = '<OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><CURDEF>USD<CCACCTFROM><ACCTID>00007730</CCACCTFROM><BANKTRANLIST><DTSTART>20270401<DTEND>20270430<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20270403<TRNAMT>-54.99<FITID>c1<NAME>PIXELDESK</STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>-678.56<DTASOF>20270430</LEDGERBAL></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>'
+  assert.equal((await h.command('statement.import', { bankAccountId: card.id, fileName: 'card.ofx', content: ofx })).added, 1)
+  assert.equal(accounts.find(a => a.code === '2100').type, 'liability')
 
   // Money a customer paid too much is theirs, and goes against their next invoice.
   const credit = await h.db.prepare("SELECT kind, total_cents FROM pt_invoices WHERE number = '1118'").first()

@@ -58,7 +58,9 @@ function parse(p: SpreadsheetPackage): Parsed {
     const name = text(x.name, 'Account name', 200), type = fold(x.type ?? ''), subtype = fold(x.subtype || 'other')
     requireThat(['asset', 'liability', 'equity', 'income', 'expense'].includes(type), 'Account type must be asset, liability, equity, income or expense')
     requireThat(['other', 'bank', 'receivable', 'payable', 'tax', 'retained'].includes(subtype), 'Unknown account role')
-    requireThat(!['bank', 'receivable'].includes(subtype) || type === 'asset', `${subtype} must be an asset`)
+    requireThat(subtype !== 'receivable' || type === 'asset', 'receivable must be an asset')
+    // Feeds, card statements and receipts all look for a card as a liability with the bank role.
+    requireThat(subtype !== 'bank' || ['asset', 'liability'].includes(type), 'bank must be an asset, or a liability for a credit card')
     requireThat(!['payable', 'tax'].includes(subtype) || type === 'liability', `${subtype} must be a liability`)
     requireThat(subtype !== 'retained' || type === 'equity', 'Retained earnings must be equity')
     const code = text(x.code, 'Account code', 20)
