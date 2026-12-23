@@ -202,6 +202,12 @@ export async function moveInWeek(t) {
     const { lines: [line] } = await read('statement.inspect', { id: fuel.id })
     await write('costs.record', { costs: [{ bankLineId: line.id, accountId: account['6200'] }] })
     await write('reconciliation.complete', { statementId: fuel.id })
+    // The IRS payment of November cleared a line of the opening entry, which says nothing about where such a payment goes.
+    const cardOwed = net('2100') - 4100
+    await write('statement.import', { bankAccountId: card.id, fileName: 'card-2.csv', content: 'Date,Description,Amount\n12/08/2026,IRS,-90.00\n', start: '2026-12-08', end: '2026-12-08', opening: money(cardOwed), closing: money(cardOwed - 9000), confirmLast4: '7733' })
+    const found = await read('costs.inspect', { from: '2026-12-08', to: '2026-12-08' }), tax = [...found.proposed, ...found.questions, ...found.notCosts].find(l => l.bankSays === 'IRS')
+    assert.match(tax.why, /^It may pay a tax/)
+    assert.equal(tax.options, undefined)
 
     // The bank takes a cleared payment back a week later. The week it arrived in stays reconciled, and the customer owes it again.
     const back = { paymentId: partly.id, reason: 'Returned by the bank' }, amount = week.part.amount
