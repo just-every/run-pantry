@@ -29,7 +29,9 @@ export async function mailBody(env: Bindings, db: D1Database, inv: Data, { docum
   const replyTo = replyAddress || await ownerEmail(db, env)
   const attached = basis === 'import' ? `The ${copy ? 'balance brought over is attached as a PDF, with a copy that shows what is left to pay' : 'open balance is attached as a PDF'}; the invoice you first received has the details.`
     : `The invoice is attached as a PDF${copy ? ', with a copy that shows what is left to pay' : ''}.`
-  const closing = mailRelayed(env) ? `Download the PDF from that page. Write to ${replyTo} to reach ${business}.` : `${attached} Reply to this email to reach ${business}.`
+  // A name like "Larch Lane Inc." already ends the sentence.
+  const reach = `to reach ${business}${business.endsWith('.') ? '' : '.'}`
+  const closing = mailRelayed(env) ? `Download the PDF from that page. Write to ${replyTo} ${reach}` : `${attached} Reply to this email ${reach}`
   // The page takes a payment only for a sale in book money, with card or bank payments set up.
   const online = !money.foreign && (await offeredMethods(env, db, inv.customer_id)).some(method => method !== 'offline')
   return { replyTo, closing, text: `${lead}\n\nView the invoice${online ? ' and pay' : ''}: ${link}\n\n${closing}\n` }
