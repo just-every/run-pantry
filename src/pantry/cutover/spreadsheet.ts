@@ -119,10 +119,13 @@ function parse(p: SpreadsheetPackage): Parsed {
     const account = knownAccount(x.account); requireThat(account.subtype === role, `${account.name} is not a ${role} control account`)
     const num = text(x.number, 'Document number', 80), day = usDate(x.date, 'Date'), due = x.due ? usDate(x.due, 'Due date') : day
     requireThat(day <= cutoverDate, `Dated after the cutover date ${cutoverDate}`)
-    const open = cents(x.open, 'Open balance'), original = cents(x.original || x.open, 'Original amount')
+    // Below zero a customer row is money they hold with the company: paid ahead, or credited and not used yet.
+    const signed = kind === 'invoice', signedOpen = cents(x.open, 'Open balance', { signed }), signedOriginal = cents(x.original || x.open, 'Original amount', { signed })
+    const open = Math.abs(signedOpen), original = Math.abs(signedOriginal), held = signedOpen < 0
+    requireThat(held === signedOriginal < 0, 'open and original have different signs')
     requireThat(open <= original, 'Open balance exceeds the original amount')
     const tax = taxDecision(x), name = kind === 'invoice' ? num : `${party}|${num}`
-    return { party, num, date: day, due, open, original, account: account.name, taxDecision: tax, ...foreignRow(x, open, cutoverDate, p.spreadsheet.currency), ...identify(key, kind, x, name, kind === 'invoice' ? ids.invoice(num) : ids.bill(party, num)) }
+    return { party, num, date: day, due, open, original, account: account.name, taxDecision: tax, ...(held ? { credit: 'Credit' } : {}), ...foreignRow(x, signedOpen, cutoverDate, p.spreadsheet.currency), ...identify(key, kind, x, name, kind === 'invoice' ? ids.invoice(num) : ids.bill(party, num)) }
   })
   bankRecords(c, p.banks, accountNames, 'spreadsheet', cutoverDate)
   const opening = !!sheets.trialBalance
