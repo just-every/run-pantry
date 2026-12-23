@@ -1,4 +1,5 @@
 import { authority, must, who } from '../access'
+import { approvalAuthority } from '../access-policy/approvals'
 import { bankAuthority } from '../access-policy/banks'
 import { withinLimit } from '../issuing-limits'
 import { now, requireThat, text, uid } from '../core'
@@ -23,10 +24,11 @@ const approve: Command = { need: 'post', async run(c,b) {
   const row = await refund(c.db,text(b.id,'Refund'))
   requireThat(row.status==='draft' && row.revision===b.revision,'Refund changed; reload',409)
   requireThat(c.actor.kind==='person','A person approves refunds',403)
+  const paymentFences = approvalAuthority(c.actor,'payment',row.amount_cents,'post')
   const source = await refundSource(c.db,row.source_kind,row.source_id)
   requireThat(row.amount_cents<=source.available,'Refund exceeds the available customer balance',409)
   const self = row.prepared_by===c.actor.email && c.actor.role!=='owner' ? await withinLimit(c.db,c.actor,{...row,kind:'credit',total_cents:row.amount_cents,credit_for:row.source_kind==='credit'?source.row.credit_for:(await one(c.db,"SELECT target_id FROM pt_allocations WHERE source_kind='payment' AND source_id=? AND target_kind='invoice' LIMIT 1",row.source_id))?.target_id},b.limitRevision) : null
-  await run(c.db,[authority(c.actor,'post'),...bankAuthority(c.actor,[row.bank_account_id],'post'),...(self?.fences??[]),...(self && row.source_kind==='payment' ? [guard("NOT EXISTS(SELECT 1 FROM pt_allocations a JOIN pt_invoices i ON i.id=a.target_id WHERE a.source_kind='payment' AND a.source_id=? AND json_extract(i.self_approval,'$.person')=?)",row.source_id,c.actor.email)] : []),periodOpen(row.refund_date),
+  await run(c.db,[...paymentFences,...bankAuthority(c.actor,[row.bank_account_id],'post'),...(self?.fences??[]),...(self && row.source_kind==='payment' ? [guard("NOT EXISTS(SELECT 1 FROM pt_allocations a JOIN pt_invoices i ON i.id=a.target_id WHERE a.source_kind='payment' AND a.source_id=? AND json_extract(i.self_approval,'$.person')=?)",row.source_id,c.actor.email)] : []),periodOpen(row.refund_date),
     q("UPDATE pt_customer_refunds SET status='approved',approved_by=?,self_approval=?,revision=?,updated_at=? WHERE id=? AND status='draft' AND revision=?",c.actor.email,self?JSON.stringify(self.detail):null,uid(),now(),row.id,row.revision),changed(),
     approval(who(c.actor),'customer-refund',row.id,row.revision,'approve','approved',self?.note??'Second-person refund approval'),
     audit(who(c.actor),'customer-refund.approve','customer-refund',row.id,{amount:row.amount_cents,selfApproval:self?.detail??null})])
@@ -36,7 +38,8 @@ const post: Command = { need:'post',async run(c,b) {
   let row = await refund(c.db,text(b.id,'Refund'))
   if(row.status==='succeeded')return row
   requireThat(['approved','pending'].includes(row.status),'Approve this refund before posting',409)
-  const fences=[authority(c.actor,'post'),...bankAuthority(c.actor,[row.bank_account_id],'post'),periodOpen(row.refund_date)]
+  // A pending refund was sent within its sender's limit; anyone who posts may read its outcome.
+  const fences=[...(row.status==='approved'?approvalAuthority(c.actor,'payment',row.amount_cents,'post'):[authority(c.actor,'post')]),...bankAuthority(c.actor,[row.bank_account_id],'post'),periodOpen(row.refund_date)]
   must(c.actor,'post'); await assertOpen(c.db,row.refund_date)
   if(row.method==='recorded')return refundOutcome(c.db,row.id,{amount:row.amount_cents,currency:'usd',status:'succeeded'},fences,who(c.actor))
   const stripe=await stripeSettings(c.db)
