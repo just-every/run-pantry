@@ -123,7 +123,8 @@ changes it later. \`pantry.books.inspect\` returns it with the company's
 6. Read a period with \`pantry.tax.inspect\`. Report \`owed\` with
    \`withoutCode\`, \`movedIn\` and \`restsOn\`. \`movedIn\` is money paid on
    items brought in from earlier books: \`owed\` leaves out the tax inside it
-   until \`pantry.move_in.split\` says what those items are made of. The figures
+   until those items count. \`pantry.move_in.items\` says what each still
+   waits for. The figures
    are not a tax return. Never call them correct, complete or filed.
 
 ## Explain a card payout

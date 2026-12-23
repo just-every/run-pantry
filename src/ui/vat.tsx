@@ -84,7 +84,7 @@ export function VatOwed({ from, to, basis }: { from: string; to: string; basis: 
       {missing.otherExpenses !== 0 && <span>{moneyText(missing.otherExpenses)} of expenses recorded without a bill. </span>}
       {missing.waitingBills > 0 && <span>{missing.waitingBills} {missing.waitingBills === 1 ? 'bill waits' : 'bills wait'} to be posted.</span>}</div></div>}
     {r.movedIn && <details><summary>{r.movedIn.items.length} {r.movedIn.items.length === 1 ? 'payment' : 'payments'} on items from the earlier books, tax not included</summary>
-      <p className="hint">Say what these items are made of on the <a href="/app/move-in">Move in</a> page, and their tax counts here.</p>
+      <p className="hint">The <a href="/app/move-in">Move in</a> page says what each of these still waits for. Then their tax counts here.</p>
       <Table heads={['Date', 'Record', 'With', 'Paid']} figures={[3]}>
         {(r.movedIn.items as D[]).map((e, i) => <tr key={i}><td>{day(e.date)}</td><td>{RECORD[e.kind]} {e.number}</td><td>{e.party}</td><td className="fig">{moneyText(e.amount)}</td></tr>)}
       </Table></details>}

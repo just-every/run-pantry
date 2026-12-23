@@ -42,6 +42,6 @@ export async function openingSplits(db: D1Database, only: { state?: string; kind
     n.lines++; n.net += Math.abs(l.net); n.tax += Math.abs(l.tax); n.on.add(i.kind === 'invoice' ? 'sales' : 'purchases'); names.set(l.taxName.toLowerCase(), n)
   }
   const count = (state: string) => shown.filter(i => i.state === state).length
-  return { taxMethod: f.taxMethod, needed: f.taxMethod === 'cash' && count('counts') < shown.length, lastDayInOldBooks: f.cutoverDate, today: f.today, counts: { all: shown.length, counting: count('counts'), lacking: count('lacking'), waitingForOwner: count('owner') },
+  return { taxMethod: f.taxMethod, needed: f.taxMethod !== 'accrual' && count('counts') < shown.length, lastDayInOldBooks: f.cutoverDate, today: f.today, counts: { all: shown.length, counting: count('counts'), lacking: count('lacking'), waitingForOwner: count('owner') },
     oldTaxNames: [...names.values()].map(n => ({ ...n, on: [...n.on] })), items: listed.map(i => { const old = ledger.get(`${i.kind}:${i.id}`); return old ? { ...i, oldLedger: old } : i }) }
 }

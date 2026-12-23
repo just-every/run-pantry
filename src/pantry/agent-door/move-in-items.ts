@@ -5,19 +5,22 @@ import { openingSplits } from '../opening-splits/view'
 import { splitCommands } from '../opening-splits/commands'
 import { requireEntity } from '../settings'
 import type { Data } from '../core'
+import { accountNames, sum, taxNames, written } from './owner-words'
 import { balance, id, readTool, schema, writeTool, type Dispatch } from './tools'
 
 const kind = { enum: ['invoice', 'bill', 'vendor-credit'], description: 'As pantry.move_in.items shows it. A customer credit is an invoice.' }
 const taxCode = { type: 'string', minLength: 1, maxLength: 200, description: 'A tax code id from pantry.books.inspect, or none when the old books put no tax on it and it belongs under no code.' }
 const LISTED = 100
-const units = (n: number, currency: string) => `${currency} ${(n / 100).toFixed(2)}`
+/** Said where a company has open items and no declared basis, in the words pantry.tax.inspect uses. */
+export const UNDECLARED = 'The company has declared no tax basis. Ask the owner or accountant which basis the VAT, GST or sales tax is paid on. The cash basis needs what follows. The accrual basis does not.'
 
 async function read(db: D1Database, b: Data) {
   const { items, ...report } = await openingSplits(db, b), start = b.after ? items.findIndex(i => i.id === b.after) + 1 : 0, shown = items.slice(start, start + LISTED)
   const { counting, all, lacking, waitingForOwner } = report.counts, codes = report.oldTaxNames.length, unasked = items.some(i => i.missing.some(m => m.what === 'earlier-returns'))
-  const next = !all ? 'Nothing moved in open.' : report.taxMethod !== 'cash' ? 'This company counts tax on the invoice date, so its tax needs none of this. Only a cash profit would use it.'
+  const next = !all ? 'Nothing moved in open.' : report.taxMethod === 'accrual' ? 'This company counts tax on the invoice date, so its tax needs none of this. Only a cash profit would use it.'
     : counting === all ? 'Every item counts when it is paid. Nothing to do.'
-      : [codes && 'Match each name in oldTaxNames to a tax code with taxNames in pantry.move_in.split. Use the code whose rate and treatment the old name stood for, and ask when a name does not say.',
+      : [report.taxMethod !== 'cash' && UNDECLARED,
+        codes && 'Match each name in oldTaxNames to a tax code with taxNames in pantry.move_in.split. Use the code whose rate and treatment the old name stood for, and ask when a name does not say.',
         unasked && 'Ask the owner whether the old books’ tax returns counted tax when invoices were paid or when they were dated, and send earlierReturns.',
         lacking && items.some(i => i.missing.some(m => m.what === 'split')) && 'For each item missing split, find its lines in the old books (oldLedger, where shown, or the document itself) and send them with evidence. Never work tax out from a rate. Leave what nobody knows.',
         waitingForOwner && 'The owner or accountant decides at /app/move-in from when the items with state owner count.'].filter(Boolean).join(' ')
@@ -56,11 +59,24 @@ export function moveInItemTools(dispatch: Dispatch) {
         [/^No item is waiting/, 'Read pantry.move_in.items. Items without lines need lines first.'],
       ],
       async inspect(db, b) {
-        const { items, oldTaxNames, taxMethod } = await openingSplits(db), currency = (await requireEntity(db)).book_currency, given = new Set((b.items ?? []).map((x: Data) => `${x.kind}:${x.id}`))
-        const about = items.filter(i => given.has(`${i.kind}:${i.id}`))
-        return { count: Math.max(1, b.items ? about.length : items.length), source: [items.map(i => [i.id, i.open, i.state, i.settled.length]), oldTaxNames.length, taxMethod],
-          description: [about.length && `Lines for ${about.slice(0, 8).map(i => `${i.number} ${units(i.open, currency)}`).join(', ')}${about.length > 8 ? ` and ${about.length - 8} more` : ''}, from: ${b.evidence ?? 'no evidence given'}`,
-            b.taxNames && `Old tax names: ${b.taxNames.map((n: Data) => `${n.name} → ${n.taxCode}`).join(', ')}`, b.earlierReturns && `The old returns counted tax ${b.earlierReturns === 'when-paid' ? 'when paid' : 'on the invoice date'}`, 'The opening balances stay as signed'].filter(Boolean).join(' · ') }
+        const { items, oldTaxNames, taxMethod } = await openingSplits(db), currency = (await requireEntity(db)).book_currency, given: Data[] = b.items ?? [], names: Data[] = b.taxNames ?? []
+        const about = given.flatMap(g => items.filter(i => i.kind === g.kind && i.id === g.id).map(item => ({ item, lines: g.lines as Data[] }))), lines = about.flatMap(a => a.lines)
+        const account = await accountNames(db, lines.map(l => l.accountId)), code = await taxNames(db, [...lines, ...names].map(x => x.taxCode)), called = (c: string) => c === 'none' ? 'no tax code' : code(c)
+        return { count: Math.max(1, given.length ? about.length : items.length), source: [items.map(i => [i.id, i.open, i.state, i.settled.length]), oldTaxNames.length, taxMethod],
+          description: about.length === 1 ? `Say what ${about[0].item.number} from the earlier books is made of` : about.length ? `Say what ${about.length} open items from the earlier books are made of` : 'Say how open items from the earlier books are taxed',
+          ...(about.length === 1 ? { party: about[0].item.party } : {}),
+          facts: [
+            ...about.flatMap(({ item: i, lines }) => {
+              const unit = i.currency ?? currency
+              return [`${i.number}, ${i.party}: ${sum(i.openInCurrency ?? i.open, unit)} open at the move${lines.length ? '' : '. Its lines are taken back'}`,
+                ...lines.map((l, n) => `${i.number}, ${l.description || 'line ' + (n + 1)}: ${unit} ${written(l.net)} and tax ${written(l.tax)}, ${l.accountId ? 'account ' + account(l.accountId) : 'account not known'}, ${l.taxCode ? called(l.taxCode) : `tax code not known${l.taxName ? `, called ${l.taxName} in the old books` : ''}`}`)]
+            }),
+            ...names.map(n => `Old tax name ${n.name}: ${called(n.taxCode)}`),
+            b.earlierReturns && (b.earlierReturns === 'when-paid' ? 'The old tax returns counted tax when it was paid, so this tax is still to come' : 'The old tax returns counted tax on the invoice date, so this tax is already filed'),
+            b.evidence && 'From: ' + b.evidence,
+            // The answer of the call names the months; the owner decides them on the page, not with this yes.
+            about.some(a => a.lines.length && a.item.settled.length) && 'What was paid in a month that ended counts only once you say from when, on the Move in page',
+            'The opening balances stay as signed'] }
       },
     }),
   ]

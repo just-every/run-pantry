@@ -61,7 +61,9 @@ function Statement({ sections, total }: { sections: [string, D[], number, string
 
 /** Payments of invoices and bills moved in open, which a cash profit does not count. */
 function MovedIn({ m }: { m: D }) {
-  return <p className="hint">Not counted here: {[m.received && `${moneyText(m.received)} received for invoices`, m.paid && `${moneyText(m.paid)} paid for bills`].filter(Boolean).join(' and ')} brought over from the old product. Their income and costs are in your opening balances until someone says on the <a href="/app/move-in">Move in</a> page what these items are made of.</p>
+  // The Move in page lists the items unless tax counts on the invoice date.
+  const listed = useShared().state.settings?.entity?.tax_method !== 'accrual'
+  return <p className="hint">Not counted here: {[m.received && `${moneyText(m.received)} received for invoices`, m.paid && `${moneyText(m.paid)} paid for bills`].filter(Boolean).join(' and ')} brought over from the old product. Their income and costs stay in your opening balances{listed ? <> for now. The <a href="/app/move-in">Move in</a> page says what each item still waits for</> : ''}.</p>
 }
 
 /** Accrual net income to cash net income for the same range. */

@@ -31,12 +31,12 @@ function Lines({ item, codes, returns, done }: { item: D; codes: D[]; returns?: 
 export function MoveInSplits() {
   const { state } = useShared(), view = useView<D>('move-in/items'), [open, setOpen] = useState(''), r = view.data
   // A company that counts tax on the invoice date needs none of this.
-  if (!r || r.taxMethod !== 'cash' || !r.counts.all) return null
+  if (!r || r.taxMethod === 'accrual' || !r.counts.all) return null
   const codes = [NONE, ...state.taxCodes.filter((t: D) => t.active !== 0).map((t: D) => ({ value: t.id, label: t.name }))]
   const items = r.items as D[], lacking = items.filter(i => i.state === 'lacking'), waiting = items.filter(i => i.state === 'owner'), unasked = lacking.some(i => i.missing.some((m: D) => m.what === 'earlier-returns'))
   const may = state.actor.can.record, decides = ['owner', 'accountant'].includes(state.actor.role), refresh = async () => { setOpen(''); await view.reload() }
   return <Card title="Tax in the invoices and bills that came in open" actions={r.needed ? <Chip tone="warn">{r.counts.counting} of {r.counts.all} count</Chip> : <Chip tone="good">All count when paid</Chip>}>
-    <p>This business counts tax when it is paid. An item that came in open counts in the tax report and the cash profit once Pantry knows its amount before tax, its tax and its accounts. The opening balances stay as they are.</p>
+    <p>{r.taxMethod === 'cash' ? 'This business counts tax when it is paid.' : 'This business has declared no tax method. Choose it in Settings with your accountant. The cash method needs this. The accrual method does not.'} An item that came in open counts in the tax report and the cash profit once Pantry knows its amount before tax, its tax and its accounts. The opening balances stay as they are.</p>
     {may && (r.oldTaxNames.length > 0 || unasked) && <Form label="Save" submit={b => {
       const taxNames = (r.oldTaxNames as D[]).flatMap((n, i) => b[`name-${i}`] && n.name ? [{ name: n.name, taxCode: b[`name-${i}`] }] : [])
       return command('move-in.split', { ...(taxNames.length ? { taxNames } : {}), ...(b.earlierReturns ? { earlierReturns: b.earlierReturns } : {}) })

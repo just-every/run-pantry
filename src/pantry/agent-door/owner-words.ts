@@ -62,7 +62,7 @@ async function names(db: D1Database, sql: string, ids: unknown[]) {
   return (id: string) => found.get(id) ?? id
 }
 export const accountNames = (db: D1Database, ids: unknown[]) => names(db, "SELECT id, code || ' ' || name AS name FROM pt_accounts WHERE id IN (SELECT value FROM json_each(?))", ids)
-const taxNames = (db: D1Database, ids: unknown[]) => names(db, 'SELECT id, name FROM pt_tax_codes WHERE id IN (SELECT value FROM json_each(?))', ids)
+export const taxNames = (db: D1Database, ids: unknown[]) => names(db, 'SELECT id, name FROM pt_tax_codes WHERE id IN (SELECT value FROM json_each(?))', ids)
 export const bankName = async (db: D1Database, id: string) =>
   (await names(db, "SELECT id, name || ' …' || number_last4 AS name FROM pt_bank_accounts WHERE id IN (SELECT value FROM json_each(?))", [id]))(id)
 export const statementName = async (db: D1Database, s: Data) => `${await bankName(db, s.bank_account_id)}, ${s.start_date} to ${s.end_date}`
