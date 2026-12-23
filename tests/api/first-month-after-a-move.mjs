@@ -206,4 +206,9 @@ export async function firstMonthAfterAMove(t, timeZone) {
   await write('period.lock', { period: first })
   assert.equal((await read('close.inspect', { period: kept })).openBefore, undefined)
   assert.deepEqual(await state(), settled)
+
+  // No lock covers a day before the books start. An entry there says that it moves the locked months.
+  const { results: spare } = await h.db.prepare("SELECT id FROM pt_accounts WHERE type = 'expense' AND active = 1 ORDER BY code LIMIT 2").all()
+  const early = { date: `${Number(first.slice(0, 4)) - 1}-06-15`, memo: 'Put to an old date', lines: [{ accountId: spare[0].id, debit: '1' }, { accountId: spare[1].id, credit: '1' }] }
+  assert.match((await write('journal.record', early)).beforeBooksStart, /opening balances.*locked months.*pantry\.journal\.reverse/)
 }
