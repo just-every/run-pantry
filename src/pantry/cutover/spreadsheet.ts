@@ -75,8 +75,9 @@ function parse(p: SpreadsheetPackage): Parsed {
     const identity = identify(key, kind, x, name, ids.contact(kind, name)), prior = native.counterparty.find(r => r.id === identity._target)
     const email = (x.email === undefined ? prior?.email ?? '' : x.email).toLowerCase()
     requireThat(!email || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email), 'Email address is invalid')
+    const address = x.address === undefined ? prior?.[kind === 'customer' ? 'billing_address' : 'address'] : x.address && text(x.address, 'Address', 500)
     parties[kind].set(fold(name), identity._target)
-    return { name, email, termsDays: x.termsDays === undefined ? prior?.terms_days ?? 30 : Number(x.termsDays || 30), ...identity }
+    return { name, email, termsDays: x.termsDays === undefined ? prior?.terms_days ?? 30 : Number(x.termsDays || 30), ...(address ? { address } : {}), ...identity }
   })
   const knownAccount = (v: string) => { const a = accountNames.get(fold(v ?? '')); requireThat(a, `Unknown account "${v ?? ''}"`); return a }
   const taxDecision = (x: Data, item = false) => {

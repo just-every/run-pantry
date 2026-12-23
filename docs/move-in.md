@@ -18,8 +18,8 @@ Use one file per list, with unique, nonempty headers in the first row. Download 
 
 | Template | Fields |
 | --- | --- |
-| Customers | `externalId`, `name`, `email`, `termsDays` |
-| Vendors | `externalId`, `name`, `email`, `termsDays` |
+| Customers | `externalId`, `name`, `email`, `termsDays`, `address` |
+| Vendors | `externalId`, `name`, `email`, `termsDays`, `address` |
 | Items | `externalId`, `name`, `kind`, `sku`, `description`, `rate`, `account`, `taxDecision`, `taxCode` |
 | Chart of accounts | `externalId`, `name`, `code`, `type`, `subtype`, `description` |
 | Open invoices | `externalId`, `number`, `party`, `date`, `due`, `open`, `original`, `account`, `taxDecision`, `currency`, `foreignOpen`, `rate`, `rateSource` |
@@ -68,6 +68,7 @@ Check these before the preview:
 - **What is still open.** Invoice Details shows when an invoice was paid in full, not how much is left of one paid in part. Take the open amount from Accounts Aging or from the invoice.
 - **Money paid ahead.** Prepayments and unused credits belong in the open invoices, below zero.
 - **Clients listed twice.** Archived clients are in the list too. Bring each customer once.
+- **Addresses.** Put each customer's full postal address in `address`; invoices print it. Contacts, tax numbers and notes do not come along.
 - **Unbilled time, projects, recurring invoices and retainers** do not come along. Bill the time in FreshBooks before the switch or keep the time report, and turn recurring invoices and reminders off there.
 
 Save the reports, the invoices as PDF and the attachments before the subscription ends. Unbilled hours, old invoices and receipts can only be read there.
