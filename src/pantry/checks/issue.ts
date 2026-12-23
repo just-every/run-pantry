@@ -86,13 +86,13 @@ export const issueChecks: Command = { need: 'record', async run(c, b) {
     }
     issueGuards.push(guard(`NOT EXISTS (${pendingVendorHold})`, vendorId))
     if (threshold === null || draft.amount <= threshold) continue
-    const own = changes.filter(x => x.vendorId === vendorId), paid = await one(c.db, priorVendorPayment, vendorId)
+    const own = changes.filter(x => x.vendorId === vendorId), history = [vendorId, c.actor.email, threshold], paid = await one(c.db, priorVendorPayment, ...history)
     if (paid && !await unconfirmedPayee(c.db, own, draft.item, c.actor.email)) {
-      issueGuards.push(guard(`EXISTS (${priorVendorPayment})`, vendorId))
+      issueGuards.push(guard(`EXISTS (${priorVendorPayment})`, ...history))
       continue
     }
     const hold = await newHold(c, draft, plan.bankId, plan.day, threshold, own)
-    if (!paid) holdWrites.push(guard(`NOT EXISTS (${priorVendorPayment})`, vendorId))
+    if (!paid) holdWrites.push(guard(`NOT EXISTS (${priorVendorPayment})`, ...history))
     holdIds.set(vendorId, hold.id)
     holdWrites.push(...hold.statements)
   }

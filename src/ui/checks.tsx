@@ -67,7 +67,7 @@ function Write({ bankId, profile, bills, vendorChanges, reload }: { bankId: stri
 function FirstPaymentSettings({ settings, reload }: { settings: D; reload: () => Promise<void> }) {
   const { state } = useShared()
   return <Card title="First-payment threshold">
-    <p>Applies across all checking accounts. A check above the threshold needs a callback and a second approver when it is the vendor’s first payment, or when somebody who may not approve payments changed the vendor’s name or mailing address. Without a threshold, Pantry shows such a change beside the payee.</p>
+    <p>Applies across all checking accounts. A check above the threshold needs a callback and a second approver when it is the vendor’s first payment, or when somebody who may not approve payments changed the vendor’s name or mailing address. Payments the requester alone recorded count as earlier ones once they have cleared the bank and together pass the threshold. Without a threshold, Pantry shows a changed name or address beside the payee.</p>
     {state.actor.can.owner ? <Form key={settings.revision} label="Save first-payment threshold" submit={b => command('check.first-payment-settings', { ...b, revision: settings.revision })} onDone={reload}>
       <Field label={`First-payment threshold (${homeCurrency()})`} name="threshold" inputMode="decimal" defaultValue={settings.threshold_cents === null ? '' : amountText(settings.threshold_cents)} hint="Leave blank to stop creating new holds. Existing holds still need review." />
     </Form> : <p>{settings.threshold_cents === null ? 'New holds are off.' : `Current threshold is ${moneyText(settings.threshold_cents)}.`}</p>}

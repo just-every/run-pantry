@@ -141,6 +141,17 @@ async function billpayHoldsAFirstVendorCheckWithoutPosting(t) {
   assert.equal(later.changes.find(x => x.field === 'name').was, 'Cedar Repair', 'the approver sees the earlier name')
   const paid = await h.command('check.issue', await issue([later.item]), ungranted)
   assert.deepEqual([paid.checks[0].payee, paid.vendorChanges.length], ['Cedar Repairs Group', 2])
+
+  // Payments the requester typed alone make no history; a payment another person recorded does.
+  const birch = await h.command('contact.save', { kind: 'vendor', name: 'Birch Signs', phone: '212-555-0155' })
+  const cash = (reference, cookie) => h.command('payment.record', { direction: 'paid', contactId: birch.id, date: '2026-09-01', amount: '0.01', bankAccountId: bank.id, method: 'cash', reference, allocations: [] }, cookie)
+  for (const reference of ['B-1', 'B-2']) await cash(reference, ungranted)
+  const first = await h.command('check.issue', await issue([expense(birch.id, '900.00')]), ungranted)
+  assert.equal(first.status, 'held')
+  await h.command('check.cancel-hold', { id: first.holdIds[0] }, ungranted)
+  const maple = await h.command('contact.save', { kind: 'vendor', name: 'Maple Signs' })
+  await h.command('payment.record', { direction: 'paid', contactId: maple.id, date: '2026-09-01', amount: '45.00', bankAccountId: bank.id, method: 'ach', reference: 'M-1', allocations: [] })
+  assert.equal((await h.command('check.issue', await issue([expense(maple.id, '900.00')]), ungranted)).checks[0].payee, 'Maple Signs')
 }
 
 async function billpayArchiveRestoresCheckSettingsPendingAndReleased(t) {

@@ -71,7 +71,7 @@ Bank lines, bank rules, captured receipts and vendor credits do not take a VAT o
 
 Pantry records payments; it never moves money itself. Payments made through the invoice link are recorded for you. Record any other payment received or made, choose the bank account, and allocate it to one or more open invoices or bills, wholly or in part. Money not yet applied stays visible as a credit. Reversing a payment reopens what it paid.
 
-When you write a check or approve a bill, Pantry shows a vendor name or mailing address that changed since the last check it knows was right: the earlier one, the new one, who changed it and when. With a **First-payment threshold** set in **Bank → Checks**, a larger check waits for a call to the vendor and a second person when somebody who may not approve payments made that change. A check for a bill somebody else approved after the change is issued at once.
+When you write a check or approve a bill, Pantry shows a vendor name or mailing address that changed since the last check it knows was right: the earlier one, the new one, who changed it and when. With a **First-payment threshold** set in **Bank → Checks**, a larger check waits for a call to the vendor and a second person when somebody who may not approve payments made that change, and when it is the vendor's first payment. Payments you recorded yourself count as earlier ones once they are matched to bank lines and together pass the threshold. A check for a bill somebody else approved after the change is issued at once.
 
 ## Locked months
 

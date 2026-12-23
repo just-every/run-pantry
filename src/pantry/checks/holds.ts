@@ -23,13 +23,16 @@ export const setFirstCheckThreshold: Command = { need: 'owner', async run(c, b) 
   return { threshold_cents: threshold, revision }
 } }
 
-export const priorVendorPayment = "SELECT 1 FROM pt_payments WHERE contact_id = ? AND direction = 'paid' AND reversal_id IS NULL"
 export const pendingVendorHold = "SELECT id FROM pt_first_check_holds WHERE vendor_id = ? AND status = 'pending'"
 
 const VENDOR_DETAILS = ['name', 'address', 'phone'] as const
 export type VendorChange = { vendorId: string; field: (typeof VENDOR_DETAILS)[number]; was: string; now: string; by: string; at: string; owner: boolean; approver: boolean }
 const cleared = 'EXISTS (SELECT 1 FROM pt_journal_lines l JOIN pt_match_postings m ON m.journal_line_id = l.id AND m.active = 1 WHERE l.entry_id = p.journal_id)'
 const released = 'EXISTS (SELECT 1 FROM pt_checks k JOIN pt_first_check_holds h ON h.check_id = k.id WHERE k.payment_id = p.id)'
+/** Vendor, requester, threshold: a vendor has a payment history once a second person released its check or recorded a payment
+ *  to it, or once the requester's own payments that cleared the bank come to more than the threshold. */
+export const priorVendorPayment = `SELECT 1 FROM pt_payments p WHERE p.contact_id = ? AND p.direction = 'paid' AND p.reversal_id IS NULL GROUP BY p.contact_id
+  HAVING MAX((p.recorded_by <> ? AND p.recorded_by NOT LIKE 'pantry:%') OR ${released}) = 1 OR SUM(CASE WHEN ${cleared} THEN p.amount_cents ELSE 0 END) > ?`
 // Capitals, spacing and punctuation leave a name, address or number the same.
 const plain = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
