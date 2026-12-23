@@ -10,7 +10,7 @@ export const file = {
   mediaType: { enum: ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain', 'text/csv'] },
 }
 export const source = schema(file)
-export const sourced = (b: Data) => b.source ? ' · source ' + b.source.fileName : ' · no source document'
+export const sourced = (b: Data) => b.source ? 'Source document: ' + b.source.fileName : 'No source document'
 
 type Facts = { vendor: string | null; invoiceNumber: string | null; date: string; total: number }
 export async function sourceStatements(c: Context, sent: Data | undefined, kind: 'bill' | 'journal', recordId: string, facts: Facts): Promise<Sql[]> {

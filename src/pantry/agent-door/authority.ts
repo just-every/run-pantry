@@ -38,7 +38,8 @@ export function bookkeeper(ctx: ToolContext, need: Need, seq: number, watermark:
   requireDelegation(ctx, need)
   const actor = delegate(ctx, seq)
   // Pin the signed policy observed before admission, and the books observed
-  // before classification. A change in flight invalidates this batch.
+  // before classification. A change in flight invalidates this batch, and so
+  // does an owner who takes back the lasting yes this call runs on.
   delegation.set(actor, { need, condition: {
     async delegatedBatch(guard, dependents) {
       const effect = prepareBearerWrite(ctx, guard.sql + ' AND', ...guard.params)
@@ -56,8 +57,8 @@ export function bookkeeper(ctx: ToolContext, need: Need, seq: number, watermark:
       AND json_extract(s.envelope,'$.exp')>unixepoch()
       AND NOT EXISTS (SELECT 1 FROM json_each(s.envelope,'$.revoked.consents') WHERE value=?)
       AND NOT EXISTS (SELECT 1 FROM json_each(s.envelope,'$.revoked.agents') WHERE value=a.id))
-      AND (SELECT coalesce(max(rowid),0) FROM pt_audit)=?`,
-    params: [actor.id, ctx.person.id, seq, ctx.consent, watermark],
+      AND (SELECT coalesce(max(rowid),0) FROM pt_audit)=?${ctx.standing ? ` AND (${ctx.standing.sql})` : ''}`,
+    params: [actor.id, ctx.person.id, seq, ctx.consent, watermark, ...ctx.standing?.values ?? []],
   } })
   return actor
 }

@@ -28,7 +28,7 @@ export function taxTools(dispatch: Dispatch) {
       command: recordCode, receipt: row => row,
       async inspect(db, b) {
         const p = await parseTaxCode(db, b)
-        return { count: 1, source: p.accountId, description: 'Tax code ' + p.name + ' · ' + p.taxName + ' ' + p.country + ' ' + p.treatment + ' ' + (p.rate || p.reverseRate) / 1000 + '%' }
+        return { count: 1, source: p.accountId, description: 'Add the tax code ' + p.name, facts: [`${p.taxName} in ${p.country}, ${p.treatment}, ${(p.rate || p.reverseRate) / 1000}%`] }
       },
     }),
     readTool({

@@ -116,5 +116,7 @@ export const recordSales: Command = { need: 'post', async run(c, b) {
 export async function describeSales(c: Context, b: Data) {
   const plan = await planSales({ ...c, db: planningReads(c.db) }, b), of = (kind: string) => plan.recorded.filter(r => r.kind === kind)
   return { count: Math.max(1, plan.recorded.length), value: sum(plan.recorded, r => r.total), source: [plan.recorded.map(r => [r.number, r.total, r.tax]), plan.existing.length, plan.refused],
-    description: `${of('sale').length} sales of ${plain(sum(of('sale'), r => r.total))} and ${of('refund').length} refunds of ${plain(sum(of('refund'), r => r.total))} from ${b.sales.seller ?? 'a shop'} · ${plan.existing.length} already recorded · ${plan.refused.length} left out${plan.remaining ? ` · ${plan.remaining} for the next call` : ''}` }
+    description: 'Record a shop’s sales and refunds', sumLabel: 'Sales and refunds together',
+    facts: ['Shop: ' + (b.sales.seller ?? 'not named'), `Sales: ${of('sale').length}, ${plain(sum(of('sale'), r => r.total))}`, `Refunds: ${of('refund').length}, ${plain(sum(of('refund'), r => r.total))}`,
+      `Already recorded: ${plan.existing.length}, left out: ${plan.refused.length}`, plan.remaining && `For the next call: ${plan.remaining}`, 'Nothing is sent and no money moves'] }
 }

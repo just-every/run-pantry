@@ -12,23 +12,26 @@ async function owner(h, path, body) {
 function row(page, kind, id) {
   const item = page.split(`data-${kind}-id="${id}"`)[1]
   assert.ok(item, kind)
-  return item.split('</li>')[0]
+  // A request lists its facts, so its own </li> is not the first one.
+  return item.split(/data-(?:approval|review)-id=|<\/section>/)[0]
 }
 
 function checkAmount(html, { measure, currency }) {
   const units = measure === 1 ? 'unit' : 'units'
   const amount = `${currency} ${(measure / 100).toFixed(2)} (${measure.toLocaleString('en')} minor ${units})`
   assert.ok(html.includes(`Commitments: Policy amount ${amount}, inside the company`))
-  // Even a current summary shares its tool and currency with 0.3.10's minor-unit summaries.
-  assert.ok(html.includes(`Amount: Recorded value ${measure / 100} (${currency}, unit unknown)`))
+  // The page has no unit for a summary's amount, so a current summary says its sum in words.
+  assert.equal(html.includes(`: ${currency} ${sumText(measure)}`), measure > 0)
+  assert.ok(!html.includes('unit unknown'))
 }
+const sumText = measure => (measure / 100).toLocaleString('en', { minimumFractionDigits: 2 })
 
 export async function checkApprovalDisplay(h, id, facts) {
   const path = '/agents/api/approvals/' + id
   const { approval } = await owner(h, path)
   assert.equal(approval.state, 'pending')
   assert.deepEqual(approval.classes.find(c => c.class === 'commitment').facts, facts)
-  assert.deepEqual(approval.summary.amount, { value: facts.measure / 100, currency: facts.currency })
+  assert.equal(approval.summary.items.some(item => item.endsWith(`: ${facts.currency} ${sumText(facts.measure)}`)), facts.measure > 0)
   checkAmount(row(await owner(h, '/agents'), 'approval', id), facts)
   const detail = await owner(h, '/agents/approvals/' + id)
   checkAmount(detail.split('<button')[0], facts)
@@ -115,7 +118,7 @@ export async function commitmentDisplay(t, currency) {
   const { reviews } = await owner(h, '/agents/api/reviews')
   const review = reviews.find(r => r.id === reviewId)
   assert.deepEqual(review.classes.find(c => c.class === 'commitment').facts, facts)
-  assert.deepEqual(review.summary.amount, { value: 12.34, currency })
+  assert.ok(review.summary.items.includes(`Total of each side: ${currency} 12.34`))
   assert.deepEqual(JSON.parse(await h.db.prepare('SELECT classes FROM agent_door_usage WHERE decision_id=?')
     .bind(review.decision_id).first('classes')), review.classes)
 

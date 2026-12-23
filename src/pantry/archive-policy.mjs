@@ -35,7 +35,8 @@ export default {
  includeTables: ['pt_erasure_journal'],
  // Installer completion is local to each installation.
  // Personal inboxes belong to the local sign-ins, which are excluded too.
- excludeTables: ['rer_first_run','agent_door_installer_grants','pt_notifications','pt_notification_preferences','pt_hosted_backup_runs','pt_texting','pt_qbo_connection','pt_estimate_sibling_previews','pt_estimate_sibling_attempts','pt_webhook_secrets','pt_webhook_events','pt_webhook_deliveries','pt_webhook_attempts','pt_reader','pt_stripe','pt_gusto','pt_gusto_states','pt_xero_connection','pt_receipt_inbox'],
+ // So does the owner's lasting yes to agent mail: a restored copy asks again.
+ excludeTables: ['rer_first_run','agent_door_installer_grants','agent_door_standing_approvals','pt_notifications','pt_notification_preferences','pt_hosted_backup_runs','pt_texting','pt_qbo_connection','pt_estimate_sibling_previews','pt_estimate_sibling_attempts','pt_webhook_secrets','pt_webhook_events','pt_webhook_deliveries','pt_webhook_attempts','pt_reader','pt_stripe','pt_gusto','pt_gusto_states','pt_xero_connection','pt_receipt_inbox'],
  exportRow: (table,row) => {
   if (table === 'pt_document_objects' && !['ready','erased'].includes(row.state)) throw new Error('document_storage_pending')
   return disabled(table,['pt_agents','pt_integrations'].includes(table)?{...row,token_hash:`disabled:${row.id}`}:row,true)

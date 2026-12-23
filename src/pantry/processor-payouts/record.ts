@@ -159,6 +159,7 @@ export async function describePayout(db: D1Database, b: Data) {
   const moved = sum(matched, o => Math.abs(o.line.gross)) + sum(plan.fees, g => Math.abs(g.gross))
   return { count: Math.max(1, found.length + plan.fees.length), value: plan.done ? 0 : Math.max(moved, plan.transfer ? Math.abs(p.amount) : 0),
     source: [plan.done, plan.last, plan.transfer, found.map(o => 'waits' in o ? o.waits : [o.target.kind, 'held' in o.target ? o.target.held.id : 'sale' in o.target ? o.target.sale.id : o.target.bill.id, o.target.amount])],
-    description: `${p.provider} payout ${p.id} of ${plain(p.amount)} ${p.currency} into ${plan.bank.name} on ${p.arrivalDate} · sales ${total('sale')} · refunds ${total('refund')} · disputes ${total('dispute', 'dispute_won')} · other ${total('other')} · fees ${plain(-sum(p.lines, l => l.fee))} · `
-      + (plan.done ? 'already recorded' : `${matched.length} lines matched, ${plan.lines.length - matched.length} waiting${plan.last ? '' : ', more lines in the next call'}`) + ` · net ${plain(sum(p.lines, net))}` }
+    description: `Book a card payout of ${p.arrivalDate}`, sumLabel: 'Money the lines explain',
+    facts: [`Reached the bank: ${p.currency} ${plain(p.amount)}, into ${plan.bank.name}`, `From ${p.provider}, payout ${p.id}`, `Sales ${total('sale')}, refunds ${total('refund')}, disputes ${total('dispute', 'dispute_won')}`, `Other ${total('other')}, fees ${plain(-sum(p.lines, l => l.fee))}, net ${plain(sum(p.lines, net))}`,
+      plan.done ? 'Already recorded' : `Lines matched: ${matched.length}, still waiting: ${plan.lines.length - matched.length}${plan.last ? '' : ', more lines in the next call'}`] }
 }

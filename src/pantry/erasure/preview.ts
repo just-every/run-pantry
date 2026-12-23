@@ -81,6 +81,8 @@ export async function erasurePreview(c: Context, input: Data) {
       const row = await one(c.db, `SELECT count(*) AS n FROM ${table} WHERE operator_id IN (SELECT id FROM oa_operators WHERE email=? AND role<>'owner')`, id)
       if (row?.n) classes.push({ table, action: 'removed', count: row.n, reason: 'Personal inbox and notification preferences' })
     }
+    const yes = copies.counts.agent_door_standing_approvals?.rowsRemoved
+    if (yes) classes.push({ table: 'agent_door_standing_approvals', action: 'removed', count: yes, reason: 'A former owner’s lasting yes to agent mail ends with them' })
     const delegations=(copies.counts.pt_members?.delegationsRemoved??0)+JSON.parse(parent.time_people).length
     if(delegations)classes.push({table:'pt_members.time_people',action:'removed',count:delegations,reason:'Erased identities and the former member’s own time delegation are removed'})
   }

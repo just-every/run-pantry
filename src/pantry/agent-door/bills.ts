@@ -12,7 +12,8 @@ import { heldBill, newPayment, newReversal } from '../repeats'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { bookCurrency, convertDocument, decimal, documentCurrency, foreignCurrency, foreignResult, noteFor, withNote } from '../currency/foreign'
 import { currencyCode, foreignMoney, foreignWords, rateInput } from './currency'
-import { foreignPayment, recordSettlement, settledReceipt } from './settlement'
+import { contactName, documentLines, settledBy, sum } from './owner-words'
+import { foreignPayment, recordSettlement, settledReceipt, settlementWords } from './settlement'
 import { attachDocument, attached, evidence, file, source, sourced, sourceStatements } from './source-document'
 import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
@@ -64,11 +65,12 @@ export function billTools(dispatch: Dispatch) {
         await assertOpen(db, p.billDate)
         const ownerRequired = await requiresOwner(db, { ...p, vendorId: p.vendor.id })
         const costs = p.lines.filter(l => l.taxRole !== 'tax'), tax = (role: string) => costs.filter(l => l.taxRole === role).reduce((n, l) => n + l.tax, 0)
-        const taxed = [['tax', tax('net')], ['reverse-charge tax', tax('reverse')]].filter(([, n]) => n).map(([label, n]) => ' · ' + label + ' ' + (Number(n) / 100).toFixed(2)).join('')
+        const book = await bookCurrency(db), taxed = (label: string, n: number) => n && label + ': ' + sum(n, book)
         return { count: costs.length, value: p.total, source: [p.vendor.revision, ownerRequired],
           body: { ...body, reference: p.reference, ownerRequired, supplierName: p.vendor.name, total: p.total },
-          description: 'Bill ' + p.reference + ' from ' + p.vendor.name + ' dated ' + p.billDate + ' due ' + p.dueDate + ' · '
-            + JSON.stringify(b.lines) + taxed + (foreign ? ' · ' + noteFor(foreign) : '') + sourced(sent) + (ownerRequired ? ' · waits for owner approval in Sales & bills' : '') }
+          description: 'Enter supplier bill ' + p.reference + ' dated ' + p.billDate + ', due ' + p.dueDate, party: p.vendor.name, sumLabel: 'Total',
+          facts: [taxed('Tax to reclaim', tax('net')), taxed('Reverse-charge tax', tax('reverse')), foreign && 'Billed in another currency: ' + noteFor(foreign), ...await documentLines(db, b.lines, book),
+            sent.memo && 'Memo: ' + sent.memo, sourced(sent), ownerRequired ? 'It still waits for your approval in Sales & bills' : 'This pays nothing'] }
       },
     }),
     writeTool(dispatch, {
@@ -78,7 +80,7 @@ export function billTools(dispatch: Dispatch) {
       command: attachDocument, receipt: attached,
       async inspect(db, b) {
         const current = await postedBill(db, b.billId)
-        return { count: 1, source: current.revision, description: 'Attach ' + b.fileName + ' to bill ' + current.reference + ' from ' + current.vendor_name,
+        return { count: 1, source: current.revision, description: 'Attach a file to bill ' + current.reference, party: current.vendor_name, facts: ['File: ' + b.fileName],
           body: { name: b.fileName, mediaType: b.mediaType, base64: b.base64, linkedKind: 'bill', linkedId: current.id, day: current.bill_date } }
       },
     }),
@@ -89,7 +91,7 @@ export function billTools(dispatch: Dispatch) {
       async inspect(db, b) {
         const current = await postedBill(db, b.billId)
         return { count: 1, source: current.revision, body: { id: current.id, revision: current.revision, reason: b.reason },
-          description: 'No document for bill ' + current.reference + ' · ' + b.reason }
+          description: 'Accept bill ' + current.reference + ' without its document', party: current.vendor_name, facts: ['Reason: ' + b.reason, 'Total: ' + sum(current.total_cents, await bookCurrency(db))] }
       },
     }),
     writeTool(dispatch, {
@@ -108,8 +110,7 @@ export function billTools(dispatch: Dispatch) {
         const body = { ...b, direction: 'paid', contactId: due.vendor_id, allocations: [{ targetId: due.id, amount: b.amount }] }
         await newPayment(db, body)
         requireThat(due.open_cents >= value, 'The payment is more than the bill has open', 409)
-        return { count: 1, value, source: [due.revision, due.open_cents], body,
-          description: 'Payment of bill ' + due.reference + ' on ' + b.date + ' from ' + b.bankAccountId + ' · ' + b.reference }
+        return { count: 1, value, source: [due.revision, due.open_cents], body, ...await settlementWords(db, 'bill', due, b) }
       },
     }),
     writeTool(dispatch, {
@@ -118,15 +119,16 @@ export function billTools(dispatch: Dispatch) {
       input: schema({ kind: { enum: ['bill', 'payment'] }, id, date: day, reason }), financial: true, command: journalCommands['journal.reverse'],
       resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
-        const row: Data | null = await one(db, `SELECT r.*, a.id AS signed, j.reversed_by_id FROM (SELECT 'bill' AS kind,id,journal_id,total_cents AS amount FROM pt_bills
-            UNION ALL SELECT 'payment',id,journal_id,amount_cents FROM pt_payments WHERE direction='paid') r
+        const row: Data | null = await one(db, `SELECT r.*, a.id AS signed, j.reversed_by_id FROM (SELECT 'bill' AS kind,id,journal_id,total_cents AS amount,vendor_id AS contact,reference,bill_date AS day FROM pt_bills
+            UNION ALL SELECT 'payment',id,journal_id,amount_cents,contact_id,reference,payment_date FROM pt_payments WHERE direction='paid') r
           JOIN pt_journal_entries j ON j.id=r.journal_id AND j.status='posted'
           JOIN pt_audit a ON a.subject_kind=r.kind AND a.subject_id=r.id AND a.action=r.kind || '.record' AND a.actor_kind='agent'
             AND json_extract(a.detail,'$.business.operation') IS NOT NULL WHERE r.kind=? AND r.id=?`, b.kind, b.id)
         requireThat(row, 'Signed payable unavailable', 409)
         newReversal(row.reversed_by_id)
         return { count: 1, value: row.amount, source: row, body: { id: row.journal_id, date: date(b.date), memo: b.reason },
-          description: 'Reverse ' + b.kind + ' ' + b.id + ' on ' + b.date + ' · ' + b.reason }
+          description: 'Reverse ' + (b.kind === 'bill' ? 'bill ' + row.reference : 'the bill payment') + ' of ' + row.day + ' on ' + b.date, party: await contactName(db, row.contact), sumLabel: 'Reversed',
+          facts: ['Reason: ' + b.reason, ...(b.kind === 'payment' ? ['It paid: ' + (await settledBy(db, row.id) || 'no bill'), 'Reference: ' + row.reference] : []), 'This moves no money'] }
       },
     }),
   ]

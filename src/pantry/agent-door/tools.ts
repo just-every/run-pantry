@@ -11,6 +11,7 @@ import { CurrencyRefusal } from '../currency/foreign'
 import { COUNT_LATER } from '../journal-tax'
 import { requireEntity } from '../settings'
 import { bookkeeper, rehearse, requireDelegation } from './authority'
+import { ownerSummary, type OwnerWords } from './owner-words'
 import { askFor, missingGrants, namingGrants, reads, type Grant, type Kind } from './read-grants'
 
 export const id = { type: 'string', minLength: 1, maxLength: 200 }
@@ -145,8 +146,8 @@ export function readTool(def: Definition, read: (b: Data, ctx: ToolContext) => P
 }
 
 export type Dispatch = { env: Bindings; request: Request; seq: number }
-type Effect = {
-  count: number; value?: number; currency?: string; source?: unknown; description: string
+type Effect = OwnerWords & {
+  count: number; value?: number; currency?: string; source?: unknown
   body?: Data
   /** For a tool that sends: how many people it writes to, and whether each has had mail from the company before. */
   recipients?: { count: number; known: boolean }
@@ -156,6 +157,8 @@ type Write = Definition & {
   /** The command moves money at a provider. */
   money?: boolean
   steps?: NextStep[]
+  /** A new way of writing to customers. The first of its kind waits for the owner, also where policy lets the call run. */
+  standing?: { words: Record<string, string>; kind(db: D1Database, args: Data): Promise<string | null> }
   inspect(db: D1Database, args: Data, ctx: ToolContext): Promise<Effect>
   /** Grants this call needs beside its own scope. */
   alsoNeeds?: Grant[]
@@ -190,11 +193,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     const body = effect.body ?? b
     await rehearse(ctx, command.need, (db, actor) => command.run({ db, actor, env: dispatch.env, request: dispatch.request, rehearsal: true }, body))
     const digest = await sha256(JSON.stringify([b, effect.source]))
-    return { watermark, facts, body, summary: {
-      items: [effect.description, 'Evidence ' + digest],
-      // Decision facts use cents. The owner summary formats currency units.
-      ...(valued ? { amount: { value: effect.value! / 100, currency } } : {}),
-    } }
+    return { watermark, facts, body, summary: ownerSummary(effect, valued ? effect.value : undefined, currency, digest) }
   }, def.steps))
   // Each request constructs its own registry. The shared door reclassifies
   // held work and compares the full summary before calling run.
@@ -223,6 +222,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
       return plan.facts
     },
     summary(b) { return plans.get(b)!.summary },
+    ...(def.standing ? { standing: { words: def.standing.words, kind: (b: Data, ctx: ToolContext) => def.standing!.kind(ctx.db, b) } } : {}),
     async run(b, ctx) {
       const plan = plans.get(b)
       if (!plan) throw new ToolRefusal('evidence_unavailable', 'The reviewed evidence is unavailable.', { next: 'Inspect the current records before proceeding.' })

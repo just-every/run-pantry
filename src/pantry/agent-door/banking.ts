@@ -7,10 +7,18 @@ import { reconciliationUndoPreview } from '../reconciliation-undo'
 import { parseCsvStatement, parseOfxStatement } from '../statement-files'
 import { MATCHED_PER_CALL, matchRecord, statementMatches } from '../statement-matching'
 import { importedCosts } from './costs'
+import { accountNames, bankName, plain, statementName, written } from './owner-words'
 import { amount, balance, day, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 const ids = { type: 'array', items: id, uniqueItems: true }
 const gross = (rows: Data[]) => rows.reduce((sum, r) => sum + Math.abs(r.amount_cents), 0)
+/** Posted lines as the owner knows them: the day, the sum and what the entry says. */
+const recorded = async (db: D1Database, lineIds: string[]) => (await all(db, `SELECT e.entry_date, e.memo, l.debit_cents-l.credit_cents AS amount_cents FROM pt_journal_lines l JOIN pt_journal_entries e ON e.id=l.entry_id
+  WHERE l.id IN (SELECT value FROM json_each(?)) ORDER BY e.entry_date, l.id`, JSON.stringify(lineIds))).map(l => `Books: ${l.entry_date} ${plain(l.amount_cents)} ${l.memo}`)
+async function added(db: D1Database, items: Data[]) {
+  const account = await accountNames(db, items.map(i => i.accountId))
+  return items.map(i => `New ${i.type}: ${written(i.amount)}, account ${account(i.accountId)}${i.memo ? ', ' + i.memo : ''}`)
+}
 
 export function bankingTools(dispatch: Dispatch) {
   return [
@@ -33,8 +41,8 @@ export function bankingTools(dispatch: Dispatch) {
         const file = /\.(ofx|qfx|qbo)$/i.test(b.fileName) || /<OFX>/i.test(b.content) ? parseOfxStatement(b.content) : parseCsvStatement(b.content)
         const bank = await one(db, 'SELECT revision, number_last4 FROM pt_bank_accounts WHERE id=?', b.bankAccountId)
         requireThat(bank && bank.number_last4 === b.confirmLast4, 'Bank mismatch', 409)
-        return { count: file.lines.length, source: bank.revision,
-          description: 'Import ' + b.fileName + ' · ' + file.lines.length + ' lines for …' + b.confirmLast4 + ' · ' + b.start + ' to ' + b.end + ' · ' + b.opening + ' to ' + b.closing }
+        return { count: file.lines.length, source: bank.revision, description: 'Import a bank statement, ' + b.start + ' to ' + b.end,
+          facts: ['Account: ' + await bankName(db, b.bankAccountId), 'File: ' + b.fileName, 'Lines in it: ' + file.lines.length, `Balance from ${written(b.opening)} to ${written(b.closing)}`] }
       },
     }),
     writeTool(dispatch, {
@@ -46,7 +54,8 @@ export function bankingTools(dispatch: Dispatch) {
         requireThat(source, 'Missing statement', 404)
         const parse = (value: string) => cents(value, 'Balance', { signed: true, zero: true })
         return { count: 1, source, value: Math.abs(parse(b.opening) - source.opening_cents) + Math.abs(parse(b.closing) - source.closing_cents),
-          description: 'Correct ' + b.id + ' to ' + b.opening + ' / ' + b.closing + ' · ' + b.reason }
+          description: 'Correct the balances of a bank statement', sumLabel: 'Changed by',
+          facts: ['Statement: ' + await statementName(db, source), 'Reason: ' + b.reason, `Opening from ${plain(source.opening_cents)} to ${written(b.opening)}`, `Closing from ${plain(source.closing_cents)} to ${written(b.closing)}`] }
       },
     }),
     writeTool(dispatch, {
@@ -62,7 +71,7 @@ export function bankingTools(dispatch: Dispatch) {
         if (sent.statementId) {
           const found = await statementMatches(db, sent.statementId), pairs = found.pairs.slice(0, MATCHED_PER_CALL)
           return { count: pairs.length, value: pairs.reduce((n, p) => n + Math.abs(p.amount), 0), source: pairs, body: { statementId: sent.statementId, pairs, words: scopes.includes('bank-lines:read') },
-            description: `Match ${pairs.length} lines of statement ${sent.statementId} to recorded money: ` + pairs.map(p => `${p.date} ${(p.amount / 100).toFixed(2)} ${p.from}`).join('; ') }
+            description: `Match ${pairs.length} bank line${pairs.length === 1 ? '' : 's'} to recorded money`, sumLabel: 'Matched', facts: ['Statement: ' + await statementName(db, found.statement), ...pairs.map(p => `${p.date} ${plain(p.amount)} ${p.from}`)] }
         }
         // A bank fee has no posting yet, so a line may be explained by new items alone.
         const b: Data = sent.journalLineIds ? sent : { ...sent, journalLineIds: [] }
@@ -77,7 +86,8 @@ export function bankingTools(dispatch: Dispatch) {
           value += cents(item.amount, 'New item')
         }
         return { count: lines.length + postings.length + (b.create?.length ?? 0), value: Math.max(gross(lines), value), body: b,
-          source: [lines, postings], description: 'Match ' + JSON.stringify(b) }
+          source: [lines, postings], description: `Match ${lines.length} bank line${lines.length === 1 ? '' : 's'} to recorded money`, sumLabel: 'Matched',
+          facts: [...lines.map(l => `Bank: ${l.posted_date} ${plain(l.amount_cents)} ${l.payee || l.description}`), ...await recorded(db, b.journalLineIds), ...await added(db, b.create ?? [])] }
       },
     }),
     writeTool(dispatch, {
@@ -92,10 +102,11 @@ export function bankingTools(dispatch: Dispatch) {
         requireThat(rows.length, 'Missing match', 404)
         requireThat(!rows.some(r => r.payment_id || r.created_payment) || scopes.includes('receipts:reverse'),
           'Undoing a recorded receipt requires a separate grant', 403)
-        const lines = await all(db, `SELECT l.id,l.amount_cents FROM pt_bank_lines l
+        const lines = await all(db, `SELECT l.id,l.amount_cents,l.posted_date,l.payee,l.description FROM pt_bank_lines l
           JOIN pt_match_bank_lines m ON m.bank_line_id=l.id WHERE m.match_id=? AND m.active=1 ORDER BY l.id`, b.id)
-        return { count: rows.length + lines.length, value: Math.max(gross(lines), gross(rows)), source: [lines, rows],
-          description: 'Undo ' + b.id + ' and reverse its created entries ' + rows.filter(r => r.created).map(r => r.created).join(', ') + ' · ' + b.reason }
+        const created = new Set(rows.filter(r => r.created).map(r => r.created)).size
+        return { count: rows.length + lines.length, value: Math.max(gross(lines), gross(rows)), source: [lines, rows], description: 'Undo a bank match', sumLabel: 'No longer matched',
+          facts: ['Reason: ' + b.reason, ...lines.map(l => `Bank: ${l.posted_date} ${plain(l.amount_cents)} ${l.payee || l.description}`), ...await recorded(db, rows.map(r => r.journal_line_id)), created && `Entries the match made, now reversed: ${created}`] }
       },
     }),
     writeTool(dispatch, {
@@ -106,7 +117,8 @@ export function bankingTools(dispatch: Dispatch) {
       async inspect(db, b) {
         const state = await reconciliationState(db, b.statementId)
         return { count: 1, value: Math.max(Math.abs(state.closing), gross(state.lines)), source: await reconciliationFingerprint(state),
-          description: 'Reconcile ' + b.statementId + ' through ' + state.statement.end_date + ' · closing cents ' + state.closing + ' · difference ' + state.difference }
+          description: 'Complete the bank reconciliation through ' + state.statement.end_date, sumLabel: 'Bank activity or balance checked',
+          facts: ['Statement: ' + await statementName(db, state.statement), 'Closing balance: ' + plain(state.closing), 'Difference: ' + plain(state.difference)] }
       },
     }),
     writeTool(dispatch, {
@@ -121,7 +133,8 @@ export function bankingTools(dispatch: Dispatch) {
           const activity = JSON.parse(r.proof).lines.reduce((total: number, line: Data) => total + Math.abs(line.amount), 0)
           return n + Math.max(activity, Math.abs(r.closing_cents))
         }, 0),
-          source, description: 'Undo through ' + b.statementId + ' · ' + b.reconciliationIds.join(', ') + ' · ' + b.reason }
+          source, description: `Undo ${source.length} bank reconciliation${source.length === 1 ? '' : 's'}`, sumLabel: 'Bank activity or balance reopened',
+          facts: ['Reason: ' + b.reason, ...await Promise.all(source.map(async r => `${await statementName(db, r)}: closing balance ${plain(r.closing_cents)}`))] }
       },
     }),
   ]

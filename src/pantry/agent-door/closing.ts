@@ -5,6 +5,7 @@ import { all, one } from '../db'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { closeStops, stopCount } from './close-stops'
 import { notCoveredNotice } from './costs'
+import { entryLines } from './owner-words'
 import { missingGrants, reads, type Grant } from './read-grants'
 import { id, month, readTool, reason, schema, writeTool, type Dispatch } from './tools'
 
@@ -58,7 +59,7 @@ export function closingTools(dispatch: Dispatch) {
       async inspect(db, b) {
         const task = await one(db, 'SELECT * FROM pt_close_tasks WHERE id=? AND revision=?', b.id, b.revision)
         requireThat(task, 'Task changed', 409)
-        return { count: 1, source: task, description: (b.done ? 'Complete ' : 'Reopen ') + task.period + ' · ' + task.title + ' · ' + b.note }
+        return { count: 1, source: task, description: (b.done ? 'Complete' : 'Reopen') + ' a check of ' + task.period, facts: ['Check: ' + task.title, 'Note: ' + b.note] }
       },
     }),
     writeTool(dispatch, {
@@ -71,7 +72,7 @@ export function closingTools(dispatch: Dispatch) {
         const body = await routinePlan(db, b.check, 'close:routine')
         const { task, entryId, note } = body
         return { count: 1, source: task, body,
-          description: `Record ${task.period} · ${task.judgment_kind} · ${task.routine.fact} Journal ${entryId} · ${note}` }
+          description: `Record a check of ${task.period}`, facts: ['Check: ' + task.title, 'Found: ' + task.routine.fact, ...await entryLines(db, [entryId]), 'Note: ' + note] }
       },
     }),
     readTool({
@@ -92,7 +93,7 @@ export function closingTools(dispatch: Dispatch) {
         const body = await routinePlan(db, b.check, 'close:packet')
         const { task, entryId } = body
         return { count: 1, source: task, body,
-          description: `Record ${task.period} · Packet ${task.proposal_id} · ${task.judgment_kind} · ${task.routine.fact} Journal ${entryId}` }
+          description: `Record a shared finding for ${task.period}`, facts: ['Check: ' + task.title, 'Found: ' + task.routine.fact, ...await entryLines(db, [entryId])] }
       },
     }),
     writeTool(dispatch, {
@@ -111,7 +112,8 @@ export function closingTools(dispatch: Dispatch) {
           JOIN pt_journal_lines l ON l.entry_id=e.id WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ?
           GROUP BY e.id ORDER BY e.id`, state.start, state.end)
         return { count: 1, value: entries.reduce((sum, e) => sum + e.amount, 0),
-          source: [state.period, state.tasks, state.checks, entries], description: 'Lock ' + b.period + ' with ' + entries.length + ' entries' }
+          source: [state.period, state.tasks, state.checks, entries], description: 'Lock the month ' + b.period, sumLabel: 'Posted in it',
+          facts: ['Entries in it: ' + entries.length, 'Afterwards only a person can reopen it'] }
       },
     }),
   ]

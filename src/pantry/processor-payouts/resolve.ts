@@ -2,6 +2,7 @@
 // bill it belongs to, with any difference on a named account, or against an
 // account alone. A dispute the company lost is settled the same way.
 import { authority, who } from '../access'
+import { accountNames } from '../agent-door/owner-words'
 import type { Command } from '../context'
 import { date, requireThat, type Data } from '../core'
 import { assertOpen, audit, one, run, type Sql } from '../db'
@@ -94,7 +95,9 @@ export const resolveLine: Command = { need: 'post', async run(c, b) {
 
 export async function describeResolution(db: D1Database, b: Data) {
   const { row, lost, settled, target, difference, account } = await decision(planningReads(db), b)
-  const what = target ? target.kind === 'held' ? `recorded ${target.held.kind} ${target.held.id}` : target.kind === 'bill' ? 'bill ' + target.bill.number : target.kind === 'refund' ? 'credit ' + target.source.number : 'invoice ' + ('sale' in target ? target.sale.number : '') : null
+  const what = target ? target.kind === 'held' ? `the ${target.held.kind} of ${target.held.date} over ${plain(target.held.amount)}` : target.kind === 'bill' ? 'bill ' + target.bill.number : target.kind === 'refund' ? 'credit ' + target.source.number : 'invoice ' + ('sale' in target ? target.sale.number : '') : null
   return { count: 1, value: settled ? 0 : Math.max(Math.abs(row.amount_cents), target?.amount ?? 0, Math.abs(difference)), source: [row.status, row.entry_id, target && 'amount' in target ? target.amount : null, difference],
-    description: `${lost ? 'Lost dispute' : 'Payout line'} ${row.id} of ${plain(row.amount_cents)} · ` + (settled ? 'already settled' : [what, difference && `${plain(difference)} to account ${account}`].filter(Boolean).join(' and ')) + ' · ' + b.reason }
+    description: `Settle a ${lost ? 'lost dispute' : 'card payout line'} of ${row.event_date}`, sumLabel: 'Settled',
+    facts: ['Reason: ' + b.reason, `The line: ${plain(row.amount_cents)}, ${row.id}`, settled && 'Already settled', what && 'Against ' + what,
+      !settled && difference && `${plain(difference)}, account ${(await accountNames(db, [account]))(account)}`] }
 }

@@ -8,10 +8,25 @@ import { approvalPolicy, decide, result } from './close-routine.mjs'
 import { decision, error, lab, scope } from './mcp-receivables.mjs'
 import { auditRow, measured, relay, revocable } from './agent-evidence.mjs'
 
+// The owner's Business needs the classes of a waiting request, so the agent that
+// carries them sees how many records its read would open. Nothing else is told.
+function besidesClasses(value) {
+  const copy = structuredClone(value), meta = copy.result?._meta?.['com.runeditrun/error']
+  const said = copy.result?.content?.[0], text = said && JSON.parse(said.text)
+  for (const held of [meta, text]) if (held?.business_request) {
+    const { classes } = held.business_request.arguments
+    for (const item of classes) assert.deepEqual(item, { class: item.class, facts: { measure: item.facts.measure } })
+    assert.ok(classes.every(item => ['standard', 'sensitive'].includes(item.class) && Number.isSafeInteger(item.facts.measure)))
+    delete held.business_request.arguments.classes
+  }
+  if (said) said.text = text
+  return JSON.stringify(copy)
+}
+
 export function withheld(r, code) {
   assert.equal(error(r)?.code, code)
   assert.equal(r.value.result?.structuredContent, undefined)
-  assert.doesNotMatch(JSON.stringify(r.value), /"measure"|openTotal|invoiceId|billId|subledger|businessAuthority|tokenId|com.runeditrun\/receipt/)
+  assert.doesNotMatch(besidesClasses(r.value), /"measure"|openTotal|invoiceId|billId|subledger|businessAuthority|tokenId|com.runeditrun\/receipt/)
   for (const item of r.value.result?._meta?.['com.runeditrun/decision']?.classes ?? []) assert.deepEqual(item.facts, {})
 }
 

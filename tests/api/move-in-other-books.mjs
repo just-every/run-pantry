@@ -3,8 +3,7 @@
 // tool names. Nobody ever reconciled the old books, so the opening is what the
 // bank and the card really showed, and the lists say what the owner confirmed.
 import assert from 'node:assert/strict'
-import { autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
-import { businessInstallation } from './business-installation.mjs'
+import { businessInstallation, mailPolicy } from './business-installation.mjs'
 
 const error = r => r.value.error?.data ?? r.value.result?._meta?.['com.runeditrun/error']
 const csv = rows => rows.map(r => r.join(',')).join('\n') + '\n'
@@ -28,7 +27,7 @@ const move = { source: 'spreadsheet', cutoverDate: last, files, banks, stop: ['B
 export async function moveInOtherBooks(t) {
   const { h, pair, adopt, mcp } = await businessInstallation(t, { entry: t.entry })
   await pair()
-  await adopt(autonomousPolicy())
+  await adopt(mailPolicy())
   let writes = 0
   const read = async (name, args = {}) => {
     const r = await mcp('tools/call', { name: 'pantry.' + name, arguments: args })

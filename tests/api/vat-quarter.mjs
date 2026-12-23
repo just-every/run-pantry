@@ -5,7 +5,7 @@
 // worked out by hand below, never read from Pantry.
 import assert from 'node:assert/strict'
 import { autonomousPolicy, accessToken } from '../../src/modules/agent-door/conformance/crypto.mjs'
-import { businessInstallation } from './business-installation.mjs'
+import { businessInstallation, mailPolicy } from './business-installation.mjs'
 import { approvalPolicy, decide, error } from './close-routine.mjs'
 import { heldWaits } from './held-waits.mjs'
 
@@ -15,7 +15,7 @@ export async function studio(t, { legalName, currency, taxMethod, timeZone, book
   const installation = await businessInstallation(t, { entry: t.entry, ...options })
   const { h, pair, adopt, mcp } = installation, answers = []
   await pair()
-  await adopt(autonomousPolicy())
+  await adopt(mailPolicy())
   let writes = 0
   const ask = async (name, args = {}, token) => { const r = await mcp('tools/call', { name: 'pantry.' + name, arguments: args }, token); answers.push(JSON.stringify(r.value)); return r }
   const read = async (name, args) => {
@@ -245,15 +245,15 @@ export async function invoiceSending(t) {
   assert.equal(relayed.length, count)
   assert.equal((await decide(h, waiting, 'approve')).state, 'executed')
   assert.equal(relayed.length, count + 1)
-  await adopt(autonomousPolicy())
+  await adopt(mailPolicy())
   assert.equal(only(await send(held, 'held')).status, 'accepted')
   const more = await invoice('Later Customer'), narrow = await accessToken(company, { scope: 'invoices:issue' })
   assert.equal((await ask('invoice.send', { invoiceId: more.id, idempotency_key: 'narrow' }, narrow)).status, 403)
   await adopt({ ...autonomousPolicy(), rules: [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'no-mail', class: 'external', do: 'blocked' }] })
   await refused('invoice.send', { invoiceId: more.id })
-  await adopt(autonomousPolicy(), { paused: true })
+  await adopt(mailPolicy(), { paused: true })
   assert.equal((await refused('invoice.send', { invoiceId: more.id })).code, 'agents_paused')
-  await adopt(autonomousPolicy())
+  await adopt(mailPolicy())
   await pair(true)
   assert.equal((await ask('invoice.send', { invoiceId: more.id, idempotency_key: 'stopped' })).status, 401)
   assert.equal(relayed.length, count + 1)

@@ -3,17 +3,17 @@
 import { authority, who } from '../access'
 import type { Command } from '../context'
 import { bookCurrency, convertDocument, creditTerms, currencyDocument, decimal, documentCurrency, foreignCurrency, foreignResult, noteFor, settlementEvent, settlementFence, taxRounding, withNote, type Rate } from '../currency/foreign'
-import { customerMoney, showsWrongCurrency, writtenSale } from '../currency/own-invoice'
+import { showsWrongCurrency, writtenSale } from '../currency/own-invoice'
 import { requireThat, type Data } from '../core'
 import { assertOpen, one, run } from '../db'
-import { agentSendable, invoiceStanding, mailUnavailable, sendInvoiceOnce } from '../delivery'
+import { agentSendable, invoiceMail, invoiceStanding, mailUnavailable, sendInvoiceOnce } from '../delivery'
 import { prepareInvoice } from '../integrations/postings'
 import { invoice, parseInvoice } from '../invoices'
-import { issuedDocument } from '../invoice-documents'
 import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
 import { invoiceDelivered, remindersOf } from '../outside-delivery'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { currencyCode, rateInput } from './currency'
+import { documentLines, sum } from './owner-words'
 import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 const saleLines = { type: 'array', minItems: 1, maxItems: 100, items: schema({
@@ -64,7 +64,7 @@ export function salesTools(dispatch: Dispatch) {
       input: schema({ customerId: id, issueDate: day, dueDate: day, memo: { type: 'string', maxLength: 1000 }, lines: saleLines,
         currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' }, rate: rateInput }, ['customerId', 'issueDate', 'lines']),
       async inspect(db, { currency, rate, ...sent }) {
-        const other = foreignCurrency(currency, await bookCurrency(db)), written = await parseInvoice(db, sent)
+        const book = await bookCurrency(db), other = foreignCurrency(currency, book), written = await parseInvoice(db, sent)
         requireThat(other || !rate, 'Give the three-letter code of the other currency with its rate, a two-decimal currency')
         const books = other ? await inBooks(db, other, written, { rate }) : null
         const b: Data = books ? { ...sent, ...books, written: writtenSale(written, sent.memo, books.foreign.of), memo: withNote(sent.memo, noteFor(books.foreign.of)) } : sent
@@ -72,7 +72,8 @@ export function salesTools(dispatch: Dispatch) {
         await assertOpen(db, p.issueDate)
         requireThat(!books || p.total === books.foreign.home, 'The converted lines do not add up to the total', 409)
         return { count: p.lines.length, value: p.total, source: [p.customer.revision, p.tax], body: b,
-          description: 'Invoice ' + p.customer.name + ' on ' + p.issueDate + ', due ' + p.dueDate + ' · ' + JSON.stringify(sent.lines) + (books ? ' · ' + noteFor(books.foreign.of) : '') }
+          description: 'Issue an invoice dated ' + p.issueDate + ', due ' + p.dueDate, party: p.customer.name, sumLabel: 'Total with tax',
+          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), ...await documentLines(db, sent.lines, other ?? book), sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
       },
     }),
     writeTool(dispatch, {
@@ -100,14 +101,16 @@ export function salesTools(dispatch: Dispatch) {
           throw new ToolRefusal('invoice_already_sent', 'The mail provider already accepted this invoice.', { next: 'Do not send it again. Ask the owner if the customer needs another copy.' })
         }
         const customer = (await one(db, 'SELECT name, revision FROM pt_contacts WHERE id = ?', current.customer_id))!
-        // The approver decides on this line alone, so it says what the customer is asked to pay, in the currency the mail names.
-        const { document } = await issuedDocument(db, current.id), { open } = await customerMoney(db, current, document)
-        requireThat(open !== null, 'What this invoice has open in its own currency is not known, so it cannot be sent', 409)
-        const asked = (open / 100).toFixed(2) + ' ' + (document.currency ?? await bookCurrency(db))
+        // The approver decides on this alone, so it says what the customer is asked to pay, in the currency the mail names, and in which words.
+        const mail = await invoiceMail(dispatch.env, db, current), asked = (mail.money.open! / 100).toFixed(2) + ' ' + (mail.currency ?? await bookCurrency(db))
+        const reminded = (await remindersOf(db, { ...current, sent_at: 'now' })).state === 'on'
         return { count: 1, body: { id: current.id }, recipients: { count: ready.length, known: ready.every(s => s.known) },
-          source: [current.revision, current.open_cents, open, customer.revision, standing.map(s => s.state)],
-          description: 'Email invoice ' + current.number + ', ' + asked + ' due ' + current.due_date + ', to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's') + ' of ' + customer.name }
+          source: [current.revision, current.open_cents, mail.money.open, customer.revision, standing.map(s => s.state)],
+          description: 'Email invoice ' + current.number + ', ' + asked + ' due ' + current.due_date + ', to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's'), party: customer.name,
+          facts: [mail.attachment && 'Attached: ' + mail.attachment, reminded && 'Payment reminders then follow the schedule in Settings until it is paid'],
+          mail: { to: ready.map(s => s.recipient), text: mail.text } }
       },
+      standing: { words: { 'pantry.invoices.send': 'Agents may email your customers their issued invoices, each once and only to the customer’s own billing contacts, after which payment reminders follow the schedule in Settings.' }, kind: async () => 'pantry.invoices.send' },
     }),
     writeTool(dispatch, {
       name: 'invoice.delivered', scope: 'invoices:delivered', clause: 'INVOICE-004', title: 'Record that the customer already has an invoice',
@@ -118,8 +121,12 @@ export function salesTools(dispatch: Dispatch) {
       async inspect(db, b) {
         const current = await invoice(db, b.invoiceId), reminders = await remindersOf(db, { ...current, sent_at: b.date })
         return { count: 1, body: { id: current.id, date: b.date, how: b.how }, source: [current.revision, current.sent_at, reminders.state],
-          description: 'Invoice ' + current.number + ' reached ' + current.customer_name + ' on ' + b.date + ' · ' + b.how + ' · ' + reminders.next }
+          description: 'Record that the customer got invoice ' + current.number + ' on ' + b.date, party: current.customer_name,
+          facts: ['How they got it: ' + b.how, 'Open on it: ' + sum(current.open_cents, await bookCurrency(db)) + ', due ' + current.due_date, reminders.next] }
       },
+      // Pantry sends nothing for it now, but its reminders start, and no earlier yes covers those.
+      standing: { words: { 'pantry.reminders.start': 'Agents may start Pantry’s payment reminders, in the wording and on the schedule in Settings, for an invoice they record as already with the customer.' },
+        kind: async (db, b) => (await remindersOf(db, { ...await invoice(db, b.invoiceId), sent_at: b.date })).state === 'on' ? 'pantry.reminders.start' : null },
     }),
     writeTool(dispatch, {
       ...sale, receipt: row => ({ ...receipt(row), creditFor: row.credit_for }), resource: undefined,
@@ -127,7 +134,7 @@ export function salesTools(dispatch: Dispatch) {
       description: 'Post a credit against one issued invoice and apply it to any open balance. Use the same income accounts and tax codes as the sale. This moves no money. To return a card payment, pass the credit to pantry.refund.send next. If money already went back by hand, record that with pantry.refund.record. For an invoice in another currency give the line rates in that currency: the credit takes the invoice’s own rate, so it books no gain or loss. Sends nothing.',
       input: schema({ invoiceId: id, date: day, lines: saleLines, reason }),
       async inspect(db, b) {
-        const original = await invoice(db, b.invoiceId)
+        const original = await invoice(db, b.invoiceId), book = await bookCurrency(db)
         requireThat(original.kind === 'invoice' && original.status === 'issued', 'Invoice unavailable', 409)
         let body: Data = { kind: 'credit', creditFor: original.id, customerId: original.customer_id, issueDate: b.date, memo: b.reason, lines: b.lines }
         let p = await parseInvoice(db, body)
@@ -145,7 +152,9 @@ export function salesTools(dispatch: Dispatch) {
         requireThat(p.total <= original.total_cents - credited!.cents - returned!.cents, 'The credit is more than its invoice has left', 409)
         await assertOpen(db, p.issueDate)
         return { count: p.lines.length, value: p.total, source: [original.revision, original.open_cents, p.tax], body,
-          description: 'Credit ' + original.number + ' on ' + p.issueDate + ' · ' + b.reason + ' · ' + JSON.stringify(b.lines) }
+          description: 'Credit invoice ' + original.number + ' on ' + p.issueDate, party: original.customer_name, sumLabel: 'Credit with tax',
+          facts: ['Reason: ' + b.reason, 'The invoice: ' + sum(original.total_cents, book) + ', of which ' + sum(original.open_cents, book) + ' is open', p.tax && 'Tax in the credit: ' + sum(p.tax, book),
+            doc && 'In the invoice’s currency: ' + noteFor(body.foreign.of), ...await documentLines(db, b.lines, doc?.currency ?? book), 'This moves no money'] }
       },
     }),
   ]

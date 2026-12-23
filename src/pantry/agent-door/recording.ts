@@ -3,7 +3,7 @@ import { cents, date, requireThat, text, uid, type Data } from '../core'
 import { assertOpen, audit, one, run } from '../db'
 import { invoice } from '../invoices'
 import { balanced, entry, entryStatements, journalCommands, parseLines } from '../journal'
-import { currencyDocument, moneyOf, settle, settledNote, settledStatements, settlementFence, type Settled } from '../currency/foreign'
+import { bookCurrency, currencyDocument, moneyOf, settle, settledNote, settledStatements, settlementFence, type Settled } from '../currency/foreign'
 import { TAX_SIDES } from '../journal-tax'
 import { countedAlready } from '../tax-owed'
 import { newJournal, newPayment, newRefund, newReversal } from '../repeats'
@@ -15,7 +15,8 @@ import { followBooked } from '../stripe-clearing/recorded'
 import { pairedLike } from '../transfers'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { foreignMoney, foreignWords } from './currency'
-import { foreignPayment, recordSettlement, settledReceipt } from './settlement'
+import { bankName, contactName, entryLines, plain, postingLines, settledBy } from './owner-words'
+import { foreignPayment, recordSettlement, settledReceipt, settlementWords } from './settlement'
 import { attachDocument, attached, evidence, file, source, sourced, sourceStatements } from './source-document'
 import { amount, day, id, reason, schema, writeTool, type Dispatch } from './tools'
 
@@ -63,8 +64,7 @@ export function recordingTools(dispatch: Dispatch) {
         const body = { ...b, direction: 'received', contactId: sale.customer_id, allocations: [{ targetId: sale.id, amount: b.amount }] }
         await newPayment(db, body)
         requireThat(sale.kind === 'invoice' && sale.status === 'issued' && sale.open_cents >= value, 'Invoice unavailable', 409)
-        return { count: 1, value, source: [sale.revision, sale.open_cents], body,
-          description: 'Receipt for ' + sale.number + ' on ' + b.date + ' into ' + b.bankAccountId + ' · ' + b.reference }
+        return { count: 1, value, source: [sale.revision, sale.open_cents], body, ...await settlementWords(db, 'invoice', sale, b) }
       },
     }),
     writeTool(dispatch, {
@@ -73,7 +73,7 @@ export function recordingTools(dispatch: Dispatch) {
       input: schema({ paymentId: id, date: day, reason }), evidence: ['invoice', 'payment'], financial: true, command: journalCommands['journal.reverse'],
       resource: { kind: 'journal', scope: 'journals:read' },
       async inspect(db, b) {
-        const payment = await one(db, `SELECT p.journal_id,p.payment_date,p.amount_cents,p.reversal_id FROM pt_payments p
+        const payment = await one(db, `SELECT p.journal_id,p.payment_date,p.amount_cents,p.reversal_id,p.contact_id,p.reference FROM pt_payments p
           JOIN pt_audit a ON a.subject_kind='payment' AND a.subject_id=p.id AND a.action='payment.record'
             OR a.subject_kind='customer-deposit' AND a.subject_id=p.customer_deposit_id AND a.action='customer-deposit.apply' AND json_extract(a.detail,'$.paymentId')=p.id
           WHERE p.id=? AND p.direction='received'
@@ -82,7 +82,8 @@ export function recordingTools(dispatch: Dispatch) {
         newReversal(payment.reversal_id)
         return { count: 1, value: payment.amount_cents, source: payment,
           body: { id: payment.journal_id, date: b.date, memo: b.reason },
-          description: 'Reverse receipt ' + b.paymentId + ' on ' + b.date + ' · ' + b.reason }
+          description: 'Reverse the receipt of ' + payment.payment_date + ' on ' + b.date, party: await contactName(db, payment.contact_id), sumLabel: 'Owed again',
+          facts: ['Reason: ' + b.reason, 'It paid: ' + (await settledBy(db, b.paymentId) || 'no invoice'), 'Reference: ' + payment.reference, 'This moves no money'] }
       },
     }),
     writeTool(dispatch, {
@@ -102,7 +103,8 @@ export function recordingTools(dispatch: Dispatch) {
         await newRefund(db, 'credit', row.id, value, when)
         await assertOpen(db, when)
         return { count: 1, value: exchange ? exchange.bank : value, source: [row.revision, available, exchange?.foreign, exchange?.bank],
-          description: 'Outside refund of ' + row.number + ' on ' + when + ' from ' + b.bankAccountId + ' · ' + b.reason + (exchange ? ' · ' + settledNote(exchange) : ''),
+          description: 'Record a refund already paid against credit ' + row.number + ' on ' + when, party: await contactName(db, row.customer_id), sumLabel: 'Paid back',
+          facts: ['Reason: ' + b.reason, exchange && 'Settles ' + settledNote(exchange), 'From ' + await bankName(db, b.bankAccountId), 'This moves no money'],
           body: { exchange, credit: row, amount_cents: value, refund_date: when, customer_id: row.customer_id,
             bank_account_id: b.bankAccountId, reason: text(b.reason, 'Reason') } }
       },
@@ -134,7 +136,8 @@ export function recordingTools(dispatch: Dispatch) {
             { next: 'Use pantry.bill.record for a supplier bill, pantry.bill.payment.record for its payment, pantry.invoice.issue for a sale and pantry.receipt.record for a customer receipt.' })
         const lines = await parseLines(db, b.lines)
         return { count: lines.length, value: balanced(lines).debit, body: { date: b.date, memo: text(b.memo, 'Memo'), lines, source: b.source, separateFrom: b.separateFrom },
-          description: b.date + ' · ' + b.memo + ' · ' + JSON.stringify(b.lines) + (b.separateFrom ? ' · a separate purchase, equal to journal ' + b.separateFrom : '') + (b.source ? sourced(b) : '') }
+          description: 'Post an entry on ' + b.date, sumLabel: 'Total of each side',
+          facts: ['Memo: ' + b.memo, ...await postingLines(db, b.lines, await bookCurrency(db)), b.separateFrom && 'Other money than an equal entry the books hold', ...await entryLines(db, b.separateFrom ? [b.separateFrom] : []), b.source && sourced(b)] }
       },
       // The rehearsal runs before policy, so look for a copy only when posting.
       repeats: newToPantry,
@@ -159,7 +162,7 @@ export function recordingTools(dispatch: Dispatch) {
         requireThat(booked.status === 'posted' && !booked.reversed_by_id && !booked.reverses_id, 'Posted entry without a reversal required', 409)
         if (booked.source_kind === 'bill') throw new ToolRefusal('bill_document', 'This entry comes from a supplier bill.', { next: 'Attach the file to the bill with pantry.bill.document. The entry and its payments then have it too.' })
         await assertOpen(db, booked.entry_date)
-        return { count: 1, source: booked.revision, description: 'Attach ' + b.fileName + ' to entry ' + booked.number + ' on ' + booked.entry_date + ' · ' + booked.memo,
+        return { count: 1, source: booked.revision, description: 'Attach a file to entry ' + booked.number + ' of ' + booked.entry_date, facts: ['File: ' + b.fileName, 'The entry: ' + booked.memo],
           body: { name: b.fileName, mediaType: b.mediaType, base64: b.base64, linkedKind: 'journal', linkedId: booked.id, day: booked.entry_date } }
       },
     }),
@@ -173,7 +176,8 @@ export function recordingTools(dispatch: Dispatch) {
         requireThat(original.status === 'posted' && (original.source_kind === 'manual' || original.source_kind === 'bank' && await payoutEntry(db, b.id)),'Manual posting required', 409)
         newReversal(original.reversed_by_id)
         return { count: original.lines.length, value: original.lines.reduce((n: number, l: { debit_cents: number }) => n + l.debit_cents, 0),
-          source: original.revision, description: 'Reverse entry ' + original.number + ' on ' + b.date + ' · ' + b.memo }
+          source: original.revision, description: 'Reverse entry ' + original.number + ' of ' + original.entry_date + ' on ' + b.date, sumLabel: 'Total of each side',
+          facts: ['Reason: ' + b.memo, 'The entry: ' + original.memo, ...original.lines.map((l: Data) => `${l.debit_cents ? 'Debit' : 'Credit'} ${l.account_code} ${l.account_name} ${plain(l.debit_cents || l.credit_cents)}, taken back`)] }
       },
     }),
   ]

@@ -12,6 +12,8 @@ import { assertReturnable, creditPayment, refundPlan } from '../refunds/plan'
 import { refundSource } from '../refunds/store'
 import { newRefund } from '../repeats'
 import { StripeRefusal } from '../stripe-api'
+import { bookCurrency } from '../currency/foreign'
+import { sum } from './owner-words'
 import { amount, day, id, reason, schema, writeTool, type Dispatch, type NextStep } from './tools'
 
 const refundSteps: NextStep[] = [
@@ -76,7 +78,8 @@ export function correctionTools(dispatch: Dispatch) {
         await assertReturnable(c, plan)
         const facts = (await one(db, 'SELECT c.name, (SELECT number FROM pt_invoices WHERE id=?) AS invoice FROM pt_contacts c WHERE c.id=?', plan.invoiceId, plan.customerId))!
         return { count: 1, value, source: [row.revision, row.journal_id, plan.paymentIntent], body: plan,
-          description: `Refund ${facts.name} through Stripe for ${facts.invoice ? `invoice ${facts.invoice}, credit ${row.number}` : 'money not applied to an invoice'} · ${b.reason}` }
+          description: `Refund ${facts.invoice ? `invoice ${facts.invoice}` : 'money not applied to an invoice'} through Stripe`, party: facts.name, sumLabel: 'Goes back to the customer',
+          facts: ['Reason: ' + b.reason, kind === 'credit' && 'Against credit ' + row.number, 'To the card or bank account that paid', 'This moves money'] }
       },
     }),
     writeTool(dispatch, {
@@ -90,7 +93,8 @@ export function correctionTools(dispatch: Dispatch) {
         const sale = await invoice(db, b.invoiceId)
         requireThat(!sale.void_date, `Journal ${sale.void_reversal_id} already records this void.`, 409)
         return { count: 1, value: sale.total_cents, source: [sale.revision, sale.open_cents], body: { id: sale.id, date: b.date, reason: b.reason, revision: sale.revision },
-          description: 'Void invoice ' + sale.number + ' for ' + sale.customer_name + ' on ' + b.date + ' · ' + b.reason }
+          description: 'Void invoice ' + sale.number + ' on ' + b.date, party: sale.customer_name, sumLabel: 'Taken off what they owe',
+          facts: ['Reason: ' + b.reason, sale.sent_at ? 'The customer was sent this invoice. Pantry does not tell them it is void' : 'The customer was never sent this invoice'] }
       },
     }),
     writeTool(dispatch, {
@@ -106,11 +110,12 @@ export function correctionTools(dispatch: Dispatch) {
           requireThat(sale.kind === 'invoice' && sale.status === 'issued', 'Only an issued non-opening invoice has reminders', 409)
           const covers = 'Automatic email and text reminders for invoice ' + sale.number + '.'
           return { count: 1, source: sale.revision, body: { invoice: sale.id, covers, reason: b.reason },
-            description: 'Stop reminders for invoice ' + sale.number + ' to ' + sale.customer_name + ' · ' + b.reason }
+            description: 'Stop payment reminders for invoice ' + sale.number, party: sale.customer_name,
+            facts: ['Reason: ' + b.reason, 'Still open: ' + sum(sale.open_cents, await bookCurrency(db)), 'Only a person can start them again'] }
         }
         const customer: Data = await contact(db, b.customerId, 'customer')
         return { count: 1, source: customer.revision, body: { customer, covers: 'Automatic email and text reminders for every open and future invoice of this customer.', reason: b.reason },
-          description: 'Stop reminders to ' + customer.name + ' for every invoice · ' + b.reason }
+          description: 'Stop payment reminders for every invoice of this customer', party: customer.name, facts: ['Reason: ' + b.reason, 'Only a person can start them again'] }
       },
     }),
   ]

@@ -15,6 +15,7 @@ const inventory = {
   relay: 'sequence decision_id business',
   retired_refs: 'digest marker',
   installer_grants: 'id token_hash request_jti kid agent agent_name job scopes sponsor issued_at expires_at revoked_at revoked_by revoked_person',
+  standing_approvals: 'id business installation owner native_owner surface rule classes granted_at granted_by_approval revoked_at revoked_by',
   access_revocations: 'issuer origin business installation_id token_id token_exp',
 }
 

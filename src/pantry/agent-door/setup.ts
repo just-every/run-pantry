@@ -9,6 +9,7 @@ import { one } from '../db'
 import { WORKSPACE_CURRENCIES } from '../../money'
 import { createEntity, entity, ENTITY_TYPES, sameEntity, savedZone, STATES } from '../settings'
 import { companyZone } from '../time-zone'
+import { written } from './owner-words'
 import { balance, day, id, schema, writeTool, type Dispatch } from './tools'
 
 const name = { type: 'string', minLength: 1, maxLength: 200 }
@@ -27,8 +28,8 @@ export function setupTools(dispatch: Dispatch) {
       async inspect(db, b) {
         const current = await entity(db), saved = await savedZone(db), zone = b.timeZone ? companyZone(b.timeZone) : saved
         requireThat(!current || sameEntity(current, b, saved), 'The business is already set up', 409)
-        return { count: 1, value: 0, currency: b.currency, source: current?.revision, description: 'Set up ' + text(b.legalName, 'Legal name') + ' · ' + b.entityType + ' ' + (b.state ?? '')
-          + ' · books in ' + b.currency + ' from ' + date(b.booksStart) + ' · fiscal year from month ' + b.fiscalYearStart + ' · tax method ' + b.taxMethod + ' · days follow ' + zone }
+        return { count: 1, value: 0, currency: b.currency, source: current?.revision, description: 'Set up the company once',
+          facts: ['Name: ' + text(b.legalName, 'Legal name'), 'Kind: ' + b.entityType + (b.state ? ', ' + b.state : ''), 'Books in ' + b.currency + ' from ' + date(b.booksStart), 'Fiscal year from month ' + b.fiscalYearStart, 'Tax method: ' + b.taxMethod, 'Days follow ' + zone] }
       },
     }),
     writeTool(dispatch, {
@@ -49,7 +50,7 @@ export function setupTools(dispatch: Dispatch) {
       command: accountCommands['account.save'],
       async inspect(db, b) {
         requireThat(!await one(db, "SELECT 1 FROM pt_accounts WHERE code=? OR subtype=? AND subtype IN ('receivable','payable','retained')", b.code, b.subtype ?? 'other'), exists, 409)
-        return { count: 1, description: 'Add account ' + b.code + ' ' + b.name + ' · ' + b.type + ' ' + (b.subtype ?? 'other') }
+        return { count: 1, description: 'Add a ledger account', facts: ['Account: ' + b.code + ' ' + b.name, 'Type: ' + b.type + ', ' + (b.subtype ?? 'other')] }
       },
     }),
     writeTool(dispatch, {
@@ -67,7 +68,8 @@ export function setupTools(dispatch: Dispatch) {
         requireThat(!await one(db, "SELECT 1 FROM pt_periods WHERE status='locked' AND id>=?", addDays(date(b.openingDate, 'Opening date'), 1).slice(0, 7)),
           'A month this account would have covered is locked', 409)
         return { count: 1, value: Math.abs(cents(b.openingBalance, 'Opening balance', { signed: true, zero: true })), source: ledger.revision,
-          description: 'Add ' + b.name + ' at ' + b.institution + ' …' + b.numberLast4 + ' on account ' + ledger.code + ' · ' + b.openingBalance + ' on ' + b.openingDate }
+          description: 'Add a bank or card account', sumLabel: 'Size of its opening balance',
+          facts: ['Account: ' + b.name + ' …' + b.numberLast4, 'Bank: ' + b.institution, `Opening balance: ${written(b.openingBalance)} on ${b.openingDate}`, 'Ledger account: ' + ledger.code, 'This connects to no bank'] }
       },
     }),
     writeTool(dispatch, {
@@ -87,7 +89,7 @@ export function setupTools(dispatch: Dispatch) {
       receipt: row => ({ id: row.id, existing: row.existing, ...(row.addressSaved === undefined ? {} : { addressSaved: row.addressSaved }) }),
       async inspect(_, b) {
         const contact = { ...b, name: text(b.name, 'Name', 200) }
-        return { count: 1, body: contact, description: 'Add or find ' + b.kind + ' ' + contact.name + (b.email ? ' · ' + b.email : '') + (b.termsDays === undefined ? '' : ' · ' + b.termsDays + ' day terms') }
+        return { count: 1, body: contact, description: 'Add or find a ' + b.kind, party: contact.name, facts: [b.email && 'Email: ' + b.email, b.address && 'Address: ' + b.address, b.termsDays !== undefined && 'Terms: ' + b.termsDays + ' days', 'Nothing is sent'] }
       },
     }),
   ]

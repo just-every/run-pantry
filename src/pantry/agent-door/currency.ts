@@ -59,7 +59,7 @@ export function currencyTools(dispatch: Dispatch) {
         const newest = (await all(db, `SELECT r.id,r.usd_per_unit,r.source FROM pt_currency_rates r WHERE r.currency=? AND r.rate_date=? AND ${ATTESTED} ORDER BY r.created_at DESC,r.id LIMIT 1`, b.currency, date(b.date)))[0]
         const existing = newest && newest.usd_per_unit === value && newest.source === String(b.source).trim() ? newest.id : null
         return { count: 1, source: newest?.id, body: { currency: b.currency, date: b.date, usdPerUnit: b.value, source: b.source, existing },
-          description: 'Rate list ' + b.date + ' · ' + rateWords(b.currency, value, book) + ' · ' + b.source }
+          description: 'Add a rate for ' + b.date + ' to the rate list', facts: [rateWords(b.currency, value, book), 'Source: ' + b.source] }
       },
     }),
     writeTool(dispatch, {
@@ -72,7 +72,8 @@ export function currencyTools(dispatch: Dispatch) {
         requireThat(foreignCurrency(b.currency, book), 'Choose a supported two-decimal foreign currency other than the book currency')
         const plan = await revaluationPlan(db, b)
         return { count: Math.max(1, plan.now.length), value: plan.now.reduce((n, o) => n + Math.abs(gainOf(o)), 0), source: plan.now.map(o => [o.id, o.open, o.value]), body: plan,
-          description: 'Revalue ' + plan.now.length + ' open ' + b.currency + ' item' + (plan.now.length === 1 ? '' : 's') + ' on ' + plan.day + ' at ' + rateWords(b.currency, plan.rate.value, book) + ' (' + plan.rate.source + ') · reverses the next day' }
+          description: 'Revalue ' + plan.now.length + ' open ' + b.currency + ' item' + (plan.now.length === 1 ? '' : 's') + ' on ' + plan.day, sumLabel: 'Exchange differences',
+          facts: ['Rate: ' + rateWords(b.currency, plan.rate.value, book), 'Source: ' + plan.rate.source, 'It reverses the next day and cannot be taken back'] }
       },
     }),
   ]

@@ -17,12 +17,12 @@ export { ensureLink } from './invoice-links'
 import { buildInvoiceDocument, issuedDocument } from './invoice-documents'
 import { customerReminderDays, reminderDays, reminderWording, renderReminder } from './reminder-content'
 import { claimReminderBatch, reminderBatchClaim, reminderEligible, stillOwed, type ReminderBatch } from './reminder-claims'
-import { customerMoney, showsWrongCurrency, type CustomerMoney } from './currency/own-invoice'
+import { customerMoney, showsWrongCurrency } from './currency/own-invoice'
+import { invoiceLead, invoiceSubject, mailBody, mailRelayed } from './invoice-mail'
 import type { Command } from './context'
 import { companyTimeZone } from './first-run'
 import { businessDay, companyZone, timeZones } from './time-zone'
 import { NEVER_AGAIN } from './mail-refusals'
-import { offeredMethods } from './stripe'
 
 type MailResult = { status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string; reason?: string }
 type InvoiceMailer = { send(message: Data): Promise<MailResult> }
@@ -43,15 +43,11 @@ export async function invoiceDocument(db: D1Database, inv: Data) {
   return ['issued','void'].includes(inv.status) ? (await issuedDocument(db, inv.id)).document : buildInvoiceDocument(db, inv)
 }
 
-function invoiceSubject(inv: Data, business: string, money: CustomerMoney) {
-  requireThat(money.open !== null, 'What this invoice has open in its own currency is not known, so it cannot be sent', 409)
-  return `Invoice ${inv.number} from ${business}: ${money.text(money.open)} due ${longDay(inv.due_date)}`
-}
-
-/** The saved invoice shows its whole total, so the mail says what is left once a payment or credit is on it. */
-function invoiceLead(inv: Data, business: string, money: CustomerMoney) {
-  const left = money.open !== null && money.open < money.total ? ` ${money.text(money.open)} of it is left to pay.` : ''
-  return `${business} has sent you invoice ${inv.number} for ${money.text(money.total)}, due ${longDay(inv.due_date)}.${left}`
+/** The mail pantry.invoice.send would send now, for the owner to read. Its private link is the customer's alone. */
+export async function invoiceMail(env: Bindings, db: D1Database, inv: Data) {
+  const issued = await issuedDocument(db, inv.id), money = await customerMoney(db, inv, issued.document), { business } = issued.document
+  const { text } = await mailBody(env, db, inv, issued, money, { lead: invoiceLead(inv, business, money), link: '[the customer’s private link]', replyAddress: (await sendingSettings(db)).reply_to })
+  return { money, currency: issued.document.currency as string | undefined, attachment: mailRelayed(env) ? null : `${inv.number}.pdf`, text: `Subject: ${invoiceSubject(inv, business, money)}\n\n${text.trim()}` }
 }
 
 /** Counted on the day it is sent. A late run sends a step whose own day has passed. */
@@ -129,13 +125,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
     return one(db, 'SELECT * FROM pt_deliveries WHERE id=?', id)
   }
   const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? invoiceLead(inv, doc.business, money) : `This is a reminder that invoice ${inv.number} from ${doc.business} ${late < 0 ? `is due on ${longDay(inv.due_date)}` : late === 0 ?'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
-  // Pantry's relay sender passes neither an attachment nor a reply address, so its message points to the page that
-  // holds the PDF and says where to write.
-  const relayed = String(runtimeBindings(env).MAIL_PROVIDER) === 'rer', replyTo = settings.reply_to || await ownerEmail(db, env)
-  const closing = relayed ? `Download the PDF from that page. Write to ${replyTo} to reach ${doc.business}.` : `${retained.basis === 'import' ? 'The open balance is attached as a PDF; the invoice you first received has the details.' : 'The invoice is attached as a PDF.'} Reply to this email to reach ${doc.business}.`
-  // The page takes a payment only for a sale in book money, with card or bank payments set up.
-  const online = !money.foreign && (await offeredMethods(env, db, inv.customer_id)).some(method => method !== 'offline')
-  const textBody = `${lead}\n\nView the invoice${online ? ' and pay' : ''}: ${link}\n\n${closing}\n`
+  const relayed = mailRelayed(env), { text: textBody, closing, replyTo } = await mailBody(env, db, inv, retained, money, { lead, link, replyAddress: settings.reply_to })
   const html = `<p>${escapeHtml(lead)}</p><p><a href="${escapeHtml(link)}">View invoice ${escapeHtml(inv.number)}</a></p><p>${escapeHtml(closing)}</p>`
   const fromName = doc.business.replace(/[<>"\\,;:@()[\]]/g, '').trim()
   const from = String(env.MAIL_FROM ?? '').trim()

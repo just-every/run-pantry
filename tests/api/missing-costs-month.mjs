@@ -201,7 +201,7 @@ export async function missingCostsMonth(t) {
     const args = { costs: [{ bankLineId: wrong.bankLineId, accountId: acct['6200'] }], idempotency_key: 'asked' }
     const held = await c.ask('costs.record', args)
     const { approval } = (await h.send('/agents/api/approvals/' + error(held).approval.id, undefined, { cookie: h.owner })).value
-    assert.match(JSON.stringify(approval), /2026-08-04 84\.20 HETZNER ONLINE 082 to 6200 Software and subscriptions/)
+    assert.match(JSON.stringify(approval), /2026-08-04 84\.20 HETZNER ONLINE 082, account 6200 Software and subscriptions/)
     assert.equal((await decide(h, held, 'approve')).state, 'executed')
     assert.equal((await h.view('reports/profit-and-loss?from=2026-08-01&to=2026-08-31&basis=accrual')).netIncome, 188831)
     // Reading profits does not open the statement, and reading costs books none.

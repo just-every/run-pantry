@@ -5,6 +5,7 @@ import { stripeSettings } from '../stripe'
 import { cardSaleCommands } from '../stripe-clearing/decide'
 import { bookedTwice } from '../stripe-clearing/lookalikes'
 import { waitingItems, waitingSales } from '../stripe-clearing/waiting'
+import { entryLines } from './owner-words'
 import { day, id, month, readTool, schema, writeTool, type Dispatch, type NextStep } from './tools'
 
 const TAX = 'Unknown. Pantry does not know the tax in a payment link sale unless Stripe says so. Ask the owner or accountant before treating it as none.'
@@ -81,8 +82,8 @@ export function cardSalesTools(dispatch: Dispatch) {
         const sales = await one(db, "SELECT id, code, name FROM pt_accounts WHERE id=? AND active=1 AND type='income'", b.salesAccountId)
         requireThat(sales, 'Choose an income account for sales through Stripe')
         return { count: 1, source: [s.account_id, s.revision, bank, sales],
-          description: `Book Stripe card sales, refunds, disputes, fees and payouts dated ${b.from} or later. Payouts land in ${bank.name} (…${bank.number_last4}). Sales go to ${sales.code} ${sales.name}. The tax in these sales is unknown.`
-            + (b.leaveOutEarlier ? ` Card sales before ${b.from} stay out of the books.` : '') }
+          description: `Book Stripe card sales dated ${b.from} or later`, facts: ['With their refunds, disputes, fees and payouts', `Payouts land in ${bank.name} …${bank.number_last4}`, `Sales go to ${sales.code} ${sales.name}`,
+            'The tax in these sales is unknown', b.leaveOutEarlier && `Card sales before ${b.from} stay out of the books`] }
       },
     }),
     writeTool(dispatch, {
@@ -96,7 +97,9 @@ export function cardSalesTools(dispatch: Dispatch) {
         const item = await one(db, 'SELECT i.id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.entry_id FROM pt_stripe_clearing_items i JOIN pt_stripe s ON s.id=1 AND s.account_id=i.account_id WHERE i.id=?', b.itemId)
         requireThat(item, 'Stripe item not found', 404)
         return { count: 1, value: Math.abs(item.amount_cents), source: item,
-          description: `Stripe ${item.type} ${item.id} of ${item.event_date} · ` + (b.sameAs ? 'the same money as journal ' + b.sameAs : 'separate from journal ' + (b.separateFrom ?? []).join(', ')) }
+          description: `Settle a Stripe ${String(item.type).replaceAll('_', ' ')} of ${item.event_date}`, sumLabel: 'At Stripe',
+          facts: [b.sameAs ? 'Pantry treats it as the same money as this entry' : 'Pantry treats it as other money than each entry here', ...await entryLines(db, b.sameAs ? [b.sameAs] : b.separateFrom ?? []),
+            b.feeIsSeparate && 'The fee entry Pantry found belongs to something else', 'Stripe ID: ' + item.id] }
       },
     }),
   ]

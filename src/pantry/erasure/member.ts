@@ -18,6 +18,10 @@ export async function memberStatements(db: D1Database, subject: Data, label: str
       if (rows) counts[table] = { rowsRemoved: (counts[table]?.rowsRemoved ?? 0) + rows }
       statements.push(q(`DELETE FROM ${table} WHERE operator_id=?`, op.id))
     }
+    // A former owner's lasting yes to agent mail ends with them. Its columns cannot change, so the row goes whole.
+    const yes = (await all(db, 'SELECT count(*) AS n FROM agent_door_standing_approvals WHERE native_owner=? OR revoked_by=?', op.id, op.id))[0].n
+    if (yes) counts.agent_door_standing_approvals = { rowsRemoved: (counts.agent_door_standing_approvals?.rowsRemoved ?? 0) + yes }
+    statements.push(q('DELETE FROM agent_door_standing_approvals WHERE native_owner=? OR revoked_by=?',op.id,op.id))
     statements.push(q('DELETE FROM oa_sessions WHERE operator_id=?',op.id),q('DELETE FROM oa_tokens WHERE operator_id=?',op.id),
       q("UPDATE oa_operators SET email=?,display_name=?,status='inactive',version=version+1 WHERE id=? AND role<>'owner'",label,label,op.id),changed())
   }

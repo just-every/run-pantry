@@ -11,6 +11,8 @@ import { recurringCommands } from '../recurring'
 import { recurringBillCommands } from '../recurring-bills'
 import { savedZone } from '../settings'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { bookCurrency } from '../currency/foreign'
+import { documentLines, sum } from './owner-words'
 import { amount, day, description, id, schema, writeTool, type Dispatch } from './tools'
 
 type Line = { description: string; cents: number; quantity: number }
@@ -69,9 +71,10 @@ export function recurringTools(dispatch: Dispatch) {
         }
         const held = await scheduled(db, kind, contactId, body.lines)
         if (held) throw new ToolRefusal('already_recorded', 'A schedule already prepares these lines for this contact.', { next: `Do not add it again. It is ${held.id}, under Recurring in Sales & bills. If a second equal one is agreed, say so in a line’s description.` })
-        const contact = (await one(db, 'SELECT revision FROM pt_contacts WHERE id = ?', contactId))!
+        const contact = (await one(db, 'SELECT revision FROM pt_contacts WHERE id = ?', contactId))!, book = await bookCurrency(db)
         return { count: b.lines.length, source: [contact.revision, total], body: { ...body, kind, total },
-          description: `Draft ${kind} for ${who} every ${every === 1 ? unit : `${every} ${unit}s`} from ${start}${lastDate ? ' to ' + lastDate : ''}, ${(total / 100).toFixed(2)} each · ${JSON.stringify(b.lines)}` }
+          description: `Prepare a draft ${kind} every ${every === 1 ? unit : `${every} ${unit}s`} from ${start}`, party: who,
+          facts: [`Each: ${sum(total, book)}`, lastDate && 'Until ' + lastDate, name && 'Name: ' + name, ...await documentLines(db, b.lines, book), b.memo && 'Memo: ' + b.memo, kind === 'invoice' ? 'A person approves each one before it goes out' : 'A person checks and posts each one'] }
       },
     }),
   ]

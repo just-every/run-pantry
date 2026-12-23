@@ -4,6 +4,9 @@ import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from 
 import surface from '../../agent-surface.json' with { type: 'json' }
 import { harness } from './harness.mjs'
 
+/** Agents may do everything, and the owner's own rule names mail to customers. Without that rule the first one asks. */
+export const mailPolicy = () => ({ ...autonomousPolicy(), rules: [...autonomousPolicy().rules, { id: 'mail', class: 'external', do: 'autonomous' }] })
+
 export async function businessInstallation(t, {
   ownerEmail = 'owner@example.test', ownerId = 'business-owner', business = 'test-business',
   agentId = 'bookkeeper-mcp', beforeOwnerClaim, entry, throughMigration, bindings, outbound,
@@ -42,5 +45,13 @@ export async function businessInstallation(t, {
   const mcp = (method, params, bearer = credential) => h.send('/mcp', { jsonrpc: '2.0', id: 1, method, params }, { headers: {
     authorization: `Bearer ${bearer}`, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25',
   } })
-  return { h, company, pair, adopt, mcp }
+  /** What the Business reads back, signed, for its owner's Today. */
+  const pull = async (path, type, claims, signedBy = privateKey) => {
+    const iat = seconds()
+    return h.send(path, { pull: await signJws(signedBy, signer.kid, type, { v: 1, iss: signer.issuer, aud: h.origin, sub: signer.installationId, business, owner: ownerId, jti: randomUUID(), iat, exp: iat + 50, ...claims }) },
+      { headers: { 'rer-native-approval-owner-authority': 'v1', 'rer-native-approval-policy-change': 'v1', 'rer-business-today': 'v1' } })
+  }
+  const today = ({ id, decision, actor }, signedBy) => pull('/api/rer/native-approval-read', 'rer-native-approval-read+jwt', { manager: actor, approval: id, decision }, signedBy)
+  const lasting = async () => (await pull('/api/rer/standing-approvals-read', 'rer-standing-approvals-read+jwt', {})).value.standing
+  return { h, company, pair, adopt, mcp, today, lasting }
 }

@@ -9,6 +9,7 @@ import { matchPlan } from '../matching'
 import { moneyOut, notCovered, type MoneyOut } from '../missing-costs'
 import { requireEntity } from '../settings'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { plain } from './owner-words'
 import { day, id, readTool, reason, schema, writeTool, type Dispatch, type NextStep } from './tools'
 
 const many = (n: number, one: string) => `${n} ${n === 1 ? one : one + 's'}`
@@ -125,7 +126,8 @@ export function costTools(dispatch: Dispatch) {
         const value = lines.reduce((n, l) => n - l.amount_cents, 0), account = (id: string) => { const a = accounts.find(x => x.id === id)!; return a.code + ' ' + a.name }
         return { count: lines.length, value, source: [lines, accounts, mine.map(m => [m.item.kind, m.item.evidence ?? null])],
           body: { costs: mine.map(({ line, cost }) => ({ ...cost, amount: -line.amount_cents })) },
-          description: `Book ${many(lines.length, 'cost')} from the statement: ` + mine.map(({ line, cost }) => `${line.posted_date} ${(-line.amount_cents / 100).toFixed(2)} ${line.payee || line.description} to ${account(cost.accountId)}${cost.ownerSays ? ` (${cost.ownerSays})` : ''}`).join('; ') }
+          description: `Book ${many(lines.length, 'cost')} from the bank statement`, sumLabel: 'Together',
+          facts: mine.flatMap(({ line, cost }) => [`${line.posted_date} ${plain(-line.amount_cents)} ${line.payee || line.description}, account ${account(cost.accountId)}`, cost.memo && 'For: ' + cost.memo, cost.ownerSays && 'The agent says you answered: ' + cost.ownerSays]) }
       },
     }),
   ]

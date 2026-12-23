@@ -126,8 +126,8 @@ export async function courseMonth(t) {
     assert.equal(stripe.asked.length, 1)
     const path = '/agents/api/approvals/' + approval.id, session = { cookie: h.owner }
     const { summary, classes, revision, summary_sha256 } = (await h.send(path, undefined, session)).value.approval
-    assert.deepEqual(summary.amount, { value: 100, currency: 'USD' })
-    for (const fact of ['Bram Osei', bram.number, bramCredit.number, 'Missed two evenings']) assert.ok(summary.items[0].includes(fact), fact)
+    assert.deepEqual(summary.target, { name: 'Bram Osei' })
+    for (const fact of [bram.number, bramCredit.number, 'Reason: Missed two evenings', ': USD 100.00']) assert.ok(summary.items.some(item => item.includes(fact)), fact)
     assert.deepEqual(classes.find(c => c.class === 'money').facts, { measure: 10000, currency: 'USD', counterparty: 'known' })
     assert.ok((await h.send('/agents', undefined, session)).value.replaceAll('\u00a0', ' ').includes('Financial actions: Policy amount USD 100.00'))
     assert.equal((await h.send(path + '/approve', { revision, summary_sha256 }, session)).value.approval.state, 'executed')

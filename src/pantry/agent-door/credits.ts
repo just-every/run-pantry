@@ -4,12 +4,13 @@ import type { Command } from '../context'
 import { cents, date, requireThat, type Data } from '../core'
 import { all, one } from '../db'
 import { creditShare, type CreditShare } from '../currency/credit-application'
-import { currencyDocument, decimal, settlements } from '../currency/foreign'
+import { bookCurrency, currencyDocument, decimal, settlements } from '../currency/foreign'
 import { applyCustomerCredit } from '../customer-credits'
 import { invoice } from '../invoices'
 import { bill, payableCommands } from '../payables'
 import { refunded } from '../refunds/store'
 import { vendorCredit, vendorCreditCommands } from '../vendor-credits'
+import { sum } from './owner-words'
 import { amount, day, id, schema, writeTool, type Dispatch } from './tools'
 
 const applied = "coalesce((SELECT sum(a.amount_cents) FROM pt_allocations a WHERE a.source_kind = 'credit' AND a.source_id = v.id AND a.voided_by IS NULL), 0)"
@@ -69,20 +70,24 @@ export const creditTools = (dispatch: Dispatch) => [
       requireThat(!held, 'The target already records this credit: same date and amount', 409)
     },
     async inspect(db, b) {
-      const customer = b.kind === 'customer', payment = await heldPayment(db, b)
+      const customer = b.kind === 'customer', payment = await heldPayment(db, b), book = await bookCurrency(db)
+      const words = (target: Data) => (customer ? 'invoice ' : 'bill ') + (target.number ?? target.reference), party = (target: Data) => target.customer_name ?? target.vendor_name
+      const after = (target: Data) => [`Open on ${words(target)} before it: ${sum(target.open_cents, book)}`, 'It cannot be taken back', 'This moves no money']
       if (payment) {
         const target = customer ? await invoice(db, b.targetId) : await bill(db, b.targetId)
         // An item in another currency settles with its foreign amount, which only the payment's own tools take.
         requireThat(!await currencyDocument(db, customer ? 'invoice' : 'bill', target.id), 'This item is in another currency. Reverse the payment and record it again against the item', 409)
         return { count: 1, value: cents(b.amount, 'Amount'), source: [payment.id, payment.left, target.revision, target.open_cents],
-          description: `Apply the ${b.kind} payment of ${payment.payment_date} ${payment.reference} to ${customer ? 'invoice' : 'bill'} ${target.number ?? target.reference} on ${b.date}` }
+          description: `Set the payment of ${payment.payment_date} against ${words(target)} on ${b.date}`, party: party(target), sumLabel: 'Applied',
+          facts: ['Reference: ' + payment.reference, 'Left of the payment before it: ' + sum(payment.left, book), ...after(target)] }
       }
       const credit = customer ? await invoice(db, b.creditId) : await vendorCredit(db, b.creditId)
       requireThat(!customer || credit.kind === 'credit', 'Customer credit not found', 404)
       const target = customer ? await invoice(db, b.targetId) : await bill(db, b.targetId)
       const applies = cents(bookAmount(b, await shareOf(db, b)), 'Amount')
       return { count: 1, value: applies, source: [credit.revision, credit.unallocated_cents, target.revision, target.open_cents, applies],
-        description: `Apply ${b.kind} credit ${credit.number ?? credit.reference} to ${customer ? 'invoice' : 'bill'} ${target.number ?? target.reference} on ${b.date}` }
+        description: `Set credit ${credit.number ?? credit.reference} against ${words(target)} on ${b.date}`, party: party(target), sumLabel: 'Applied',
+        facts: [b.foreignAmount && 'In the invoice’s currency: ' + b.foreignAmount, ...after(target)] }
     },
   }),
 ]

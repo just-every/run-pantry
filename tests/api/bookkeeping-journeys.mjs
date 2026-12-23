@@ -43,6 +43,7 @@ import { cashFlowAuthority, cashFlowJourney } from './mcp-cash-flow.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
+import { carried, firstMailOnToday, moneyOnToday, readable } from './owner-today.mjs'
 import { accessToken, autonomousPolicy, heldPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { resolveArgs } from '../../src/modules/agent-door/conformance/protocol.mjs'
 import { validateAgentSurface } from '../../src/modules/agent-door/conformance/surface.mjs'
@@ -86,18 +87,19 @@ async function decide(h, id, status = 200) {
 async function reviewed(t) {
   const validation = validateAgentSurface(surface, { contract: await readFile('CONTRACT.md', 'utf8') })
   assert.deepEqual(validation.points.filter(p => !p.ok), [])
-  const { h, call, audit, mcp, company } = await connect(t, heldPolicy())
+  const { h, call, audit, mcp, company, today } = await connect(t, heldPolicy())
   const { tools } = (await mcp('tools/list', {})).value.result
   assert.deepEqual(tools.map(t => t.name).sort(), surface.tools.map(t => t.name).sort())
   const { values: fixtures } = await prepare({ origin: h.origin, cookie: h.owner, request: fetch })
   const outputs = new Map()
   for (const step of surface.journey) {
-    const def = surface.tools.find(tool => tool.name === step.tool)
+    const def = surface.tools.find(tool => tool.name === step.tool), listed = tools.find(tool => tool.name === step.tool)
     const args = resolveArgs(step.args, outputs, { fixtures })
     if (!def.readOnly) args.idempotency_key = step.id
     const before = await audit()
     let response = await call(step.tool, args)
-    if (['commitment', 'sensitive', 'external', 'money'].some(cls => def.classes.includes(cls))) {
+    // The first mail an agent starts waits for the owner, whichever class starts it.
+    if (listed._meta['com.runeditrun/standing'] || ['commitment', 'sensitive', 'external', 'money'].some(cls => def.classes.includes(cls))) {
       assert.equal(error(response)?.code, 'approval_required', step.tool + ' ' + error(response)?.code)
       assert.equal(await audit(), before)
       const { id } = error(response).approval
@@ -107,6 +109,8 @@ async function reviewed(t) {
         await h.restart()
       }
       const commitment = step.expect.find(c => c.class === 'commitment')
+      const seen = (await today(carried(response))).value
+      readable(seen, listed.title, commitment?.facts)
       if (commitment) await checkApprovalDisplay(h, id, commitment.facts)
       // The owner decides from the page alone: it says what the customer is asked to pay, and when.
       if (step.id === 'invoice-send') assert.match(JSON.stringify((await h.send('/agents/api/approvals/' + id, undefined, { cookie: h.owner })).value.approval.summary), /Email invoice INV-\d+, \d+\.\d\d USD due \d{4}-\d\d-\d\d, to 1 billing contact/)
@@ -526,6 +530,8 @@ export const bookkeepingJourneys = [
   ['PAN-18 / PAN-10 weekly equal payments raise no question, a possible double payment does, and two equal purchases both record once', everydayRepeats],
   ['PAN-04 / PAN-12 a card refund, a void and credits after the period lower the tax once on both bases, and no void, paid or stopped invoice is emailed', taxCorrections],
   ['PAN-04 a signed bookkeeper emails each invoice at most once and learns why one was refused', invoiceSending],
+  ['PAN-15 a held call of every money kind reaches the owner’s Business in Pantry’s own words, runs once on a yes and tells the agent why on a no', moneyOnToday],
+  ['PAN-15 / PAN-04 the first invoice mail and the first reminders wait for the owner, whose lasting yes yields to every company rule', firstMailOnToday],
   ['SURFACE-001 declared signed journey honors approval and retrospective review', reviewed],
   ['SURFACE-004 autonomous net deposit survives duplicate import, restart, replay and grant narrowing', autonomous],
   ['PAN-01 a signed agent takes a new installation to its first locked month', firstMonth],

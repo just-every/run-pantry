@@ -105,13 +105,14 @@ export function moveInTools(dispatch: Dispatch) {
       financial: true, command: stage, receipt: row => ({ ...progress(row), existing: row.existing }),
       async inspect(db, b, ctx) {
         const held = await one(db, `SELECT id, total FROM ik_jobs WHERE destination = 'books' AND fingerprint = ? AND state IN (${live.map(s => `'${s}'`).join(', ')})`, b.fingerprint)
-        if (held) return { count: held.total, value: 0, source: held.id, body: body(b), description: 'Return the saved import ' + held.id }
+        if (held) return { count: held.total, value: 0, source: held.id, body: body(b), description: 'Return the move already staged from these files' }
         const { preview, plan } = await prepare(context(ctx, dispatch), body(b), true)
         requireThat(preview.fingerprint === b.fingerprint, 'The files or bank details changed since your preview; review the preview again', 409)
         requireThat(!preview.refused.length && preview.checks.every(c => c.ok), 'Resolve before importing', 409)
         const total = preview.trialBalance.reduce((s, t) => s + t.debit, 0), n = preview.counts as Data
         return { count: plan.entries.length, value: total, source: plan.fingerprint, body: body(b),
-          description: `Stage the move from ${PRODUCTS[b.source]} as of ${preview.cutoverDate} · trial balance ${(total / 100).toFixed(2)} each side · ${n.openInvoices.accepted} open invoices · ${n.unpaidBills.accepted} unpaid bills · reminders off for ${b.stop.length} · posts nothing until sign-off` }
+          description: `Stage the move from ${PRODUCTS[b.source]} as of ${preview.cutoverDate}`, sumLabel: 'Trial balance, each side',
+          facts: [`Open invoices: ${n.openInvoices.accepted}`, `Unpaid bills: ${n.unpaidBills.accepted}`, `Customers with reminders off: ${b.stop.length}`, 'Nothing is posted until a person signs off'] }
       },
     }),
     writeTool(dispatch, {
@@ -124,7 +125,7 @@ export function moveInTools(dispatch: Dispatch) {
       } },
       async inspect(db, b) {
         const row = await job(db, b.id)
-        return { count: 1, source: row.checkpoint, description: `Continue import ${b.id} from ${row.checkpoint} of ${row.total}` }
+        return { count: 1, source: row.checkpoint, description: 'Bring in the next records of the staged move', facts: [`Done so far: ${row.checkpoint} of ${row.total}`] }
       },
     }),
     writeTool(dispatch, {
@@ -137,7 +138,7 @@ export function moveInTools(dispatch: Dispatch) {
       } },
       async inspect(db, b) {
         const row = await job(db, b.id)
-        return { count: 1, source: [row.state, row.checkpoint], description: `Remove what import ${b.id} staged` }
+        return { count: 1, source: [row.state, row.checkpoint], description: 'Remove everything the staged move brought in', facts: [`Records brought in so far: ${row.checkpoint} of ${row.total}`] }
       },
     }),
     readTool({

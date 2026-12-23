@@ -163,7 +163,7 @@ export async function paymentLinkMonth(t, mode) {
       assert.deepEqual(await balances(), unbooked)
       const path = '/agents/api/approvals/' + approval.id, cookie = { cookie: h.owner }
       const { summary, revision, summary_sha256 } = (await h.send(path, undefined, cookie)).value.approval
-      for (const fact of ['Checking', '4000 Service revenue', on(3), 'tax in these sales is unknown']) assert.ok(summary.items[0].includes(fact), fact)
+      for (const fact of ['Checking', '4000 Service revenue', on(3), 'tax in these sales is unknown']) assert.ok(summary.items.some(item => item.includes(fact)), fact)
       assert.equal((await h.send(path + '/approve', { revision, summary_sha256 }, cookie)).value.approval.state, 'executed')
       owner('Approves the accounts and the date the agent proposed.')
       assert.equal((await read('card_sales.propose', proposal)).booking, 'on')
