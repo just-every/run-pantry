@@ -28,6 +28,17 @@ To resume Business agent access after restoring, claim the native owner at the d
 
 An archive carries invoice templates, customer terms, custom field values and retained PDFs. A restore clears customer invoice links. Send an open invoice from the restored installation to generate a link at its new address.
 
+## Take your records to another product
+
+The archive above is for another Pantry. Another product needs plain files. The owner can download these at any time, also in the middle of a year, and each opens in a spreadsheet:
+
+1. Under **Sales & bills → Customers & vendors**, choose **Download CSV** for names, email addresses and terms.
+2. Under **Sales & bills → Invoices**, choose **Download invoice CSV**. It holds the latest 500 invoices and credits. Open an invoice to download its PDF.
+3. Under **Reports**, set the dates and choose **Accountant package**. The ZIP holds the trial balance, profit and loss, balance sheet, general ledger, what customers owe, what you owe and an index of documents. Take one from your first day in Pantry to the last. The trial balance of the last day is where the other product starts.
+4. Save the receipts and bills you attached, from **Documents**.
+
+Pantry holds nothing from before your move-in day except its opening balances, so keep the old product's files too. Recurring invoices, reminder days and who gets no reminder are not in these files: write them down. Turn off recurring invoices and reminders in Pantry before the other product sends its first invoice. For a closed year and QuickBooks Online or Xero, use the [prepared package](/docs/move-in#export-a-closed-year-to-another-accounting-system).
+
 ## Back up a hosted Pantry
 
 `rer export` saves only the books on this computer, and refuses when you name a hosted address. To keep the hosted books, run this in the `run-pantry` folder you deploy from:

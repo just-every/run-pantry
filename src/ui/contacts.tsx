@@ -114,7 +114,7 @@ export function Contacts({ selected, rail }: { selected?: string; rail?: boolean
   return <>
     <GuardCard />
     <div className="split split-wide-left">
-      <Card title="Customers and vendors"><ContactList contacts={state.contacts} onPick={open} /></Card>
+      <Card title="Customers and vendors" actions={state.actor.can.owner && state.contacts.length > 0 && <a className="btn btn-secondary" href="/api/pantry/sales/contacts.csv" download>Download CSV</a>}><ContactList contacts={state.contacts} onPick={open} /></Card>
       {state.actor.can.record && <ContactEditor key={`new-${added}`} editing={null} onCancel={() => {}} onDone={async c => { guard?.markDirty(false); await reload(); setAdded(n => n + 1); open(c) }} />}
     </div>
     {!['sales', 'payables-clerk'].includes(state.actor.role) && <ExemptionCertificates />}
