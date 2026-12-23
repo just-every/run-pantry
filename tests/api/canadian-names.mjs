@@ -13,8 +13,8 @@ export async function canadianNames(t) {
     return JSON.parse(row.document).totals[1]
   }
   assert.ok(acct['4000'])
-  assert.deepEqual(await printed(['Signs', '100', hst]), ['HST', 'CA$13.00'])
-  assert.deepEqual(await printed(['Signs', '100', gst]), ['GST', 'CA$5.00'])
+  assert.deepEqual(await printed(['Signs', '100', hst]), ['HST 13%', 'CA$13.00'])
+  assert.deepEqual(await printed(['Signs', '100', gst]), ['GST 5%', 'CA$5.00'])
   assert.equal((await printed(['Catalogue', '100', abroad]))[0], 'GST')
   assert.deepEqual(await printed(['Signs', '100', hst], ['Work in Calgary', '100', gst]), ['GST/HST', 'CA$18.00'])
 }

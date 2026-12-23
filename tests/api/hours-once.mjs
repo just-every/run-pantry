@@ -24,6 +24,8 @@ export async function hoursOnce(t) {
   // The lines are the whole sale: 7.5 × USD 110 at 1.4. The named hours are used up and the others wait.
   const issued = await write('invoice.issue', { ...sale, hoursBilled: [first.id] })
   assert.equal(issued.total, 115500)
+  const document = async id => JSON.parse((await h.db.prepare('SELECT document FROM pt_invoice_documents WHERE invoice_id = ?').bind(id).first()).document)
+  assert.deepEqual((await document(issued.id)).lines, [{ description: 'Catalogue design', quantity: '7.5 × $110.00', amount: '$825.00' }])
   assert.deepEqual((await waits())[0].hours, 2)
   assert.match((await refused('invoice.issue', { ...sale, hoursBilled: [first.id] })).next, /Leave hoursBilled out/)
   assert.equal((await write('invoice.issue', { customerId: abroad, issueDate: '2026-07-31', lines: [{ ...line('1'), description: 'Hosting' }], hoursBilled: [] })).total, 11000)

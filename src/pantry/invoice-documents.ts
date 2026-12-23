@@ -14,7 +14,7 @@ import { offerState, offerText, type Offer } from './early-payment'
 import { invoice } from './invoices'
 import { savedZone } from './settings'
 import { businessDay } from './time-zone'
-import { invoiceTitle, taxLabel } from './vat'
+import { invoiceTitle, taxLabel, taxRate } from './vat'
 import { moneyForCurrency } from '../money'
 import { creditedMoney, customerMoney, homeTaxNote, type Written } from './currency/own-invoice'
 export { invoiceTemplateCommands as invoiceDocumentCommands, invoiceDocumentsView } from './invoice-templates'
@@ -40,7 +40,9 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const homeTax = parsed?.tax ?? inv.tax_cents ?? booked.reduce((s, l) => s + (l.tax_cents ?? l.tax ?? 0), 0)
   const subtotal = written?.subtotal ?? parsed?.subtotal ?? inv.subtotal_cents ?? lines.reduce((s, l) => s + (l.amount_cents ?? l.amount), 0)
   const tax = written?.tax ?? homeTax
-  const taxName = await taxLabel(db, booked.map(l => l.tax_code ?? l.taxCode))
+  const codes = booked.map(l => l.tax_code ?? l.taxCode), taxName = await taxLabel(db, codes), rate = tax ? await taxRate(db, codes) : ''
+  // Four hours at 120.00 say so. One of a thing costs its amount.
+  const quantity = (qty: number, unit?: number) => qty === 1000 || unit === undefined ? String(qty / 1000) : `${qty / 1000} × ${money(unit)}`
   const due = parsed?.dueDate ?? inv.due_date ?? inv.issue_date
   const memo = written?.memo ?? parsed?.memo ?? inv.memo ?? ''
   const exemption = parsed?.exemption ?? (inv.exemption_evidence ? JSON.parse(inv.exemption_evidence) : inv.exemption)
@@ -61,8 +63,8 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
       ['Issued', longDay(inv.issue_date)], ['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`],
       ...(template.address ? [['Business address', template.address] as [string, string]] : []), ...(template.remitTo ? [['Remit to', template.remitTo] as [string, string]] : []),
       ...template.fields.map((f: Data) => [f.label, values[f.key]] as [string, string])],
-    lines: lines.map(l => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: money(l.amount ?? l.amount_cents) })),
-    totals: [['Subtotal', money(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), [taxName, money(tax)],
+    lines: lines.map(l => ({ description: l.description, quantity: quantity(l.qty ?? l.quantity_milli ?? 1000, l.unit ?? l.unit_cents), amount: money(l.amount ?? l.amount_cents) })),
+    totals: [['Subtotal', money(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), [taxName + rate, money(tax)],
       ...discounts.filter(d => d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Total', money(total)],
       ...(deposit ? [[depositLabel(deposit), minus(deposit.amount)] as [string, string]] : []),
       ...(advanceApplied ? [['Advance customer deposit applied',minus(advanceApplied)] as [string,string]] : []),

@@ -109,7 +109,7 @@ export async function irishQuarter(t) {
   const sold = await h.view('reports/sales-tax?from=2026-07-01&to=2026-09-30&basis=accrual')
   assert.deepEqual([sold.states.map(s => s.state), sold.totals.owed, sold.ledger.ties], [['VAT IE'], 27187, true])
   const { document } = JSON.parse(JSON.stringify(await h.db.prepare("SELECT document FROM pt_invoice_documents WHERE invoice_id=?").bind(design.id).first()))
-  assert.ok(JSON.parse(document).totals.some(([label]) => label === 'VAT'))
+  assert.ok(JSON.parse(document).totals.some(([label]) => label === 'VAT 23%'))
 }
 
 export async function australianQuarter(t) {

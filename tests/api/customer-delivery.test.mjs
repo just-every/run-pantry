@@ -186,7 +186,7 @@ test('INVOICE-001 branded templates, owner sequence, customer defaults and real-
   let preview = await h.view(`invoice-documents/${draft.id}/preview`)
   assert.equal(preview.basis, 'preview'); assert.equal(preview.issuedRevision, null)
   assert.deepEqual(preview.document.facts.find(f => f[0] === 'PO number'), ['PO number', 'PO-231'])
-  assert.equal(preview.document.lines[0].quantity, '2')
+  assert.equal(preview.document.lines[0].quantity, '2 × $250.00')
   await h.send(`/api/pantry/invoice-documents/${draft.id}/preview`, undefined).then(r => assert.equal(r.status, 401))
   await h.send(`/api/pantry/invoice-documents/${draft.id}/pdf`, undefined).then(r => assert.equal(r.status, 401))
   draft = await h.command('invoice.approve', { id: draft.id, revision: draft.revision })

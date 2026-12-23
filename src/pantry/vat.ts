@@ -6,7 +6,7 @@ import { cents, requireThat, scale, text, uid, type Data } from './core'
 import { all, audit, changed, one, q, run, type Sql } from './db'
 import { dimensionTags, dimensionValues } from './dimensions'
 import type { Context } from './context'
-import { taxNameOf } from './tax-names'
+import { taxNameOf, taxRateOf } from './tax-names'
 
 export const TAX_NAMES = ['VAT', 'GST'] as const
 export const TREATMENTS = ['standard', 'reduced', 'zero', 'exempt', 'reverse-charge'] as const
@@ -104,11 +104,12 @@ export const reverseChargePostings = (lines: Data[]) => lines.filter(l => l.tax_
   { ...dimensionTags(l), accountId: l.tax_account_id, debit: l.tax_cents, credit: 0, memo: `Reverse charge reclaimed on ${l.description}`.slice(0, 500) },
   { ...dimensionTags(l), accountId: l.tax_account_id, debit: 0, credit: l.tax_cents, memo: `Reverse charge due on ${l.description}`.slice(0, 500) }])
 
+const namedCodes = (db: D1Database, codes: unknown[]) => all(db, 'SELECT tax_name, country, rate_milli_percent FROM pt_tax_codes WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(codes.filter(Boolean)))
+
 /** The tax's own name on a document: VAT, GST or HST where its codes say so. */
-export async function taxLabel(db: D1Database, codes: unknown[]) {
-  const rows = await all(db, 'SELECT tax_name, country, rate_milli_percent FROM pt_tax_codes WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(codes.filter(Boolean)))
-  return taxNameOf(rows)
-}
+export const taxLabel = async (db: D1Database, codes: unknown[]) => taxNameOf(await namedCodes(db, codes))
+/** Its rate, to print after the name. Empty for US sales tax and when the lines carry several rates. */
+export const taxRate = async (db: D1Database, codes: unknown[]) => taxRateOf(await namedCodes(db, codes))
 
 /** What a sale's document calls itself. In Australia a customer reclaims the GST only from one that says it is a tax invoice, and corrects it from an adjustment note. */
 export async function invoiceTitle(db: D1Database, codes: unknown[], tax: number, credit = false) {

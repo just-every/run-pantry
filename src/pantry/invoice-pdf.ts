@@ -87,7 +87,7 @@ export function invoicePdf(doc: InvoiceDocument): Uint8Array<ArrayBuffer> {
   y -= 16
   text(M, 9, 'Description', true); right(W - M - 110, 9, 'Quantity', true); right(W - M, 9, 'Amount', true); y -= 6; rule(); y -= 16
   for (const l of doc.lines) {
-    const rows = wrap(l.description, 62)
+    const rows = wrap(l.description, l.quantity.length > 8 ? 52 : 62)
     room(rows.length * 13 + 6)
     rows.forEach((r, i) => { text(M, 10, r); if (i === 0) { right(W - M - 110, 10, l.quantity); right(W - M, 10, l.amount) } y -= 13 })
     y -= 4
