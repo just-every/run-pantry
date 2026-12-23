@@ -3,7 +3,7 @@ import { q, type Sql } from './db'
 
 // A reminder is one invoice-wide batch, with its original billing recipients.
 // A later contact or schedule edit cannot open another batch that day.
-const pursued = (more = '') => `EXISTS (SELECT 1 FROM pt_invoices i WHERE i.id=? AND i.kind='invoice' AND i.status='issued' AND i.void_date IS NULL
+export const pursued = (more = '', id = '?') => `EXISTS (SELECT 1 FROM pt_invoices i WHERE i.id=${id} AND i.kind='invoice' AND i.status='issued' AND i.void_date IS NULL
  AND i.total_cents > COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a LEFT JOIN pt_payments p ON p.id=a.source_id AND a.source_kind='payment' WHERE a.target_kind='invoice' AND a.target_id=i.id AND (a.source_kind='credit' OR p.reversal_id IS NULL) AND a.voided_on IS NULL),0)
  AND NOT EXISTS (SELECT 1 FROM pt_stripe_payments sp WHERE sp.invoice_id=i.id AND (sp.status='processing' OR sp.disputed_cents>0))
  AND NOT EXISTS (SELECT 1 FROM pt_collection_cases cc WHERE cc.invoice_id=i.id AND cc.status IN ('disputed','stopped'))${more})`

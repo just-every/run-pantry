@@ -62,9 +62,9 @@ export async function autopayJourney(t, factory = harness) {
   const discount = await h.command('account.save', { code: '4952', name: 'Autopay early discounts', type: 'expense' })
   await h.command('discount-settings.save', { discountAccountId: discount.id, earlyAccountId: discount.id })
   const accountant = await memberAt(h,clock,'autopay-accountant@example.test', 'accountant', { canPost: true })
-  const scene = async (name, { early = false, termsDays = 1 } = {}) => {
+  const scene = async (name, { early = false, termsDays = 1, startDate = '2026-10-20' } = {}) => {
     const customer = await h.command('contact.save', { kind: 'customer', name, email: `${name.toLowerCase().replace(/\s+/g, '-')}@example.test`, billingAddress: '12 Cedar Street, New York, NY 10001', termsDays })
-    let recurring = await h.command('recurring.save', { customerId: customer.id, startDate: '2026-10-20', every: 1, unit: 'month', termsDays, mode: 'send', ...(early ? { earlyPayment: { percent: '2', days: Math.min(10,termsDays) } } : {}), lines: [{ description: 'Monthly design retainer', quantity: '1', rate: '100', accountId: acct['4000'], taxCode: 'exempt' }] })
+    let recurring = await h.command('recurring.save', { customerId: customer.id, startDate, every: 1, unit: 'month', termsDays, mode: 'send', ...(early ? { earlyPayment: { percent: '2', days: Math.min(10,termsDays) } } : {}), lines: [{ description: 'Monthly design retainer', quantity: '1', rate: '100', accountId: acct['4000'], taxCode: 'exempt' }] })
     recurring = await h.command('recurring.approve', { id: recurring.id, revision: recurring.revision })
     await h.cron(Date.parse(clock))
     const invoice = (await h.view('sales')).invoices.find(i => i.recurring_id === recurring.id)
@@ -193,6 +193,33 @@ export async function autopayJourney(t, factory = harness) {
   await setup(outside, 'card'); await due('2026-11-01')
   assert.equal((await state(outside)).attempts[0].amount_cents, 10000, 'autopay charges the full balance after the discount window')
   assert.equal((await h.view('sales')).invoices.filter(i => i.credit_for === outside.invoice.id && i.early_discount).length, 0)
+
+  // The month before was already past due when the customer accepted: it stays theirs to pay, from its own page.
+  const later = await scene('Autopay second month', { startDate: '2026-09-20' })
+  await h.cron(Date.parse(clock)); await approve(later)
+  const [past, present] = await Promise.all(['2026-09-21', '2026-10-21'].map(async dueDate => (await h.view('sales')).invoices.find(i => i.recurring_id === later.recurring.id && i.due_date === dueDate)))
+  later.page = `/i/${past.link_token}`
+  assert.match((await h.send(later.page)).value, /an invoice already past due is not charged/)
+  await setup(later, 'card'); provider.outcome('requires_payment_method'); await due('2026-10-20'); await due('2026-10-21')
+  const tried = async () => (await state(later)).attempts.map(a => [a.invoice_id, a.attempted_on]).reverse()
+  assert.deepEqual(await tried(), [[present.id, '2026-10-21']], 'charges start with the invoice due after the customer accepted')
+  const pastPage = (await h.send(later.page)).value
+  assert.match(pastPage, /charges your recurring invoices due on or after Oct 20, 2026/); assert.match(pastPage, /Pay by card/)
+  assert.deepEqual((await h.view('sales')).deliveries.filter(d => d.kind === 'reminder' && [past.id, present.id].includes(d.invoice_id)).map(d => d.invoice_id), [past.id], 'the earlier invoice keeps its reminders')
+  // A dispute the owner records holds the next retry until the owner resumes it.
+  const owned = async (op, body) => {
+    const r = await h.send('/api/pantry/command/' + op, body, { cookie: h.owner, headers: { 'x-synthetic-pantry-clock': '2026-10-22T12:00:00Z' } })
+    assert.equal(r.status, 200, JSON.stringify(r.value))
+    return r.value.cases.find(c => c.invoice_id === present.id).revision
+  }
+  let revision = await owned('collections.prepare', {})
+  revision = await owned('collections.hold', { id: present.id, revision, status: 'disputed', note: 'The customer questions the hours' })
+  await due('2026-10-22'); assert.equal((await tried()).length, 1, 'a disputed invoice is not retried')
+  await owned('collections.hold', { id: present.id, revision, status: 'draft', note: 'Agreed with the customer' })
+  provider.outcome('succeeded'); await due('2026-10-23')
+  assert.deepEqual(await tried(), [[present.id, '2026-10-21'], [present.id, '2026-10-23']])
+  assert.deepEqual((await h.view('sales')).invoices.filter(i => i.recurring_id === later.recurring.id && i.due_date < '2026-11-01').map(i => [i.id, i.open_cents]), [[present.id, 0], [past.id, 10000]])
+
   const quiet = await approve(await scene('Autopay quiet notice'))
   await setup(quiet, 'card'); provider.outcome('requires_payment_method'); provider.at('2026-10-21'); await h.cron(Date.parse('2026-10-21T23:00:00Z'))
   assert.equal((await state(quiet)).attempts[0].status, 'failed', 'charges remain on their due date during quiet hours')

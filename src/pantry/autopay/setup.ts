@@ -14,7 +14,7 @@ export async function mandateText(db: D1Database, state: Awaited<ReturnType<type
   const entity = await one(db, 'SELECT legal_name FROM pt_entity WHERE id=1'), p = state.policy, t = state.template
   if (!p || !t) return ''
   const settings = await sendingSettings(db)
-  return `I authorize ${String(entity?.legal_name ?? 'the business')} to save and debit my selected method for recurring template ${t.number}: every ${t.every} ${t.unit}(s), on each invoice due date, for ${p.purpose} at ${state.c.billing_address}. Invoices state the amount and date; amounts may vary. Failed payments may be retried on days ${JSON.parse(p.retry_days).join(', ') || 'none'} after the first attempt, with failure emails. For ACH I authorize electronic debits and credits to correct erroneous debits. This continues until revoked from this invoice's autopay controls or by contacting the business${settings.reply_to ? ' at ' + settings.reply_to : ''}; allow 3 business days to stop a bank debit. Revocation stops future submissions; submitted payments may complete. I accept Stripe's bank debit mandate in Checkout and can keep this authorization.`
+  return `I authorize ${String(entity?.legal_name ?? 'the business')} to save and debit my selected method for recurring template ${t.number}: every ${t.every} ${t.unit}(s), on each invoice due date, for ${p.purpose} at ${state.c.billing_address}. Charges start with invoices due on or after the day I accept this; an invoice already past due is not charged and stays for me to pay from its own page. Invoices state the amount and date; amounts may vary. Failed payments may be retried on days ${JSON.parse(p.retry_days).join(', ') || 'none'} after the first attempt, with failure emails. For ACH I authorize electronic debits and credits to correct erroneous debits. This continues until revoked from this invoice's autopay controls or by contacting the business${settings.reply_to ? ' at ' + settings.reply_to : ''}; allow 3 business days to stop a bank debit. Revocation stops future submissions; submitted payments may complete. I accept Stripe's bank debit mandate in Checkout and can keep this authorization.`
 }
 
 async function linked(db: D1Database, token: string) {
@@ -25,7 +25,7 @@ async function linked(db: D1Database, token: string) {
 
 export async function publicAutopay(env: Bindings, db: D1Database, token: string) {
   const inv = await linked(db, token), state = await policyState(env, db, inv.customer_id), view = await autopayView(env, db, inv.customer_id)
-  const saved = view.saved ? {method:view.saved.method,active:view.saved.active,revoked:!!view.saved.revokedAt} : null
+  const saved = view.saved ? {method:view.saved.method,active:view.saved.active,chargesFrom:view.saved.chargesFrom,revoked:!!view.saved.revokedAt} : null
   return { invoiceId: inv.id, customerName: inv.customer_name, policy: view.policy ? { revision: view.policy.revision, purpose: view.policy.purpose, enabled: view.policy.enabled, valid: view.policy.valid, retryDays: view.policy.retryDays, schedule: view.policy.schedule, recurringId: view.policy.recurring_id } : null,
     mandateText: await mandateText(db, state), methods: view.methods, saved }
 }

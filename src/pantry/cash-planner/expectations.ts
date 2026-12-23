@@ -43,14 +43,15 @@ function paymentHistory({ documents, applied }: Receivables, asOf: string) {
 export async function expectations({ db, env }: Pick<Context, 'db' | 'env'>, asOf: string, invoices: Receivables) {
   const history = paymentHistory(invoices, asOf)
   const used = new Map<string, Data[]>()
-  const autopay = new Map<string, string>()
+  const autopay = new Map<string, { recurring: string; from: string }>()
   // Check saved consent and current local policy only. Never contact a payment provider.
   for (const row of await all(db, 'SELECT customer_id,recurring_id FROM pt_autopay_policies WHERE enabled=1')) {
     const state = await policyState(env, db, row.customer_id)
-    if (state.consented) autopay.set(row.customer_id, row.recurring_id)
+    if (state.chargesFrom) autopay.set(row.customer_id, { recurring: row.recurring_id, from: state.chargesFrom })
   }
   function expected(customer: string, recurring: string | undefined, issue: string, due: string) {
-    if (recurring && autopay.get(customer) === recurring)
+    const charged = autopay.get(customer)
+    if (charged && charged.recurring === recurring && due >= charged.from)
       return { date: due, reason: 'Autopay: scheduled on the invoice due date', history: [] }
     const recent = history.get(customer), median = recent?.median
     if (recent) used.set(customer, recent.invoices)

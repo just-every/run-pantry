@@ -5,7 +5,9 @@ import type { Command } from '../context'
 import { now, requireThat, text, uid, type Data } from '../core'
 import { all, approval, audit, changed, guard, one, q, run } from '../db'
 import { customerRecipients } from '../customer-profile'
+import { savedZone } from '../settings'
 import { offeredMethods, stripeSettings } from '../stripe'
+import { businessDay } from '../time-zone'
 import { approveNoticeRecipients, editNoticeRecipient, noticeRecipients } from './mail-controls'
 
 export const binding = (customer: Data) => JSON.stringify({ address: customer.billing_address ?? '', serviceAddress: customer.service_address ?? '', recipients: customerRecipients(customer).sort() })
@@ -28,7 +30,9 @@ export async function policyState(env: Bindings, db: D1Database, customerId: str
   const methods = (await offeredMethods(env, db, customerId)).filter(m => m !== 'offline')
   const consented = valid && c.autopay_setup_id && !c.autopay_revoked_at && methods.includes(c.autopay_method)
     ? await one(db, "SELECT * FROM pt_autopay_setups WHERE id=? AND policy_revision=? AND status='succeeded' AND stripe_account=?", c.autopay_setup_id, policy.revision, s!.account_id) : null
-  return { c, policy, template: t, stripe: s, valid, consented, methods }
+  // The customer agreed to charges on due dates from that day on. An invoice due before it stays theirs to pay.
+  const chargesFrom = consented ? businessDay(await savedZone(db), new Date(c.autopay_accepted_at)) : null
+  return { c, policy, template: t, stripe: s, valid, consented, chargesFrom, methods }
 }
 
 export function policyFence(state: Awaited<ReturnType<typeof policyState>>) {
@@ -41,7 +45,7 @@ export function policyFence(state: Awaited<ReturnType<typeof policyState>>) {
 export async function autopayView(env: Bindings, db: D1Database, customerId: string): Promise<Data> {
   const state = await policyState(env, db, customerId), { c, policy, valid, consented, methods } = state
   return { notice: {subject:NOTICE_SUBJECT,body:NOTICE_BODY}, noticeRecipients: await noticeRecipients(db, c), policy: policy ? { ...policy, retryDays: JSON.parse(policy.retry_days), schedule: JSON.parse(policy.schedule), enabled: !!policy.enabled, valid } : null,
-    methods, saved: c.autopay_setup_id ? { method: c.autopay_method, last4: c.autopay_last4, acceptedAt: c.autopay_accepted_at, acceptedIP: c.autopay_accepted_ip, mandateText: c.autopay_mandate_text, revokedAt: c.autopay_revoked_at, active: !!consented } : null,
+    methods, saved: c.autopay_setup_id ? { method: c.autopay_method, last4: c.autopay_last4, acceptedAt: c.autopay_accepted_at, acceptedIP: c.autopay_accepted_ip, mandateText: c.autopay_mandate_text, revokedAt: c.autopay_revoked_at, active: !!consented, chargesFrom: state.chargesFrom } : null,
     attempts: await all(db, 'SELECT a.*,i.number AS invoice_number FROM pt_autopay_attempts a JOIN pt_invoices i ON i.id=a.invoice_id WHERE a.customer_id=? ORDER BY a.created_at DESC LIMIT 100', customerId),
     notices: await all(db, 'SELECT n.* FROM pt_autopay_notices n JOIN pt_autopay_attempts a ON a.id=n.attempt_id WHERE a.customer_id=? ORDER BY n.at DESC LIMIT 200', customerId) }
 }
