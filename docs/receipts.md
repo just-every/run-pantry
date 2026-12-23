@@ -50,7 +50,7 @@ Nothing is attached or recorded before you accept. A card line that is not in yo
 
 ## Rules
 
-The owner can let routine receipts attach themselves: under **Receipt rules**, name the vendor, the account and an amount limit. A receipt from that vendor, up to the limit, that matches exactly one bank or card line (same total, within three days) is attached and recorded without waiting. The activity record names the rule.
+The owner can let routine receipts attach themselves: under **Receipt rules**, name the vendor, the account and an amount limit. A receipt from that vendor, up to the limit, that matches exactly one transaction (a bank or card line, a bill, a payment or an entry; same total, within five days, and the same vendor or card last four) is attached without waiting, and a line not in your books yet is recorded. When that cannot be recorded, for example because its month is locked, the receipt waits under **To review**. The activity record names the rule.
 
 ## Where a receipt shows
 

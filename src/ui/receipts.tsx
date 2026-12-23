@@ -111,7 +111,7 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
 
 function Rules({ data, onChange }: { data: D; onChange: () => Promise<void> }) {
   return <Card title="Receipt rules">
-    <p>Without a rule, nothing is attached or recorded until a person accepts it. A rule lets receipts from one vendor that match exactly one bank or card line (same total, within five days, matching vendor or card last four) attach and record themselves.</p>
+    <p>Without a rule, nothing is attached or recorded until a person accepts it. A rule lets receipts from one vendor that match exactly one bank or card line, bill, payment or entry (same total, within five days, matching vendor or card last four) attach and record themselves.</p>
     <Table heads={['Vendor', 'Records to', 'Up to', '']} figures={[2]} empty="No rules. Every receipt waits for a person.">
       {data.rules.map((x: D) => <tr key={x.id}><td>{x.vendor}</td><td>{x.code} · {x.account_name}</td><td className="fig">{moneyText(x.max_cents)}</td><td><Action tone="danger" run={async () => { await command('receipt-rule.remove', { id: x.id }); await onChange() }}>Remove</Action></td></tr>)}
     </Table>
