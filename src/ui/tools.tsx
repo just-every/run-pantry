@@ -11,7 +11,7 @@ const LINE: Record<string, string> = {
   '/app/documents': 'Receipts, vendor invoices and statements, kept exactly as uploaded.',
   '/app/assets': 'Review capital purchases, approve book depreciation and keep tax elections separate.',
   '/app/currency': 'Use source-attested exchange rates to compare foreign amounts in the book currency and review month-end bill revaluations.',
-  '/app/move-in': 'Bring your books from QuickBooks Online or Xero.',
+  '/app/move-in': 'Bring your books from QuickBooks Online, Xero or any other product.',
 }
 
 export function Tools() {
