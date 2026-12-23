@@ -48,6 +48,12 @@ export async function australianXero(t) {
   assert.deepEqual(await staged('SELECT reference, amount_cents FROM pt_vendor_credits'), [['CN-203', 8800]])
   await h2.command('move-in.accept', { id: cut.id, revision: cut.revision })
   for (const side of ['receivables', 'payables']) assert.equal((await h2.view(`reports/${side}?to=2026-08-31`)).agrees, true, side)
+  // What each customer owes and each supplier is owed includes what came with the move, credit too.
+  for (const [kind, side] of [['customer-balances', 'receivables'], ['vendor-balances', 'payables']]) {
+    const r = await h2.view(`reports/${kind}?from=2026-08-31&to=2026-08-31`), aged = await h2.view(`reports/${side}?to=2026-08-31`)
+    assert.ok(r.rows.length > 1)
+    assert.equal(r.rows.reduce((n, row) => n + row.cells[1], 0), aged.subledger, kind)
+  }
   // Money a customer paid too much is in the balance and in none of these exports. The check says where to look.
   trialBalance.content = trialBalance.content.replace('"9,133.45"', '"9,088.45"').replace('"58,267.50"', '"58,222.50"')
   const over = (await h.command('move-in.preview', held)).checks.find(c => c.key === 'ar')
@@ -66,6 +72,11 @@ export async function australianXero(t) {
   const september = { from: '2026-09-01', to: '2026-09-30' }, report = basis => h.view(`tax-owed?from=${september.from}&to=${september.to}&basis=${basis}`)
   assert.equal((await report('cash')).movedIn, null)
   await h.command('payment.record', { direction: 'received', contactId: customerId, bankAccountId, date: '2026-09-04', method: 'ach', amount: '2000.00', reference: 'Part of INV-0118', allocations: [{ targetId, amount: '2000.00' }] })
+  // A customer who paid part of an old invoice owes the rest. They are not in credit, and the figure opens to both.
+  const balances = await h.view('reports/customer-balances?from=2026-09-01&to=2026-09-30'), row = balances.rows.find(r => r.id === customerId)
+  assert.equal(row.cells[1], 393345)
+  const behind = await h.view(`reports/detail?report=customer-balances&line=${encodeURIComponent(JSON.stringify([customerId, '1']))}&from=2026-09-01&to=2026-09-30&basis=accrual`)
+  assert.deepEqual([behind.ties, behind.rows.map(r => r.amount)], [true, [593345, -200000]])
   const cash = await report('cash')
   assert.deepEqual([cash.owed, cash.movedIn.received, cash.movedIn.paid, cash.movedIn.items.map(i => [i.number, i.date, i.amount])], [0, 200000, 0, [['INV-0118', '2026-09-04', 200000]]])
   assert.ok(cash.restsOn.some(line => /tax inside A\$2,000\.00 received on invoices that came in.*not in these figures/.test(line)))

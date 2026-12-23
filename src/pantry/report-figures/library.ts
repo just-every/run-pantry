@@ -9,6 +9,7 @@ import type { Basis } from '../basis'
 import { FIRST_DAY, reportSourceRows } from '../report-sources'
 import { attachments, bankMatches, recordLabels } from '../records'
 import { contractorPayments, libraryReport } from '../report-library'
+import { movedInDocuments } from '../open-items'
 import { openItemSources } from './open-items'
 import { reconciliationState } from '../reconcile'
 import { figureResult, less, parseLine } from './result'
@@ -48,7 +49,8 @@ export async function libraryFigure(db: D1Database, kind: string, line: string, 
     if (total) return figureResult({ ...base, rows: await s.control(), scopeNote: `All posted activity through ${to}.` })
     const receivable = kind === 'customer-balances', subtype = new Set((await all(db, 'SELECT id FROM pt_accounts WHERE subtype = ?', receivable ? 'receivable' : 'payable')).map(a => a.id))
     const rows = (await reportSourceRows(db, { types: [receivable ? 'asset' : 'liability'], from: FIRST_DAY, to, sign: receivable ? 1 : -1 }, 'accrual')).filter(r => subtype.has(r.account.id) && r.contactId === rowId && (!dimension||String(r[dimension.kind+'_name']??'')===dimension.value))
-    return figureResult({ ...base, rows, scopeNote: `Control-account lines for this contact through ${to}.` })
+    const moved = dimension?.value ? [] : (await movedInDocuments(db, receivable ? 'receivable' : 'payable', to)).filter(d => d.contact_id === rowId).map(d => s.itemRow({ ...d, bucket: 'Moved in' }))
+    return figureResult({ ...base, rows: [...moved, ...rows], scopeNote: `${moved.length ? 'Documents that came with the move, and control-account' : 'Control-account'} lines for this contact through ${to}.` })
   }
   const items = (s.report.items as Data[]).filter(i => i.doc_date >= from)
   if (kind.endsWith('-summary')) {

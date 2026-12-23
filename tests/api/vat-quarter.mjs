@@ -207,7 +207,11 @@ export async function invoiceSending(t) {
   answer = () => new Response('', { status: 502 })
   assert.equal(only(await send(lost, 'lost')).status, 'unknown')
   answer = accept
+  const early = await invoice('Early Riser')
   await h.restart()
+  // The first request a fresh Worker serves is this one, and the customer still reads the right currency.
+  assert.equal(only(await send(early, 'early')).status, 'accepted')
+  assert.match(relayed.pop().subject, /: €100\.00 due /)
   assert.equal(only(await send(lost, 'lost')).status, 'unknown')
   assert.equal((await refused('invoice.send', { invoiceId: lost.id })).code, 'delivery_unknown')
   assert.equal(relayed.length, 3)
