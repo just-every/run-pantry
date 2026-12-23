@@ -8,8 +8,16 @@ import { managedInstall, StripeRefusal, stripeCall, unseal } from '../stripe-api
 import { refundOutcome } from './posting'
 import { refund } from './store'
 
-export const askRefund = (key: string, row: Data) => stripeCall(key, 'POST', '/refunds',
-  { payment_intent: row.payment_intent, amount: row.amount_cents, metadata: { pantry_refund: row.id } }, `pantry-refund-${row.id}`)
+/** Stripe's answer. When it refused the request itself, no refund exists. Any other error leaves the outcome unknown. */
+export async function askRefund(key: string, row: Data): Promise<Data> {
+  try {
+    return await stripeCall(key, 'POST', '/refunds',
+      { payment_intent: row.payment_intent, amount: row.amount_cents, metadata: { pantry_refund: row.id } }, `pantry-refund-${row.id}`)
+  } catch (error) {
+    if (error instanceof StripeRefusal && [400, 401, 402, 403, 404].includes(error.http)) return { status: 'failed', amount: row.amount_cents, currency: 'usd' }
+    throw error
+  }
+}
 
 /** What Stripe holds for a refund Pantry asked for, or null when Stripe never received it. */
 export async function findRefund(key: string, row: Data): Promise<Data | null> {
@@ -24,12 +32,7 @@ export async function submitRefund(env: Bindings, db: D1Database, id: string) {
   const row = await refund(db, id)
   try {
     const key = await unseal(env, (await stripeSettings(db))!.key_sealed)
-    let outcome: Data | null
-    try { outcome = await askRefund(key, row) } catch (error) {
-      // Stripe answered and refused the request itself: no refund exists.
-      outcome = error instanceof StripeRefusal && [400, 401, 402, 403, 404].includes(error.http)
-        ? { status: 'failed', amount: row.amount_cents, currency: 'usd' } : await findRefund(key, row)
-    }
+    const outcome = await askRefund(key, row).catch(() => findRefund(key, row))
     if (outcome) await refundOutcome(db, id, outcome)
   } catch (error) { console.error('Refund outcome is not known yet:', error) }
   return refund(db, id)

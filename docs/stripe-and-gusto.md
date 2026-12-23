@@ -41,7 +41,7 @@ Pantry compares single entries within five days of the Stripe date, for the full
 
 ### Changes and corrections
 
-When an invoice is paid another way, credited or voided while a customer still has its Stripe page open, Pantry ends that page. If Stripe cannot be reached, Pantry tries again on its next check. When Stripe’s answer to a refund is lost, the refund stays pending and Pantry looks for it at Stripe on each check. It never asks for the refund again by itself.
+When an invoice is paid another way, credited or voided while a customer still has its Stripe page open, Pantry ends that page. If Stripe cannot be reached, Pantry tries again on its next check. When Stripe refuses a refund, it is marked failed and the customer’s balance is free to use again. When Stripe’s answer to a refund is lost, the refund stays pending and Pantry looks for it at Stripe on each check. It never asks for the refund again by itself.
 
 A refund made in the Stripe dashboard reaches its invoice by itself. If somebody has already recorded a refund of the same amount for that payment or invoice, Pantry waits and asks the owner. The question is under **Settings → Online payments (Stripe)**, in **Payment comparison**. If it is that refund, the one in the books stays and takes Stripe's ID. If it is another one, Pantry books it as well.
 

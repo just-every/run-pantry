@@ -2,13 +2,15 @@ import assert from 'node:assert/strict'
 
 export function refundProvider() {
   const intents = new Map(), refunds = new Map()
-  let status = 'succeeded'
-  return { intents, refunds, pending: () => { status = 'pending' }, succeed: () => { status = 'succeeded'; for (const r of refunds.values()) if(r.status==='pending')r.status = status }, fail: () => {status='failed';for(const r of refunds.values())if(r.status==='pending')r.status=status},
+  let status = 'succeeded', http = 0
+  return { intents, refunds, answer: code => { http = code },pending: () => { status = 'pending' }, succeed: () => { status = 'succeeded'; for (const r of refunds.values()) if(r.status==='pending')r.status = status }, fail: () => {status='failed';for(const r of refunds.values())if(r.status==='pending')r.status=status},
     async outbound(request) {
       const url = new URL(request.url)
       assert.equal(url.host, 'api.stripe.com')
       if (url.pathname === '/v1/account') return Response.json({id:'synthetic-pantry-account',country:'US',default_currency:'usd'})
       if (url.pathname.startsWith('/v1/payment_intents/')) return Response.json(intents.get(url.pathname.split('/').at(-1)))
+      if (url.pathname === '/v1/refunds' && request.method === 'GET') return Response.json({data:[],has_more:false})
+      if (url.pathname === '/v1/refunds' && http) return Response.json({error:{}},{status:http})
       if (url.pathname === '/v1/refunds') {
         const key = request.headers.get('idempotency-key'), b = new URLSearchParams(await request.text())
         assert.ok(key)
@@ -106,6 +108,13 @@ export async function creditRefundJourney({h,acct,bank,provider,paid}) {
   failed=await h.command('customer-refund.post',{id:failed.id})
   assert.equal(failed.status,'failed');assert.equal(failed.journal_id,null)
   assert.equal((await h.view('sales')).invoices.find(i=>i.id===failedCredit.id).open_cents,5000,'a confirmed failed refund releases the reserved credit')
+  let refused=await h.command('customer-refund.prepare',{sourceKind:'credit',sourceId:failedCredit.id,paymentId:payment.id,bankAccountId:bank.id,method:'stripe',amount:'50',date:'2026-10-26',reason:'A refused request returns no money'})
+  await h.command('customer-refund.approve',{id:refused.id,revision:refused.revision})
+  provider.answer(500);await h.send('/api/pantry/command/customer-refund.post',{id:refused.id},{cookie:h.owner})
+  const held=async()=>(await h.view('sales')).invoices.find(i=>i.id===failedCredit.id).open_cents
+  assert.equal(await held(),0,'an unknown outcome keeps the credit reserved')
+  provider.answer(400);refused=await h.command('customer-refund.post',{id:refused.id});provider.answer(0)
+  assert.deepEqual([refused.status,refused.journal_id,await held()],['failed',null,5000],'a refused refund releases the reserved credit')
   const discount=await h.command('account.save',{code:'4960',name:'Customer discounts',type:'expense'})
   const settings=(await h.view('invoicing')).discounts.settings
   await h.command('discount-settings.save',{discountAccountId:discount.id,earlyAccountId:discount.id,revision:settings?.revision})
