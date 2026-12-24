@@ -22,6 +22,8 @@ export async function lateFeeBrowser({ page, context, invoice, width, origin, ac
     await policy.getByLabel('Late-fee percentage', { exact: true }).scrollIntoViewIfNeeded()
     await page.screenshot({ path: `${proof}/late-fee-policy-${width}.png` })
   }
+  // The fee is charged on the day the invoice is thirty days overdue.
+  await context.setExtraHTTPHeaders({ 'x-synthetic-pantry-clock': '2026-11-15T17:00:00Z' })
   await page.goto(`${origin}/app/sales?invoice=${invoice.id}`)
   const prepare = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Prepare a late fee' }) })
   await prepare.locator('summary').click()
@@ -46,5 +48,6 @@ export async function lateFeeBrowser({ page, context, invoice, width, origin, ac
   await feeCard.getByRole('button', { name: 'Approve', exact: true }).waitFor()
   await feeCard.getByRole('heading').evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 100))
   if (proof) await page.screenshot({ path: `${proof}/late-fee-draft-${width}.png` })
+  await context.setExtraHTTPHeaders({ 'x-synthetic-pantry-clock': '2026-10-30T12:00:00Z' })
   await page.goto(origin + '/app/sales?tab=contacts&customer=' + invoice.customer_id)
 }
