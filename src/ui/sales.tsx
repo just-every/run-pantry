@@ -44,6 +44,7 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
   const { state } = useShared(), who = useWho(), [label, tone] = invoiceStatus(i)
   const mayApprove = state.actor.can.post && (state.actor.role === 'owner' || i.prepared_by !== state.actor.email)
   const selfAllowed = canSelfApprove(state, i) && !(i.kind === 'credit' && data.invoices.some((target: D) => target.id === i.credit_for && target.self_approval && JSON.parse(target.self_approval).person === state.actor.email))
+  const issuedCredits = data.invoices.filter((c: D) => c.kind === 'credit' && c.credit_for === i.id && c.status === 'issued' && !c.early_reversal_id)
   const untaxed = i.lines.filter((l: D) => !l.tax_code).length
   return <Card className="invoice-detail" title={<>{i.customer_name} — {i.number}</>} actions={<Chip tone={tone}>{label}</Chip>}>
     <p>{i.kind === 'credit' ? 'Credit' : 'Invoice'} for {moneyText(i.total_cents)}{i.kind === 'invoice' && ['issued','void'].includes(i.status) ? `, ${moneyText(i.open_cents)} open, due ` : ', due '}{day(i.due_date)}.</p>
@@ -99,11 +100,16 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
     {i.kind === 'credit' && i.status === 'issued' && state.actor.can.record && <RefundCustomerBalance sourceKind="credit" source={i} data={data} onDone={onChange} />}
     {i.status === 'void' && <p>Voided on {day(i.void_date)} · {i.void_reason} · <a href={`/app/reports?record=${encodeURIComponent(`entry:${i.void_reversal_id}`)}`}>View linked reversal</a></p>}
     {i.kind === 'invoice' && i.status === 'issued' && state.actor.role === 'owner' && <details className="details"><summary>Void invoice</summary>
-      <p>End this invoice and stop its payment link, reminders and collections. Undo any existing payment or credit application first. The original record and a linked reversal remain in the books.</p>
-      <Form label="Void invoice" submit={b => command('invoice.void',{...b,id:i.id,revision:i.revision})} onDone={onChange}>
-        <Field label="Void date" name="date" type="date" defaultValue={today()} required />
-        <Field label="Void reason" name="reason" required />
-      </Form>
+      {issuedCredits.length ? <>
+        <p>This invoice cannot be voided. Review the credits issued for it{issuedCredits.map((c: D) => <span key={c.id}> · <a href={`/app/sales?invoice=${encodeURIComponent(c.id)}`}>{c.number}</a></span>)}</p>
+        <p>If a credit was used elsewhere, reconcile it first. For an unpaid duplicate, choose <strong>Apply customer credit</strong> on each available credit and apply it here. Then choose <strong>Issue a credit</strong> only for the balance left.</p>
+      </> : <>
+        <p>Void only an invoice with no payments or credits against it. Even an unapplied credit issued for it counts. Voiding stops its payment link, reminders and collections and keeps the original record and a linked reversal.</p>
+        <Form label="Void invoice" submit={b => command('invoice.void',{...b,id:i.id,revision:i.revision})} onDone={onChange}>
+          <Field label="Void date" name="date" type="date" defaultValue={today()} required />
+          <Field label="Void reason" name="reason" required />
+        </Form>
+      </>}
     </details>}
     <Details facts={{ id: i.id, revision: i.revision, 'prepared by': who(i.prepared_by), 'approved by': i.approved_by && who(i.approved_by), 'issued by': i.issued_by && who(i.issued_by), journal: i.journal_id, ...(i.recurring_id ? { 'recurring invoice': (data.recurring as D[]).find(t => t.id === i.recurring_id)?.number } : {}) }} />
   </Card>

@@ -342,6 +342,8 @@ export async function issueStatements(db: D1Database, current: Issuable, actor: 
     if (current.write_off || current.early_for_number) requireRoom(room.available, current.total_cents)
     const applied = Math.min(current.total_cents, room.available)
     if (applied > 0) statements.push(q("INSERT INTO pt_allocations (id, source_kind, source_id, target_kind, target_id, amount_cents, allocation_date, created_by, created_at) VALUES (?, 'credit', ?, 'invoice', ?, ?, ?, ?, ?)", uid(), current.id, target.id, applied, current.issue_date, actor.email, now()), ...room.guards)
+    // Without an allocation there is no allocation guard to catch a concurrent void.
+    else statements.push(guard("EXISTS (SELECT 1 FROM pt_invoices WHERE id = ? AND kind = 'invoice' AND status = 'issued' AND void_date IS NULL)", target.id))
   }
   statements.push(audit(actor, `${current.kind}.issue`, current.kind, current.id, { journal: journalId, total: current.total_cents }))
   return { journalId, statements }

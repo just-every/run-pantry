@@ -376,6 +376,7 @@ If your US-dollar books already read payouts from a connected Stripe account, Pa
 }
 ```
 
+- `saleNumber` on a refund selects the sale by its invoice number. Pantry saves the invoice’s ID on the credit. The shop’s `saleId`, payment reference and memo do not select that invoice. An issued credit prevents a void even before application. [Put an invoice right](agents.md#put-an-invoice-right) before replacing a duplicate.
 - `gross` is what the shopper paid for the line after discounts, with the tax inside it. The lines add up to `total`.
 - `tax` is the tax inside `gross`. Use `null` when the shop recorded none, never 0. Pantry then takes the tax out of the price at the rate of the code you name in `taxCodes.other`.
 - `kind` is `goods`, `shipping` or `other`, and chooses the income account.

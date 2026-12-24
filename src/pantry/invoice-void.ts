@@ -12,6 +12,9 @@ import { unseal } from './stripe-api'
 
 const unsettled = `NOT EXISTS(SELECT 1 FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id
  WHERE a.target_kind='invoice' AND a.target_id=? AND a.voided_on IS NULL AND (a.source_kind='credit' OR p.reversal_id IS NULL))`
+// Issuing a credit reduces the sale even if it stays on account or is applied elsewhere.
+const noIssuedCredit = `NOT EXISTS (SELECT 1 FROM pt_invoices WHERE credit_for = ? AND kind = 'credit'
+  AND status = 'issued' AND void_date IS NULL AND early_reversal_id IS NULL)`
 const noItemRefund = "NOT EXISTS (SELECT 1 FROM pt_invoice_refunds WHERE invoice_id = ? AND status = 'recorded')"
 
 const voidWith = (need: Need): Command => ({ need, async run(c, b) {
@@ -19,6 +22,8 @@ const voidWith = (need: Need): Command => ({ need, async run(c, b) {
   const inv=await invoice(c.db,text(b.id,'Invoice')), day=date(b.date,'Void date'), reason=text(b.reason,'Void reason',500)
   requireThat(inv.kind==='invoice' && inv.status==='issued' && !inv.void_date && !inv.opening,'Only an issued non-opening invoice can be voided',409)
   requireThat(inv.revision===b.revision,'Invoice changed; reload before voiding',409)
+  requireThat(await one(c.db, `SELECT 1 WHERE ${noIssuedCredit}`, inv.id),
+    'An issued credit already reduces this invoice. You cannot void it. If a credit was used elsewhere, reconcile it first. For an unpaid duplicate, apply its available credits here, then credit only the balance left.', 409)
   requireThat(await one(c.db,`SELECT 1 WHERE ${unsettled}`,inv.id),'Undo payments and credit applications before voiding this invoice',409)
   requireThat(await one(c.db,`SELECT 1 WHERE ${noItemRefund}`,inv.id),'This invoice has a recorded item refund and cannot be voided',409)
   const latest=await one(c.db,`SELECT MAX(COALESCE(a.voided_on,r.entry_date)) AS day FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id LEFT JOIN pt_journal_entries r ON r.id=p.reversal_id WHERE a.target_kind='invoice' AND a.target_id=?`,inv.id)
@@ -42,6 +47,7 @@ const voidWith = (need: Need): Command => ({ need, async run(c, b) {
   }
   await run(c.db,[authority(c.actor,need),periodOpen(day),
     guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND revision=? AND status='issued' AND void_date IS NULL AND opening=0)",inv.id,b.revision),
+    guard(noIssuedCredit, inv.id),
     guard(unsettled,inv.id),
     guard(noItemRefund,inv.id),
     guard(`NOT EXISTS(SELECT 1 FROM pt_allocations a LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id LEFT JOIN pt_journal_entries r ON r.id=p.reversal_id WHERE a.target_kind='invoice' AND a.target_id=? AND COALESCE(a.voided_on,r.entry_date)>?)`,inv.id,day),

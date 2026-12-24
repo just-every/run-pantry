@@ -27,6 +27,7 @@ const refundSteps: NextStep[] = [
 ]
 const settled = 'Money or a credit is applied to this invoice, so it stays in the books. Credit it with pantry.credit.issue, then return the money with pantry.refund.send, or record a refund paid by hand with pantry.refund.record. If only the receipt was wrong, reverse it with pantry.receipt.reverse and void again.'
 const voidSteps: NextStep[] = [
+  [/^An issued credit already reduces/, 'Keep the invoice. A credit issued for it counts even when unapplied. If the credit was used elsewhere, ask the owner to reconcile it first. For an unpaid duplicate, use pantry.credit.apply to apply its available credits to this invoice, then pantry.credit.issue only for the balance left.'],
   [/^Undo payments|recorded item refund/, settled],
   [/is locked/, 'Date the void in an open month. The locked month keeps the original sale.'],
   [/checkout completed|payment is processing|Terminal payment is pending/, 'A payment for this invoice is being taken. Wait until the invoice shows it, then credit and refund it. Do not void.'],
@@ -84,7 +85,7 @@ export function correctionTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'invoice.void', scope: 'invoices:void', clause: 'PAN-04', title: 'Void a wrong invoice', financial: true,
-      description: 'Cancel an issued invoice nobody has paid. Posts a dated reversal of its income and sales tax, ends its customer link, its reminders and any open card page, and keeps its number. Refused once money or a credit is applied: credit and refund that invoice instead. Tells the customer nothing. Issue the right invoice with pantry.invoice.issue.',
+      description: 'Cancel an issued invoice nobody has paid. Posts a dated reversal of its income and sales tax, ends its customer link, its reminders and any open card page, and keeps its number. Refused if money or a credit is applied or an issued credit still names the invoice, even if unapplied. Tells the customer nothing. Issue the right invoice with pantry.invoice.issue.',
       input: schema({ invoiceId: id, date: day, reason }), steps: voidSteps, command: delegatedVoid,
       receipt: row => ({ id: row.id, number: row.number, status: row.status, date: row.void_date, alreadySent: !!row.sent_at,
         next: row.sent_at ? 'The customer was sent this invoice and its link no longer opens. Pantry has not told them it is void.' : 'Pantry has no record that the customer was sent this invoice.' }),

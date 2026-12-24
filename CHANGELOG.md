@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.36 — 2026-12-24
+
+**An issued credit now protects its invoice from a second reduction.** Reversing a payment can leave the whole invoice open while the customer still holds a credit for it. Previously the owner or a signed bookkeeper could then void the invoice and take the credit off sales twice. This affected shops switching from Pier invoices to Stall’s sales export, and could happen with any invoice.
+
+### What to do with a duplicate
+
+1. Check the shop’s sales and returns against customer history and the bank. Choose one source for future sales. For Stall sales recorded from the export, choose **Entered from Stall's sales export** in Pier’s Books. Keep genuine payments and refunds.
+2. For an unpaid duplicate, open **Sales & bills → Invoices → Void invoice** to find its credits. On each available credit choose **Apply customer credit** and apply it to the duplicate. An application cannot be undone. If any credit went elsewhere or was refunded, reconcile it with your accountant first.
+3. **Issue a credit** only for the part still uncredited, using the original income accounts and tax treatment. Leave both the invoice and its credits in the books. If they cancel in full, stop there. Record each real sale and return once. Compare sales, tax and receivables with the shop before closing.
+
+A credit protects its original invoice even when unused, partly used or applied elsewhere. The usual rules for payments, applied credits and item refunds still hold. An unissued draft, a reversed discount or a credit for another invoice with no application here does not prevent a void.
+
+### If you already voided an invoice with a credit
+
+The update leaves past entries as they are. In **Contacts**, open the customer’s history. Follow each credit’s **Invoice this credit is for** link and look for a void. Compare the original, the reversal, any replacement sale and return, credit applications, tax and actual refunds. A balanced trial balance alone cannot show whether a return counted twice.
+
+Where the replacement already includes the return and the old credit is wholly unused, have your accountant verify the excess reduction. In an open period issue an unsent correcting invoice for just that amount to the same customer, matching the old credit’s accounts and tax. Reference the void, credit and replacement in the memo. Apply the old credit to the correction so nothing is due on it. Do not charge or refund the customer, delete a credit or replay the sale. For a used credit, a filed return or a closed period, agree the dated correction with your accountant. Check income, tax and customer balances again.
+
+In local synthetic USD books, two 35.25 sales less two 22.00 returns came to 26.50. Voiding both originals and recording the shop export left sales and receivables at −17.50 on 0.3.35. Applying the two old credits to two 22.00 correcting invoices restored 26.50. With this update, applying each credit to its original and crediting only the remaining 13.25 before recording the export gave 26.50, including after a repeat import.
+
+### Before you update or undo
+
+Answer waiting requests on **Agents**, pause jobs, stop writers and [back up the installation](docs/backup.md) before updating from v0.3.35. Keep rer 0.2.278. There is no migration or change to grants. Refresh the tool list for the revised `pantry.invoice.void` guidance. For earlier updates see [UPGRADING.md](UPGRADING.md). The [23 other known money faults](#money-faults-that-are-left-and-who-each-touches) remain.
+
+To undo, decide waiting requests, stop jobs and writers, back up again and run v0.3.35 on the same stores. Check credits by hand before any void there. Keep all postings and decisions and never replay work. We switched between the two versions built from source on one local store. The corrections and balances survived both ways. No hosted store, signed package, real shop or payment provider was used.
+
 ## 0.3.35 — 2026-12-24
 
 An agent can now put an invoice in front of you before it goes out. It prepares each one as a draft, corrects it when you ask and takes it back when you do not want it. You read it in **Sales & bills**, then approve and issue it. An invoice now shows the price of one unit and, for VAT or GST, the rate of each line. There are five new tools and two new grants, which no existing grant gains. There is no migration. Ask each client to list tools again: tools were added, and descriptions and answers changed.
