@@ -75,7 +75,10 @@ export async function plainDrafts(t) {
   assert.equal((await refused('invoice.draft.discard', { invoiceId: own.id, revision: own.revision })).code, 'persons_draft')
   await h.command('invoice.discard', { id: own.id, revision: own.revision })
 
-  // The person's yes. No tool gives it, and after it the draft is out of the agent's hands.
+  // The person's yes. No tool gives it, and after it the draft is out of the agent's hands. Until then its PDF says it is one.
+  const printed = async () => (await h.send(`/api/pantry/invoice-documents/${flues.id}/pdf`, undefined, { cookie: h.owner })).value
+  const unissued = await printed()
+  assert.ok(unissued.includes('(Not issued. Nobody has sent it.)') && !unissued.includes('(Issued)'))
   await h.command('invoice.approve', { id: flues.id, revision: right.revision })
   assert.equal((await refused('invoice.draft.correct', { invoiceId: flues.id, revision: right.revision, memo: 'Late' })).code, 'draft_approved')
   await h.command('invoice.issue', { id: flues.id })
@@ -86,7 +89,8 @@ export async function plainDrafts(t) {
   assert.equal(await count('pt_journal_entries', "source_kind = 'invoice'"), 1)
 
   // What the customer reads: the order number, days as Ireland writes them, each detail on its own line and the account whole.
-  const pdf = (await h.send(`/api/pantry/invoice-documents/${flues.id}/pdf`, undefined, { cookie: h.owner })).value
+  const pdf = await printed()
+  assert.ok(pdf.includes('(Issued)') && !pdf.includes('(Not issued'))
   for (const shown of ['(Order or reference)', '(KNS-2291)', '(23 Dec 2026)', '(Payment within 14 days)', `(IBAN ${iban})`, '(Certificate to follow)', '(\\200209.98)'])
     assert.ok(pdf.includes(shown), `PDF shows ${shown}`)
 
