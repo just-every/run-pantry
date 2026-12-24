@@ -72,10 +72,11 @@ export async function preparePaymentAllocation(c: Context, b: Data): Promise<Pre
 /** What another tool's own sale already settles: the tax it took on each line, and for money sent back,
  *  the sale it belongs to (perhaps written earlier in this batch) with the credit kept on account. */
 /** `written` is the sale in its own currency, for the invoice its customer reads. */
-export type OutsideSale = { charged: number[]; rounding?: number[]; target?: Data; written?: Written }
+/** `claims` marks the waiting hours that the sale's own lines bill. */
+export type OutsideSale = { charged?: number[]; claims?: (invoiceId: string) => Sql[]; rounding?: number[]; target?: Data; written?: Written }
 export async function prepareInvoice(c: Context, b: Data, outside?: OutsideSale): Promise<Prepared> {
-  // A sale issued in another tool is complete as it is. It never takes hours waiting here.
-  const time = outside ? { body: b, claims: () => [] } : await invoiceTime(c.db, b)
+  // A sale issued in another tool or by an agent is complete as it is. Hours waiting here never add lines to it.
+  const time = outside ? { body: b, claims: outside.claims ?? (() => []) } : await invoiceTime(c.db, b)
   const p = { ...await parseInvoice(c.db, time.body, { charged: outside?.charged, rounding: outside?.rounding }), target: outside?.target, onAccount: !!outside?.target, written: outside?.written }, kind = b.kind === 'credit' ? 'credit' : 'invoice'
   await assertOpen(c.db, p.issueDate)
   const id = uid(), revision = uid(), number = b.number ? text(b.number, 'Number', 40) : await nextNumber(c.db, kind)

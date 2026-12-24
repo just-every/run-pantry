@@ -80,9 +80,21 @@ async function uncovered(db: D1Database, accounts: Data[], { from, to }: Span) {
   })
 }
 
+/** What the statements say about money in: lines the books do not hold, and the days up to today that some bank account has no statement for.
+ *  Whose money a line is stays open. A card is left out, because money arriving there pays it off. */
+export async function moneyInEvidence(db: D1Database, { from, to }: Span) {
+  const banks = new Set((await all(db, "SELECT b.id FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.type = 'asset'")).map(b => b.id))
+  const accounts = (await statementAccounts(db)).filter(a => banks.has(a.id)), own = new Set(accounts.map(a => a.id))
+  const { booksStart } = await reached(db, { from, to }), today = businessDay(await savedZone(db)), seen = { from: from < booksStart ? booksStart : from, to: to > today ? today : to }
+  const { lines, books } = await openLines(db, { from, to }), missing = lines.filter(l => own.has(l.bank_account_id) && l.amount_cents > 0 && !books(l).own)
+  const gaps = seen.from > seen.to ? [] : await uncovered(db, accounts, seen)
+  return { accounts: accounts.length, notInBooks: { count: missing.length, amount: missing.reduce((n, l) => n + l.amount_cents, 0) },
+    noStatement: [...new Map(gaps.map(g => [g.from + g.to, { from: g.from, to: g.to }])).values()].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)) }
+}
+
 type Cost = { date: string; cents: number; account: string; code: string; name: string; payee: string[] }
 /** An exchange difference on a settlement is no cost that was paid and no sale: no statement ever shows it. */
-const exchanged = (line: string) => `(${line}.memo LIKE 'Exchange gain · %' OR ${line}.memo LIKE 'Exchange loss · %')`
+export const exchanged = (line: string) => `(${line}.memo LIKE 'Exchange gain · %' OR ${line}.memo LIKE 'Exchange loss · %')`
 /** Every cost posted in the dates with the name it goes by: its supplier, the bank's wording or the memo. */
 async function costs(db: D1Database, { from, to }: Span, except: string[] = []): Promise<Cost[]> {
   const rows = await all(db, `SELECT e.entry_date AS date, a.id AS account, a.code, a.name, SUM(j.debit_cents - j.credit_cents) AS cents,
@@ -90,7 +102,7 @@ async function costs(db: D1Database, { from, to }: Span, except: string[] = []):
         (SELECT COALESCE(NULLIF(l.payee, ''), l.description) FROM pt_journal_lines x JOIN pt_match_postings mp ON mp.journal_line_id = x.id AND mp.active = 1
           JOIN pt_match_bank_lines mb ON mb.match_id = mp.match_id AND mb.active = 1 JOIN pt_bank_lines l ON l.id = mb.bank_line_id WHERE x.entry_id = e.id LIMIT 1), e.memo) AS payee
     FROM pt_journal_entries e JOIN pt_journal_lines j ON j.entry_id = e.id JOIN pt_accounts a ON a.id = j.account_id AND a.type = 'expense' LEFT JOIN pt_contacts c ON c.id = j.contact_id
-    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.entry_date BETWEEN ? AND ? AND NOT ${exchanged('j')} AND e.id NOT IN (SELECT value FROM json_each(?))
+    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.source_kind <> 'opening' AND e.entry_date BETWEEN ? AND ? AND NOT ${exchanged('j')} AND e.id NOT IN (SELECT value FROM json_each(?))
     GROUP BY e.id, a.id HAVING cents > 0 ORDER BY e.entry_date, e.number`, from, to, JSON.stringify(except))
   return rows.map(r => ({ ...r, payee: naming(r.payee) }) as Cost)
 }
@@ -255,7 +267,10 @@ export async function moneyOut(db: D1Database, span: Span, except: string[] = []
     const twin = lookalikes.find(x => x.line === line.id && !except.includes(x.journal) && !assigned.has(x.bank_posting))
     if (twin) return { kind: 'question', held: true, why: `An entry dated ${twin.date} records the same amount and no statement line shows it yet. Is it this money?`, evidence: { journalId: twin.journal } }
 
-    const prior = history.filter(h => samePayee(wording(h), name)), last = prior.filter(h => h.entry === prior[0]?.entry)
+    // A payment that cleared a line of the opening entry shows that the payee is known, not where its money goes.
+    const seen = history.filter(h => samePayee(wording(h), name)), held = !seen.length, booked = seen.filter(h => h.source_kind !== 'opening')
+    // One bank name can stand before a loan and a card. The payments worded just like this one come first.
+    const worded = booked.filter(h => wording(h).join(' ') === name.join(' ')), prior = worded.length ? worded : booked, last = prior.filter(h => h.entry === prior[0]?.entry)
     if (OWNER.test(text) || last.length === 1 && last[0].type === 'equity') return { kind: 'owner', held: true, why: 'It looks like the owner taking money out, which is no cost.', evidence: { ...(drawings ? { accountId: last[0]?.type === 'equity' ? last[0].account : drawings.id } : {}) } }
     if (last.length === 1 && last[0].subtype === 'bank') return { kind: 'question', held: true, why: `The last payment with this wording moved money to ${label(byId.get(last[0].account)!)}. Is this the same?`, evidence: { accountId: last[0].account } }
     if (last.length === 1 && last[0].type !== 'expense' && last[0].subtype !== 'payable') return { kind: 'question', held: true, why: `The last payment to this payee went to ${label(byId.get(last[0].account)!)}, which is no cost.`, evidence: { accountId: last[0].account } }
@@ -274,9 +289,9 @@ export async function moneyOut(db: D1Database, span: Span, except: string[] = []
     const options = [...new Set([...recent, ...where])].filter(expense)
     if (options.length) return { kind: 'question', held: false, why: 'Earlier payments to this payee went to more than one account. Which is this?', options }
 
-    if (own_ || CARD.test(text)) return { kind: 'question', held: true, why: 'The wording looks like money moved between own accounts, or a card being paid off. A card’s costs are its purchases, so load its statement instead.' }
-    if (LIABILITY.test(text)) return { kind: 'question', held: true, why: 'It may pay a tax, wages or a loan the books already owe. Ask the owner what it settled.' }
-    if (CASH.test(text)) return { kind: 'question', held: true, why: 'The bank does not say who got this money. Ask the owner.' }
+    if (own_ || CARD.test(text)) return { kind: 'question', held, why: 'The wording looks like money moved between own accounts, or a card being paid off. A card’s costs are its purchases, so load its statement instead.' }
+    if (LIABILITY.test(text)) return { kind: 'question', held, why: 'It may pay a tax, wages or a loan the books already owe. Ask the owner what it settled.' }
+    if (CASH.test(text)) return { kind: 'question', held, why: 'The bank does not say who got this money. Ask the owner.' }
     const says = new Set(naming(line.description).map(w => w.replace(/S$/, ''))), plain = /\b(FEE|FEES|CHARGE|CHARGES)\b/.test(text)
     const telling = (a: Data) => naming(a.name).filter(w => !['BANK', 'SERVICE', 'SERVICES', 'SOFTWARE', 'OFFICE', 'GENERAL', 'OTHER', 'BUSINESS', 'COMPANY', 'SUPPLIES', 'AND', 'PROFESSIONAL'].includes(w)).map(w => w.replace(/S$/, ''))
     const namedAccounts = chart.filter(a => expense(a.id) && (telling(a).some(w => w.length > 3 && says.has(w)) || plain && /\bbank\b.*\b(fee|charge)/i.test(a.name)))

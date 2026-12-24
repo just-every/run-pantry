@@ -4,7 +4,7 @@ import { authority, who } from '../access'
 import { dimensionTags } from '../dimensions'
 import type { Command } from '../context'
 import { date, requireThat, type Data } from '../core'
-import { all, audit, run, type Sql } from '../db'
+import { all, audit, one, run, type Sql } from '../db'
 import { matchPlan } from '../matching'
 import { moneyOut, notCovered, type MoneyOut } from '../missing-costs'
 import { requireEntity } from '../settings'
@@ -91,8 +91,9 @@ const bookCosts: Command = { need: 'record', async run(c, b) {
     create: [{ type: 'fee', accountId: cost.accountId, amount: (cost.amount / 100).toFixed(2), memo: cost.memo ?? '', contactId: cost.supplierId, ...dimensionTags({}) }] }) })
   const statements: Sql[] = plans.flatMap(p => p.plan.statements), amount = b.costs.reduce((n: number, x: Data) => n + x.amount, 0)
   await run(c.db, [authority(c.actor, 'record'), ...statements, audit(who(c.actor), 'statement-costs.record', 'bank-review', plans[0].plan.id, { lines: plans.length, amount })])
+  const floor = (await one(c.db, 'SELECT receipt_cents FROM pt_books_agent WHERE id = 1'))!.receipt_cents
   return { count: plans.length, amount, booked: plans.map(({ cost, plan }) => ({ bankLineId: cost.bankLineId, matchId: plan.id, journalId: plan.entryIds[0] })),
-    next: 'Each line is matched to its new entry. Undo one with pantry.match.undo and its matchId. The close asks a person for the receipt of a larger card charge. If you hold one, undo that line, record it with pantry.journal.record and the receipt as source, and match the two with pantry.match.record.' }
+    next: `Each line is matched to its new entry. Undo one with pantry.match.undo and its matchId. The close asks for the receipt of each card charge over ${(floor / 100).toFixed(2)}. Keep one you hold with pantry.journal.document and the journalId given here.` }
 } }
 
 export const costsInspect = readTool({

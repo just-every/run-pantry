@@ -51,6 +51,8 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const discounts: Discount[] = parsed?.discounts ?? json(inv.discounts, [])
   const deposit: Deposit | null = parsed ? parsed.deposit ?? null : json(inv.deposit, null)
   const minus = (c: number) => '-' + moneyText(c)
+  // A credit asks for nothing: no due date, no way to pay, and the invoice it belongs to by number.
+  const credit = inv.kind === 'credit', creditFor: string | undefined = credit && inv.credit_for ? (await one(db, 'SELECT number FROM pt_invoices WHERE id=?', inv.credit_for))?.number : undefined
   const offer: Offer | null = parsed ? parsed.offer ?? null : json(inv.early_offer, null)
   const advance = inv.id ? await one(db,'SELECT amount_cents FROM pt_invoice_deposit_plans WHERE invoice_id=?',inv.id) : null
   const advanceDiscount = advance && offer && advance.amount_cents >= offer.settle ? offer.total-offer.settle : 0
@@ -59,8 +61,9 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
     ...(written ? { currency: written.currency } : {}), business: entity?.legal_name ?? 'Pantry', title: inv.early_for_number ? `Early-payment discount on ${inv.early_for_number} (${inv.number})` : `${await invoiceTitle(db, codes, tax, inv.kind === 'credit')} ${inv.number}`,
     templateId: template.id, templateName: template.name, layout: template.layout, accentColor: template.accentColor, textColor: template.textColor, logo: template.logo,
     facts: [['Billed to', inv.customer_name ?? customer.name], ...(customer.billing_address ? [['Billing address', customer.billing_address] as [string, string]] : []),
-      ...orderReference(template, values).map(f => [f.label, f.value] as [string, string]), ['Issued', longDay(inv.issue_date)], ['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`],
-      ...(template.address ? [['Business address', template.address] as [string, string]] : []), ...(template.remitTo ? [['Remit to', template.remitTo] as [string, string]] : []),
+      ...orderReference(template, values).map(f => [f.label, f.value] as [string, string]), ['Issued', longDay(inv.issue_date)],
+      ...(credit ? creditFor ? [['For invoice', creditFor] as [string, string]] : [] : [['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`]] as [string, string][]),
+      ...(template.address ? [['Business address', template.address] as [string, string]] : []), ...(template.remitTo && !credit ? [['Remit to', template.remitTo] as [string, string]] : []),
       ...template.fields.map((f: Data) => [f.label, values[f.key]] as [string, string])],
     lines: lines.map((l, i) => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: money(l.amount ?? l.amount_cents),
       ...((l.unit ?? l.unit_cents) === undefined ? {} : { price: money(l.unit ?? l.unit_cents) }), ...(rates?.[i] ? { rate: rates[i] } : {}) })), ...(rates ? { rateName: taxName } : {}),
@@ -69,14 +72,26 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
       ...(deposit ? [[depositLabel(deposit), minus(deposit.amount)] as [string, string]] : []),
       ...(advanceApplied ? [['Advance customer deposit applied',minus(advanceApplied)] as [string,string]] : []),
       ...(advanceDiscount ? [['Early-payment discount settled at issue',minus(advanceDiscount)] as [string,string]] : []),
-      ['Amount due', money(total - (deposit?.amount ?? 0) - advanceApplied - advanceDiscount)]],
-    notes: [template.message, memo, ...(written ? homeTaxNote(written, taxName, homeTax) : []), ...(offer ? offerText(offer) : []), ...(exemption ? [`Sales tax exempt in ${parsed?.destination ?? inv.destination_state}: certificate ${exemption.certificateNumber}, valid through ${exemption.expiresOn}.`] : []),
-      ...(inv.estimate_id ? [`Accepted estimate: previously billed ${moneyText(inv.estimate_billed_before_cents ?? 0)}; this invoice ${moneyText(inv.total_cents)}; remaining ${moneyText(inv.estimate_remaining_cents ?? 0)}.`] : []), template.paymentInstructions, template.footer].filter(Boolean),
+      [credit ? 'Amount credited' : 'Amount due', money(total - (deposit?.amount ?? 0) - advanceApplied - advanceDiscount)]],
+    notes: [credit ? '' : template.message, memo, ...(written ? homeTaxNote(written, taxName, homeTax) : []), ...(offer ? offerText(offer) : []), ...(exemption ? [`Sales tax exempt in ${parsed?.destination ?? inv.destination_state}: certificate ${exemption.certificateNumber}, valid through ${exemption.expiresOn}.`] : []),
+      ...(inv.estimate_id ? [`Accepted estimate: previously billed ${moneyText(inv.estimate_billed_before_cents ?? 0)}; this invoice ${moneyText(inv.total_cents)}; remaining ${moneyText(inv.estimate_remaining_cents ?? 0)}.`] : []), credit ? '' : template.paymentInstructions, template.footer].filter(Boolean),
   }
 }
 /** What a person reads before issue says so on the page itself: a printed draft must not pass for the invoice. */
 const readBeforeIssue = (inv: Data, document: InvoiceDocument): InvoiceDocument => !['draft', 'approved'].includes(inv.status) ? document : { ...document,
   facts: [['Draft', 'Not issued. Nobody has sent it.'], ...document.facts.map(([label, value]) => [label === 'Issued' ? 'Invoice date' : label, value] as [string, string])] }
+/**
+ * An invoice shown with a template to look at. The books keep a sale in another currency in book money,
+ * so once it is issued its amounts and its own notes come from the document the customer has.
+ */
+async function templatePreview(db: D1Database, inv: Data, templateId?: string): Promise<InvoiceDocument> {
+  const document = await buildInvoiceDocument(db, inv, undefined, templateId)
+  const issued = inv.status === 'issued' && templateId ? (await issuedDocument(db, inv.id)).document : null
+  if (!issued?.currency) return readBeforeIssue(inv, document)
+  const shown = await selectedTemplate(db, {}, templateId), before = inv.document_template ? JSON.parse(inv.document_template) : shown
+  const own = issued.notes.filter(n => ![before.message, before.paymentInstructions, before.footer].includes(n))
+  return { ...document, currency: issued.currency, lines: issued.lines, rateName: issued.rateName, totals: issued.totals, notes: [shown.message, ...own, shown.paymentInstructions, shown.footer].filter(Boolean) }
+}
 export async function issuedDocumentStatements(db: D1Database, inv: Data, revision: string, parsed?: Data): Promise<Sql[]> {
   const document = await buildInvoiceDocument(db, inv, parsed), pdf = invoicePdf(document), hash = await sha256(pdf)
   return [q('INSERT INTO pt_invoice_documents (invoice_id,issued_revision,document,pdf_base64,sha256,retained_at,basis) VALUES (?,?,?,?,?,?,\'issued\')', inv.id, revision, JSON.stringify(document), bytesBase64(pdf), hash, now()),
@@ -99,6 +114,9 @@ export async function issuedDocument(db: D1Database, invoiceId: string) {
   }
   return { document, pdf: base64Bytes(row.pdf_base64), sha256: row.sha256 as string, revision: row.issued_revision as string, basis: row.basis as string }
 }
+const digits = (amount = '') => amount.replace(/\D/g, '')
+/** Whether the issued document already says what is left. */
+export const statesOpen = (doc: InvoiceDocument, open: string) => digits(doc.totals.find(([label]) => label === 'Amount due')?.[1]) === digits(open)
 /**
  * A payment or credit changes what is left, and the issued document must not change with it. So a part-paid
  * invoice also gets a copy, marked as one and made when it is asked for. Null when the issued document already
@@ -106,8 +124,8 @@ export async function issuedDocument(db: D1Database, invoiceId: string) {
  */
 export async function currentCopy(db: D1Database, inv: Data, issued: { document: InvoiceDocument; basis: string }): Promise<InvoiceDocument | null> {
   if (inv.kind !== 'invoice' || inv.open_cents <= 0) return null
-  const doc = issued.document, money = await customerMoney(db, inv, doc), digits = (amount = '') => amount.replace(/\D/g, '')
-  if (money.open === null || digits(doc.totals.find(([label]) => label === 'Amount due')?.[1]) === digits(money.text(money.open))) return null
+  const doc = issued.document, money = await customerMoney(db, inv, doc)
+  if (money.open === null || statesOpen(doc, money.text(money.open))) return null
   const today = businessDay(await savedZone(db)), credited = await creditedMoney(db, inv, money.foreign), paid = money.total - money.open - credited
   // The offer as printed asks for the whole early amount. The copy asks for the rest of it, or drops an offer that has ended.
   // Invoices issued before days followed the books' currency carry the month first.
@@ -133,7 +151,7 @@ export function registerInvoiceDocumentRoutes(api: Hono<{ Bindings: Bindings }>,
       const saved = await issuedDocument(ctx.db, inv.id)
       return c.json({ document: saved.document, pdfBase64: bytesBase64(saved.pdf), sha256: saved.sha256, issuedRevision: saved.revision, basis: saved.basis })
     }
-    const document = readBeforeIssue(inv, await buildInvoiceDocument(ctx.db, inv, undefined, template)), pdf = invoicePdf(document)
+    const document = await templatePreview(ctx.db, inv, template), pdf = invoicePdf(document)
     // A draft keeps the template as it was when saved, so a later edit of the template is not on it.
     const saved = template ? null : await one(ctx.db, 'SELECT revision FROM pt_invoice_templates WHERE id = ?', inv.document_template_id ?? '')
     return c.json({ document, pdfBase64: bytesBase64(pdf), sha256: await sha256(pdf), issuedRevision: null, basis: 'preview', templateChanged: !!saved && !!inv.document_template && saved.revision !== inv.document_template_revision })  })
@@ -142,7 +160,7 @@ export function registerInvoiceDocumentRoutes(api: Hono<{ Bindings: Bindings }>,
     requireThat(!await one(ctx.db, 'SELECT 1 FROM pt_invoice_documents WHERE invoice_id=? AND erased_at IS NOT NULL', inv.id), 'This issued document was erased after retention expiry', 410)
     const issued = inv.status === 'issued' && !template ? await issuedDocument(ctx.db, inv.id) : null
     const copy = issued && !c.req.query('issued') ? await currentCopy(ctx.db, await invoice(ctx.db, inv.id), issued) : null
-    const pdf = copy ? invoicePdf(copy) : issued?.pdf ?? invoicePdf(readBeforeIssue(inv, await buildInvoiceDocument(ctx.db, inv, undefined, template)))
+    const pdf = copy ? invoicePdf(copy) : issued?.pdf ?? invoicePdf(await templatePreview(ctx.db, inv, template))
     return new Response(pdf, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${pdfName(inv.number, !!copy)}"`, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" } })
   })
 }

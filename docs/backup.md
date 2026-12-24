@@ -34,10 +34,12 @@ The archive above is for another Pantry. Another product needs plain files. The 
 
 1. Under **Sales & bills → Customers & vendors**, choose **Download CSV** for names, email addresses and terms.
 2. Under **Sales & bills → Invoices**, choose **Download invoice CSV**. It holds the latest 500 invoices and credits. Open an invoice to download its PDF.
-3. Under **Reports**, open **General ledger**, set **From** to your first day in Pantry and **To** to the last, and choose **Download CSV**. Do the same with **Trial balance**, **Receivables aging** and **Payables aging** for the last day. An [accountant package](/docs/close#hand-over-the-month) holds one month of all of these. The trial balance of the last day is where the other product starts. Add only the invoices and bills still open on that day; the paid ones are history, and entered again they would count twice.
+3. Under **Reports**, open **General ledger**, set **From** to your first day in Pantry and **To** to the last, and choose **Download CSV** in the report itself. The button at the top of the page, **General ledger CSV**, holds only the month it names. Do the same with **Trial balance**, **Receivables aging** and **Payables aging** for the last day. An [accountant package](/docs/close#hand-over-the-month) holds one month of all of these. The trial balance of the last day is where the other product starts. Add only the invoices and bills still open on that day; the paid ones are history, and entered again they would count twice.
 4. Save the receipts and bills you attached, from **Tools → Documents**.
 
-Pantry holds nothing from before your move-in day except its opening balances, so keep the old product's files too. Recurring invoices, reminder days and who gets no reminder are not in these files: write them down. Turn off recurring invoices and reminders in Pantry before the other product sends its first invoice. For a closed year and QuickBooks Online or Xero, use the [prepared package](/docs/move-in#export-a-closed-year-to-another-accounting-system).
+If you go back to the very company you came from, its balances up to your move-in day are still there. Do not enter the closing balances on top of them. Enter what happened since that day, and mark the old invoices and bills as paid that were paid in Pantry, or ask your accountant to bring each account to its closing balance. Then compare the trial balance.
+
+Pantry holds nothing from before your move-in day except its opening balances, so keep the old product's files too. Recurring invoices, reminder days and who gets no reminder are not in these files: write them down. Turn off recurring invoices and reminders in Pantry, and discard invoice drafts that wait, before the other product sends its first invoice. For a closed year and QuickBooks Online or Xero, use the [prepared package](/docs/move-in#export-a-closed-year-to-another-accounting-system).
 
 ## Back up a hosted Pantry
 

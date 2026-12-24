@@ -14,9 +14,7 @@ Pantry does not read the export files of other products. It takes their records 
 4. **Open invoices and bills.** List only what is still owed. If the export has no due dates, read them on the invoices themselves. [From FreshBooks](#from-freshbooks) lists what to check in that product's reports.
 5. **Opening trial balance.** The balances of that day. Receivables equal the open invoices, payables the open bills, and each bank or card account its statement.
 
-An invoice your customer already has from the old product keeps its payment link there. Money paid through it still arrives through the old product, less its fee. Record the full amount as the payment and the difference as a fee. Stop recurring invoices and reminders in the old product on the last day.
-
-Pantry's own invoices start at INV-0001. To go on from the old numbers, the owner sets the first unused number under **Sales & bills → Invoice templates → Next invoice sequence number** before the first invoice. The owner also sets the reminder days under **Settings → Invoices and reminders**. An agent has no tool for these two. It can set up each recurring invoice and bill as drafts with `pantry.recurring.record`. An invoice that should go out by itself is set up by a person under **Sales & bills → Recurring**.
+Then read [what stays with the old product](#what-stays-with-the-old-product), payment links included, and [what only the owner sets](#what-only-the-owner-sets).
 
 ## Books nobody ever compared with the bank
 
@@ -50,6 +48,8 @@ Use one file per list, with unique, nonempty headers in the first row. Download 
 | Open invoices | `externalId`, `number`, `party`, `date`, `due`, `open`, `original`, `account`, `taxDecision`, `currency`, `foreignOpen`, `rate`, `rateSource` |
 | Open bills | `externalId`, `number`, `party`, `date`, `due`, `open`, `original`, `account`, `taxDecision`, `currency`, `foreignOpen`, `rate`, `rateSource` |
 | Opening trial balance | `account`, `debit`, `credit`, `className`, `locationName`, `projectName` |
+
+The customer list takes one `email` for each customer. When invoices go to a second person too, add that contact on the customer's page after the move, with the billing role.
 
 Headers may use your own names. Open **Map … columns**, select a header for each field, then **Save … mapping**. Each list keeps its own editable mapping. Preview also saves the selected mappings. Optional fields may stay unmapped; a header cannot supply two fields. If a later file removes a saved header, map that field again.
 
@@ -94,7 +94,7 @@ Check these before the preview:
 - **Money paid ahead.** Prepayments and unused credits belong in the open invoices, below zero.
 - **Clients listed twice.** Archived clients are in the list too. Bring each customer once.
 - **Addresses.** Put each customer's full postal address in `address`; invoices print it. Contacts, tax numbers and notes do not come along.
-- **Unbilled time, projects, recurring invoices and retainers** do not come along. Bill the time in FreshBooks before the switch or keep the time report, and turn recurring invoices and reminders off there.
+- **Unbilled time, projects, recurring invoices and retainers** do not come along. Bill the time in FreshBooks before the switch, or keep the time report and bill it from Pantry. Hours worked from the first day in Pantry go on its **Time** page. Do not type the old ones there as well as billing them from the report. Turn reminders off in FreshBooks, and open every recurring invoice there to see that it is off, also the small ones: one left on is sent once more. Pantry repeats an invoice only in your book currency, so one in another currency is issued by hand each time.
 
 If you mean to end the subscription, save the reports, the invoices as PDF and the attachments first. Unbilled hours, old invoices and receipts can only be read there.
 
@@ -110,11 +110,15 @@ In QuickBooks Online, run each report for the cutover date, export it, and save 
 6. Unpaid Bills, as of the cutover date, grouped by vendor
 7. General Ledger, for the history you want kept, grouped by account. This one is optional
 
-Include inactive accounts in the Account List. A balance on an account that is not in the list is refused.
+Run them all in one sitting, and change nothing in QuickBooks, names included, until the opening balances are signed off. The lists carry no date: a customer renamed between two exports no longer matches their invoices, and Pantry refuses those.
+
+Include inactive accounts in the Account List. A balance on an account that is not in the list is refused. QuickBooks marks an inactive account "(deleted)". It comes in with that name and its balance, so you need not make it active again.
 
 Upload the files as QuickBooks wrote them. Pantry also brings in each contact's phone, address, extra emails and terms when the lists show them. Credit memos, payments not yet applied and vendor credits arrive as credits. An invoice or bill with no number, or a number used twice, comes in under a distinct number that the preview lists.
 
 Open Invoices and Unpaid Bills must be run as of the same date as the Trial Balance. A report as of another date is refused.
+
+Read [what stays with QuickBooks](#what-stays-with-the-old-product), payment links included, and [what only the owner sets](#what-only-the-owner-sets) before the first new invoice.
 
 ## From Xero: six exports
 
@@ -131,13 +135,24 @@ Pantry brings in the invoices and bills that were awaiting payment on the cutove
 
 ## What stays with the old product
 
-Whichever product you leave, its exports do not carry these. The preview lists them too.
+Whichever product you leave, its exports do not carry these.
 
-- **Recurring items, reminders and automatic payments.** Turn them off in the old product before the switch, or a customer may be billed or chased twice. Set the recurring ones up again in Pantry before their next date. A signed agent can do it as drafts.
+- **Recurring items, reminders and automatic payments.** Turn them off in the old product before the switch, or a customer may be billed or chased twice. Set the recurring ones up again in Pantry before their next date. A signed agent can do it as drafts with `pantry.recurring.record`. A person sets up an invoice that should go out by itself, under **Sales & bills → Recurring**.
+- **Payment links in invoices already sent.** They go on working in the old product. Money paid through one arrives through it, less its fee. Record the full amount as the payment and the difference as a fee. Before you close the old product or its payment service, make sure that no open invoice is still paid that way.
+- **Which open invoices your customers have.** Pantry reminds nobody about an invoice that came in until somebody records that the customer has it. A signed agent does that with `pantry.invoice.delivered`, one invoice at a time.
 - **Who wants no reminders.** Ask before you import. Type those customers' names, one per line, and Pantry keeps automatic reminders and payment receipts off for them.
 - **Sales tax before the switch.** It arrives as one balance. File that period from the old product's sales tax report, then record the payment against the sales tax account. Pantry's own report starts the day after.
 - **What an open invoice or bill was for.** Its open balance arrives in the opening balances. If you count tax when it is paid, Pantry also needs [what each one is made of](#tax-inside-open-invoices-and-bills). Keep the old product's invoice and bill details for your accountant.
 - **1099 totals before the switch.** Pantry counts the contractor payments recorded here. Add the earlier part of the year from the old product.
+
+### What only the owner sets
+
+An agent has no tool for these. Set them before the first new invoice:
+
+- **The next invoice number**, under **Sales & bills → Invoice templates → Next invoice sequence number**. Pantry's own invoices start at INV-0001. To go on from the old numbers, type the first unused one.
+- **Your address and how customers pay you**, under **Sales & bills → Invoice templates**. Both start empty and are printed on every invoice.
+- **US sales tax rates**, under **Books → Sales tax**, each with the account that holds the tax.
+- **The reminder days**, under **Settings → Invoices and reminders**. Without a connected bank, a customer who has paid is still reminded until the payment is in Pantry. If you load the bank's file once a week, choose days that leave time for it, such as `8`.
 
 ### If you keep the old service too
 

@@ -1,6 +1,6 @@
 import { defineTool, preparedRead, ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
 import { authorityCondition } from '../access'
-import { localProjection, projectWeeks } from '../cash-planner/local'
+import { localProjection, NOT_FORECAST, projectWeeks } from '../cash-planner/local'
 import { date, requireThat, sha256, type Data } from '../core'
 import { one } from '../db'
 import { bookDay } from '../open-items'
@@ -16,6 +16,7 @@ const assumptions = [
   'Add the customer’s median days to pay, rounded up, to the issue date. Use the latest 12 invoices paid in full in the preceding year. With fewer than three, or when autopay charges the invoice, use the due date.',
   'Open bills use the planned date or due date. Past expectations enter week one. Active recurring work includes forecast drafts.',
   'Current schedules apply even for earlier start dates. Payroll forecasts and what-if items are excluded.',
+  NOT_FORECAST,
 ]
 const money = { type: 'integer', minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }
 const optionalMoney = { ...money, type: ['integer', 'null'] }
@@ -31,7 +32,7 @@ const outputSchema = schema({
     booksStart: day, predatesBooks: { type: 'boolean' },
     openingBasis: { enum: ['missing', 'entered', 'statement', 'mixed'] }, oldestBalanceDate: optionalDay,
     settlement: { const: 'unverified' }, openItemControls: { enum: ['missing', 'difference', 'agree'] },
-    incompleteInputs: { type: 'boolean' }, recurrenceLimited: { type: 'boolean' }, payroll: { const: 'excluded' },
+    incompleteInputs: { type: 'boolean' }, recurrenceLimited: { type: 'boolean' }, payroll: { const: 'excluded' }, ownerDraws: { const: 'excluded' },
   }),
 })
 
@@ -63,7 +64,7 @@ function summarize(plan: Plan, entity: Data, posted: boolean) {
     incompleteInputs: incompleteOpening || !posted || plan.undated
       || plan.history.some(i => !bookDay(i.issued) || !bookDay(i.paid))
       || plan.sources.some(s => !bookDay(s.date) || !Number.isSafeInteger(s.amount)),
-    openItemControls: controls, recurrenceLimited, payroll: 'excluded',
+    openItemControls: controls, recurrenceLimited, payroll: 'excluded', ownerDraws: 'excluded',
   }
   // The native screen shows a zero-based running sum even without an account.
   // Do not turn an unsupported opening or partial books into a forecast.
@@ -104,7 +105,7 @@ export function cashProjection({ env, seq }: Dispatch) {
   return defineTool({
     name: 'pantry.cash_projection.inspect', scope: 'cash-projection:read', clauses: ['CASH-001'],
     title: 'Find the first projected cash shortfall',
-    description: 'Estimate weekly closes from asOf through day 90 in home currency minor units. Report the first week closing below zero and coverage limits. It names no repeating invoice or bill: pantry.recurring.inspect lists those. No live payroll, scenarios or settlement verification.',
+    description: 'Estimate weekly closes from asOf through day 90 in home currency minor units. Report the first week closing below zero and coverage limits. It names no repeating invoice or bill: pantry.recurring.inspect lists those. No live payroll, scenarios or settlement verification. Before you tell the owner what will be left, look in the books for what assumptions says is not in here, ask the owner which of it is coming and when, and name what you still do not know. no-negative-close means only that the listed items do not take a week’s close below zero.',
     inputSchema: schema({ asOf: day }), outputSchema, readOnly: true, classes: ['standard'], untrusted: true,
     async target(args, ctx) {
       return { kind: 'cash-projection', id: (await target.prepare(args, ctx)).digest }

@@ -95,6 +95,7 @@ export async function repeatingDrafts(t) {
   const reminders = async () => (await read('receivables.aging', { asOf: today() })).reminders.next
   const sale = await write('invoice.issue', { customerId: customer, issueDate: daysFrom(-20), dueDate: today(), lines: [{ description: 'Windows', rate: '60', taxCode: 'exempt', accountId: acct['4000'] }] })
   await write('invoice.delivered', { invoiceId: sale.id, date: daysFrom(-19), how: 'By post' })
+  assert.deepEqual((await read('receivables.aging', { asOf: today() })).reminders.soon, [{ invoiceId: sale.id, day: daysFrom(1) }])
   assert.match(await reminders(), new RegExp(`from ${daysFrom(1)}\\. Pantry holds no bank statement.*pantry\\.statement\\.import`))
   await write('statement.import', { bankAccountId: bank.id, fileName: 'week.csv', confirmLast4: '1234', start: daysFrom(-14), end: daysFrom(-7), opening: '0', closing: '5', content: `Date,Description,Amount\n${daysFrom(-9)},Interest,5.00\n` })
   assert.match(await reminders(), new RegExp(`end on ${daysFrom(-7)}, so a customer who paid after that is still reminded`))
@@ -106,7 +107,10 @@ export async function repeatingDrafts(t) {
     return reminders()
   }
   assert.match(await synced(50), /is still reminded/)
-  assert.equal(await synced(1), null)
+  // The bank is fresh, but it shows money in that nobody has booked.
+  const fresh = await synced(1)
+  assert.doesNotMatch(fresh, /is still reminded/)
+  assert.match(fresh, /1 payment in .*the books do not hold/)
   await h.db.batch(['pt_feed_accounts', 'pt_feed_items'].map(table => h.db.prepare(`DELETE FROM ${table}`)))
   await write('receipt.record', { invoiceId: sale.id, bankAccountId: bank.id, date: today(), amount: '60', reference: 'Harbour Clinic' })
   assert.equal(await reminders(), null)

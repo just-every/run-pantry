@@ -579,6 +579,7 @@ test('CAPTURE-008 the owner assigns a cardholder and sets the reminder interval,
   assert.equal(new URL(page.url()).hash, '#close-receipts')
   const expense = page.locator('#close-receipts').getByRole('row').filter({ hasText: 'Convention hotel' })
   await expense.getByText('· Travel card ending 4242', { exact: true }).waitFor()
+  await page.locator('#close-receipts').getByText(/^The month cannot close until .* a receipt or a reason/).waitFor()
   await expense.getByRole('button', { name: 'No receipt needed' }).click()
   await expense.getByLabel('Why no receipt').fill('Hotel could not resend the receipt')
   await expense.getByRole('button', { name: 'Save reason' }).click()

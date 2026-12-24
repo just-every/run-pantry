@@ -54,10 +54,22 @@ export async function firstMonth(t) {
   await refuse('invoice.issue', { customerId: customer, issueDate: '2026-11-02', lines: [{ ...lines('1')[0], taxCode: 'NY' }] }, 'invalid_record', /tax code/)
   const sale = await write('invoice.issue', { customerId: customer, issueDate: '2026-11-02', lines: lines('4000') })
   assert.equal(sale.total, 400000)
+  // A processor's fee is told when the smaller bank line is matched, not with the receipt.
+  await refuse('receipt.record', { invoiceId: sale.id, bankAccountId: bank, date: '2026-11-10', amount: '3883.70', fee: { amount: '116.30', accountId: acct['6100'] }, reference: 'Card payout' }, 'books_conflict', /full sum.*pantry\.match\.record.*fee under create/)
   await write('receipt.record', { invoiceId: sale.id, bankAccountId: bank, date: '2026-11-10', amount: '4000', reference: 'Card payout' })
   await refuse('credit.issue', { invoiceId: sale.id, date: '2026-11-15', lines: lines('4000.01'), reason: 'Too much' }, 'books_conflict', /more than its invoice/)
+  await refuse('credit.issue', { invoiceId: sale.id, date: '2026-11-15', lines: lines('500').map(l => ({ ...l, accountId: acct['6100'] })), reason: 'Closed for good' }, 'person_writes_off', /Prepare a write-off/)
   const credit = await write('credit.issue', { invoiceId: sale.id, date: '2026-11-15', lines: lines('500'), reason: 'Dropped page' })
+  // The credit's own paper asks for nothing and names the invoice.
+  const paper = JSON.parse(await h.db.prepare('SELECT document FROM pt_invoice_documents WHERE invoice_id = ?').bind(credit.id).first('document'))
+  assert.deepEqual(paper.totals.at(-1), ['Amount credited', '$500.00'])
+  assert.deepEqual(paper.facts.filter(([label]) => ['For invoice', 'Due', 'Terms', 'Remit to'].includes(label)), [['For invoice', sale.number]])
   await write('refund.record', { creditId: credit.id, bankAccountId: bank, date: '2026-11-16', amount: '500', reason: 'Dropped page' })
+  // Money in and money given back stand beside each other, each on its own day.
+  const came = async (receivedFrom, asOf) => (({ receivedTotal, givenBackTotal, received, givenBack }) => [receivedTotal, givenBackTotal, received.length, givenBack.map(r => [r.kind, r.date, r.customer])])((await run('receivables.aging', { asOf, receivedFrom })).moneyReceived)
+  assert.deepEqual(await came('2026-11-10', '2026-11-16'), [400000, 50000, 1, [['refund', '2026-11-16', 'Alder Studio']]])
+  assert.deepEqual(await came('2026-11-11', '2026-11-15'), [0, 0, 0, []])
+  await refuse('receivables.aging', { asOf: '2026-11-10', receivedFrom: '2026-11-11' }, 'invalid_record')
   const bill = (reference, amount) => ({ supplier: vendor, reference, billDate: '2026-11-01', lines: [{ description: 'Rent', amount, accountId: acct['6100'] }] })
   const pay = (billId, amount) => ({ billId, bankAccountId: bank, date: '2026-11-03', amount, reference: 'ACH' })
   const wrong = await write('bill.record', bill('RENT-11', '8100')), mistaken = await write('bill.payment.record', pay(wrong.id, '1800'))
@@ -99,6 +111,7 @@ export async function firstMonth(t) {
   await write('bill.no_document', { billId: small.id, reason: 'Paper receipt was lost' })
   for (const task of (await run('close.inspect', { period })).tasks) await write('close.task', { id: task.id, revision: task.revision, done: true, note: 'Checked the balances' })
   await write('period.lock', { period })
+  assert.deepEqual((await h.view('close/' + period)).approvals.map(a => [a.action, a.decision, a.actor_email.startsWith('agent:')]), [['lock', 'approved', true]])
   await refuse('invoice.issue', { customerId: customer, issueDate: '2026-11-21', lines: lines('1') }, 'period_locked')
   for (const [basis, figure] of [['accrual', 159220], ['cash', 161220]]) {
     const report = await run('report.inspect', { report: 'profit-and-loss', line: 'net-income', from, to, basis })
@@ -127,7 +140,7 @@ export async function firstMonth(t) {
     ['bill.record', bill('LATE-1', '5')], ['bill.document', { billId: small.id, ...document }], ['bill.no_document', { billId: small.id, reason: 'Late' }],
     ['credit.issue', { invoiceId: sale.id, date: to, lines: lines('1'), reason: 'Late' }],
     ['bank_account.record', { ...late, openingDate: '2026-10-15' }]])
-    await refuse(tool, args, 'period_locked')
+    await refuse(tool, args, 'period_locked', tool === 'bill.record' ? /day it arrived, in an open month/ : undefined)
   assert.equal(await h.db.prepare('SELECT count(*) n FROM agent_door_approvals').first('n'), 0)
   const name = 'Quillon Private', email = 'quillon@example.test'
   const home = 'Quillon House, the white gate past the bridge\nLong Quillon Road\nQuillontown, County Quillon'

@@ -335,7 +335,8 @@ it: a central bank or tax office table for that date, or the bank statement.
 3. A credit takes its invoice's own rate. Give its lines in that currency.
 4. At month end, first load the month's statements and record every payment
    they show. Then call `pantry.currency.revalue` once for each currency with
-   the closing rate of the last day, and lock the month. The entries reverse
+   the closing rate of the last day, or the last one published before it when
+   that day has none, and lock the month. The entries reverse
    the next day. A revaluation cannot be taken back, and afterwards no payment
    dated in that month or earlier can be recorded for a revalued item.
    `pantry.close.inspect` shows `otherCurrencies` while something is still at
@@ -396,25 +397,22 @@ of the next reminder or why none goes. `accepted` there means the same as
 above. It never shows an address.
 
 A customer who has paid is still reminded while the money is not in the books.
-When a reminder goes out within a week, `pantry.receivables.aging` says so,
-with its first day and the last day the bank's statements cover. Before that
-day load the bank's file and match it, or record the receipt.
+`pantry.receivables.aging` names the open invoices whose next reminder goes out
+within a week, each with its day and the day the customer last got one. Its
+`next` says until which day the bank's statements go for each account, and
+whether the bank shows money in that the books do not hold. Check these before
+that day: load the bank's file and match it, or record the receipt. A customer
+who paid a part is asked for what the books show as open. Pantry cannot know
+who sent a payment that nobody has recorded, nor see one the bank has not shown.
+
+An invoice under `noDays`, `noContact` or `held` gets no reminder at all.
+That is no sign that the customer was reminded. `next` says who can change it.
 
 ## Put an invoice right
 
 Read the invoice first. Its links show each payment and refund.
 
-- **There is a credit for the invoice.** Keep both records. Issuing a
-  credit already reduces the sale, even if reversing a receipt leaves the
-  full invoice open. With `investigations:read` and `invoices:read`, check
-  `pantry.investigation.inspect` for each relevant month, including later
-  returns. Match the credit’s `credit_for` to the invoice’s Pantry ID.
-  For an unpaid duplicate, apply the available credit to that invoice with
-  `pantry.credit.apply` before using `pantry.credit.issue` for just the
-  remaining amount, if any. Check with the owner first if a credit was
-  used elsewhere, refunded or cannot be traced. Never send a refund just
-  to remove a duplicate.
-- **The wrong invoice has no payment or credit.** Call `pantry.invoice.void`,
+- **Nobody has paid and the invoice is wrong.** Call `pantry.invoice.void`,
   then issue the right one. Voiding reverses the sale on the date you give,
   ends the customer link and any open card page, and keeps the number. It is
   refused once money or a credit is applied, in a locked month, and while a
@@ -428,6 +426,10 @@ Read the invoice first. Its links show each payment and refund.
 - **A person already paid the customer back.** Record it with
   `pantry.refund.record`. That moves no money. Never use both for the same
   money.
+- **The customer will never pay.** A bad debt is a cost, not a returned
+  sale, so no tool here books it. Ask the owner to open the invoice under
+  Sales in Pantry, choose **Prepare a write-off** with the date and the
+  bad-debt account, then approve and issue the credit it makes.
 - **The customer wants no more reminders.** Call `pantry.reminders.stop` with
   the `invoiceId`, or with the `customerId` for every invoice they have now
   or later. For one invoice, `pantry.invoice.send` then refuses it too. For
@@ -439,7 +441,9 @@ Read `moneyMoved` in every refund answer. `on-the-way` and `unknown` are not
 failures: send nothing more and read `pantry://refund/ID`, which Pantry
 updates when Stripe answers. A lost reply is safe to repeat with the same
 `idempotency_key` and arguments, and only with those. None of these tools
-writes to the customer.
+writes to the customer, and Pantry emails no credits. When a customer needs the
+credit for their own books, ask the owner to open it under Sales, choose **Read
+it as issued (PDF)** and send that file.
 
 ## Get card sales into the books
 
@@ -513,7 +517,16 @@ balances. The agent does the rest. Pantry must hold no accounts or entries yet.
    money and cannot be taken back, so check the item and amount first. For a
    customer credit and invoice in the same other currency give `foreignAmount`.
 8. Set up each repeating invoice and bill from the list in step 1 with
-   `pantry.recurring.record`, from its first date after today.
+   `pantry.recurring.record`, from its first date after today. Ask the owner
+   for [what only they can set](/docs/move-in#what-only-the-owner-sets): the
+   next invoice number, the address and payment instructions on invoices, US
+   sales tax rates and the reminder days.
+
+   An open invoice that came in gets no reminder until you record with
+   `pantry.invoice.delivered` that its customer has it. Import the bank first.
+   Ask for one invoice before the rest: a yes to later ones too covers them
+   all. A payment link in an invoice from the old product keeps working there.
+   Record the full amount paid, and the fee when the bank line is matched.
 9. If `pantry.move_in.items` answers `taxMethod` `undeclared`, ask the owner or
    accountant which basis the tax is paid on. If it is `cash`, say what the open
    items are made of, best before sign-off or the first payment. Follow its
@@ -639,11 +652,17 @@ old records. Never add a row to make the totals meet.
    grant only `cash-projection:read` and call `pantry.cash_projection.inspect`
    with `asOf`. Check coverage and the first week closing below zero.
    Treat missing evidence as unknown. Payroll and scenarios stay with people.
+   Money the owner takes out, loans, card payments and taxes are not in it.
+   Ask the owner what is coming before you say what will be left.
 7. For [invoice aging](/docs/agent-work#age-open-invoices), grant only
    `receivables-aging:read` and call `pantry.receivables.aging` with
    `asOf`. Reconcile open invoices and unapplied amounts to the control.
    Check missing evidence separately. Verification by invoice ID needs
-   `invoices:read` and its own policy decision.
+   `invoices:read` and its own policy decision. When the owner asks what
+   came in since a day, give that day as `receivedFrom`. `moneyReceived`
+   then says what customers paid from that day through `asOf`, by the day it
+   arrived, with sales without an invoice, refunds and fees each apart. Load the
+   newest bank file first. Say what `next` names as missing beside the total.
 8. For [bill aging](/docs/agent-work#age-open-bills), use only
    `payables-aging:read` and call `pantry.payables.aging` with `asOf`.
    Separate overdue bills from unapplied amounts and valuation. Report

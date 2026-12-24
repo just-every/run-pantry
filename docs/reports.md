@@ -138,4 +138,4 @@ The owner or unrestricted accountant compares an entirely open original at anoth
 
 A bookkeeping agent can also [record bills and sales in another currency](/docs/agent-work#keep-bills-and-sales-in-another-currency), settle them in parts with their exchange gain or loss, and revalue what is open at month end. Those documents appear here with their rate and source. Receivables and payables aging show a month-end revaluation on its own row until it reverses.
 
-Foreign customer invoices as PDFs or email, foreign bank accounts, and settling a foreign amount from Pantry's own payment screen remain unimplemented under CURRENCY-001.
+A customer gets the invoice in the currency of the sale, by email, on its page and as a PDF. Foreign bank accounts, and settling a foreign amount from Pantry's own payment screen remain unimplemented under CURRENCY-001.

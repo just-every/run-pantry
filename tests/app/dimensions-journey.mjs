@@ -165,7 +165,7 @@ export async function dimensionsBrowser(t){
    await expect(page.locator('.figure-link').first()).toBeVisible()
    await shot(report+'-filtered')
    if(report==='receivables') {
-    for(const name of ['General ledger CSV · accrual','Accountant package · September 2026']) {
+    for(const name of ['General ledger CSV · September 2026 · accrual','Accountant package · September 2026']) {
      const href=await page.getByRole('link',{name,exact:true}).getAttribute('href')
      assert.equal(new URL(href,origin).searchParams.get('dimensionValue'),`value:Studio ${width}`)
      assert.equal((await owner.request.get(new URL(href,origin).href)).status(),200)

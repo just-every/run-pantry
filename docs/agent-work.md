@@ -83,6 +83,7 @@ The original authority must remain live. Changing a planned date inside a week c
 - Amounts are integer hundredths of `currency`. The 13 seven-day weeks run from `asOf` through day 90 inclusive. Each `closing` equals `opening` plus `change`. For `status` of `shortfall`, report `firstShortfallWeek` as the **start of the first week closing below zero** and `firstShortfallClosing` as its estimated balance. A later week can close lower. A `no-negative-close` result can still hide a cash shortage during a week.
 - Check `coverage` first. A date before `booksStart`, a missing opening, missing posting evidence, unaged open items, unsafe amounts, missing or differing open-item controls, allocation exceptions, or a schedule exceeding the 110-occurrence limit gives `unknown`, null figures and no weeks. An entered zero is valid evidence. `oldestBalanceDate` is the earliest starting balance date across eligible active asset bank accounts. The planner advances each last statement or entered opening by recorded movements. Missing movements, incomplete history and unverified settlement can affect the estimate.
 - An advance stays unapplied until the source, instruction and target are effective. An opening item also needs its accepted cutover. A reversal reopens the item on its posting date. Past expectations count in week one. For each customer, the planner rounds the median days to payment up, using the latest 12 fully paid invoices in the prior year. Reversed receipts leave that history. With fewer than three paid invoices, or when autopay charges the invoice, the due date applies. Bills use a planned payment date when present, then the due date. Current recurring schedules include forecast drafts. A past start date does not reconstruct past scheduling decisions.
+- The forecast holds only open invoices and bills and active repeating ones. Money the owner takes out, loan and card payments, taxes, transfers, repeating entries and bank fees are not in it unless a bill holds them, and `coverage.ownerDraws` is always `excluded`. Before you tell the owner what will be left, look up what of this left the bank in the last months, ask which of it is coming and on what day, and name what you do not know. A draw nobody has mentioned is an open question, not a zero.
 - The summary always excludes payroll forecasts and what-if items. An authorized person can compare `GET /api/pantry/cash-planner?asOf=2027-03-01` in their own session. Use the default zero threshold and compare local inputs only. Live payroll can change the native outcome. Leave source checks and decisions to people.
 
 Standard policy measures one report, each eligible starting balance, each open document and ungenerated recurring occurrence assessed, and each distinct paid invoice used for timing. This includes expected dates falling after the horizon. Extra arguments cannot change the estimate or the measure.
@@ -179,6 +180,29 @@ A native reviewer can compare **Reports → Receivables** with the receivables l
 {"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"pantry://invoice/INVOICE_ID"}}
 ```
 
+### Say what came in between two days
+
+Add `receivedFrom` to the call, such as `{"asOf":"2026-10-30","receivedFrom":"2026-10-23"}`. `moneyReceived` then holds the money customers paid on those days, both included, by the day it arrived.
+
+- `receivedTotal` is in book currency, before any fee. It is the sum of `payments` on invoices, `deposits` customers paid ahead, and `salesWithoutInvoice` from sales receipts. A deposit counts once, on the day it came. Setting it against an invoice later brings in nothing.
+- `currencies` gives, for each currency, what customers paid in it (`received`) and what the books made of it (`receivedInBook`). Never add amounts of two currencies.
+- `givenBackTotal` holds refunds and receipts of earlier days taken back on these days. `feesKept` holds the fees the books show on this money. Both stand beside the money received and are never taken off it. A fee nobody has booked yet is not there.
+- `reversedSameDays` was recorded and taken back within these days. It is in no total.
+- `straightToIncome` went from a bank account to income with no invoice or sales receipt. It can be a cash sale typed as an entry, a card sale or interest, and the books do not say which. It is in no total, so name it beside them.
+- `notInBooks` is money the bank shows and the books do not hold. It can be a customer's payment, or a transfer or a supplier's refund. `noStatement` lists the days up to today that some bank account has no statement for. While either is there, do not call the figure complete.
+- With `payments:read`, `received` lists each payment, deposit and sale with its day, customer and invoices. With `refunds:read` too, `givenBack` lists what went back. Without them `missingGrants` names the grant, and the totals stay. A list ends after 200 rows, and `more` counts the rest.
+- Transfers, loans and money the owner put in are not here once they are booked as such.
+
+### Before a reminder goes out
+
+`reminders.soon` names each open invoice whose reminder goes within seven days, with the day the customer last got one. `next` says how far the bank's statements reach, account by account, and how many payments the bank shows that the books do not hold.
+
+1. Load the newest file of each bank account and match it. Reminders go just after midnight, so do this the day before.
+2. Record what the owner or a customer can show was paid. A customer's word that they paid stops nothing. If the owner wants an invoice left alone meanwhile, `pantry.reminders.stop` holds it, and only a person can start its reminders again.
+3. Read the aging again. A part payment that is in the books lowers `open`, and the reminder asks for that. One that is not is asked for again in full.
+
+An invoice in `noDays`, `noContact` or `held` gets no reminder. `ended` means that none is left. Neither says that the customer was reached: `pantry.deliveries.inspect` shows what was sent.
+
 ### Reproduce the local review
 
 After the frozen install, run the built Worker journey with the pinned toolchain. It uses disposable CAD books. September includes a partially paid invoice and one due on the 30th. October includes a later receipt, its reversal, an applied credit, a separate unapplied credit and a new invoice.
@@ -252,7 +276,7 @@ The separate rollback across the paired authority upgrade has additional limits.
 
 A signed bookkeeper can take a month from its supplier bills to the lock. Grant `bills:record` and `bill-payments:record` for the bills. Steps 4 to 6 use `journals:post`, `close:read` and `periods:lock`. Statements, matching, reconciliation and review tasks use their own grants in the [tool list](/docs/agents). Grant `statements:read`, `bank-lines:read` and `journals:read` too: without them the agent can import a statement but cannot see the lines and postings to match. An answer that leaves records out names the grant under `missingGrants`. Existing agents keep their current access until you add them.
 
-1. Call `pantry.bill.record` with the supplier's name as it appears in Pantry or the ID from `pantry.contact.record`, the reference, dates, the lines and the document as `source`. A cost that belongs to a later month goes to an asset account such as prepaid expenses. Supplier terms set the due date when you leave it out.
+1. Call `pantry.bill.record` with the supplier's name as it appears in Pantry or the ID from `pantry.contact.record`, the reference, dates, the lines and the document as `source`. A cost that belongs to a later month goes to an asset account such as prepaid expenses. Supplier terms set the due date when you leave it out. If a bill comes after its month was locked, ask the owner or the accountant whether it may carry the day it arrived, and put the supplier's own date in `memo`.
 2. If the answer is `awaiting-owner`, one of your approval rules covers the bill. Approve and post it in **Sales & bills**. Pantry sends no alert for it, so the agent should tell you.
 3. After a bill has been paid outside Pantry, call `pantry.bill.payment.record` with the `billId`, the ID of the account it was paid from, from `banks` in `pantry.books.inspect`, the date, amount and reference. This moves no money.
 4. For a card or bank cost without a bill, include the receipt as `source` in `pantry.journal.record`. When the company reclaims VAT or GST on it, enter the receipt with `pantry.bill.record` and its `taxCode` instead, then its payment. An employee's expenses claim can go in the same way, with the employee as supplier and the claim open until it is paid back. A cash tin that is not under `banks` can neither pay a bill nor take a receipt, so record its sales and purchases with `pantry.journal.record`. When that journal holds VAT or GST, its tax line takes `taxCode`, `taxSide` and `taxNet`, and `pantry.tax.inspect` then counts it. A tax line without them is left out of `owed` and listed under `ledger`. An `evidence` answer of `duplicate` means Pantry already holds the same document elsewhere, so a person should review it in **Documents**.
@@ -424,7 +448,7 @@ A supplier may bill you in US dollars while your books are in pounds. Your agent
 - **Rates.** Every rate names its source. The agent gives it with the record, reads it from your own list, or lets Pantry work it out from what the bank really took. Without one, Pantry refuses and says what it needs.
 - **Your limits.** A limit in your policy trusts a rate only once you stand behind one near it: you entered it in your list, or said yes to a bill, a sale or a deposit in that currency. Until then the limit counts the sum in the other currency, so under a limit the first one waits for you. A rate the agent adds to the list alone does not count.
 - **Payments.** The bank's own amount goes into the books. The difference from the recorded amount is an exchange gain or loss, and a bank fee stays apart. Part payments settle their share.
-- **Month end.** Grant `currency:revalue` so the agent can bring open amounts to the closing rate. Each entry reverses on the first day of the next month. The company's policy decides whether you approve it first.
+- **Month end.** Grant `currency:revalue` so the agent can bring open amounts to the closing rate. Each entry reverses on the first day of the next month. The company's policy decides whether you approve it first. Money that lies in a dollar or pound account is not part of it, because Pantry keeps bank accounts in the book currency: multiply the bank's balance by the closing rate, and ask your accountant whether to book the difference by a journal.
 - **Your list of rates.** Grant `currency-rates:record` only if the agent may add rates to the list you attest. Leave it out to keep that list yourself under **Foreign amount worksheets**.
 - **Reading.** `currency:read` shows what is open in both currencies, with every rate, source, gain and loss.
 

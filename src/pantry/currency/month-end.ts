@@ -79,6 +79,9 @@ export const revalue: Command = { need: 'post', async run(c: Context, plan: Data
 /** What the close shows when open foreign amounts were left at their old rates. */
 export async function notRevalued(db: D1Database, month: string) {
   requireThat(/^\d{4}-\d{2}$/.test(month), 'Month is YYYY-MM')
-  const open = await openForeign(db, lastDay(month))
-  return { open: open.length, notRevalued: open.filter(o => !o.revalued).length }
+  const day = lastDay(month), open = await openForeign(db, day)
+  // An item already at the closing rate moves by nothing and gets no entry, so the others tell that rate.
+  const closing = await all(db, 'SELECT DISTINCT r.currency, r.usd_per_unit AS value FROM pt_currency_bill_revaluations x JOIN pt_currency_rates r ON r.id=x.rate_id WHERE x.as_of=?', day)
+  const atClosing = (o: Data) => o.open.foreign !== null && closing.some(r => r.currency === o.currency && homeAmount(o.open.foreign, r.value) === o.open.home)
+  return { open: open.length, notRevalued: open.filter(o => !o.revalued && !atClosing(o)).length }
 }

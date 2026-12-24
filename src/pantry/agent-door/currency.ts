@@ -20,7 +20,7 @@ const exchangeAccountId = { ...id, description: 'Income or expense account for e
 export const foreignMoney = (moves: string, fee: string) => ({
   amount: { ...amount, description: `${moves}, in the book currency exactly as the bank shows it. Leave it out only for an item in another currency when you have the rate instead` },
   foreignAmount: { ...amount, description: 'For an item in another currency: how much of that currency this settles' },
-  rate: rateInput, fee: { ...schema({ amount, accountId: id }), description: fee }, exchangeAccountId })
+  rate: rateInput, fee: { ...schema({ amount, accountId: id }), description: 'Only for an item in another currency. ' + fee }, exchangeAccountId })
 export const foreignWords = ' For an item in another currency give two of amount, foreignAmount and rate: amount with foreignAmount is best, because the bank’s own figures then give the rate. Pantry settles that share, keeps the fee apart and books the difference as an exchange gain or loss.'
 
 /** What a company limit counts for a document or deposit in another currency. Until a person has confirmed a rate near this one it is the sum
@@ -76,7 +76,7 @@ export function currencyTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'currency.revalue', scope: 'currency:revalue', clause: 'CURRENCY-001', title: 'Revalue open foreign amounts at month end',
-      description: 'Post the exchange difference on every bill, invoice and credit still open in one currency at the end of a month, one entry each, and reverse them on the first day of the next month. Run it once per currency after the month’s statements are loaded and its payments are recorded, and before the lock. It cannot be taken back, and afterwards no payment dated in that month or earlier can be recorded for a revalued item. Both months must be open. rate is the closing rate on the last day of the month. Each item is revalued once for a month, so check the rate first. remaining above zero: call again with a new idempotency_key. unknown lists items whose foreign balance is not known. Open balances for payment do not change.',
+      description: 'Post the exchange difference on every bill, invoice and credit still open in one currency at the end of a month, one entry each, and reverse them on the first day of the next month. Run it once per currency after the month’s statements are loaded and its payments are recorded, and before the lock. It cannot be taken back, and afterwards no payment dated in that month or earlier can be recorded for a revalued item. Both months must be open. rate is the closing rate on the last day of the month, or the last one published before it when that day has none, such as a Sunday: name its own day in source. Each item is revalued once for a month, so check the rate first. remaining above zero: call again with a new idempotency_key. unknown lists items whose foreign balance is not known. Open balances for payment do not change.',
       input: schema({ month, currency: currencyCode, rate: rateInput, exchangeAccountId }, ['month', 'currency']),
       financial: true, command: revalue, receipt: row => row,
       async inspect(db, b) {

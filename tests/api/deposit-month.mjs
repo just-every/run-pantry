@@ -55,6 +55,14 @@ export async function depositMonth(t) {
 
   // Bank 424.00 + 200.00. Held 50.00. Owed EUR 300.00 at 0.87. Sales 696.00 + 150.00.
   assert.deepEqual(await Promise.all(['1000', '1200', '2300', '4000', '4950', '6400'].map(code => balance(code, '2026-11-30'))), [62400, 26100, -5000, -84600, 500, 600])
+  // What came in is what customers paid, once each, before the 6.00 fee: setting a deposit against an invoice is no new money.
+  const came = (await read('receivables.aging', { asOf: '2026-11-30', receivedFrom: '2026-11-17' })).moneyReceived
+  assert.deepEqual(came.currencies, [{ currency: 'EUR', received: 50000, receivedInBook: 43000, givenBack: 0, givenBackInBook: 0 },
+    { currency: 'GBP', received: 20000, receivedInBook: 20000, givenBack: 0, givenBackInBook: 0 }])
+  assert.deepEqual([came.receivedTotal, came.deposits, came.payments, came.feesKept], [63000, 63000, 0, 600])
+  assert.deepEqual(came.received.map(r => [r.customer, r.kind, r.date, r.amount, r.inBook]).sort(),
+    [['Local Books Ltd', 'deposit', '2026-11-17', 20000, 20000], ['Norrland Forlag AB', 'deposit', '2026-11-17', 50000, 43000]])
+  assert.equal((await read('receivables.aging', { asOf: '2026-11-30' })).moneyReceived, undefined)
   // The owner's own page shows the deposit and leaves the euro one to its bookkeeper.
   const page = await h.view('customer-deposits')
   assert.deepEqual(page.deposits.map(d => d.remaining_cents).sort(), [0, 5000])

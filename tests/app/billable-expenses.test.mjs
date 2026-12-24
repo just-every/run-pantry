@@ -29,6 +29,12 @@ test('INVOICE-007 mark both expenses in the books and invoice them with recorded
   const vendor = state.contacts.find(c => c.name === 'Acme Contractors')
   const expenseAccount = state.accounts.find(a => a.code === '6000').id
   const incomeAccount = state.accounts.find(a => a.code === '4000').id
+  // The Time page says what is missing before the first hour can be typed, and where to add it.
+  const page = await context.newPage()
+  await page.goto(origin + '/app/time')
+  await page.getByLabel('Customer', { exact: true }).first().selectOption(customer.id)
+  for (const words of ['To type a colleague’s hours, add them under People and permissions first.', 'This customer has no project yet. Add one below.', 'There is no service yet. Add one with its rate under Products & services.']) await page.getByText(words).waitFor()
+
   const project = await command('time-project.save', { customerId: customer.id, name: 'Brand refresh' })
   const service = await command('item.save', { name: 'Brand design', kind: 'service', rate: '100',
     accountId: incomeAccount, taxCategory: 'non-taxable' })
@@ -37,7 +43,6 @@ test('INVOICE-007 mark both expenses in the books and invoice them with recorded
   const bankLine = (await read('bank/lines')).lines.find(l => l.description.includes('ADOBE'))
   await command('match.approve', { bankLineIds: [bankLine.id], create: [{ type: 'fee', amount: '59.99', accountId: expenseAccount }] })
 
-  const page = await context.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(String(error)))
   const click = (name, root = page) => root.getByRole('button', { name, exact: true }).click()

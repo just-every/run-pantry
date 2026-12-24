@@ -56,6 +56,7 @@ export function billTools(dispatch: Dispatch) {
         currency: { ...currencyCode, description: 'The currency the bill is written in, when it is not the book currency. Line amounts and tax are then in it' + firstOfCurrency },
         rate: rateInput, bankAmount: { ...amount, description: 'Instead of rate, for a bill paid at once: the book currency the bank or card took for the whole bill, without its own fee' } },
       ['supplier', 'reference', 'billDate', 'lines']),
+      steps: [[/^(?!.*before the books start).*is locked/, 'That day is in a closed month, and nothing was recorded. Ask the owner or the accountant whether the bill may carry the day it arrived, in an open month. Keep the supplier’s reference and due date, and put the supplier’s own date in the memo.']],
       financial: true, command: recordBill, receipt: row => row,
       async inspect(db, { supplier, ...sent }, ctx) {
         const { id: vendorId } = await activeSupplier(db, supplier), held = await heldBill(db, vendorId, String(sent.reference).trim())

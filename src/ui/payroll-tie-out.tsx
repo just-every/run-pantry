@@ -35,7 +35,7 @@ export function PayrollComparisons({ value }: { value: D }) {
 
 export function PayrollTieOut({ value, locked, onChange }: { value: D; locked: boolean; onChange: () => Promise<void> }) {
   const canUpload = ['owner', 'accountant'].includes(useShared().state.actor.role) && !locked
-  const status = value.active ? value.check.ok ? 'Tied' : 'Review needed' : 'No payroll identified'
+  const status = value.active ? value.check.ok ? 'Tied' : 'Review needed' : 'Nothing to compare'
   return <div id="payroll-tie-out"><Card title="Quarterly payroll tie-out" actions={<Chip tone={value.check.ok ? 'good' : 'warn'}>{status}</Chip>}>
     <PayrollComparisons value={value} />
     {canUpload && <>

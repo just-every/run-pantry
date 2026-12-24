@@ -115,6 +115,10 @@ test('CLOSE-004 each check flags its seeded case the next day, citing its lines,
   // At the default $100 floor neither of the pennies vendor's odd bills (a $50 and a $2 against a $12 median) was flagged; at $30 the $50 one is and the $2 one, only $10 away, still is not.
   const labels = (await open(h, 'unusual-amount')).map(f => f.lines[0].label)
   assert.ok(labels.includes('Pennies Co bill P-50')); assert.ok(!labels.includes('Pennies Co bill P-tiny'))
+  // A line a person left out waits for nobody.
+  await h.command('bank-line.exclude', { id: stale[0].lines[0].id, kind: 'personal', reason: 'Paid by the owner' })
+  await h.command('continuous-check.run', {}, bea)
+  assert.deepEqual((await open(h, 'stale-queue')).map(f => f.lines.map(l => l.id)), [[stale[0].lines[1].id]])
 })
 
 test('CLOSE-004 twelve months of routine activity for 30 vendors raises no unusual-amount or duplicate flag, and a real outlier among them is still caught', async t => {

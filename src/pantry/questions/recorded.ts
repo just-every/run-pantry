@@ -1,10 +1,10 @@
 // What the books already hold for a bank line nothing is matched to: an entry on
 // the same account for the same amount within ten days, or the numbered check
-// the line names. One entry accounts for one line, so two equal charges with one
-// recorded payment leave one of them missing.
+// the line names, however late it clears. One entry accounts for one line, so two
+// equal charges with one recorded payment leave one of them missing.
 import { addDays, type Data } from '../core'
 import { all, one } from '../db'
-import { bankDay } from '../cutover/opening-bank'
+import { bankDay, namesWaiting, waitsSql } from '../cutover/opening-bank'
 import { checkPaymentCandidates } from '../checks/matching'
 import { carriedByPayout } from '../processor-payouts/carried'
 
@@ -32,6 +32,12 @@ async function candidates(db: D1Database, lines: Data[], except: string[]): Prom
       WHERE l.id IN (SELECT value FROM json_each(?))`, JSON.stringify(named.map(c => c.journalLineId)))).map(r => [r.id, r]))
     for (const c of named) add(c.lineId, { id: c.journalLineId, date: entries.get(c.journalLineId)!.date, memo: entries.get(c.journalLineId)!.memo, distance: -1, reversal: false })
   }
+  // So does a check the old books had still on its way when the books moved here.
+  for (const r of await all(db, `SELECT x.id AS line_id, x.description, x.reference, l.id, ${bankDay} AS date, l.memo FROM pt_bank_lines x JOIN pt_bank_accounts b ON b.id = x.bank_account_id
+    JOIN pt_journal_lines l ON l.account_id = b.account_id AND l.debit_cents - l.credit_cents = x.amount_cents JOIN pt_journal_entries e ON e.id = l.entry_id
+    WHERE x.id IN (SELECT value FROM json_each(?)) AND e.status = 'posted' AND e.reversed_by_id IS NULL AND ${waitsSql} AND x.posted_date >= ${bankDay}
+      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) ORDER BY l.id`, JSON.stringify(lines.map(l => l.id))))
+    if (namesWaiting(r.memo, `${r.description} ${r.reference ?? ''}`)) add(r.line_id, { id: r.id, date: r.date, memo: r.memo, distance: -1, reversal: false })
   // A reversal corrects the books and no bank line shows it, unless its payment cleared and the bank took that back.
   const correction = `(e.reverses_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pt_journal_lines ol JOIN pt_match_postings om ON om.journal_line_id = ol.id AND om.active = 1 WHERE ol.entry_id = e.reverses_id))`
   for (const r of await all(db, `SELECT x.id AS line_id, l.id, ${bankDay} AS date, ${memo} AS memo, ${correction} AS reversal, abs(julianday(${bankDay}) - julianday(x.posted_date)) AS distance

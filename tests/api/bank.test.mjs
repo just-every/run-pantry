@@ -170,10 +170,22 @@ test('BANK-005 / PAN-07 CSV and OFX statements import against the right bank acc
   await h.command('statement.import', { ...cardUpload, content: content.replace('</CCACCTFROM>', '</CCACCTFROM><CCACCTFROM><ACCTID>77778888</CCACCTFROM>') }, h.owner, 400)
   const cardStatement = await h.command('statement.import', cardUpload)
   assert.deepEqual([cardStatement.added, cardStatement.statement.opening_cents, cardStatement.statement.closing_cents], [1, -50000, -51750])
+  // A card file that writes a purchase without a minus would count every line backwards.
+  const plus = await h.command('statement.import', { bankAccountId: card.id, fileName: 'card-november.csv', content: 'Date,Description,Amount\n2026-11-03,Paper,12.50\n2026-11-20,Payment,-10.00\n', opening: '-507.50', closing: '-510.00', start: '2026-11-01', end: '2026-11-30', confirmLast4: '4821' }, h.owner, 409)
+  assert.match(plus.error, /add up to \$2\.50, but the balances move by -\$2\.50\. Either it writes money out without a minus/)
   const later = content.replace('</BANKTRANLIST>', '<STMTTRN><DTPOSTED>20261008<TRNAMT>10.00<FITID>card-2<NAME>Credit</STMTTRN></BANKTRANLIST>').replace('-517.50','-507.50')
   const cardUpdate = await h.command('statement.import', { ...cardUpload, fileName: 'card.qbo', content: later })
   assert.deepEqual([cardUpdate.added, cardUpdate.duplicates], [1, 1])
   assert.deepEqual((await h.view('bank/lines')).lines.filter(l => l.bank_account_id === card.id).map(l => l.amount_cents).sort((a,b) => a-b), [-1750, 1000])
+  // A line a person leaves out as a duplicate no longer stands in the statement's way; leaving out a real one still shows.
+  const november = (name, row, closing) => h.command('statement.import', { bankAccountId: card.id, fileName: `${name}.csv`, content: `Date,Description,Debit,Credit\n2026-11-03,${name},${row}\n`, opening: '-507.50', closing, start: '2026-11-01', end: '2026-11-30', confirmLast4: '4821' })
+  const paper = await november('Paper', '12.50,', '-520.00'); await november('Paper wrong way round', ',12.50', '-495.00')
+  const leaveOut = async name => h.command('bank-line.exclude', { id: at((await h.view('bank/lines')).lines, l => l.description === name).id, kind: 'duplicate', reason: 'In the file twice' })
+  const gap = async () => (await h.view(`reconciliation/${paper.statement.id}`)).blockers.find(b => b.kind === 'statement')?.amount
+  assert.equal(await gap(), -1250)
+  const counted = async () => (await h.view('home')).unmatchedLines, waiting = await counted()
+  await leaveOut('Paper wrong way round'); assert.equal(await gap(), undefined); assert.equal(await counted(), waiting - 1)
+  await leaveOut('Paper'); assert.equal(await gap(), -1250)
   await h.command('statement.import', { ...base, fileName: 'bad.csv', content: 'When,What\n09/01/2026,x\n', confirmLast4: '4821' }, h.owner, 400)
   // The same line in other words in a later file waits for a person, not for a rule. Equal lines within one file never ask.
   await h.command('bank-rule.save', { name: 'Bank fees', payee: 'MONTHLY', direction: 'out', accountId: s.acct['6400'], mode: 'automatic' })

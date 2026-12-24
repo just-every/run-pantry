@@ -17,8 +17,9 @@ export { ensureLink } from './invoice-links'
 import { buildInvoiceDocument, currentCopy, issuedDocument, pdfName } from './invoice-documents'
 import { invoicePdf } from './invoice-pdf'
 import { customerReminderDays, reminderDays, reminderWording, renderReminder } from './reminder-content'
-import { claimReminderBatch, reminderBatchClaim, reminderEligible, stillOwed, type ReminderBatch } from './reminder-claims'
+import { claimReminderBatch, PAID_AHEAD, reminderBatchClaim, reminderEligible, stillToSend, type ReminderBatch } from './reminder-claims'
 import { customerMoney, showsWrongCurrency } from './currency/own-invoice'
+import { statementAccounts } from './missing-costs'
 import { invoiceLead, invoiceSubject, mailBody, mailRelayed } from './invoice-mail'
 import type { Command } from './context'
 import { companyTimeZone } from './first-run'
@@ -64,20 +65,22 @@ async function stoppedBy(db: D1Database, recipient: string): Promise<string> {
   return (await one(db, 'SELECT detail FROM pt_deliveries WHERE lower(recipient) = ? AND detail IN (SELECT value FROM json_each(?)) LIMIT 1', recipient, JSON.stringify(NEVER_AGAIN)))?.detail ?? ''
 }
 
-function sendable(inv: Data) {
+async function sendable(db: D1Database, inv: Data) {
   requireThat(inv.status !== 'void', 'This invoice is void; there is nothing to send', 409)
   requireThat(inv.kind === 'invoice' && inv.status === 'issued', 'Issue the invoice before sending it', 409)
-  requireThat(inv.open_cents > 0, 'This invoice is paid; there is nothing to send', 409)
+  // A customer who paid ahead still needs the invoice, so it goes out once, saying that it is paid.
+  // One that a credit settled does not: the customer paid less than it asks.
+  requireThat(inv.open_cents > 0 || !inv.sent_at && await one(db, `SELECT 1 FROM pt_invoices i WHERE i.id = ? AND ${PAID_AHEAD}`, inv.id), 'This invoice is paid; there is nothing to send', 409)
 }
 
-const STILL_OWED = `${stillOwed} AND EXISTS (SELECT 1 FROM pt_invoices WHERE id = ? AND reminders_paused = 0)`
+const STILL_TO_SEND = `${stillToSend} AND EXISTS (SELECT 1 FROM pt_invoices WHERE id = ? AND reminders_paused = 0)`
 
-/** What an agent may email: an invoice still owed that nobody is paying, disputing or has asked to leave alone. */
+/** What an agent may email: an invoice still owed, or paid before it was sent, that nobody is paying, disputing or has asked to leave alone. */
 export async function agentSendable(db: D1Database, inv: Data) {
-  sendable(inv)
+  await sendable(db, inv)
   requireThat(!inv.reminders_paused, 'Reminders for this invoice are stopped; a person decides whether to send it', 409)
   requireThat(!inv.sent_at || await one(db, "SELECT 1 FROM pt_deliveries WHERE invoice_id = ? AND kind = 'invoice' AND status = 'accepted' LIMIT 1", inv.id), 'The customer already has this invoice another way', 409)
-  requireThat(await one(db, `SELECT 1 WHERE ${STILL_OWED}`, inv.id, inv.id), 'This invoice is being paid, is disputed or is no longer pursued', 409)
+  requireThat(await one(db, `SELECT 1 WHERE ${STILL_TO_SEND}`, inv.id, inv.id), 'This invoice is being paid, is disputed or is no longer pursued', 409)
 }
 
 function sendingMail(env: Bindings) {
@@ -95,7 +98,7 @@ function sendingMail(env: Bindings) {
 export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, invoiceId: string, recipient: string, kind: 'invoice' | 'reminder', step: number | null = null, approved?:{subject:string;body:string;claim:Sql[];onClaim:(id:string)=>Sql[]}, batch?: ReminderBatch, claimed?: string): Promise<Data | null> {
   recipient = recipient.trim().toLowerCase()
   const mailer = sendingMail(env)
-  if (claimed && !await one(db, `SELECT 1 WHERE ${STILL_OWED}`, invoiceId, invoiceId)) {
+  if (claimed && !await one(db, `SELECT 1 WHERE ${STILL_TO_SEND}`, invoiceId, invoiceId)) {
     // Voided, paid or stopped since the claim. Nothing was asked of the provider, so the delivery ends here.
     await run(db, [q("UPDATE pt_deliveries SET status='failed',detail=?,finished_at=? WHERE id=? AND status='sending'", 'The invoice changed before it was sent', now(), claimed),
       audit(actor, 'invoice.send', 'invoice', invoiceId, { recipient, status: 'failed', step })])
@@ -125,7 +128,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor, 
     await run(db, [q("UPDATE pt_deliveries SET status='suppressed',detail=?,finished_at=? WHERE id=?", mailControl.detail, now(), id), audit(actor, 'invoice.remind', 'invoice', inv.id, { recipient, status:'suppressed', step })])
     return one(db, 'SELECT * FROM pt_deliveries WHERE id=?', id)
   }
-  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? invoiceLead(inv, doc.business, money) : `This is a reminder that invoice ${inv.number} from ${doc.business} ${late < 0 ? `is due on ${longDay(inv.due_date)}` : late === 0 ?'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
+  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? invoiceLead(inv, doc.business, money) : `This is a reminder that invoice ${inv.number} from ${doc.business} ${late < 0 ? `is due on ${longDay(inv.due_date)}` : late === 0 ?'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open. If you have already paid it, you can ignore this reminder.`)
   const relayed = mailRelayed(env), { text: textBody, closing, replyTo } = await mailBody(env, db, inv, retained, money, { lead, link, replyAddress: settings.reply_to, copy: !!copy })
   const html = `<p>${escapeHtml(lead)}</p><p><a href="${escapeHtml(link)}">View invoice ${escapeHtml(inv.number)}</a></p><p>${escapeHtml(closing)}</p>`
   const fromName = doc.business.replace(/[<>"\\,;:@()[\]]/g, '').trim()
@@ -173,7 +176,7 @@ function recipients(raw: unknown, defaults: string[]) {
 
 const sendInvoice: Command = { need: 'record', async run(c, b) {
   const inv = await invoice(c.db, text(b.id, 'Invoice'))
-  sendable(inv)
+  await sendable(c.db, inv)
   requireThat(!await showsWrongCurrency(c.db, inv.id), 'Pantry’s copy of this invoice shows the book currency only, and the sale was made in another one. Send the customer your own document', 409)
   const customer = (await one(c.db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
   const to = recipients(b.to, customerRecipients(customer))
@@ -236,7 +239,7 @@ export const sendInvoiceOnce: Command = { need: 'record', async run(c, b) {
   const issued = await issuedDocument(c.db, inv.id), at = now()
   const subject = invoiceSubject(inv, issued.document.business, await customerMoney(c.db, inv, issued.document))
   const claims = ready.map(s => ({ id: uid(), recipient: s.recipient }))
-  await run(c.db, [authority(c.actor, 'record'), guard(STILL_OWED, inv.id, inv.id), ...claims.flatMap(d => [
+  await run(c.db, [authority(c.actor, 'record'), guard(STILL_TO_SEND, inv.id, inv.id), ...claims.flatMap(d => [
     guard(`NOT EXISTS (SELECT 1 FROM pt_deliveries WHERE invoice_id = ? AND kind = 'invoice' AND lower(recipient) = ? AND ${ANSWERED_OR_OPEN})`, inv.id, d.recipient),
     q(`INSERT INTO pt_deliveries (id, invoice_id, kind, recipient, subject, status, attachment_sha256, sent_by, at, reminder_cycle)
       VALUES (?, ?, 'invoice', ?, ?, 'sending', ?, ?, ?, (SELECT reminder_cycle FROM pt_invoices WHERE id = ?))`,
@@ -302,45 +305,63 @@ export function dueStep(dueDate: string, today: string, steps: number[], sent: n
   return sent.some(s => s >= latest) ? null : latest
 }
 
+/** The latest day of a schedule one sent reminder stands for: its own step, or the day it really went if that was later.
+ * So a schedule changed afterwards never repeats what the customer has already read. */
+export const coveredStep = (dueDate: string, sent: { step: number; day: string | null }) =>
+  sent.day ? Math.max(sent.step, daysBetween(dueDate, sent.day)) : sent.step
+
 /** A customer who got the invoice on its due date has just read that it is due today. Where a later reminder follows, the due-day one would only say it twice. */
 const reminderSteps = (inv: { due_date: string; sent_at: string }, schedule: number[], timeZone: string) => {
   const later = schedule.filter(s => s > 0)
   return later.length && businessDay(timeZone, new Date(inv.sent_at)) === inv.due_date ? later : schedule
 }
 
-/** When each sent, open invoice's next reminder goes (today if one is due now). `ended` has those with no step left to send.
+/** Why no reminder can come for an invoice whose reminders are on: money is being taken or disputed, nobody to write to, or an empty schedule. */
+export type NoReminder = 'held' | 'no_contact' | 'no_days'
+
+/** When each sent, open invoice's next reminder goes (today if one is due now). `ended` has those with no step left to send, and `none` those that never had one.
  * Given one invoice, only that one, as if the customer had it on its `sent_at`. */
 export async function reminderPlans(db: D1Database, only?: { id: string; sent_at: string }) {
-  const settings = await sendingSettings(db), today = businessDay(settings.time_zone), plans: Record<string, string | null> = {}, ended: string[] = []
-  if (!settings.reminders_on) return { today, on: false, days: settings.reminder_days, plans, ended }
-  const sent = await all<{ invoice_id: string; step: number; recipient: string }>(db, "SELECT d.invoice_id, d.step, d.recipient FROM pt_deliveries d JOIN pt_invoices i ON i.id=d.invoice_id WHERE d.kind = 'reminder' AND d.step IS NOT NULL AND d.reminder_cycle=i.reminder_cycle")
+  const settings = await sendingSettings(db), today = businessDay(settings.time_zone), plans: Record<string, string | null> = {}, ended: string[] = [], none: Record<string, NoReminder> = {}
+  if (!settings.reminders_on) return { today, on: false, days: settings.reminder_days, plans, ended, none }
+  const sent = await all<{ invoice_id: string; step: number; day: string | null; recipient: string }>(db, "SELECT d.invoice_id, d.step, d.reminder_day AS day, d.recipient FROM pt_deliveries d JOIN pt_invoices i ON i.id=d.invoice_id WHERE d.kind = 'reminder' AND d.step IS NOT NULL AND d.reminder_cycle=i.reminder_cycle")
   const invoices = await all<{ id: string; customer_id: string; due_date: string; sent_at: string }>(db, `SELECT id, customer_id, due_date, coalesce(?, sent_at) AS sent_at FROM pt_invoices
     WHERE kind = 'invoice' AND status = 'issued' AND void_date IS NULL AND coalesce(?, sent_at) IS NOT NULL AND reminders_paused = 0 AND id = coalesce(?, id)`, only?.sent_at ?? null, only?.sent_at ?? null, only?.id ?? null)
   for (const inv of invoices) {
     const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
-    if (!await one(db, `SELECT 1 WHERE ${reminderEligible}`, inv.id)) { plans[inv.id] = null; continue }
+    if (!await one(db, `SELECT 1 WHERE ${reminderEligible}`, inv.id)) {
+      plans[inv.id] = null
+      // Paid in full is no hold.
+      if (await one(db, `SELECT 1 WHERE EXISTS (SELECT 1 FROM pt_stripe_payments WHERE invoice_id = ?1 AND (status = 'processing' OR disputed_cents > 0)) OR EXISTS (SELECT 1 FROM pt_collection_cases WHERE invoice_id = ?1 AND status IN ('disputed', 'stopped'))`, inv.id)) none[inv.id] = 'held'
+      continue
+    }
     const batch = await one(db, 'SELECT 1 FROM pt_reminder_batches WHERE invoice_id=? AND day=?', inv.id, today)
     const schedule = reminderSteps(inv, customerReminderDays(customer, settings.reminder_days), settings.time_zone)
     const recipients = customerRecipients(customer)
     const dates = recipients.flatMap(recipient => {
-      const steps = sent.filter(r => r.invoice_id === inv.id && r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => r.step)
+      const steps = sent.filter(r => r.invoice_id === inv.id && r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => coveredStep(inv.due_date, r))
       const step = dueStep(inv.due_date, today, schedule, steps)
       // As in sendDueReminders, a step more than 30 days old no longer goes out.
       if (step !== null && daysBetween(inv.due_date, today) - step <= 30) return [batch ? addDays(today, 1) : today]
       return schedule.filter(d => !steps.some(x => x >= d)).map(d => addDays(inv.due_date, d)).filter(d => d > today)
     })
     plans[inv.id] = dates.sort()[0] ?? null
-    if (recipients.length && !dates.length) ended.push(inv.id)
+    if (!recipients.length) none[inv.id] = 'no_contact'
+    else if (!schedule.length) none[inv.id] = 'no_days'
+    else if (!dates.length) ended.push(inv.id)
   }
-  return { today, on: true, days: settings.reminder_days, plans, ended, bank: await bankSeen(db) }
+  return { today, on: true, days: settings.reminder_days, plans, ended, none, bank: await bankSeen(db) }
 }
 
-/** Whether Pantry can know that a customer has paid: a bank connection that synced within the day, or else the last day its bank files cover. */
-async function bankSeen(db: D1Database): Promise<{ connected: boolean; through: string | null }> {
-  const row = (await one(db, `WITH banks AS (SELECT b.id FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.type = 'asset')
-    SELECT (SELECT MAX(end_date) FROM pt_statements WHERE bank_account_id IN banks) AS through,
-      EXISTS (SELECT 1 FROM pt_feed_accounts f JOIN pt_feed_items i ON i.id = f.item_id WHERE i.status <> 'disconnected' AND f.bank_account_id IN banks AND julianday(f.last_synced_at) > julianday('now', '-1 day')) AS connected`))!
-  return { connected: !!row.connected, through: row.through }
+/** How far the bank's word reaches: `through` is the day every account with a statement or feed covers, `latest` the furthest, `without` the
+ * accounts with neither. `connected` only when each of them synced within the day. Which account a customer pays into is not known. */
+async function bankSeen(db: D1Database): Promise<{ connected: boolean; through: string | null; latest: string | null; without: number }> {
+  const ids = (await statementAccounts(db)).map(a => a.id)
+  const rows = await all<{ through: string | null; fresh: number }>(db, `SELECT nullif(max(coalesce((SELECT max(s.end_date) FROM pt_statements s WHERE s.bank_account_id = b.id), ''), coalesce((SELECT max(substr(f.last_synced_at, 1, 10)) FROM pt_feed_accounts f WHERE f.bank_account_id = b.id), '')), '') AS through,
+      EXISTS (SELECT 1 FROM pt_feed_accounts f JOIN pt_feed_items i ON i.id = f.item_id WHERE i.status <> 'disconnected' AND f.bank_account_id = b.id AND julianday(f.last_synced_at) > julianday('now', '-1 day')) AS fresh
+    FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.type = 'asset' AND b.id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids))
+  const seen = rows.flatMap(r => r.through ?? []).sort()
+  return { connected: rows.length > 0 && rows.every(r => r.fresh), through: seen[0] ?? null, latest: seen.at(-1) ?? null, without: rows.length - seen.length }
 }
 
 /** Send every reminder due today. Paid, paused and never-sent invoices get none; an ACH payment in flight pauses them. */
@@ -357,10 +378,10 @@ export async function sendDueReminders(env: Bindings, db: D1Database, today: str
     if (inv.open_cents <= 0) continue
     const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', row.customer_id))!
     const schedule = reminderSteps(inv as { due_date: string; sent_at: string }, customerReminderDays(customer, settings.reminder_days), settings.time_zone)
-    const prior = await all<{ step: number; recipient: string }>(db, "SELECT step, recipient FROM pt_deliveries WHERE invoice_id = ? AND kind = 'reminder' AND step IS NOT NULL AND reminder_cycle=(SELECT reminder_cycle FROM pt_invoices WHERE id=?)", inv.id, inv.id)
+    const prior = await all<{ step: number; day: string | null; recipient: string }>(db, "SELECT step, reminder_day AS day, recipient FROM pt_deliveries WHERE invoice_id = ? AND kind = 'reminder' AND step IS NOT NULL AND reminder_cycle=(SELECT reminder_cycle FROM pt_invoices WHERE id=?)", inv.id, inv.id)
     const recipients = customerRecipients(customer)
     const due = recipients.map(recipient => {
-      const steps = prior.filter(r => r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => r.step)
+      const steps = prior.filter(r => r.recipient.toLowerCase() === recipient.toLowerCase()).map(r => coveredStep(inv.due_date, r))
       const step = dueStep(inv.due_date, today, schedule, steps)
       return {recipient, step}
     }).filter(d => d.step !== null && daysBetween(inv.due_date, today) - d.step <= 30)

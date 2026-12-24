@@ -112,6 +112,12 @@ export async function monthEndWeek(t) {
     const unexplained = blocked.stops[0].items.flatMap(b => b.statements.flatMap(s => s.unmatched)).sort((a, b) => a.amount - b.amount)
     assert.deepEqual(unexplained.map(l => [l.date, l.amount]), [['2026-11-27', -21460], ['2026-11-30', 37500]])
     assert.match(blocked.stops[0].how, /Ask the owner/)
+    // What came in that week, by the day it arrived, with what went back beside it. The bank shows 375.00 more that nobody has explained yet.
+    const { moneyReceived: came } = await read('receivables.aging', { asOf: '2026-11-30', receivedFrom: '2026-11-24' })
+    assert.deepEqual([came.currencies.length, came.receivedTotal, came.givenBackTotal, came.feesKept], [1, 384000, 18000, 1886])
+    assert.deepEqual([came.received, came.givenBack].map(list => list.map(p => [p.date, p.amount])), [[['2026-11-24', 320000], ['2026-11-25', 64000]], [['2026-11-27', 18000]]])
+    assert.deepEqual([came.received[0].invoices.length, came.notInBooks.count, came.notInBooks.amount], [1, 1, 37500])
+    assert.equal((await read('receivables.aging', { asOf: '2026-11-30' })).moneyReceived, undefined)
     const early = await refused('period.lock', { period: '2026-11', idempotency_key: 'early' })
     assert.equal(early.code, 'close_not_ready')
     assert.match(early.next, /Bank accounts reconciled; Review tasks done/)

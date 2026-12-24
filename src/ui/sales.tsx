@@ -28,20 +28,28 @@ import { CustomerDeposits } from './customer-deposits'
 import { SalesReceipts } from './sales-receipts'
 import { mayRecordDeposits } from './estimate-economics'
 import type { JurisdictionTax } from '../pantry/address-tax'
+import { moneyForCurrency } from '../money'
 
-function invoiceStatus(i: D): [string, 'good' | 'warn' | 'info' | 'neutral'] {
+/** What a customer abroad was asked for, or still owes, under the same amount in the books. */
+const abroad = (i: D, key: 'total_cents' | 'open_cents') => i.foreign && <small className="sub block">{i.foreign[key] === null ? `${i.foreign.currency} not known` : `${moneyForCurrency(i.foreign.currency)(i.foreign[key])} ${i.foreign.currency}`}</small>
+
+/** The rest of this invoice was given up as a bad debt. Nobody paid it. */
+const writtenOff = (i: D, all: D[]) => i.kind === 'invoice' && i.open_cents === 0 && all.some(c => c.write_off && c.kind === 'credit' && c.status === 'issued' && c.credit_for === i.id)
+
+function invoiceStatus(i: D, all: D[]): [string, 'good' | 'warn' | 'info' | 'neutral'] {
   if (i.status === 'void') return ['Voided','neutral']
   if (i.disputed_cents > 0) return ['Disputed','warn']
   if (i.status === 'draft') return ['Draft', 'neutral']
   if (i.status === 'approved') return ['Approved', 'info']
   if (i.kind === 'credit') return [i.open_cents ? 'Unapplied credit' : 'Applied', 'good']
+  if (writtenOff(i, all)) return ['Written off', 'neutral']
   if (i.open_cents === 0) return ['Paid', 'good']
   if (i.open_cents < i.total_cents) return ['Part paid', 'warn']
   return [i.opening ? 'Open (moved in)' : 'Issued', 'info']
 }
 
 function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; onChange: () => Promise<void>; onEdit: () => void; onCredit: () => void }) {
-  const { state } = useShared(), who = useWho(), [label, tone] = invoiceStatus(i)
+  const { state } = useShared(), who = useWho(), [label, tone] = invoiceStatus(i, data.invoices)
   const mayApprove = state.actor.can.post && (state.actor.role === 'owner' || i.prepared_by !== state.actor.email)
   const selfAllowed = canSelfApprove(state, i) && !(i.kind === 'credit' && data.invoices.some((target: D) => target.id === i.credit_for && target.self_approval && JSON.parse(target.self_approval).person === state.actor.email))
   const issuedCredits = data.invoices.filter((c: D) => c.kind === 'credit' && c.credit_for === i.id && c.status === 'issued' && !c.early_reversal_id)
@@ -136,7 +144,8 @@ function Invoices({ data, reload }: { data: D; reload: () => Promise<void> }) {
   const sum = (f: (i: D) => boolean) => invoices.filter(i => i.kind === 'invoice' && f(i)).reduce((s, i) => s + i.total_cents, 0)
   const count = (f: (i: D) => boolean) => invoices.filter(i => i.kind === 'invoice' && f(i)).length
   if (editing) return <InvoiceEditor {...editing} invoices={invoices} onCancel={() => setEditing(null)} onDone={async saved => { await reload(); setSelected(saved.id); setEditing(null) }} />
-  const groups: [string, (i: D) => boolean][] = [['Draft', i => i.status === 'draft'], ['Approved', i => i.status === 'approved'], ['Issued', i => i.status === 'issued' && i.open_cents === i.total_cents], ['Part paid', i => i.status === 'issued' && i.open_cents > 0 && i.open_cents < i.total_cents], ['Paid', i => i.status === 'issued' && i.open_cents === 0]]
+  const groups: [string, (i: D) => boolean][] = [['Draft', i => i.status === 'draft'], ['Approved', i => i.status === 'approved'], ['Issued', i => i.status === 'issued' && i.open_cents === i.total_cents], ['Part paid', i => i.status === 'issued' && i.open_cents > 0 && i.open_cents < i.total_cents], ['Paid', i => i.status === 'issued' && i.open_cents === 0 && !writtenOff(i, invoices)],
+    ...(invoices.some(i => writtenOff(i, invoices)) ? [['Written off', i => writtenOff(i, invoices)] as [string, (i: D) => boolean]] : [])]
   // The list has the page to itself until an invoice is chosen; then its record opens beside it.
   return <>
     <InvoicePipeline stages={groups.map(([label, f]) => ({ label, cents: sum(f), count: count(f) }))} />
@@ -147,8 +156,8 @@ function Invoices({ data, reload }: { data: D; reload: () => Promise<void> }) {
       </>}>
         {!current && invoices.length > 0 && <p className="hint">Choose an invoice to review, approve or issue it.</p>}
         <Table heads={['Customer', 'Number', 'Issue date', 'Due date', 'Amount', 'Open balance', 'Status']} figures={[4, 5]} empty={state.contacts.some((c: D) => c.kind === 'customer') ? 'No invoices yet.' : 'Add a customer first, then create an invoice.'}>
-          {invoices.map(i => { const [label, tone] = invoiceStatus(i); return <tr key={i.id} className={selected === i.id ? 'selected' : ''} tabIndex={0} onClick={() => setSelected(i.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(i.id) }}>
-            <td>{i.customer_name}</td><td><span className="nowrap">{i.number}</span>{invoiceFields(i).filter(field => field.value).map(({ key, label, value }) => <small className="sub block" key={key}>{label}: {value}</small>)}</td><td>{day(i.issue_date)}</td><td>{day(i.due_date)}</td><td className="fig">{i.kind === 'credit' ? '−' : ''}{moneyText(i.total_cents)}</td><td className="fig">{['issued','void'].includes(i.status) ? moneyText(i.open_cents) : '—'}</td><td><Chip tone={tone}>{label}</Chip>{i.viewed_at ? <small className="sub"> · Viewed</small> : i.sent_at ? <small className="sub"> · Sent</small> : null}</td></tr> })}
+          {invoices.map(i => { const [label, tone] = invoiceStatus(i, invoices); return <tr key={i.id} className={selected === i.id ? 'selected' : ''} tabIndex={0} onClick={() => setSelected(i.id)} onKeyDown={k => { if (k.key === 'Enter') setSelected(i.id) }}>
+            <td>{i.customer_name}</td><td><span className="nowrap">{i.number}</span>{invoiceFields(i).filter(field => field.value).map(({ key, label, value }) => <small className="sub block" key={key}>{label}: {value}</small>)}</td><td>{day(i.issue_date)}</td><td>{day(i.due_date)}</td><td className="fig">{i.kind === 'credit' ? '−' : ''}{moneyText(i.total_cents)}{abroad(i, 'total_cents')}</td><td className="fig">{['issued','void'].includes(i.status) ? <>{moneyText(i.open_cents)}{abroad(i, 'open_cents')}</> : '—'}</td><td><Chip tone={tone}>{label}</Chip>{i.viewed_at ? <small className="sub"> · Viewed</small> : i.sent_at ? <small className="sub"> · Sent</small> : null}</td></tr> })}
         </Table>
       </Card>
       {current && <InvoicePanel key={current.id + current.revision} i={current} data={data} onChange={reload} onEdit={() => setEditing({ invoice: current })} onCredit={() => setEditing({ creditFor: current })} />}

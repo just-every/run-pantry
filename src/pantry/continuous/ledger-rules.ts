@@ -24,11 +24,11 @@ export async function unreconciled(db: D1Database, today: string, s: CheckSettin
     ruleText: 'No reconciliation more than the set number of days after a statement date.', setting: { unreconciledDays: s.unreconciledDays }, lines }))
 }
 
-/** Feed or statement lines waiting in the review queue (no active match, not removed by the bank) for more than `staleQueueDays`. */
+/** Feed or statement lines waiting in the review queue (no active match, not removed by the bank or left out by a person) for more than `staleQueueDays`. */
 export async function staleQueue(db: D1Database, today: string, s: CheckSettings): Promise<Finding[]> {
   const rows = await all(db, `SELECT l.id, l.bank_account_id, l.posted_date, l.amount_cents, l.description, b.name, substr(COALESCE(l.arrived_at, st.imported_at, l.posted_date), 1, 10) AS arrived
     FROM pt_bank_lines l JOIN pt_bank_accounts b ON b.id = l.bank_account_id LEFT JOIN pt_statements st ON st.id = l.statement_id
-    WHERE l.removed_at IS NULL AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines mb WHERE mb.bank_line_id = l.id AND mb.active = 1) ORDER BY b.name, l.posted_date, l.id`)
+    WHERE l.removed_at IS NULL AND l.excluded_at IS NULL AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines mb WHERE mb.bank_line_id = l.id AND mb.active = 1) ORDER BY b.name, l.posted_date, l.id`)
   const by = new Map<string, { name: string; lines: (CitedLine & { arrived: string })[] }>()
   for (const r of rows) {
     if (daysBetween(r.arrived, today) <= s.staleQueueDays) continue

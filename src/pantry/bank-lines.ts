@@ -45,12 +45,13 @@ export async function possibleRepeats(db: D1Database): Promise<Data[]> {
 export async function bankLinesView(db: D1Database): Promise<Data> {
   const lines = await bankLineRecords(db)
   const matches = [...new Set(lines.map(l => l.match_id).filter(Boolean))] as string[]
+  // The opening entry holds every account of the old books, so a payment that was on its way at the move names it as a whole.
   const filedTo = new Map<string, string[]>()
   for (let i = 0; i < matches.length; i += 90) {
     const chunk = matches.slice(i, i + 90)
-    const rows = await all(db, `SELECT DISTINCT mp.match_id, a.name FROM pt_match_postings mp JOIN pt_journal_lines bl ON bl.id = mp.journal_line_id
-      JOIN pt_journal_lines jl ON jl.entry_id = bl.entry_id AND jl.id <> bl.id JOIN pt_accounts a ON a.id = jl.account_id
-      WHERE mp.active = 1 AND mp.match_id IN (${chunk.map(() => '?').join(',')}) ORDER BY a.name`, ...chunk)
+    const rows = await all(db, `SELECT DISTINCT mp.match_id, CASE WHEN e.source_kind = 'opening' THEN 'Opening balances' ELSE a.name END AS name FROM pt_match_postings mp JOIN pt_journal_lines bl ON bl.id = mp.journal_line_id
+      JOIN pt_journal_entries e ON e.id = bl.entry_id JOIN pt_journal_lines jl ON jl.entry_id = bl.entry_id AND jl.id <> bl.id JOIN pt_accounts a ON a.id = jl.account_id
+      WHERE mp.active = 1 AND mp.match_id IN (${chunk.map(() => '?').join(',')}) ORDER BY name`, ...chunk)
     for (const r of rows) filedTo.set(r.match_id, [...(filedTo.get(r.match_id) ?? []), r.name])
   }
   const pending = await all(db, `SELECT p.feed_txn_id AS id, p.txn_date AS posted_date, p.amount_cents, p.description, p.payee, f.bank_account_id, b.name AS bank_name

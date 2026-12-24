@@ -70,6 +70,7 @@ export async function missingCostsOnce(t) {
   const shop = costs.questions.filter(q => q.bankSays.startsWith('SHOP')).map(q => ({ bankLineId: q.bankLineId, accountId: acct['6300'] }))
   const booked = await write('costs.record', { costs: shop })
   assert.deepEqual([booked.count, booked.amount], [25, 32525])
+  assert.match(booked.next, /receipt of each card charge over 75\.00\. Keep one you hold with pantry\.journal\.document/)
   // Two agents send the same line at once. One books it.
   const last = { costs: [{ bankLineId: labels.find(l => !l.kind).bankLineId, accountId: acct['6300'], memo: 'Second label' }] }
   const answers = await Promise.allSettled(['one', 'two'].map(key => read('costs.record', { ...last, idempotency_key: key })))
@@ -89,6 +90,19 @@ export async function missingCostsOnce(t) {
   const income = amount => ({ bankLineIds: [waiting.find(w => w.amount === amount).bankLineId], create: [{ type: 'income', accountId: acct['4000'], amount: money(amount) }] })
   assert.equal((await refused('match.record', income(9710))).lines[0].next, next[9710])
   await write('match.record', income(2000))
+
+  // The same bank stands behind a van loan and a card, and both lines start with its name. The last loan payment answers for the loan, not the card's.
+  const loan = (await write('account.record', { code: '2500', name: 'Van loan', type: 'liability' })).id
+  const pays = async (day, says, amount, lines, at) => {
+    const entry = await write('journal.record', { date: day, memo: 'Paid on ' + day, lines: [...lines, { accountId: acct['1000'], credit: amount }] })
+    const { id } = await write('statement.import', { bankAccountId: bank.id, fileName: day + '.csv', confirmLast4: '1234', start: day, end: day, opening: money(at), closing: money(at - Math.round(amount * 100)), content: csv([[day, says, '-' + amount]]) })
+    const { lines: [found] } = await read('statement.inspect', { id }), own = await h.db.prepare('SELECT id FROM pt_journal_lines WHERE entry_id = ? AND account_id = ?').bind(entry.id, acct['1000']).first()
+    await write('match.record', { bankLineIds: [found.id], journalLineIds: [own.id], ...(day < '2026-10' ? { ownerSays: 'The van loan' } : {}) })
+  }
+  const start = sum(rows) + 13210, van = [{ accountId: loan, debit: '50' }, { accountId: acct['6400'], debit: '10' }]
+  await pays('2026-09-10', 'TRI-STATE AUTO LOAN', '60', van, start)
+  await pays('2026-09-20', 'TRI-STATE CARD PAYMENT 4321', '20', [{ accountId: acct['2100'], debit: '20' }], start - 6000)
+  await pays('2026-10-10', 'TRI-STATE AUTO LOAN', '60', van, start - 8000)
 }
 
 export async function missingCostsMonth(t) {
@@ -202,6 +216,13 @@ export async function missingCostsMonth(t) {
     }
     await whole()
     assert.equal((await read('close.inspect', { period: '2026-08' })).notCovered, undefined)
+    // A question that waits names the entry it is about, and settles once the receipt is kept with it.
+    await h.command('books-agent.run', {})
+    const asked = async () => (await read('close.inspect', { period: '2026-08' })).stops.find(s => s.check === 'questions')?.items.filter(q => first.booked.some(b => b.journalId === q.about.id)) ?? []
+    const [question] = await asked()
+    assert.equal(question.about.kind, 'journal')
+    await write('journal.document', { journalId: question.about.id, fileName: 'receipt.txt', mediaType: 'text/plain', base64: Buffer.from('Receipt').toString('base64') })
+    assert.ok(!(await asked()).some(q => q.id === question.id))
     // The bank holds 547.50 + 2000.00 - 2261.69 = 285.81 and so do the books. The card is settled.
     const ledger = async code => (await h.db.prepare('SELECT sum(l.debit_cents - l.credit_cents) n FROM pt_journal_lines l JOIN pt_accounts a ON a.id = l.account_id WHERE a.code = ?').bind(code).first()).n
     assert.deepEqual([await ledger('1000'), sum(july) + sum(inAugust), await ledger('2100'), await ledger('1010')], [28581, 28581, 0, 50000])

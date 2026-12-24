@@ -83,13 +83,19 @@ export async function poundStudio(t) {
   assert.equal(await drafts(), saved)
   const shown = await page()
   for (const words of ['$2,000.00', '$400.00', 'Current balance: $2,400.00', 'in GBP: £320.00, at 1 USD = 0.8 GBP']) assert.ok(shown.includes(words), words)
-  assert.doesNotMatch(shown.replace(/<p>[^<]*in GBP[^<]*<\/p>/, ''), /£/)
+  assert.doesNotMatch(shown.replace(/<p[^>]*>[^<]*in GBP[^<]*<\/p>/, ''), /£/)
+  // Looked at with a template, it asks for the same dollars.
+  const { document: sent } = await h.view(`invoice-documents/${sale.id}/preview`), { document: tried } = await h.view(`invoice-documents/${sale.id}/preview?templateId=standard`)
+  assert.deepEqual([tried.currency, tried.lines, tried.totals, tried.notes], [sent.currency, sent.lines, sent.totals, sent.notes])
   // USD 1,000.00 arrived as 790.00 against 800.00. USD 800.00 arrived as 650.00 after a 4.00 fee, against 640.00.
   const received = (date, more) => ({ invoiceId: sale.id, bankAccountId: bank.id, date, reference: 'WIRE ' + date, ...more })
   assert.equal((await refused('receipt.record', received('2026-11-12', { amount: '790' }))).code, 'foreign_amount_needed')
   assert.equal((await write('receipt.record', received('2026-11-12', { amount: '790', foreignAmount: '1000' }))).exchangeGain, -1000)
   const part = await write('receipt.record', received('2026-11-24', { amount: '650', foreignAmount: '800', fee: { amount: '4', accountId: acct['6400'] } }))
   assert.deepEqual([part.settled, part.bank, part.fee, part.exchangeGain, part.stillOpen], [64000, 65000, 400, 1400, { foreign: 60000, book: 48000 }])
+  // The list of invoices names the dollars beside the pounds the books hold.
+  const listed = (await h.view('sales')).invoices.find(i => i.id === sale.id)
+  assert.deepEqual([listed.total_cents, listed.open_cents, listed.foreign], [192000, 48000, { currency: 'USD', total_cents: 240000, open_cents: 60000 }])
   const pdf = async query => Buffer.from(await (await fetch(h.origin + new URL(/https?:\S+\/i\/\S+/.exec(mail.text)[0]).pathname + '/invoice.pdf' + query)).arrayBuffer())
   const copied = (await pdf('')).toString('latin1')
   for (const words of ['(Copy of Invoice ' + sale.number + ')', '($2,400.00)', '(-$1,800.00)', '($600.00)']) assert.ok(copied.includes(words), words)
@@ -98,6 +104,10 @@ export async function poundStudio(t) {
   // The last USD 600.00 is credited at the invoice's own rate: 400.00 and 80.00 VAT.
   const credit = await write('credit.issue', { invoiceId: sale.id, date: '2026-11-26', reason: 'One page dropped', lines: line('500') })
   assert.deepEqual([credit.total, credit.foreign.total], [48000, 60000])
+  // Between two days: what the customer paid in dollars and what that was in the books before its 4.00 fee. The first payment came before them.
+  const { moneyReceived: came } = await read('receivables.aging', { asOf: '2026-11-30', receivedFrom: '2026-11-13' })
+  assert.deepEqual([came.currencies, came.receivedTotal, came.givenBackTotal, came.feesKept, came.received.map(r => [r.date, r.amount, r.inBook, r.fee])],
+    [[{ currency: 'USD', received: 80000, receivedInBook: 65400, givenBack: 0, givenBackInBook: 0 }], 65400, 0, 400, [['2026-11-24', 80000, 65400, 400]]])
   const settledPage = await page()
   for (const words of ['Current balance: $0.00', '$1,000.00 · Payment received', '$800.00 · Payment received', '$600.00 · Credit ' + credit.number]) assert.ok(settledPage.includes(words), words)
 
@@ -122,6 +132,15 @@ export async function poundStudio(t) {
   await write('currency.revalue', { month: '2026-12', currency: 'USD', rate: rate('0.75') })
   const owing = await read('receivables.aging', { asOf: '2026-12-31' })
   assert.deepEqual([owing.openTotal, owing.valuation, owing.controlBalance, owing.agrees], [9600, -600, 9000, true])
+  // The two wires of November, in the dollars the customer paid.
+  assert.deepEqual((await read('receivables.aging', { asOf: '2026-11-30', receivedFrom: '2026-11-01' })).moneyReceived.currencies.filter(x => x.received), [{ currency: 'USD', received: 180000, receivedInBook: 144400, givenBack: 0, givenBackInBook: 0 }])
+  // A sale of the last day is at the closing rate already. It moves by nothing, and the month does not ask for it again.
+  await write('invoice.issue', { customerId, issueDate: '2026-12-31', currency: 'USD', rate: rate('0.75'), lines: line('80') })
+  const again = await write('currency.revalue', { month: '2026-12', currency: 'USD', rate: rate('0.75') })
+  assert.deepEqual([again.revalued, again.unchanged], [0, 1])
+  await write('close.prepare', { period: '2026-12' })
+  const { otherCurrencies } = await read('close.inspect', { period: '2026-12' })
+  assert.deepEqual([otherCurrencies.open, otherCurrencies.notRevalued, otherCurrencies.next], [2, 0, undefined])
   assert.equal(h.mail.length, 1,'only the invoice that was sent')
   assert.ok((await ask('currency.inspect', { asOf: '2026-11-30' })).value.result)
 }

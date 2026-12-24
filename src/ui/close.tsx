@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Action, Card, Chip, command, Field, Form, Loading, PageHead, Table, day, monthName, thisMonth, moneyText, useShared, useView, useWho, type D } from './kit'
 import { Icon } from './icons'
+import { invoiceHref } from './estimate-progress'
 import { CaptureButtons } from './receipt-capture'
 import { YearEnd } from './year-end'
 import { RecognitionSchedules } from './recognition-schedules'
@@ -20,7 +21,11 @@ function ReceiptsCard({ s, onChange }: { s: D; onChange: () => Promise<void> }) 
   const bills = s.checks.find((c: D) => c.key === 'evidence')?.items ?? []
   const cards: D[] = s.checks.find((c: D) => c.key === 'card-receipts')?.items ?? []
   const count = s.receipts.missing.length + bills.length
+  // The list holds every entry without a receipt, so say how many of them the month waits for.
+  const asked = new Set([...cards.map(c => c.id), ...s.questions.filter((q: D) => q.kind === 'missing-receipt' && ['open', 'confirm'].includes(q.status)).map((q: D) => q.subject_id)])
+  const needed = bills.length + s.receipts.missing.filter((m: D) => asked.has(m.id)).length
   return <div id="close-receipts"><Card title={<><Icon name="receipt" /> Receipts</>} actions={count ? <Chip tone="warn">{count} without a receipt</Chip> : <Chip tone="good">Every entry has its receipt</Chip>}>
+    {open && count > 0 && <p className="hint">{needed ? `The month cannot close until ${needed === count ? (count === 1 ? 'this one has' : 'each of these has') : `${needed} of these ${needed === 1 ? 'has' : 'have'}`} a receipt or a reason: every bill, each larger card charge and what Pantry asked about.${needed < count ? ' The others can stay as they are.' : ''}` : 'None of these keeps the month from closing.'}</p>}
     <Table heads={['Date', 'Entry', 'Amount', '']} figures={[2]} empty={s.receipts.waived.length ? `Every entry in ${monthName(s.id)} has its receipt or a recorded reason.` : `Every entry in ${monthName(s.id)} has its receipt.`}>
       {s.receipts.missing.map((m: D) => {
         const charges = cards.filter(c => c.id === m.id)
@@ -37,6 +42,8 @@ function ReceiptsCard({ s, onChange }: { s: D; onChange: () => Promise<void> }) 
   </Card></div>
 }
 
+/** A waiting draft opens where a person can decide it: an invoice and a bill under Sales & bills, a journal under Books. */
+const DraftLinks = ({ items }: { items: D[] }) => <>{items.slice(0, 5).map((d, n) => <span key={d.id}>{n > 0 && ', '}<a href={d.kind === 'invoice' ? invoiceHref(d.id) : d.kind === 'bill' ? '/app/sales?tab=bills' : '/app/books'}>{`Open ${d.label || d.kind}`}</a></span>)}{items.length > 5 && ` and ${items.length - 5} more`}</>
 const LINK: Record<string, string> = { 'stripe-clearing': '/app/settings/stripe', 'card-sales': '/app/settings/stripe', 'card-sales-twice': '/app/settings/stripe', bank: '/app/bank', feeds: '/app/bank', drafts: '/app/books', evidence: '/app/sales', subledgers: '/app/reports', 'trial-balance': '/app/reports', proposals: '/app/agents', 'year-end-1099': '/app/reports?report=contractors', 'year-end-payroll': '/app/settings/payroll', questions: '/app/questions' }
 const CLOSE_ANCHORS: Record<string, string> = { 'routine-evidence': '#review-tasks', recognition: '#recognition', 'card-receipts': '#close-receipts', 'payroll-tie-out': '#payroll-tie-out', 'year-end-payroll-tie-out': '#fiscal-year-end' }
 
@@ -59,7 +66,7 @@ export function Close() {
         <Card title="Close checklist" actions={s.checks.every((c: D) => c.ok) ? <Chip tone="good">All checks passed</Chip> : <Chip tone="warn">{s.checks.filter((c: D) => !c.ok).length} to resolve</Chip>}>
           <Help label="Before locking"><p>Every check must pass and every review task be done before the period locks. A lock stops all changes dated in the period, by people and agents alike.</p></Help>
           <Table heads={['Check', 'Status', 'Details']}>
-            {s.checks.map((c: D) => <tr key={c.key}><td><strong>{c.title}</strong></td><td>{c.ok ? <Chip tone="good">Passed</Chip> : <Chip tone="bad">Not yet</Chip>}</td><td>{readableTimes(c.detail)} {!c.ok && (CLOSE_ANCHORS[c.key] ? <a href={CLOSE_ANCHORS[c.key]}>Open</a> : <Link to={LINK[c.key]}>Open</Link>)}</td></tr>)}
+            {s.checks.map((c: D) => <tr key={c.key}><td><strong>{c.title}</strong></td><td>{c.ok ? <Chip tone="good">Passed</Chip> : <Chip tone="bad">Not yet</Chip>}</td><td>{readableTimes(c.detail)} {!c.ok && (c.key === 'drafts' ? <DraftLinks items={c.items} /> : CLOSE_ANCHORS[c.key] ? <a href={CLOSE_ANCHORS[c.key]}>Open</a> : <Link to={LINK[c.key]}>Open</Link>)}</td></tr>)}
           </Table>
         </Card>
         {s.payrollTieOut && <PayrollTieOut key={period} value={s.payrollTieOut} locked={s.status === 'locked'} onChange={refresh} />}
@@ -94,6 +101,11 @@ export function Close() {
           </> : <>
             <p>Locking prevents every change dated in {monthName(period)} until a reopening request is approved.</p>
             <Action tone="primary" disabled={!s.ready || !can.lock} run={async () => { await command('period.lock', { period }); await refresh() }}>{`Lock ${monthName(period)}`}</Action>
+            {can.lock && !s.ready && <p className="hint">Not yet: {[
+              s.checks.some((c: D) => !c.ok) && 'clear the checks above that say “Not yet”',
+              !s.tasks.length && 'add the standard review tasks and mark each done',
+              s.tasks.some((t: D) => t.status !== 'done') && `mark ${s.tasks.filter((t: D) => t.status !== 'done').map((t: D) => `“${t.title}”`).join(', ')} done under Review tasks`,
+            ].filter(Boolean).join(', and ')}.</p>}
             {!can.lock && <p className="hint">Locking needs the lock grant.</p>}
           </>}
         </Card>

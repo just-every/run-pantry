@@ -273,6 +273,8 @@ test('INVOICE-001 branded templates, owner sequence, customer defaults and real-
   assert.deepEqual(totals(Buffer.from(partPaid.attachments[1].content, 'base64')), ['Total', '$500.00', 'Paid', '-$100.00', 'Amount due', '$400.00'])
   await says('Total', '$500.00', 'Paid', '-$100.00', 'Amount due', '$400.00')
   assert.match((await h.send(path)).value, /Download a copy with what is left to pay \(PDF\)[^]*invoice\.pdf\?issued=1">Download the invoice as issued \(PDF\)/)
+  // The last and largest figure on the page is what is left, not what was once due.
+  assert.match((await h.send(path)).value, /<span>Amount due before payments and credits<\/span><strong>\$500\.00<\/strong><span class="due">Left to pay<\/span><strong class="due">\$400\.00<\/strong><\/div>/)
   let credit = await h.command('invoice.save-draft', { ...body(customer.id), kind: 'credit', creditFor: issued.id, issueDate: '2026-09-16', lines: [{ description: 'Allowance', quantity: '1', rate: '50.00', accountId: acct['4000'], taxCode: 'exempt' }] })
   credit = await h.command('invoice.issue', { id: (await h.command('invoice.approve', { id: credit.id, revision: credit.revision })).id })
   const returned = await h.command('payment.record', { direction: 'received', contactId: customer.id, date: '2026-09-17', amount: '200.00', bankAccountId: bank.id, allocations: [{ targetId: issued.id, amount: '200.00' }] })
@@ -316,5 +318,5 @@ test('INVOICE-001 imported opening invoice PDF previews preserve staged move-in 
   const sent = h.mail.at(-1)
   assert.match(sent.text, /The open balance is attached as a PDF; the invoice you first received has the details/)
   const page = (await h.send(linkIn(sent))).value
-  assert.match(page, /brought over from earlier records/); assert.doesNotMatch(page, /retained as originally issued/)
+  assert.match(page, /brought over from earlier records/); assert.doesNotMatch(page, /as it was issued/)
 })

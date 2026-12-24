@@ -1,6 +1,7 @@
 // VAT and GST: a company's codes, and what a period owes with the entries behind it.
 import { Fragment, useState } from 'react'
 import { Action, Card, Chip, command, day, Field, Form, Loading, moneyText, Table, useShared, useView, accountOptions, type D } from './kit'
+import { taxNameOf } from '../pantry/tax-names'
 
 const TREATMENT: Record<string, string> = { standard: 'Standard rate', reduced: 'Reduced rate', zero: 'Zero-rated', exempt: 'Exempt', 'reverse-charge': 'Reverse charge' }
 const RECORD: Record<string, string> = { invoice: 'Invoice', credit: 'Credit', 'sales-receipt': 'Sales receipt', refund: 'Refund', bill: 'Bill', 'vendor-credit': 'Vendor credit', journal: 'Journal' }
@@ -29,18 +30,15 @@ export function LineTax({ code, side, net }: { code?: string | null; side?: stri
   return <small className="sub block">{(state.taxCodes as D[]).find(t => t.id === code)?.name ?? 'Retired tax code'} · tax on {side} of {moneyText(net ?? 0)} before tax</small>
 }
 
-/** Sales tax, VAT or GST, by the codes in use. */
-export const taxName = (codes: (D | undefined)[]) => {
-  const names = [...new Set(codes.filter(Boolean).map(t => t!.tax_name ?? 'Sales tax'))]
-  return names.length === 1 ? names[0] as string : 'Sales tax'
-}
+/** Sales tax, VAT, GST or HST, by the codes in use. */
+export const taxName = (codes: (D | undefined)[]) => taxNameOf(codes.filter(c => !!c))
 
 export function VatCodes() {
   const { state, reload } = useShared(), codes = (state.taxCodes as D[]).filter(t => t.country)
   return <Card title="VAT and GST codes">
     <p className="hint">For a business outside the US. Add one code for each rate and treatment your accountant confirms, then choose it on sales and bills. A rate never changes: retire the code and add another.</p>
     <Table heads={['Code', 'Tax', 'Treatment', 'Rate', 'Tax account', '']} figures={[3]} empty="No VAT or GST codes.">
-      {codes.map(t => <tr key={t.id}><td>{t.name}</td><td>{t.tax_name} {t.country}</td><td>{TREATMENT[t.treatment]}</td><td className="fig">{percent(t)}</td><td>{state.accounts.find((a: D) => a.id === t.account_id)?.name}</td>
+      {codes.map(t => <tr key={t.id}><td>{t.name}</td><td>{taxNameOf([t])} {t.country}</td><td>{TREATMENT[t.treatment]}</td><td className="fig">{percent(t)}</td><td>{state.accounts.find((a: D) => a.id === t.account_id)?.name}</td>
         <td>{state.actor.can.post && <Action run={async () => { await command('tax-code.save', { id: t.id, revision: t.revision, retire: true }); await reload() }}>Retire</Action>}</td></tr>)}
     </Table>
     {state.actor.can.post && <Form label="Add VAT or GST code" submit={b => command('tax-code.save', b)} onDone={reload} className="grid-form">

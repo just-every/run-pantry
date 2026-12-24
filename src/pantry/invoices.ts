@@ -29,6 +29,7 @@ import { computeOffer, offerRefusal, parseTerms, treatmentFence, withdrawalState
 import { addressKey, addressMatches, ADDRESS_TAX, jurisdictionAmounts, postalKey, type Jurisdiction, type TaxAddress } from './address-tax'
 import { ROUNDING, taxLabel } from './vat'
 import { homeCurrency } from '../money'
+import { foreignStandings } from './currency/foreign'
 
 const parsed = <T>(value: unknown, fallback: T): T => typeof value === 'string' ? JSON.parse(value) : (value as T) ?? fallback
 
@@ -401,5 +402,10 @@ export async function invoicesView(db: D1Database) {
     if (r.void_date) r.status = 'void'
     r.open_cents = r.status === 'void' ? 0 : r.kind === 'invoice' && r.status === 'issued' ? await openBalance(db, 'invoice', r.id, r.total_cents) : r.kind === 'credit' && r.status === 'issued' ? (r.early_reversal_id ? 0 : r.total_cents - await refunded(db, 'credit', r.id) - Number((await one(db, "SELECT COALESCE(SUM(amount_cents),0) AS n FROM pt_allocations WHERE source_kind = 'credit' AND source_id = ?", r.id))?.n ?? 0)) : r.total_cents
   }
+  // A sale in another currency also says what the customer was asked for, and what is left of it, in that currency.
+  const agreed = new Map((await all(db, "SELECT target_id, currency, foreign_cents, home_cents FROM pt_currency_documents WHERE kind = 'invoice'")).map(d => [d.target_id, d]))
+  const abroad = rows.filter(r => r.kind === 'invoice' && agreed.get(r.id)?.home_cents === r.total_cents)
+  const standing = abroad.length ? await foreignStandings(db, abroad.map(r => ({ doc: { ...agreed.get(r.id)!, kind: 'invoice' }, native: r }))) : []
+  abroad.forEach((r, n) => { const d = agreed.get(r.id)!; r.foreign = { currency: d.currency, total_cents: d.foreign_cents, open_cents: r.status === 'void' ? 0 : standing[n].foreign } })
   return rows
 }

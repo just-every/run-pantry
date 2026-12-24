@@ -108,7 +108,7 @@ export function invoicePdf(doc: InvoiceDocument): Uint8Array<ArrayBuffer> {
     y -= 4
   }
   room(24 + doc.totals.length * 16); y += 6; rule(); y -= 18
-  for (const [k, v] of doc.totals) { text(W - M - 230, 10, k, k === 'Amount due'); right(W - M, 10, v, k === 'Amount due'); y -= 16 }
+  for (const [k, v] of doc.totals) { const last = k === 'Amount due' || k === 'Amount credited'; text(W - M - 230, 10, k, last); right(W - M, 10, v, last); y -= 16 }
   y -= 12
   for (const n of doc.notes) for (const r of wrap(n, 95)) { room(13); text(M, 9, r); y -= 13 }
 

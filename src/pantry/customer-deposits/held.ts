@@ -6,7 +6,7 @@ import type { Data } from '../core'
 import { all, audit, type AuditActor, type Sql } from '../db'
 import type { Line } from '../journal'
 
-const DEPOSIT_CURRENCY = 'customer-deposit-currency'
+export const DEPOSIT_CURRENCY = 'customer-deposit-currency'
 export type DepositCurrency = { currency: string; foreign: number; home: number; rate: Rate }
 
 export const depositCurrencyEvent = (by: AuditActor, id: string, c: DepositCurrency): Sql =>
@@ -29,6 +29,10 @@ export async function heldDeposits(db: D1Database, asOf: string, id: string | nu
   return rows.map(r => ({ depositId: r.id, customer: r.customer, date: r.date, reference: r.reference, remaining: r.remaining,
     ...(r.currency ? { currency: r.currency, foreignRemaining: r.foreign_remaining, rate: plainRate(r.rate) } : {}) }))
 }
+
+/** What customers paid ahead in other currencies, by deposit. */
+export const depositCurrencies = (db: D1Database) => all<{ id: string; currency: string; foreign_cents: number }>(db, `SELECT r.subject_id AS id, json_extract(a.detail,'$.currency') AS currency, json_extract(a.detail,'$.foreign_cents') AS foreign_cents
+  FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision WHERE r.subject_kind='${DEPOSIT_CURRENCY}'`)
 
 /** How a deposit in another currency meets an invoice in the same one: each gives up its own book amount, and the difference is an exchange gain or loss. */
 export type DepositExchange = { deposit: number; invoice: number; lines: Line[]; settled: (by: AuditActor, payment: string) => Sql }

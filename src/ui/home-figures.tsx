@@ -11,7 +11,8 @@ export function Figures({ f }: { f: D }) {
   const inMonth = (cents: number) => currencyKnown() ? moneyText(cents) : 'Books not set up yet'
   return <dl className="figures">
     <div><dt>Cash</dt><dd><Link to="/app/bank">{f.cash.observed ? moneyText(f.cash.total) : f.cash.statements ? moneyText(f.cash.statements.total) : 'No feed balance yet'}</Link>{f.cash.statements
-      ? <small>By your matched bank statements, {f.cash.statements.same ? 'through' : 'the oldest through'} {day(f.cash.statements.through)}</small>
+      ? <small>By your matched bank statements{f.cash.statements.same ? `, through ${day(f.cash.statements.through)}` : f.cash.statements.accounts.length > 3 ? `, the oldest through ${day(f.cash.statements.through)}`
+        : `: ${f.cash.statements.accounts.map((a: D) => `${a.name} through ${day(a.through)}`).join(', ')}`}</small>
       : f.cash.observed < f.cash.expected && <small>{f.cash.observed} of {f.cash.expected} accounts reporting</small>}</dd></div>
     <div className="figure-month"><dt>Money in this month</dt><dd><Link to="/app/bank">{inMonth(f.moneyIn)}</Link>{moved}</dd></div>
     <div className="figure-month"><dt>Money out</dt><dd><Link to="/app/bank">{inMonth(f.moneyOut)}</Link>{moved}</dd></div>

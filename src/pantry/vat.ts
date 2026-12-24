@@ -6,6 +6,7 @@ import { cents, requireThat, scale, text, uid, type Data } from './core'
 import { all, audit, changed, one, q, run, type Sql } from './db'
 import { dimensionTags, dimensionValues } from './dimensions'
 import type { Context } from './context'
+import { taxNameOf } from './tax-names'
 
 export const TAX_NAMES = ['VAT', 'GST'] as const
 export const TREATMENTS = ['standard', 'reduced', 'zero', 'exempt', 'reverse-charge'] as const
@@ -103,10 +104,10 @@ export const reverseChargePostings = (lines: Data[]) => lines.filter(l => l.tax_
   { ...dimensionTags(l), accountId: l.tax_account_id, debit: l.tax_cents, credit: 0, memo: `Reverse charge reclaimed on ${l.description}`.slice(0, 500) },
   { ...dimensionTags(l), accountId: l.tax_account_id, debit: 0, credit: l.tax_cents, memo: `Reverse charge due on ${l.description}`.slice(0, 500) }])
 
-/** The tax's own name on a document: VAT or GST where its codes say so. */
+/** The tax's own name on a document: VAT, GST or HST where its codes say so. */
 export async function taxLabel(db: D1Database, codes: unknown[]) {
-  const rows = await all(db, 'SELECT DISTINCT tax_name FROM pt_tax_codes WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(codes.filter(Boolean)))
-  return rows.length === 1 && rows[0].tax_name ? rows[0].tax_name as string : 'Sales tax'
+  const rows = await all(db, 'SELECT tax_name, country, rate_milli_percent FROM pt_tax_codes WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(codes.filter(Boolean)))
+  return taxNameOf(rows)
 }
 
 /** The VAT or GST rate of each code as a document prints it beside the line's amount. A US rate has its own names and stays in the total. */

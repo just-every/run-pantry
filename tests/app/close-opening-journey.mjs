@@ -117,6 +117,7 @@ export async function closeOpeningJourney() {
         await tasks.getByRole('row').filter({ hasText: title }).getByRole('button', { name: 'Mark done', exact: true }).waitFor()
       }
       await capture('close-ready')
+      await page.getByText(/^Not yet: .*mark .*“Confirm opening balances”, “Review the first statement” done under Review tasks\.$/).waitFor()
       for (const title of ['Confirm opening balances', 'Review the first statement']) {
         const task = tasks.getByRole('row').filter({ hasText: title })
         await task.getByRole('button', { name: 'Mark done', exact: true }).click()

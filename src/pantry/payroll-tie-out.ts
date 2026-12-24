@@ -163,7 +163,7 @@ function comparePayroll(period: string, snapshot: Snapshot) {
   const items = affectedRuns.map(p => ({ kind: 'gusto-payroll', id: p.id, label: `${p.date} · ${p.id}${p.problem ? ` · ${p.problem}` : ''}` }))
   const ok = !problems.length && !items.length
   const detail = [...problems, ...items.map(i => i.label)].join(' ') ||
-    (evidence ? `${evidence.fileName} · ${totals.length} provider totals tie to the posted ledger.` : 'No payroll activity identified for this quarter.')
+    (evidence ? `${evidence.fileName} · ${totals.length} provider totals tie to the posted ledger.` : 'Nothing to compare for this quarter: no pay run came from a payroll provider and no payroll liability moved. Wages booked straight from the bank as a cost are in the books and are not checked here.')
   return { period, active, evidence: evidence && { revision: evidence.revision, fileName: evidence.fileName,
       uploadedAt: evidence.uploadedAt, sha256: evidence.sha256, documentId: evidence.documentId },
     totals, runs: affectedRuns, problems, check: { key: 'payroll-tie-out', title: 'Quarterly payroll ties to provider evidence', ok, detail, items } }

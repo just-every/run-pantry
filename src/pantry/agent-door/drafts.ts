@@ -134,7 +134,7 @@ const saved: Command = { need: 'record', async run(c, { before, ...b }) {
   const row = await invoiceCommands['invoice.save-draft'].run(c, b)
   return { ...await draftView(c.db, row), ...(before === undefined ? {} : { totalBefore: before }), added: b.id ? 0 : row.lines.length - b.lines.length }
 } }
-const receipt = ({ added, ...row }: Data) => ({ ...row, ...(added ? { addedHours: `Pantry added ${added} line${added === 1 ? '' : 's'} for hours already recorded for this customer and not billed yet. Tell the owner.` } : {}), next: WAITS })
+const receipt = ({ added, ...row }: Data) => ({ ...row, ...(added ? { addedHours: `Pantry added ${added} line${added === 1 ? '' : 's'} for hours already recorded for this customer and not billed yet. Tell the owner. If your own lines bill the same hours, remove one of the two with pantry.invoice.draft.correct: the hours stay billed by this draft. To bill them on a later invoice instead, discard this draft, and they wait again.` } : {}), next: WAITS })
 
 async function onlyBookCurrency(db: D1Database, currency: unknown) {
   const book = await bookCurrency(db), other = foreignCurrency(currency, book)

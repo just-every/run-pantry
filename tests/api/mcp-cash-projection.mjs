@@ -72,7 +72,7 @@ export async function parity({ h, call }, measure, asOf = args.asOf, coverage = 
   assert.deepEqual(result, {
     asOf, end: new Date(Date.parse(asOf) + 90 * 86400000).toISOString().slice(0, 10), currency: 'CAD', unit: 'minor', estimate: true, threshold: 0, assumptions,
     coverage: { booksStart: '2026-01-01', predatesBooks: false, openingBasis: 'entered', oldestBalanceDate: '2026-12-01',
-      settlement: 'unverified', openItemControls: 'agree', incompleteInputs: false, recurrenceLimited: false, payroll: 'excluded', ...coverage },
+      settlement: 'unverified', openItemControls: 'agree', incompleteInputs: false, recurrenceLimited: false, payroll: 'excluded', ownerDraws: 'excluded', ...coverage },
     opening: native.opening, closing: native.weeks.at(-1).closing, lowestClosing: Math.min(...native.weeks.map(w => w.closing)),
     status: native.lowWeeks.length ? 'shortfall' : 'no-negative-close',
     firstShortfallWeek: native.lowWeeks[0] ?? null, firstShortfallClosing: first?.closing ?? null,

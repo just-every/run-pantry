@@ -483,4 +483,7 @@ test('INVOICE-007 a marked bill line and categorized bank expense wait for their
   const next = await h.command('invoice.save-draft', { ...draft, lines: [ordinary] }, bookkeeper)
   assert.equal(next.total_cents, 1000)
   assert.equal(next.lines[0].billable_expense_id, null)
+  assert.deepEqual(await waiting(customer.id), [])
+  await h.command('invoice.void', { id: invoice.id, revision: invoice.revision, date: invoice.issue_date, reason: 'Sent to the wrong office' })
+  assert.deepEqual((await waiting(customer.id)).map(e => e.id).sort(), [billExpense.id, bankExpense.id].sort(), 'the expenses of a voided invoice wait for the next one')
 })

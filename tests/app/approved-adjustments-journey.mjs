@@ -39,6 +39,11 @@ export async function approvedAdjustmentsBrowser({ page, context, width, origin,
   let sales = await view('sales')
   assert.equal(sales.invoices.find(i => i.id === source.id).open_cents, 0)
   assert.equal((await receivables()).agrees, true)
+  // Nobody paid this invoice, so its page does not call it paid.
+  await page.goto(`${origin}/app/sales?invoice=${source.id}`)
+  const given = page.locator('section.card').filter({ has: page.getByRole('heading', { name: new RegExp(source.number) }) })
+  await given.getByText('Written off', { exact: true }).waitFor()
+  assert.equal(await given.getByText('Paid', { exact: true }).count(), 0)
 
   const settings = (await view('invoicing')).discounts.settings
   await command('discount-settings.save', { discountAccountId: badDebt.id, earlyAccountId: badDebt.id, revision: settings?.revision })

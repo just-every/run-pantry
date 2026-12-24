@@ -31,12 +31,12 @@ export async function cashAcrossAccounts(db: D1Database) {
 
 /** Cash by the last matched statement of every cash account, for books no bank feed reports to. Null when one has none. */
 export async function statementCash(db: D1Database) {
-  const rows = await all(db, `SELECT (SELECT r.closing_cents FROM pt_reconciliations r WHERE r.bank_account_id = b.id ORDER BY r.end_date DESC LIMIT 1) AS closing,
+  const rows = await all(db, `SELECT a.name, (SELECT r.closing_cents FROM pt_reconciliations r WHERE r.bank_account_id = b.id ORDER BY r.end_date DESC LIMIT 1) AS closing,
       (SELECT MAX(r.end_date) FROM pt_reconciliations r WHERE r.bank_account_id = b.id) AS through
     FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE a.active = 1 AND a.type = 'asset' AND b.account_id NOT IN (${clearingLedgers})`)
   if (!rows.length || rows.some(r => !r.through)) return null
   const days = rows.map(r => r.through as string).sort()
-  return { total: rows.reduce((sum, r) => sum + r.closing, 0), through: days[0], same: days[0] === days.at(-1) }
+  return { total: rows.reduce((sum, r) => sum + r.closing, 0), through: days[0], same: days[0] === days.at(-1), accounts: rows.map(r => ({ name: r.name as string, through: r.through as string })) }
 }
 
 /** Money in and out of the cash accounts from `from` through `asOf`, including transfers. */

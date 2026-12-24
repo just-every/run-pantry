@@ -32,6 +32,7 @@ export async function approvedWriteOffJourney({ h, acct, customer, bea, ann, ban
   assert.equal(issued.write_off, 1)
   const after = await receivables()
   assert.equal(after.itemsTotal, before.itemsTotal - 12000); assert.equal(after.agrees, true)
+  assert.equal((await h.view(`customers/${customer.id}`)).rows.find(r => r.id === source.id).status, 'Written off')
   const entry = (await h.view('journal')).entries.find(e => e.id === issued.journal_id)
   assert.deepEqual(entry.lines.map(l => [l.account_id, l.debit_cents, l.credit_cents]), [[acct['1200'], 0, 12000], [badDebt.id, 12000, 0]])
   await h.command('invoice.issue', { id: issued.id }, ann, 409)

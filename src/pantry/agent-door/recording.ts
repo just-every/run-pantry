@@ -89,7 +89,11 @@ export function recordingTools(dispatch: Dispatch) {
     }),
     writeTool(dispatch, {
       name: 'refund.record', scope: 'refunds:record', clause: 'PAN-06', title: 'Record an outside credit refund',
-      description: 'Record a refund someone already paid outside Pantry against an issued credit. Moves no money. To return a card payment use pantry.refund.send instead, never both.' + foreignWords,
+      steps: [
+        [/^The refund is dated before its credit/, 'Nothing was recorded. A refund counts on or after the day of its credit, also across months. Check the day on the bank’s line and the credit’s issue date. If the money really went back first, ask the accountant which day the books should take, and do not change either date to make it fit.'],
+        [/^The refund is more than the credit has left/, 'Nothing was recorded. An earlier refund or an invoice may have taken this credit, or the customer paid less than it credits. Read the credit and its refunds with pantry.investigation.inspect before you record more.'],
+      ],
+      description: 'Record a refund someone already paid outside Pantry against an issued credit. Date it on or after the credit. Moves no money. To return a card payment use pantry.refund.send instead, never both.' + foreignWords,
       input: schema({ creditId: id, bankAccountId: id, date: day, reason,
         ...foreignMoney('What left the bank for this refund', 'The part of amount the bank kept as its own fee, and the expense account for it') }, ['creditId', 'bankAccountId', 'date', 'reason']),
       financial: true, resource: { kind: 'refund', scope: 'refunds:read' },
@@ -98,7 +102,8 @@ export function recordingTools(dispatch: Dispatch) {
         const { row, available } = await refundSource(db, 'credit', b.creditId), doc = await currencyDocument(db, 'invoice', row.id), when = date(b.date)
         requireThat(doc || (b.amount !== undefined && !b.foreignAmount && !b.rate && !b.fee && !b.exchangeAccountId), 'This item is in the book currency. Give amount only', 409)
         const exchange = doc && await settle(db, 'out', when, [{ doc, native: row }], moneyOf(b)), value = exchange ? exchange.home : cents(b.amount, 'Refund')
-        requireThat(value <= available && when >= row.issue_date, 'Credit unavailable', 409)
+        requireThat(when >= row.issue_date, 'The refund is dated before its credit', 409)
+        requireThat(value <= available, 'The refund is more than the credit has left', 409)
         requireThat(await one(db, `SELECT 1 FROM pt_bank_accounts b JOIN pt_accounts a ON a.id=b.account_id
           WHERE b.id=? AND a.active=1 AND a.type='asset'`, b.bankAccountId), 'Choose an active bank')
         await newRefund(db, 'credit', row.id, value, when)

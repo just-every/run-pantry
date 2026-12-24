@@ -9,7 +9,7 @@
 
 When a customer wants their own number on the invoice, such as a purchase order, enter it under **Order or reference number**. It prints near the top, above the dates.
 
-**Discard draft** asks once, then takes away a draft or an approved invoice that is not issued yet. It cannot be brought back. Nothing was in the books, so nothing is reversed, and **Activity** keeps that it was discarded. Hours and expenses on it wait for the customer's next invoice. A draft made from an estimate or as a late fee stays.
+**Discard draft** asks once, then takes away a draft or an approved invoice that is not issued yet. It cannot be brought back. Nothing was in the books, so nothing is reversed, and **Activity** keeps that it was discarded. The next invoice may take its number. Hours and expenses on it wait for the customer's next invoice. A draft made from an estimate or as a late fee stays.
 
 An issued invoice never changes. To correct one, choose **Issue a credit**, which is approved and issued the same way and reduces what the customer owes.
 
@@ -41,7 +41,11 @@ A business outside the US adds its rates under **Books › Sales tax › VAT and
 
 A saved rate never changes. When a rate changes, retire the code and add another. Invoices and bills that used the old one keep it.
 
-The invoice names the tax as VAT or GST and shows the rate of each line beside its amount. With Australian GST on it, it is headed **Tax invoice**, and a credit **Adjustment note**. Add your business's own tax number, such as an ABN, and any wording your country requires, to the invoice template. A draft shows them under **On the invoice**, so you can check before you approve. It keeps the template as it was when the draft was saved and says when the template has changed since: choose **Edit** and save the draft again to use the new one.
+The invoice names the tax as VAT or GST and shows the rate of each line beside its amount. For Canada choose GST for HST too: a rate above 5% prints as HST. With Australian GST on it, it is headed **Tax invoice**, and a credit **Adjustment note**. Add your business's own tax number, such as an ABN, and any wording your country requires, to the invoice template. A draft shows them under **On the invoice**, so you can check before you approve. It keeps the template as it was when the draft was saved and says when the template has changed since: choose **Edit** and save the draft again to use the new one.
+
+### Customers who pay another way
+
+A template holds one set of payment instructions. When some customers pay by e-transfer and others by wire from abroad, make a template for each, under **Sales & bills › Invoice templates**. Then choose the template for each customer under **Customer invoice default** on the same page. Their next invoices carry it. An invoice already issued keeps the instructions it was issued with.
 
 ### Refund items on a paid invoice
 
@@ -51,6 +55,14 @@ After returning the cash, choose **Record cash refund** or **Approve and record 
 
 The sales tax report shows the reversal in the refund period. Use the item refund workflow for invoices settled by the refund date that have no separate sales credit, dispute, or other refund.
 
+## Hours
+
+Type hours under **Time**: the person, the day, the customer, a project of theirs, a service and the hours. The service comes from your products and services, with its rate. Hours marked **Waiting for invoice** join the next invoice you draft for that customer, one line for each entry, at the service's rate in your book currency.
+
+Before the first hours, add each service with its rate under **Sales & bills › Products & services**, and a project for the customer on the **Time** page. A colleague whose hours you type must be a member, under **Settings › People and permissions**; the role **Time tracking only** shows them no amounts. Every hour typed here waits for an invoice, so leave out hours that a retainer covers.
+
+A signed agent writes its own lines. When the customer has hours waiting, Pantry lists them and asks which ones the invoice bills, so that no hour is billed twice or forgotten. The agent sees what waits for each customer in `pantry.receivables.aging`, and types the rate itself for a customer you bill in another currency. In a draft that you read first, Pantry adds the waiting hours as lines of their own and tells the agent, so ask it whether its own lines bill the same work. An agent cannot type hours. Voiding an invoice puts its hours back in the queue.
+
 ## Send it, and Pantry follows up
 
 Open an issued invoice and choose **Send invoice**. Pantry emails it to the customer's address (or the addresses you type) with the PDF attached and a link to the invoice's own page, where the customer can read it, download the PDF and pay. The panel shows when it was **sent** and when the customer first **viewed** it; opening the link yourself while signed in does not count.
@@ -59,13 +71,13 @@ The PDF you issued never changes, because it is the tax record. While some of th
 
 Pantry reminds a customer only about an invoice it knows they have. If you gave one to the customer another way, open it, choose **The customer already has it** and record the day. Pantry sends nothing then, and reminders follow as for an emailed invoice. An overdue invoice can get its latest reminder the same day. A reminder whose day passed more than 30 days ago is not sent, so an invoice overdue for longer than your last reminder day plus 30 gets none: ring or write to that customer yourself. Updating Pantry never starts reminders for an older invoice by itself.
 
-Reminders follow the schedule in **Settings → Invoices and reminders**, for example 3 days before the due date, on the due date and 7 days after (`-3, 0, 7`). Days follow the company's time zone, which the owner sets there or in **Settings → Business details**. Books that never set one use US Eastern time. Each step goes once, at most one a day, and they stop as soon as the payment is recorded in Pantry. An invoice sent on its due date skips the due-date reminder when a later one follows. Without a [connected bank](/docs/bank-feeds-and-rules), Pantry learns of a payment only when you or your agent record it or load the bank's file. If you do that once a week, choose days that leave time for it, such as `8`, so that nobody who has paid is reminded. The invoice panel says beside the next reminder when the bank's statements end before that day, and an agent hears the same from `pantry.receivables.aging`. Pause them for one invoice from its panel, or turn them off for a customer by editing the customer. The invoice panel says when reminders are off, whoever stopped them, and you can start them again in the same place. Every invoice and reminder Pantry sends is listed under **Deliveries** with the mail provider's answer; "accepted" means the provider took the message, not that the customer read it. If the mail service refuses one, the delivery says why and what to do. Pantry never writes again to a person who opted out or said they did not ask for mail.
+Reminders follow the schedule in **Settings → Invoices and reminders**, for example 3 days before the due date, on the due date and 7 days after (`-3, 0, 7`). Days follow the company's time zone, which the owner sets there or in **Settings → Business details**. Books that never set one use US Eastern time. Each step goes once, at most one a day, and they stop as soon as the payment is recorded in Pantry. An invoice sent on its due date skips the due-date reminder when a later one follows. Without a [connected bank](/docs/bank-feeds-and-rules), Pantry learns of a payment only when you or your agent record it or load the bank's file. If you do that once a week, choose days that leave time for it, such as `8`, so that nobody who has paid is reminded. When you change the days, no customer gets the same reminder twice, but a later last day brings one more: move it from 7 to 10, and everybody who had the reminder of day 7 and is 10 to 40 days late gets another the same day. Pause those invoices first if you do not want that. Pantry's own reminder names the invoice, its due date and what is still open, and says that a customer who has already paid can ignore it. A text of yours under **Reminder message** takes the place of those words; the link to the invoice, its PDF and how to reach you follow either way. The invoice panel says beside the next reminder when the bank's statements end before that day, and an agent hears the same from `pantry.receivables.aging`. Pause them for one invoice from its panel, or turn them off for a customer by editing the customer. The invoice panel says when reminders are off, whoever stopped them, and you can start them again in the same place. Every invoice and reminder Pantry sends is listed under **Deliveries** with the mail provider's answer; "accepted" means the provider took the message, not that the customer read it. If the mail service refuses one, the delivery says why and what to do. Pantry never writes again to a person who opted out or said they did not ask for mail.
 
 Pantry on your own computer sends no email. Once it is [online](/docs/hosting) with a mail provider account of your own ([Connections and keys](/docs/connections#mail)), invoices and reminders are emailed.
 
 ## Recurring invoices
 
-Under **Recurring**, choose **New recurring invoice**: the customer, how often (weekly, every two or three weeks, monthly, every three months or yearly), the first date, an optional last date and the lines. The next date is shown on the list.
+Under **Recurring**, choose **New recurring invoice**: the customer, how often (weekly, every two or three weeks, monthly, every three months or yearly), the first date, an optional last date and the lines. The next date is shown on the list. Amounts are in your book currency. For a customer you bill in another one, ask your agent to issue each invoice on its date.
 
 Each invoice is either **created as a draft**, which is approved like any invoice, or **issued and emailed automatically**. Automatic sending starts only after someone other than the preparer, holding the post grant, approves the recurring invoice; any edit sends it back for approval. If a tax rate changes so an invoice no longer matches the approved amounts, that invoice waits as a draft instead. Pantry creates each occurrence once, whether it runs from its schedule or while people use the app, and lists every run with any reason it failed.
 

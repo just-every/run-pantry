@@ -62,8 +62,11 @@ export async function moveInExports(t) {
   // Open items as of another day can add up and still be the wrong ones.
   for (const [file, label] of [['openInvoices', 'Open Invoices'], ['unpaidBills', 'Unpaid Bills']]) {
     const late = await read('move_in.preview', { ...qbo, files: { ...qbo.files, [file]: qbo.files[file].replace('August 31, 2026', 'September 5, 2026') } })
-    assert.deepEqual([late.ready, late.problem], [false, `${label} was run as of 2026-09-05; run it as of the cutover date 2026-08-31`])
+    assert.deepEqual([late.ready, late.problem, late.refused.map(r => r.reason)], [false, undefined, [`${label} was run as of 2026-09-05; run it as of the cutover date 2026-08-31`]])
   }
+  // One preview names every report to export again, not only the first.
+  const several = await read('move_in.preview', { ...qbo, files: { ...qbo.files, openInvoices: qbo.files.openInvoices.replace('August 31, 2026', 'September 5, 2026'), accounts: qbo.files.accounts.replace(/^.*Business Card.*\n/m, '') } })
+  assert.deepEqual([several.ready, several.refused.map(r => r.file).sort()], [false, ['Open Invoices.csv', 'Trial Balance.csv']], JSON.stringify(several.refused))
 
   // Rows after a sub-customer's total belong to the customer above it again.
   const [parent] = qbo.files.openInvoices.match(/(?<=^Total for ).*?(?=,|$)/m)
@@ -175,8 +178,14 @@ export async function moveInHolds(t) {
   assert.equal(left.find(x => x.creditId === supplier.creditId).remaining, supplier.remaining - 2000)
   assert.equal(cutover, staged.cutover_date)
 
+  // A sale that the money left from before the move covers in full still goes to the customer once, asking for nothing.
+  const covered = await write('invoice.issue', { customerId, issueDate: '2026-12-02', lines: [{ description: 'Stools', rate: '10', accountId: account('4000'), taxCode: 'exempt' }] })
+  await write('credit.apply', { ...take, targetId: covered.id, date: '2026-12-02', amount: '10' })
+  await h.command('invoice.send', { id: covered.id, to: 'accounts@ahead.example' })
+  await assert.rejects(h.command('invoice.send', { id: covered.id, to: 'accounts@ahead.example' }), /nothing to send/)
+
   // Stop ends the agent's access to all of it.
   await pair(true)
   for (const name of ['move_in.inspect', 'move_in.preview']) assert.equal((await ask(name, name.endsWith('preview') ? move : {})).status, 401)
-  assert.deepEqual(h.mail, [])
+  assert.deepEqual(h.mail.map(m => m.subject), [`Invoice ${covered.number} from Invented Trading LLC: paid`])
 }

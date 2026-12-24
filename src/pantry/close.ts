@@ -145,7 +145,9 @@ async function evaluateClose(db: D1Database, id: string) {
   const tasks = await all(db, 'SELECT * FROM pt_close_tasks WHERE period = ? ORDER BY title, id', id)
   if (yearEnd) checks.push({ key: 'year-end-reviews', title: 'Year-end review tasks added', ok: YEAR_END_TASKS.every(title => tasks.some(t => t.title === title)), detail: 'Add the standard review tasks to include 1099 classification and payroll year-end review.' })
   const requests = await all(db, 'SELECT * FROM pt_reopen_requests WHERE period = ? ORDER BY requested_at DESC, id', id)
-  const approvals = await all(db, "SELECT * FROM pt_approvals WHERE subject_kind = 'period' AND subject_id = ? ORDER BY at DESC, id", id)
+  // A lock an agent made has its decision with the agent door, so its place in the history comes from Activity.
+  const approvals = await all(db, `SELECT id, subject_kind, subject_id, subject_revision, action, decision, actor_email, note, at FROM pt_approvals WHERE subject_kind = 'period' AND subject_id = ?1
+    UNION ALL SELECT id, subject_kind, subject_id, '', 'lock', 'approved', actor_email, '', at FROM pt_audit WHERE action = 'period.lock' AND actor_kind = 'agent' AND subject_kind = 'period' AND subject_id = ?1 ORDER BY at DESC, id`, id)
   const state = { id, start, end, status, period: p, checks, tasks, requests, approvals, questions, payrollTieOut: payroll }
   const sources = await reviewEvidence(db, state)
   return { state, sources, currency: entity.book_currency }

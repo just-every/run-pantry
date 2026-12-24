@@ -8,6 +8,9 @@ import { parseInvoice } from '../invoices'
 import { linesWithTax } from '../vat'
 import { expectations, href } from './expectations'
 
+/** Money out that no invoice, bill or repeating schedule holds. Both readers of the projection say so. */
+export const NOT_FORECAST = 'Not in here unless a bill holds it: money the owner takes out, loan and card payments, taxes, transfers between accounts, repeating entries and bank fees.'
+
 type Item = { id: string; date: string; amount: number; label: string; reason: string; href: string | null; kind: string }
 
 async function openingBalances(db: D1Database, asOf: string) {

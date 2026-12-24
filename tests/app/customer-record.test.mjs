@@ -70,6 +70,10 @@ test('INVOICE-009 customer records edit contacts and defaults, show every curren
     assert.equal(customer.phone, '212 555 0142')
     const draft = await command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-09-01', lines: [{ description: 'Autumn design retainer', quantity: '1', rate: '2400.00', accountId: acct['4000'], taxCode: 'exempt' }] })
     assert.equal(draft.due_date, '2026-10-16', 'customer default terms apply to the next invoice')
+    // The month waits for the draft, and its checklist leads straight to it.
+    await page.goto(`${app.origin}/app/close?period=2026-09`)
+    await page.getByRole('link', { name: `Open ${draft.number}`, exact: true }).click()
+    await page.locator('.invoice-detail').filter({ hasText: draft.number }).getByText('Autumn design retainer').first().waitFor()
     await command('invoice.approve', { id: draft.id, revision: draft.revision })
     const inv = await command('invoice.issue', { id: draft.id })
     const credit = await command('invoice.save-draft', { customerId: customer.id, kind: 'credit', creditFor: inv.id, issueDate: '2026-09-10', lines: [{ description: 'Design scope reduction', quantity: '1', rate: '200.00', accountId: acct['4000'], taxCode: 'exempt' }] })

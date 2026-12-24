@@ -9,7 +9,7 @@ const today = () => new Date().toISOString().slice(0, 10)
 const daysAgo = n => new Date(Date.parse(today()) - n * 86400000).toISOString().slice(0, 10)
 
 export async function givenByHand(t) {
-  const { h, company, mcp, ask, read, write, refused, acct, contact } = await studio(t, { legalName: 'Boyne Joinery Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'UTC' })
+  const { h, company, mcp, ask, read, write, refused, acct, contact, paidBy } = await studio(t, { legalName: 'Boyne Joinery Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'UTC' })
   const customer = await contact('customer', 'Slane House')
   const issue = () => write('invoice.issue', { customerId: customer, issueDate: daysAgo(20), dueDate: daysAgo(8), lines: [{ description: 'Shelves', rate: '400', taxCode: 'exempt', accountId: acct['4000'] }] })
   const evidence = async id => JSON.parse((await mcp('resources/read', { uri: 'pantry://invoice/' + id })).value.result.contents[0].text)
@@ -61,12 +61,28 @@ export async function givenByHand(t) {
   assert.deepEqual([got.handedOver, got.messages], [{ date: daysAgo(19), how: 'Handed over at the door' }, [{ kind: 'reminder', channel: 'email', on: today(), daysAfterDue: 7, recipient: 1, status: 'accepted' }]])
   assert.doesNotMatch(JSON.stringify(got), /@/)
 
+  // A customer who paid ahead still gets the invoice, once at each address, and is not asked for money.
+  const ahead = await contact('customer', 'Paid Ahead'), saved = (await h.view('state')).contacts.find(c => c.id === ahead)
+  await h.command('contact.save', { id: ahead, revision: saved.revision, kind: 'customer', name: saved.name, contacts: ['first', 'second'].map(name => ({ name, email: name + '@ahead.example', phone: '', roles: ['billing'] })) })
+  const retainer = await write('invoice.issue', { customerId: ahead, issueDate: daysAgo(9), dueDate: daysAgo(8), lines: [{ description: 'Retainer', rate: '150', taxCode: 'exempt', accountId: acct['4000'] }] })
+  await paidBy(retainer, daysAgo(9), '150')
+  assert.equal((await write('invoice.send', { invoiceId: retainer.id })).accepted, 2)
+  for (const mail of h.mail.slice(-2)) {
+    assert.equal(mail.subject, `Invoice ${retainer.number} from Boyne Joinery Ltd: paid`)
+    assert.match(mail.text, /for €150\.00\. It is already paid, so there is nothing left to pay\./)
+  }
+  const reached = h.mail.length
+  assert.match((await refused('invoice.send', { invoiceId: retainer.id })).next, /nothing to send/)
+  await h.cron()
+  assert.equal(h.mail.length, reached)
+
   // Overdue for so long that no step is sent any more: nothing goes, and every reading says so.
   const old = await write('invoice.issue', { customerId: customer, issueDate: daysAgo(90), dueDate: daysAgo(60), lines: [{ description: 'Stairs', rate: '900', taxCode: 'exempt', accountId: acct['4000'] }] })
   assert.equal((await write('invoice.delivered', { invoiceId: old.id, date: daysAgo(89), how: 'By post' })).reminders.state, 'ended')
   await h.cron()
   assert.deepEqual(await reminded(), [handed.id])
   assert.match((await evidence(old.id)).reminders.next, /none will go.*ring or write/)
+  assert.deepEqual([await evidence(old.id), await evidence(handed.id)].map(e => [e.reminders.state, e.reminders.lastReminder]), [['ended', null], ['ended', today()]])
   assert.deepEqual((await aging()).ended.sort(), [handed.id, old.id].sort())
   assert.match((await aging()).next, /No reminder is left/)
 

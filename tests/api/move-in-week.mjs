@@ -84,12 +84,21 @@ export async function moveInWeek(t) {
     assert.doesNotMatch(JSON.stringify(beside.examples), /a bank account/)
 
     // Until a person signs, the books hold nothing. The importer cannot sign.
-    assert.equal((await read('receivables.aging', { asOf: '2026-11-30' })).agrees, false)
+    for (const report of ['receivables.aging', 'payables.aging']) {
+      const early = await read(report, { asOf: '2026-11-30' })
+      assert.deepEqual([early.agrees, early.moveWaiting.lastDayInOldBooks], [false, '2026-11-30'], report)
+    }
+    assert.equal((await read('balances.inspect', { asOf: '2026-11-30' })).moveWaiting.lastDayInOldBooks, '2026-11-30')
     owner('Compares the staged trial balance with the accountant’s and signs off the opening balances on the Move in page.')
     const cut = (await h.view('move-in')).cutovers[0]
     await h.command('move-in.accept', { id: cut.id, revision: cut.revision })
     assert.equal((await read('move_in.inspect')).status, 'signed-off')
     await refused('move_in.undo', { id: staged.id, idempotency_key: 'late' })
+    // The reconciled statements the move opened with stand until Pantry has its own.
+    const standing = (await read('close.inspect', { period: '2026-11' })).bank
+    assert.equal(standing.agrees, null)
+    assert.match(standing.message, /…4410 has no statement after 2026-10-31\./)
+    assert.doesNotMatch(standing.message, /nothing shows/)
 
     // Catch up November: the bank has 60 lines, the old books knew most of them.
     const { accounts } = await read('books.inspect')
@@ -173,6 +182,8 @@ export async function moveInWeek(t) {
     const last = (await h.view('reconciliation/' + december)).outstanding
     assert.deepEqual(last.map(o => o.amount), [-14500])
     assert.match(last[0].memo, /1987 Fern Florals · dated 2026-08-14/)
+    // Checks on their way at a reconciled month end leave nothing to put right.
+    assert.equal((await read('close.inspect', { period: '2026-11' })).bank, undefined)
 
     // Nobody outside heard from Pantry during the move. The owner now sends two
     // December invoices. Only the customer who never said stop has a reminder ahead.
@@ -194,6 +205,12 @@ export async function moveInWeek(t) {
     const { lines: [line] } = await read('statement.inspect', { id: fuel.id })
     await write('costs.record', { costs: [{ bankLineId: line.id, accountId: account['6200'] }] })
     await write('reconciliation.complete', { statementId: fuel.id })
+    // The IRS payment of November cleared a line of the opening entry, which says nothing about where such a payment goes.
+    const cardOwed = net('2100') - 4100
+    await write('statement.import', { bankAccountId: card.id, fileName: 'card-2.csv', content: 'Date,Description,Amount\n12/08/2026,IRS,-90.00\n', start: '2026-12-08', end: '2026-12-08', opening: money(cardOwed), closing: money(cardOwed - 9000), confirmLast4: '7733' })
+    const found = await read('costs.inspect', { from: '2026-12-08', to: '2026-12-08' }), tax = [...found.proposed, ...found.questions, ...found.notCosts].find(l => l.bankSays === 'IRS')
+    assert.match(tax.why, /^It may pay a tax/)
+    assert.equal(tax.options, undefined)
 
     // The bank takes a cleared payment back a week later. The week it arrived in stays reconciled, and the customer owes it again.
     const back = { paymentId: partly.id, reason: 'Returned by the bank' }, amount = week.part.amount
@@ -215,13 +232,28 @@ export async function moveInWeek(t) {
     const quarter = (await write('statement.import', { bankAccountId: saved.id, fileName: 'savings.csv', content: 'Date,Description,Amount\n2026-12-08,INTEREST,4.10\n', start: '2026-12-01', end: '2026-12-08', opening: c.savings.statementBalance, closing: '12004.10', confirmLast4: c.savings.last4 })).id
     await write('match.record', { bankLineIds: (await read('statement.inspect', { id: quarter })).lines.map(l => l.id), journalLineIds: [], create: interest })
     await write('reconciliation.complete', { statementId: quarter })
-    assert.deepEqual((await cash()).statements, { total: cents(c.december.closing) - amount + 1200410, through: '2026-12-08', same: false })
+    const { accounts: each, ...known } = (await cash()).statements
+    assert.deepEqual(known, { total: cents(c.december.closing) - amount + 1200410, through: '2026-12-08', same: false })
+    // Each account comes with its own day, so an old savings file does not make the checking balance look old.
+    assert.equal(each.length, 2)
+    assert.ok(each.every(a => a.name) && each.some(a => a.through === '2026-12-08') && each.some(a => a.through > '2026-12-08'))
 
     // An owner's own draw is no expense, so the month asks for no receipt. A fee booked beside it still does.
     const taken = await write('journal.record', { date: '2026-12-10', memo: 'Members draw', lines: [{ accountId: account['3100'], debit: '1500.00' }, { accountId: account['1000'], credit: '1500.00' }] })
     const fee = await write('journal.record', { date: '2026-12-10', memo: 'Returned item fee', lines: [{ accountId: account['6400'], debit: '12.00' }, { accountId: account['1000'], credit: '12.00' }] })
     const asked = (await h.view('close/2026-12')).receipts.missing.map(e => e.id)
     assert.deepEqual([asked.includes(taken.id), asked.includes(fee.id)], [false, true])
+
+    // The old check is cashed at last. Its number tells it from another check of the same amount, however late it comes.
+    const left = cents(c.december.closing) - amount
+    const late = await bring({ content: 'Date,Description,Amount\n2026-12-14,CHECK 2999,-145.00\n2026-12-15,CHECK 1987,-145.00\n', opening: money(left), closing: money(left - 29000) }, 'late.csv', '2026-12-10', '2026-12-15')
+    const waiting = (await write('match.record', { statementId: late })).waiting, of = no => waiting.find(w => w.bankSays === `CHECK ${no}`)
+    assert.deepEqual([of(1987).why, of(1987).candidates], ['The books already hold it, dated 2026-11-01. Only the match is missing.', [{ journalLineId: last[0].id }]])
+    assert.match(of(2999).why, /^The books hold no payment for this line/)
+    // Matched, it reads as part of the opening balances, not as filed to every account of the old books.
+    const old = (await h.view('bank/lines')).lines.find(l => l.description === 'CHECK 1987')
+    await write('match.record', { bankLineIds: [old.id], journalLineIds: [last[0].id] })
+    assert.deepEqual((await h.view('bank/lines')).lines.find(l => l.id === old.id).filed_to, ['Opening balances'])
   } finally {
     if (process.env.PANTRY_TRACE) await writeFile(process.env.PANTRY_TRACE, JSON.stringify(trace, null, 2) + '\n')
   }

@@ -73,6 +73,7 @@ export async function customerHistory(db: D1Database, rawId: string, rawAsOf?: s
     (d.linked_kind === 'journal' && (d.linked_id === record.journal_id || d.linked_id === record.reversal_id)))
   const openItems = (receivables.items as Data[]).filter(i => i.contact_id === id)
   const openById = new Map(openItems.map(i => [i.id, i.open]))
+  const writeOffs = new Set(invoices.filter(i => i.kind === 'credit' && i.write_off).map(i => i.id))
   const rows: Data[] = invoices.map(i => {
     const issued = (i.status === 'issued' && (!i.void_date || i.void_date > asOf)) && i.issue_date <= asOf
     const applied = allocations.filter(a => i.kind === 'credit' ? a.source_kind === 'credit' && a.source_id === i.id : a.target_kind === 'invoice' && a.target_id === i.id)
@@ -82,7 +83,7 @@ export async function customerHistory(db: D1Database, rawId: string, rawAsOf?: s
     return { kind: i.kind, id: i.id, date: i.issue_date, due_date: i.due_date, created_at: i.created_at, reference: i.number,
       href: recordHref('invoice', i.id), total_cents: i.total_cents, balance_cents: balance,
       balance_label: i.kind === 'credit' ? 'Unallocated' : 'Open', included_in_balance: issued,
-      status: !issued ? i.void_date && i.void_date <= asOf ? 'Voided' : i.status === 'issued' ? 'After reporting date' : i.status : reversed ? 'Reversed' : balance === 0 ? i.kind === 'credit' ? 'Fully applied' : 'Paid' : i.kind === 'credit' ? 'Unallocated' : 'Open',
+      status: !issued ? i.void_date && i.void_date <= asOf ? 'Voided' : i.status === 'issued' ? 'After reporting date' : i.status : reversed ? 'Reversed' : balance === 0 ? i.kind === 'credit' ? 'Fully applied' : applied.some(a => a.source_kind === 'credit' && a.included_in_balance && writeOffs.has(a.source_id)) ? 'Written off' : 'Paid' : i.kind === 'credit' ? 'Unallocated' : 'Open',
       void_date: i.void_date, void_reason: i.void_reason, reversal_href: i.void_reversal_id ? recordHref('entry', i.void_reversal_id) : null,
       memo: i.memo, credit_for: i.credit_for, credit_for_href: i.credit_for ? recordHref('invoice', i.credit_for) : null,
       allocations: applied, documents: docsFor('invoice', i), deliveries: deliveries.filter(d => d.invoice_id === i.id),

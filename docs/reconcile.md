@@ -21,6 +21,8 @@ Choose **Reconcile** beside the statement. Pantry shows **Statement lines** besi
 
 A payment you already recorded is cleared by its bank line without being posted twice. A line or posting is matched only once.
 
+If a file brought in a line that the bank never moved, for example because it was loaded with its amounts the wrong way round, leave that line out. Under **Bank**, select the line alone, choose **Duplicate** under **Exclude as**, give the reason and choose **Exclude selected line**. The line stays visible with your reason, and its statement no longer waits for it. Only a person can do this. If the line was real after all, the statement's balances no longer add up, and **Restore for review** brings it back.
+
 ## Finish the reconciliation
 
 **Finish reconciliation** stays unavailable until every line is matched and the ledger's bank balance, less items not yet on a statement, equals the closing balance. Until then **Before you can finish** lists each remaining difference. Once finished, the reconciliation keeps its proof and its matches are frozen.
