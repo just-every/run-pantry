@@ -100,6 +100,9 @@ test('AGENT-003 a locked September correction names issued copies, changes its p
     date: '2026-09-15', memo: 'Equipment correction', correctsEntryId: original.id, documentId: document.id, passages: ['Equipment $3,000, originally entered as Office'],
     lines: [{ accountId: acct['1500'], debit: '3000.00' }, { accountId: office.id, credit: '3000.00' }],
   } })
+  // The person who decides sees what the books would hold: the memo, the date and the amount beside the agent's summary.
+  const [{ party, memo, date, amount_cents }] = (await h.view('proposals')).proposals.find(x => x.id === p.id).records
+  assert.deepEqual([party, memo, date, amount_cents], [null, 'Equipment correction', '2026-09-15', 300000])
   const september = await preview(h, p)
   assert.deepEqual(september.netIncome, { before: -300000, after: 0 })
   assert.equal(september.bases.accrual.after.balanceSheet.totalAssets - september.bases.accrual.before.balanceSheet.totalAssets, 300000)
