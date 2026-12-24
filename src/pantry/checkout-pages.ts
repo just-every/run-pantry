@@ -49,13 +49,14 @@ export async function endPage(key: string, id: string) {
   requireThat(session.status === 'expired', 'Stripe has not confirmed this checkout expired', 409)
 }
 
-/** End pages asking for more than their invoice owes: paid by hand, credited or voided since they opened.
+/** End pages asking for more than their invoice owes: paid by hand, credited or voided since they opened. A page opened from
+ *  a link the company has withdrawn ends too.
  *  A failure is logged and due work tries again. */
 export async function endSettledCheckouts(env: Bindings, db: D1Database) {
   try {
     const stale = await all<{ id: string }>(db, `SELECT s.id FROM pt_stripe_payments s JOIN pt_invoices i ON i.id=s.invoice_id
       WHERE s.status='open' AND s.id NOT LIKE 'terminal:%' AND NOT EXISTS(SELECT 1 FROM pt_autopay_attempts t WHERE t.id=s.id)
-        AND (i.void_date IS NOT NULL OR s.amount_cents>i.total_cents-COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a
+        AND (i.void_date IS NOT NULL OR i.link_token IS NULL OR s.amount_cents>i.total_cents-COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a
           LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id
           WHERE a.target_kind='invoice' AND a.target_id=i.id AND a.voided_by IS NULL AND (a.source_kind='credit' OR p.reversal_id IS NULL)),0))
       ORDER BY s.created_at LIMIT 20`)
