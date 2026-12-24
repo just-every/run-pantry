@@ -1,7 +1,7 @@
 // Chart of accounts and sales tax codes.
 import { authority, who } from './access'
 import { list, optionalText, requireThat, text, uid, type Data } from './core'
-import { all, audit, changed, one, q, run, type Sql } from './db'
+import { all, audit, changed, guard, one, q, run, type Sql } from './db'
 import type { Command, Context } from './context'
 import { STATES } from './states'
 import { addressKey, JURISDICTIONS, postalKey, type Jurisdiction } from './address-tax'
@@ -134,7 +134,14 @@ const saveTaxCode: Command = { need: 'post', async run(c, b) {
   if (current) {
     // A new state resets the early-payment treatment to undecided (INVOICE-012); issued offers keep their snapshots.
     const reset = state !== current.state && current.early_treatment !== 'undecided'
-    await run(c.db, [authority(c.actor, 'post'), q("UPDATE pt_tax_codes SET name = ?, state = ?, revision = ?, early_treatment = CASE WHEN ? THEN 'undecided' ELSE early_treatment END, early_treatment_revision = CASE WHEN ? THEN NULL ELSE early_treatment_revision END WHERE id = ? AND revision = ?",
+    // Reports read the state from the code, so one that counts tax in a locked month keeps its state.
+    const closed = `NOT EXISTS (SELECT 1 FROM (SELECT entry_id, tax_code FROM pt_journal_lines
+        UNION ALL SELECT i.journal_id, l.tax_code FROM pt_invoice_lines l JOIN pt_invoices i ON i.id = l.invoice_id
+        UNION ALL SELECT r.journal_id, l.tax_code FROM pt_sales_receipt_lines l JOIN pt_sales_receipts r ON r.id = l.receipt_id) used
+      JOIN pt_journal_entries e ON e.id = used.entry_id AND e.status = 'posted' JOIN pt_periods p ON p.status = 'locked' AND e.entry_date BETWEEN p.start_date AND p.end_date
+      WHERE used.tax_code = ?)`
+    requireThat(state === current.state || await one(c.db, `SELECT 1 WHERE ${closed}`, current.id), `This code counts tax for ${current.state} in a locked month. Add a new code for ${state}`, 409)
+    await run(c.db, [authority(c.actor, 'post'), ...(state === current.state ? [] : [guard(closed, current.id)]),q("UPDATE pt_tax_codes SET name = ?, state = ?, revision = ?, early_treatment = CASE WHEN ? THEN 'undecided' ELSE early_treatment END, early_treatment_revision = CASE WHEN ? THEN NULL ELSE early_treatment_revision END WHERE id = ? AND revision = ?",
       name, state, uid(), state !== current.state ? 1 : 0, state !== current.state ? 1 : 0, current.id, b.revision), changed(),
       audit(who(c.actor), 'tax-code.update', 'tax-code', current.id, { name, state, ...(reset ? { earlyTreatment: { before: current.early_treatment, after: 'undecided' } } : {}) })])
     return (await one(c.db, 'SELECT * FROM pt_tax_codes WHERE id = ?', current.id))!

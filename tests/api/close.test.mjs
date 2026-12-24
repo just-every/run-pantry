@@ -48,6 +48,11 @@ test('PAN-13 a period closes through its checklist and lock; locked dates refuse
   assert.equal(draft.status, 409); assert.match(draft.value.error, /locked/)
   await h.command('payment.record', { direction: 'paid', contactId: s.c['Harbor Office Rentals'].id, date: '2026-09-29', amount: '5.00', bankAccountId: s.checking.id }, bea, 409)
   await h.command('journal.reverse', { id: s.paid.harbor.journal_id, date: '2026-09-30' }, ann, 409)
+  // How a payment was made can still be added; once recorded it stays, as does the state its tax is counted for.
+  await h.command('payment.set-method', { id: s.paid.harbor.id, method: 'ach' }, bea)
+  await h.command('payment.set-method', { id: s.paid.harbor.id, method: 'card' }, bea, 409)
+  await h.command('tax-code.save', { id: s.tax.id, revision: s.tax.revision, name: s.tax.name, state: 'NJ' }, h.owner, 409)
+  await h.command('tax-code.save', { id: s.tax.id, revision: s.tax.revision, name: 'New York City tax', state: 'NY' })
   const lateLine = [{ description: 'Late work', quantity: '1', rate: '40.00', accountId: s.acct['4000'], taxCode: 'exempt' }]
   await h.command('invoice.save-draft', { customerId: s.c['Cedar Studio'].id, issueDate: '2026-09-15', lines: lateLine }, bea, 409)
   const october = await h.command('invoice.save-draft', { customerId: s.c['Cedar Studio'].id, issueDate: '2026-10-02', lines: lateLine }, bea)
