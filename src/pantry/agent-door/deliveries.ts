@@ -50,7 +50,7 @@ export function deliveryTools({ env }: Dispatch) {
       const reminders: Data = !issued || inv.open_cents <= 0 ? { state: 'none', next: issued ? 'Nothing is open on this invoice, so no reminder goes.' : 'This invoice is not issued or is void, so no reminder goes.' } : await reminderDetail(db, inv)
       // A plan is no promise where the installation cannot send at all.
       const silent = reminders.state === 'on' && mailUnavailable(env)
-      return { count: 1 + sent.length, result: { invoiceId: inv.id, number: inv.number, customer: inv.customer_name, dueDate: inv.due_date, open: inv.open_cents,
+      return { count: 1 + sent.length, result: { invoiceId: inv.id, number: inv.number, customer: inv.customer_name, dueDate: inv.due_date, open: issued ? inv.open_cents : 0,
         countsAsSentOn: inv.sent_at ? businessDay(zone, new Date(inv.sent_at)) : null, openedOn: inv.viewed_at ? businessDay(zone, new Date(inv.viewed_at)) : null, ...(outside ? { handedOver: outside } : {}), messages: sent,
         reminders: silent ? { state: 'no_mail', next: 'This installation cannot send mail, so no reminder email goes. Ask the owner to set up mail for Pantry, and reach the customer another way.' } : reminders } }
     }),

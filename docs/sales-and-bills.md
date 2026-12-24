@@ -24,11 +24,12 @@ What an agent may do alone depends on the grants you gave it:
 | Grant | What it lets the agent do | What waits for a person |
 | --- | --- | --- |
 | `invoices:draft` | Prepare, correct and take back drafts. Your company policy can ask you before it does. | Approving and issuing each draft. No tool does either. |
+| `contacts:read` | Look up a customer or vendor by name. It never adds one. | Nothing. |
 | `recurring:record` | Set up a schedule that prepares a draft on each date. | Approving and issuing each draft, and ending the schedule. |
 | `invoices:issue` | Post an invoice of its own straight into the books, without a draft. | Only what your company policy holds for you, such as invoices above an amount. |
 | `invoices:send` | Email an invoice that is already issued. | The first mail, and whatever your policy holds. |
 
-You choose these grants on your Business when you approve the agent's access, and take them away there. To see every invoice before it goes out, leave `invoices:issue` out or take it away. An agent that has it can still prepare drafts, and those still wait for you.
+You choose these grants on your Business when you approve the agent's access, and take them away there. In Pantry, **Settings → Agent access** shows the grants each agent held at its last call. To see every invoice before it goes out, leave `invoices:issue` out or take it away. An agent that has it can still prepare drafts, and those still wait for you.
 
 Until a person issues it, the PDF is marked as a draft. A draft keeps the dates written on it, so change them before you issue it on a later day.
 
@@ -40,7 +41,7 @@ A business outside the US adds its rates under **Books › Sales tax › VAT and
 
 A saved rate never changes. When a rate changes, retire the code and add another. Invoices and bills that used the old one keep it.
 
-The invoice names the tax as VAT or GST. With Australian GST on it, it is headed **Tax invoice**, and a credit **Adjustment note**. Add your business's own tax number, such as an ABN, and any wording your country requires, to the invoice template. A draft shows them under **On the invoice**, so you can check before you approve. It keeps the template as it was when the draft was saved and says when the template has changed since: choose **Edit** and save the draft again to use the new one.
+The invoice names the tax as VAT or GST and shows the rate of each line beside its amount. With Australian GST on it, it is headed **Tax invoice**, and a credit **Adjustment note**. Add your business's own tax number, such as an ABN, and any wording your country requires, to the invoice template. A draft shows them under **On the invoice**, so you can check before you approve. It keeps the template as it was when the draft was saved and says when the template has changed since: choose **Edit** and save the draft again to use the new one.
 
 ### Refund items on a paid invoice
 

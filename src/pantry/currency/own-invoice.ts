@@ -9,14 +9,14 @@ import type { InvoiceDocument } from '../invoice-pdf'
 import { currencyDocument, foreignStanding, rateWords, settlements, type ForeignTotal } from './foreign'
 
 export type Written = { currency: string; home: string; rate: { value: number; source: string }; memo: string
-  lines: { description: string; qty: number; amount: number }[]; subtotal: number; tax: number; total: number }
-type Parsed = { subtotal: number; tax: number; total: number; discounts: unknown[]; deposit: unknown; offer: unknown; lines: { description: string; qty: number; amount: number }[] }
+  lines: { description: string; qty: number; unit: number; amount: number }[]; subtotal: number; tax: number; total: number }
+type Parsed = { subtotal: number; tax: number; total: number; discounts: unknown[]; deposit: unknown; offer: unknown; lines: Written['lines'] }
 
 /** The sale as agreed. A discount, deposit or early-payment offer is worked out in book money, so such a sale has none. */
 export const writtenSale = (p: Parsed, memo: unknown, of: ForeignTotal): Written | undefined =>
   p.discounts.length || p.deposit || p.offer ? undefined
     : { currency: of.currency, home: of.home, rate: { value: of.rate.value, source: of.rate.source }, memo: String(memo ?? ''), subtotal: p.subtotal, tax: p.tax, total: p.total,
-      lines: p.lines.map(({ description, qty, amount }) => ({ description, qty, amount })) }
+      lines: p.lines.map(({ description, qty, unit, amount }) => ({ description, qty, unit, amount })) }
 
 /** Tax is due in the company's own currency, so an invoice that charges it says how much that is. */
 export const homeTaxNote = (w: Written, taxName: string, homeTax: number) =>

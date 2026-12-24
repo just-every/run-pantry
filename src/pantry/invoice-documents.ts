@@ -15,7 +15,7 @@ import { offerState, offerText, type Offer } from './early-payment'
 import { invoice } from './invoices'
 import { savedZone } from './settings'
 import { businessDay } from './time-zone'
-import { invoiceTitle, taxLabel } from './vat'
+import { invoiceTitle, printedRates, taxLabel } from './vat'
 import { moneyForCurrency } from '../money'
 import { creditedMoney, customerMoney, homeTaxNote, type Written } from './currency/own-invoice'
 export { invoiceTemplateCommands as invoiceDocumentCommands, invoiceDocumentsView } from './invoice-templates'
@@ -41,7 +41,7 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const homeTax = parsed?.tax ?? inv.tax_cents ?? booked.reduce((s, l) => s + (l.tax_cents ?? l.tax ?? 0), 0)
   const subtotal = written?.subtotal ?? parsed?.subtotal ?? inv.subtotal_cents ?? lines.reduce((s, l) => s + (l.amount_cents ?? l.amount), 0)
   const tax = written?.tax ?? homeTax
-  const taxName = await taxLabel(db, booked.map(l => l.tax_code ?? l.taxCode))
+  const codes = booked.map(l => l.tax_code ?? l.taxCode), taxName = await taxLabel(db, codes), rates = taxName === 'Sales tax' ? null : await printedRates(db, codes)
   const due = parsed?.dueDate ?? inv.due_date ?? inv.issue_date
   const memo = written?.memo ?? parsed?.memo ?? inv.memo ?? ''
   const exemption = parsed?.exemption ?? (inv.exemption_evidence ? JSON.parse(inv.exemption_evidence) : inv.exemption)
@@ -56,13 +56,14 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const advanceDiscount = advance && offer && advance.amount_cents >= offer.settle ? offer.total-offer.settle : 0
   const advanceApplied = advance ? Math.min(advance.amount_cents,inv.total_cents-advanceDiscount) : 0
   return {
-    ...(written ? { currency: written.currency } : {}), business: entity?.legal_name ?? 'Pantry', title: inv.early_for_number ? `Early-payment discount on ${inv.early_for_number} (${inv.number})` : `${await invoiceTitle(db, booked.map(l => l.tax_code ?? l.taxCode), tax, inv.kind === 'credit')} ${inv.number}`,
+    ...(written ? { currency: written.currency } : {}), business: entity?.legal_name ?? 'Pantry', title: inv.early_for_number ? `Early-payment discount on ${inv.early_for_number} (${inv.number})` : `${await invoiceTitle(db, codes, tax, inv.kind === 'credit')} ${inv.number}`,
     templateId: template.id, templateName: template.name, layout: template.layout, accentColor: template.accentColor, textColor: template.textColor, logo: template.logo,
     facts: [['Billed to', inv.customer_name ?? customer.name], ...(customer.billing_address ? [['Billing address', customer.billing_address] as [string, string]] : []),
       ...orderReference(template, values).map(f => [f.label, f.value] as [string, string]), ['Issued', longDay(inv.issue_date)], ['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`],
       ...(template.address ? [['Business address', template.address] as [string, string]] : []), ...(template.remitTo ? [['Remit to', template.remitTo] as [string, string]] : []),
       ...template.fields.map((f: Data) => [f.label, values[f.key]] as [string, string])],
-    lines: lines.map(l => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: money(l.amount ?? l.amount_cents) })),
+    lines: lines.map((l, i) => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: money(l.amount ?? l.amount_cents),
+      ...((l.unit ?? l.unit_cents) === undefined ? {} : { price: money(l.unit ?? l.unit_cents) }), ...(rates?.[i] ? { rate: rates[i] } : {}) })), ...(rates ? { rateName: taxName } : {}),
     totals: [['Subtotal', money(subtotal)], ...discounts.filter(d => !d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), [taxName, money(tax)],
       ...discounts.filter(d => d.afterTax).map(d => [d.label, minus(d.amount)] as [string, string]), ['Total', money(total)],
       ...(deposit ? [[depositLabel(deposit), minus(deposit.amount)] as [string, string]] : []),

@@ -13,8 +13,13 @@ export async function plainDrafts(t) {
   const { h, company, mcp, ask, read, write, refused, acct, contact } = await studio(t, { legalName: 'Emberlea Chimney Care Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'Europe/Dublin' })
   const count = async (table, where = '1') => (await h.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).first()).n
   const standard = (await write('tax.code.record', { name: 'VAT 13.5%', country: 'IE', taxName: 'VAT', treatment: 'reduced', rate: '13.5' })).id
-  const oisin = await contact('customer', 'Oisin Halloran'), school = await contact('customer', 'Kilbarrow National School')
+  const oisin = await contact('customer', 'Oisín Halloran'), school = await contact('customer', 'Kilbarrow National School')
   const cafe = (await write('contact.record', { kind: 'customer', name: 'Copper Kettle Cafe' })).id
+  // Looking somebody up adds nobody, whatever comes back.
+  const find = async (name, kind = 'customer') => (await read('contact.find', { kind, name })).matches.map(m => [m.id, m.match, m.hasEmail])
+  assert.deepEqual([await find('oisin  HALLORAN'), await find('Kilbarrow School Board'), await find('Copper Kettle Cafe'), await find('Halloran', 'vendor')], [[[oisin, 'exact', true]], [[school, 'partial', true]], [[cafe, 'exact', false]], []])
+  assert.match((await read('contact.find', { kind: 'customer', name: 'Harbour Inn' })).next, /Nothing was added/)
+  assert.equal(await count('pt_contacts'), 3)
   const line = (description, rate, taxCode = standard) => ({ description, rate, accountId: acct['4000'], ...(taxCode ? { taxCode } : {}) })
   const job = (customerId, ...lines) => ({ customerId, issueDate: '2026-12-23', lines })
   const only = scope => accessToken(company, { scope })
@@ -43,9 +48,17 @@ export async function plainDrafts(t) {
   assert.deepEqual([again.code, again.next.includes(sweep.number), /separate work/.test(again.next)], ['already_recorded', true, true])
   const dollars = await refused('invoice.draft', { ...job(oisin, line('Survey', '90')), currency: 'USD' })
   assert.deepEqual([dollars.code, /pantry\.invoice\.issue/.test(dollars.next)], ['other_currency', true])
+  const early = await write('invoice.draft', { ...job(oisin, line('Survey', '80')), issueDate: '2026-05-20' })
   await h.db.prepare("INSERT INTO pt_periods (id, start_date, end_date, status, revision) VALUES ('2026-06','2026-06-01','2026-06-30','locked','fixed') ON CONFLICT(id) DO UPDATE SET status = 'locked'").run()
   const closed = await refused('invoice.draft', { ...job(oisin, line('Survey', '90')), issueDate: '2026-06-15' })
   assert.deepEqual([closed.code, /open month/.test(closed.next)], ['period_locked', true])
+  // A draft dated before the books start is shut in with their first month. The agent takes it back, and the owner who still has it open reads why it is gone.
+  assert.match((await read('invoice.draft.inspect', { invoiceId: early.id })).waiting[0].needs.join(' '), /before the books start.*draft\.discard/i)
+  assert.match((await refused('invoice.draft.correct', { invoiceId: early.id, revision: early.revision, issueDate: '2026-12-23' })).next, /cannot move: discard it/)
+  assert.equal((await read('deliveries.inspect', { invoice: early.number })).open, 0)
+  await write('invoice.draft.discard', { invoiceId: early.id, revision: early.revision })
+  const late = await h.send('/api/pantry/command/invoice.approve', { id: early.id, revision: early.revision }, { cookie: h.owner })
+  assert.deepEqual([late.status, late.value.error.startsWith(`Draft ${early.number} was discarded on `), /by an agent/.test(late.value.error)], [404, true, true])
   assert.equal(await count('pt_invoices'), 3)
 
   // The owner fills in what prints, and has the price, the wording, the order number and the note put right.
@@ -85,13 +98,18 @@ export async function plainDrafts(t) {
   assert.equal((await refused('invoice.draft.discard', { invoiceId: flues.id, revision: right.revision })).code, 'invoice_issued')
   const seen = await read('invoice.draft.inspect')
   assert.deepEqual(seen.waiting.map(i => [i.id, i.status, i.preparedBy]), [[sweep.id, 'draft', 'this agent']])
-  assert.deepEqual(seen.became.map(i => [i.id, i.status, i.total, i.issuedBy ?? i.discardedBy]).sort(), [[flues.id, 'issued', 20998, 'a person'], [cowl.id, 'discarded', thanked.total, 'this agent']].sort())
+  assert.deepEqual(seen.became.map(i => [i.id, i.status, i.total, i.issuedBy ?? i.discardedBy]).sort(), [[flues.id, 'issued', 20998, 'a person'], [cowl.id, 'discarded', thanked.total, 'this agent'], [early.id, 'discarded', early.total, 'this agent']].sort())
   assert.equal(await count('pt_journal_entries', "source_kind = 'invoice'"), 1)
 
-  // What the customer reads: the order number, days as Ireland writes them, each detail on its own line and the account whole.
+  // The owner sees what each agent may do. Nobody else does.
+  const [agent] = (await h.view('business-agents')).agents
+  assert.deepEqual([agent.removed, agent.grants.includes('invoices:draft'), Boolean(agent.lastCall)], [false, true, true])
+  assert.equal((await h.send('/api/pantry/business-agents', undefined, { cookie: await h.member('synthetic-drafts-viewer@example.test', 'viewer') })).status, 403)
+
+  // What the customer reads: the price of one and the VAT rate, the order number, days as Ireland writes them, each detail on its own line and the account whole.
   const pdf = await printed()
   assert.ok(pdf.includes('(Issued)') && !pdf.includes('(Not issued'))
-  for (const shown of ['(Order or reference)', '(KNS-2291)', '(23 Dec 2026)', '(Payment within 14 days)', `(IBAN ${iban})`, '(Certificate to follow)', '(\\200209.98)'])
+  for (const shown of ['(Unit price)', '(VAT)', '(13.5%)', '(Order or reference)', '(KNS-2291)', '(23 Dec 2026)', '(Payment within 14 days)', `(IBAN ${iban})`, '(Certificate to follow)', '(\\200209.98)'])
     assert.ok(pdf.includes(shown), `PDF shows ${shown}`)
 
   // Posting the same work directly while its draft waits is said, so nobody bills it twice unseen.

@@ -14,7 +14,10 @@ export type InvoiceDocument = {
   business: string
   title: string
   facts: [string, string][]
-  lines: { description: string; quantity: string; amount: string }[]
+  /** `price` is one unit, and `rate` the line's VAT or GST. A document saved before 0.3.35 has neither and stays as it was. */
+  lines: { description: string; quantity: string; amount: string; price?: string; rate?: string }[]
+  /** What the rates are of: VAT or GST. */
+  rateName?: string
   totals: [string, string][]
   notes: string[]
 }
@@ -39,7 +42,9 @@ function literal(text: string) {
 // Advance widths (per 1000 em) of the characters amounts use; Helvetica and
 // Helvetica-Bold agree on these. Right-aligned text is otherwise approximate.
 const FIGURE: Record<string, number> = { '0': 556, '1': 556, '2': 556, '3': 556, '4': 556, '5': 556, '6': 556, '7': 556, '8': 556, '9': 556, '$': 556, ',': 278, '.': 278, '-': 333, ' ': 278 }
-const figureWidth = (text: string, size: number) => [...text].reduce((w, ch) => w + (FIGURE[ch] ?? 600), 0) * size / 1000
+const figureWidth = (text: string, size: number, widths = FIGURE) => [...text].reduce((w, ch) => w + (widths[ch] ?? 600), 0) * size / 1000
+// A rate can be a word, "Exempt" or "Reverse charge", which has to clear the price beside it.
+const RATE = { ...FIGURE, '%': 889, E: 667, R: 722, a: 556, c: 500, e: 556, g: 556, h: 556, m: 833, p: 556, r: 333, s: 500, t: 278, v: 500, x: 500 }
 
 // An IBAN, and a number written in groups (an account, a sort code, a phone), is read and copied as one piece.
 const GROUPED = /\b[A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,7}(?: (?=[A-Z]*\d)[A-Z0-9]{1,3})?\b|\b\d{2,6}(?: \d{2,6})+\b/g
@@ -91,11 +96,15 @@ export function invoicePdf(doc: InvoiceDocument): Uint8Array<ArrayBuffer> {
     y -= 4
   }
   y -= 16
-  text(M, 9, 'Description', true); right(W - M - 110, 9, 'Quantity', true); right(W - M, 9, 'Amount', true); y -= 6; rule(); y -= 16
+  const priced = doc.lines.some(l => l.price), rated = !!doc.rateName, atPrice = W - M - (rated ? 175 : 100), atQuantity = priced ? atPrice - 90 : W - M - 110
+  text(M, 9, 'Description', true); right(atQuantity, 9, 'Quantity', true)
+  if (priced) right(atPrice, 9, 'Unit price', true)
+  if (rated) right(W - M - 95, 9, doc.rateName!, true)
+  right(W - M, 9, 'Amount', true); y -= 6; rule(); y -= 16
   for (const l of doc.lines) {
-    const rows = wrap(l.description, 62)
+    const rows = wrap(l.description, rated ? 36 : priced ? 50 : 62)
     room(rows.length * 13 + 6)
-    rows.forEach((r, i) => { text(M, 10, r); if (i === 0) { right(W - M - 110, 10, l.quantity); right(W - M, 10, l.amount) } y -= 13 })
+    rows.forEach((r, i) => { text(M, 10, r); if (i === 0) { right(atQuantity, 10, l.quantity); if (l.price) right(atPrice, 10, l.price); if (l.rate) text(W - M - 95 - figureWidth(l.rate, 10, RATE), 10, l.rate); right(W - M, 10, l.amount) } y -= 13 })
     y -= 4
   }
   room(24 + doc.totals.length * 16); y += 6; rule(); y -= 18

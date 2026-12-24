@@ -3,7 +3,7 @@
 import { name as brandName } from '../branding.json'
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Action, Card, Chip, command, Details, Field, Form, Table, day, placeholderEmail, useShared, type D } from './kit'
+import { Action, Card, Chip, command, Details, Field, Form, Table, day, placeholderEmail, useShared, useView, type D } from './kit'
 import { Icon } from './icons'
 import { onThisComputer, sectionPath } from './settings-sections'
 
@@ -39,6 +39,18 @@ export function Agents() {
       <Table heads={['Month', 'Agent', 'Preparation']}>{state.settings.monthCloseSchedules.map((s: D) => <tr key={s.agent_id + s.period}><td>{s.period}</td><td>{state.settings.agents.find((a: D) => a.id === s.agent_id)?.name}</td><td>{s.enabled ? 'On' : 'Off'}</td></tr>)}</Table>
     </details>}
     <Form label="Create agent token" submit={b => command('agent.create', b)} onDone={async r => { setToken(r); await reload() }} className="grid-form"><Field label="Agent name" name="name" required /></Form>
+  </Card>
+}
+
+/** The agents of the paired Business, with what each may do here. Only the Business changes it. */
+export function BusinessAgents() {
+  const { state } = useShared(), { data } = useView<D>(state.actor.can.owner ? 'business-agents' : null)
+  if (!data?.agents.length) return null
+  return <Card title="Agents of your Business">
+    <p>What each agent was allowed to do at its last call here. Add or take away a grant in your Business, under the agent’s access. A change shows here after the agent’s next call.</p>
+    <Table heads={['Agent', 'Last call', 'Grants']}>
+      {data.agents.map((a: D) => <tr key={a.id}><td>{a.name}{a.removed && <> <Chip>Removed</Chip></>}</td><td>{a.lastCall ? day(a.lastCall) : 'None yet'}</td><td>{a.grants.length ? a.grants.map((g: string, i: number) => <span key={g}>{i ? ', ' : ''}<code>{g}</code></span>) : 'Not seen yet'}</td></tr>)}
+    </Table>
   </Card>
 }
 

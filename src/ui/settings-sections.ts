@@ -18,7 +18,7 @@ export const SECTIONS: Section[] = [
   { slug: 'stripe', group: 'Getting paid', title: 'Online payments (Stripe)', lead: 'Card and ACH payments, payouts and clearing.' },
   { slug: 'payroll', group: 'Payroll and receipts', title: 'Payroll (Gusto)', lead: 'Payrolls posted from Gusto.' },
   { slug: 'receipts', group: 'Payroll and receipts', title: 'Receipts', lead: 'AI reading and the receipts email address.' },
-  { slug: 'agents', group: 'Agents and API', title: 'Agent access', lead: 'Agent tokens and monthly close preparation.' },
+  { slug: 'agents', group: 'Agents and API', title: 'Agent access', lead: 'What each agent may do, agent tokens and monthly close preparation.' },
   { slug: 'api', group: 'Agents and API', title: 'API and webhooks', lead: 'Integration credentials, API calls and webhooks.' },
   { slug: 'connections', group: 'Data and privacy', title: 'Data & connections', lead: 'What each service receives, its path and fees.' },
   { slug: 'privacy', group: 'Data and privacy', title: 'Personal data and retention', lead: 'Erase a person’s data, and how long records are kept.' },

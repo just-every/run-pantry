@@ -45,7 +45,7 @@ const STYLE = '.invoice-pdf{width:100%;height:640px;border:0}' + '.rer-themed ma
   + '.invoice .pay{display:grid;gap:12px;margin:0 0 20px}.invoice .pay form{margin:0}.invoice .pay form+form button{background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);box-shadow:none}'
   + '.invoice .note{font-size:14px}.invoice h2{font-size:18px;margin:28px 0 8px}.invoice .from{margin:0 0 4px;font-weight:600;color:var(--lavender-ink);font-size:13px;letter-spacing:.12em;text-transform:uppercase}'
   + '.invoice select{box-sizing:border-box;width:100%;min-height:46px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}'
-  + '@media(max-width:480px){.invoice th:nth-child(2),.invoice td:nth-child(2){display:none}}'
+  + '.invoice .each{display:none}@media(max-width:480px){.invoice th:not(:first-child):not(:last-child),.invoice td:not(:first-child):not(:last-child){display:none}.invoice .each{display:block;font-size:14px;color:var(--soft)}}'
 const digest = async (text: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))))
 
 async function page(status: number, title: string, body: string, accentColor?: string) {
@@ -113,14 +113,14 @@ customer.get('/i/:token', async c => {
     : ''
   const offline = offered.includes('offline') ? `<h2>How to pay</h2><p class="note">This invoice can be paid to ${escape(doc.business)} directly. Pay with the details they gave you, such as their bank transfer or check details, or reply to the invoice email to ask for them.</p>` : ''
   const pay = online + offline + autopayPanel(token, await publicAutopay(c.env, db, token))
-  const money = await customerMoney(db, inv, doc)
+  const money = await customerMoney(db, inv, doc), priced = doc.lines.some(l => l.price)
   const history = money.foreign ? (await foreignHistory(db, inv.id)).map(h => [h.day, h.foreign === null ? null : money.text(h.foreign), h.words]) : (await all(db, `SELECT p.payment_date, a.amount_cents, p.memo FROM pt_allocations a JOIN pt_payments p ON p.id = a.source_id AND a.source_kind = 'payment'
     WHERE a.target_kind = 'invoice' AND a.target_id = ? AND p.reversal_id IS NULL
     UNION ALL SELECT a.allocation_date, -a.amount_cents, CASE WHEN cr.early_discount = 1 THEN 'Early-payment discount ' || cr.number || ' (sales tax -' || ? || printf('%.2f', cr.tax_cents / 100.0) || ')' ELSE 'Credit ' || cr.number END
     FROM pt_allocations a JOIN pt_invoices cr ON cr.id = a.source_id AND a.source_kind = 'credit' WHERE a.target_kind = 'invoice' AND a.target_id = ? AND a.voided_by IS NULL ORDER BY 1`, inv.id, currencySymbol(homeCurrency()), inv.id)).map(h => [h.payment_date, moneyText(h.amount_cents), h.memo || 'Payment received'])
   const body = `<p class="from">${escape(doc.business)}</p><h1>${escape(doc.title)}</h1>${outcome}${chip}
     <div class="facts">${doc.facts.map(([k, v]) => `<div><span>${escape(k)}</span><strong>${escape(v)}</strong></div>`).join('')}</div>
-    <table><thead><tr><th>Description</th><th class="fig">Quantity</th><th class="fig">Amount</th></tr></thead><tbody>${doc.lines.map((l: Data) => `<tr><td>${escape(l.description)}</td><td class="fig">${escape(l.quantity)}</td><td class="fig">${escape(l.amount)}</td></tr>`).join('')}</tbody></table>
+    <table><thead><tr><th>Description</th><th class="fig">Quantity</th>${priced ? '<th class="fig">Unit price</th>' : ''}${doc.rateName ? `<th class="fig">${escape(doc.rateName)}</th>` : ''}<th class="fig">Amount</th></tr></thead><tbody>${doc.lines.map(l => `<tr><td>${escape(l.description)}${l.price ? `<span class="each">${escape(`${l.quantity} × ${l.price}${l.rate ? ` · ${doc.rateName} ${l.rate}` : ''}`)}</span>` : ''}</td><td class="fig">${escape(l.quantity)}</td>${priced ? `<td class="fig">${escape(l.price ?? '')}</td>` : ''}${doc.rateName ? `<td class="fig">${escape(l.rate ?? '')}</td>` : ''}<td class="fig">${escape(l.amount)}</td></tr>`).join('')}</tbody></table>
     <div class="totals">${doc.totals.map(([k, v]) => `<span${k === 'Amount due' ? ' class="due"' : ''}>${escape(k)}</span><strong${k === 'Amount due' ? ' class="due"' : ''}>${escape(v)}</strong>`).join('')}</div>
     <div class="typed">${doc.notes.map(n => `<p>${escape(n)}</p>`).join('')}</div><p class="note">${money.open === null ? `Ask ${escape(doc.business)} for the current balance.` : `Current balance: ${escape(money.text(money.open))}.`} ${inv.opening ? 'It was brought over from earlier records. The invoice you first received has the details.' : 'The issued document is retained as originally issued.'}</p>${offerNote}${pay}
     ${history.length ? `<h2>Payments</h2><ul class="history">${history.map(([day, amount, words]) => `<li>${escape(longDay(day))}: ${amount === null ? '' : `${escape(amount)} · `}${escape(words)}</li>`).join('')}</ul>` : ''}

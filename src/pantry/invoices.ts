@@ -14,7 +14,7 @@ import { invoiceTime } from './time/invoicing'
 import { invoiceExpenseFences, invoiceExpenses } from './billable-expenses'
 import { withinLimit } from './issuing-limits'
 import { authority, must, who } from './access'
-import { addDays, date, list, now, optionalText, quantity, requireThat, scale, text, uid, cents, type Data } from './core'
+import { addDays, date, Fault, list, longDay, now, optionalText, quantity, requireThat, scale, text, uid, cents, type Data } from './core'
 import { all, approval, assertOpen, audit, changed, guard, one, periodOpen, q, run, type AuditActor, type Sql } from './db'
 import { controlAccount } from './accounts'
 import { contact } from './contacts'
@@ -58,7 +58,11 @@ const invoiceLine = (line: Data) => ({ ...line, tax_jurisdictions: parsed(line.t
 
 export async function invoice(db: D1Database, id: string) {
   const row = await one(db, 'SELECT i.*, c.name AS customer_name, c.email AS customer_email FROM pt_invoices i JOIN pt_contacts c ON c.id = i.customer_id WHERE i.id = ?', id)
-  requireThat(row, 'Invoice not found', 404)
+  if (!row) {
+    // Somebody may still have a draft open that another discarded meanwhile.
+    const gone = await one(db, "SELECT actor_kind, substr(at, 1, 10) AS day, json_extract(detail, '$.number') AS number FROM pt_audit WHERE subject_kind IN ('invoice', 'credit') AND subject_id = ? AND action = subject_kind || '.discard' ORDER BY rowid DESC LIMIT 1", id)
+    throw new Fault(404, gone ? `Draft ${gone.number} was discarded on ${longDay(gone.day)}${gone.actor_kind === 'agent' ? ' by an agent' : ''}. It never reached the books, so nothing is left to change. Reload to see what waits.` : 'Invoice not found')
+  }
   row.exemption = row.exemption_evidence ? JSON.parse(row.exemption_evidence) : null
   row.discounts = parsed(row.discounts, []); row.deposit = parsed(row.deposit, null)
   row.early_terms = parsed(row.early_terms, null); row.early_offer = parsed(row.early_offer, null); row.early_detail = parsed(row.early_detail, null)

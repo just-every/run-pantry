@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { PageHead, useShared } from './kit'
 import { SECTIONS, sectionOpen, sectionPath } from './settings-sections'
-import { Agents, Hosting, Owner } from './settings'
+import { Agents, BusinessAgents, Hosting, Owner } from './settings'
 import { People, RolePrivacy } from './people'
 import { IssuingLimits } from './issuing-limits'
 import { BusinessDetails } from './business-settings'
@@ -28,7 +28,7 @@ const PAGES: Record<string, () => ReactNode> = {
   stripe: () => <PaymentSettings />,
   payroll: () => <PayrollSettings />,
   receipts: () => <ReceiptSettings />,
-  agents: () => <Agents />,
+  agents: () => <><BusinessAgents /><Agents /></>,
   api: () => <><IntegrationSettings /><WebhookSettings /></>,
   connections: () => <DataFlows />,
   privacy: () => <ErasureSettings />,

@@ -128,6 +128,8 @@ export const invoiceEvidenceResources = [
         ORDER BY id <> ? LIMIT 1`, key, key, key)
       if (!found) return null
       const record = await invoice(db, found.id)
+      // Nobody owes a draft.
+      if (['draft', 'approved'].includes(record.status)) record.open_cents = 0
       const owed = record.status === 'issued' && !record.void_date && record.open_cents > 0
       const payments = granted.includes(scopes.payment) ? await appliedPayments(db, 'invoice', record.id) : []
       const refunds = granted.includes(scopes.refund) ? await creditRefunds(db, 'invoice_id', record.id) : []

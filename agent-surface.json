@@ -54,6 +54,13 @@
       "clauses": ["PAN-07"]
     },
     {
+      "name": "pantry.contact.find",
+      "scope": "contacts:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-03"]
+    },
+    {
       "name": "pantry.contact.record",
       "scope": "contacts:record",
       "readOnly": false,
@@ -649,6 +656,12 @@
       "id": "contact-record",
       "tool": "pantry.contact.record",
       "args": {"kind": "vendor", "name": "Fixture vendor"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "contact-find",
+      "tool": "pantry.contact.find",
+      "args": {"kind": "vendor", "name": "fixture"},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {

@@ -76,7 +76,8 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    Books already kept in another product come in through
    [a move](#move-a-company-in) instead of steps 1 to 4: record the company,
    then stop.
-3. Find or add customers and vendors with \`pantry.contact.record\`. Issue
+3. Look up a customer or vendor with \`pantry.contact.find\`, which adds nobody
+   when the name does not match, and add one with \`pantry.contact.record\`. Issue
    agreed sales with \`pantry.invoice.issue\` and credits with
    \`pantry.credit.issue\`. Each line needs a tax code ID or \`exempt\`. Ask the
    owner which applies. An issued invoice keeps its document, so read
@@ -110,8 +111,9 @@ With the grant \`invoices:draft\` an agent leaves one invoice as a draft in
 person approves and issues it there. No tool does either, also for an agent
 that may post invoices of its own with \`pantry.invoice.issue\`.
 
-1. Prepare each job with \`pantry.invoice.draft\`. Put the day of the work in the
-   line's description: a line has no date of its own. The customer's order
+1. Look up each customer with \`pantry.contact.find\` (grant \`contacts:read\`)
+   and prepare each job with \`pantry.invoice.draft\`. Put the day of the work in
+   the line's description: a line has no date of its own. The customer's order
    number goes in \`reference\`, a note at the foot in \`memo\`.
 2. Read \`needs\` in the answer to the owner. It names a line without a tax
    decision, a month closed since, and an address or tax number that a VAT or

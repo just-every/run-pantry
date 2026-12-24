@@ -109,6 +109,13 @@ export async function taxLabel(db: D1Database, codes: unknown[]) {
   return rows.length === 1 && rows[0].tax_name ? rows[0].tax_name as string : 'Sales tax'
 }
 
+/** The VAT or GST rate of each code as a document prints it beside the line's amount. A US rate has its own names and stays in the total. */
+export async function printedRates(db: D1Database, codes: unknown[]) {
+  const rows = await all(db, 'SELECT id, rate_milli_percent, treatment FROM pt_tax_codes WHERE country IS NOT NULL AND id IN (SELECT value FROM json_each(?))', JSON.stringify(codes.filter(Boolean)))
+  const rates = new Map(rows.map(r => [r.id, r.treatment === 'reverse-charge' ? 'Reverse charge' : r.treatment === 'exempt' ? 'Exempt' : `${r.rate_milli_percent / 1000}%`]))
+  return codes.map(code => code === 'exempt' ? 'Exempt' : rates.get(code) ?? '')
+}
+
 /** What a sale's document calls itself. In Australia a customer reclaims the GST only from one that says it is a tax invoice, and corrects it from an adjustment note. */
 export async function invoiceTitle(db: D1Database, codes: unknown[], tax: number, credit = false) {
   const australian = tax > 0 && await one(db, "SELECT 1 FROM pt_tax_codes WHERE country = 'AU' AND id IN (SELECT value FROM json_each(?))", JSON.stringify(codes.filter(Boolean)))

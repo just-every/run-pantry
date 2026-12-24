@@ -19,6 +19,7 @@ import { askBooks } from './ask'
 import { currencyCommands,currencyView } from './currency'
 import { archiveCommands,archivesView } from './cutover/archives'
 import { collectionCommands,collectionsView } from './collections'
+import { businessAgentsView } from './business-agents'
 import { standingCommands,standingView } from './standing'
 import { learningCommands,learningView } from './learning'
 import { assetCommands,assetView } from './assets'
@@ -222,6 +223,7 @@ view('notification-preferences', notificationPreferences)
 view('document-archives',async ctx=>archivesView(ctx))
 view('collections',async ctx=>collectionsView(ctx))
 view('agent-permissions',async ctx=>standingView(ctx))
+view('business-agents', businessAgentsView)
 view('learned-recognition',async ctx=>learningView(ctx.db))
 view('assets', async ctx=>assetView(ctx.db))
 view('cash-planner', async (ctx,c) => cashPlanner(ctx,new URL(c.req.url).searchParams))

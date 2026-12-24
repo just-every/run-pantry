@@ -5,7 +5,7 @@ import type { Command } from '../context'
 import { addDays, daysBetween, optionalText, requireThat, type Data } from '../core'
 import { bookCurrency, decimal, foreignCurrency } from '../currency/foreign'
 import { customerRecipients } from '../customer-profile'
-import { all, one } from '../db'
+import { all, lockedOn, one } from '../db'
 import { discountInput } from '../discounts'
 import { ORDER_REFERENCE } from '../invoice-fields'
 import { invoiceTemplates, invoiceValues, selectedTemplate } from '../invoice-templates'
@@ -28,10 +28,10 @@ const WAITS = 'It is not in the books and nobody has sent it. A person reads it 
 const DISTINCT = 'If this is separate work at the same price, say so in a line’s description, such as its date.'
 
 const steps: NextStep[] = [
-  [/is locked/, 'That month is closed. Ask the owner which date in an open month the invoice should carry. The day of the work can stand in the line’s description.'],
+  [/is locked/, 'That day is in a closed month, or before the books start while their first month is closed. Ask the owner which date in an open month the invoice should carry. The day of the work can stand in the line’s description. A draft that already has the closed date cannot move: discard it and prepare it again with the new date.'],
   [/^Due date is on or after/, 'Give a due date on or after the issue date.'],
   [/^A custom field is not on this template/, 'pantry.invoice.draft.inspect lists the keys of the company’s own fields under templateFields. A customer’s order number goes in reference, and any other note in memo.'],
-  [/^(Invoice changed|Draft changed)/, 'Somebody changed or approved the draft meanwhile. Nothing was changed now. Read it again with pantry.invoice.draft.inspect.'],
+  [/^(Invoice changed|Draft changed|The books or your access changed)/, 'Somebody changed or approved the draft meanwhile. Nothing was changed now. Read it again with pantry.invoice.draft.inspect.'],
   [/expense/, 'This draft bills an expense that a person linked. Ask the owner to change it in Sales & bills.'],
   [/estimate|late fee|late honor|write-off/, 'Pantry worked this draft out from another record. Ask the owner what to do with it in Sales & bills.'],
   [/billing rate for/, 'This customer has recorded hours waiting to be billed, and Pantry adds them to their next invoice. Ask the owner to set the rate of that service first.'],
@@ -44,8 +44,8 @@ const savedValues = (row: Data): Record<string, string> => JSON.parse(row.docume
 async function needs(db: D1Database, row: Data) {
   const out: string[] = [], untaxed = row.lines.filter((l: Data) => !l.tax_code).map((l: Data) => l.line_no)
   if (untaxed.length) out.push(`Line ${untaxed.join(', ')} has no tax decision, and a person cannot approve the invoice before each line has one. Ask the owner, then give its taxCode with pantry.invoice.draft.correct.`)
-  const locked = await one(db, "SELECT id FROM pt_periods WHERE status = 'locked' AND ? BETWEEN start_date AND end_date", row.issue_date)
-  if (locked) out.push(`${locked.id} is closed since. Ask the owner for a date in an open month, then give it as issueDate.`)
+  const locked = await lockedOn(db, row.issue_date)
+  if (locked) out.push(`${locked} since. Nobody can approve or change this draft now. Ask the owner for a date in an open month, take it back with pantry.invoice.draft.discard, and prepare it again with that date.`)
   const template = JSON.parse(row.document_template), now = await one(db, 'SELECT revision FROM pt_invoice_templates WHERE id = ?', template.id)
   if (now && now.revision !== template.revision) out.push('The company changed its invoice details after this draft was saved. pantry.invoice.draft.correct with only invoiceId and revision takes the new ones.')
   else {
@@ -150,7 +150,7 @@ export function draftTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       ...common, name: 'invoice.draft', title: 'Prepare a draft invoice for a person to approve',
       description: 'Prepare one invoice for somebody to read before it goes out, such as a finished job. Use this, not a schedule, for work billed once. ' + WAITS + ' The rate is before tax. Prices are in the currency of the books. Returns the draft as saved, with its totals in minor units, and needs: what is missing before it can be approved or sent. Read those to the owner. Correct it with pantry.invoice.draft.correct, take it back with pantry.invoice.draft.discard, and see what became of it with pantry.invoice.draft.inspect.',
-      input: schema({ customerId: id, issueDate: day, dueDate: { ...day, description: 'The customer’s own terms apply when left out' }, reference: orderReference, memo, fields,
+      input: schema({ customerId: { ...id, description: 'A customer ID from pantry.contact.find or pantry.contact.record' }, issueDate: day, dueDate: { ...day, description: 'The customer’s own terms apply when left out' }, reference: orderReference, memo, fields,
         lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ description: wording, quantity, rate: amount, accountId: id, taxCode }, ['description', 'rate', 'accountId']) },
         currency: { type: 'string', pattern: '^[A-Z]{3}$', description: 'Only to say that the price is in another currency than the books, which a draft cannot hold' } }, ['customerId', 'issueDate', 'lines']),
       command: saved, receipt,

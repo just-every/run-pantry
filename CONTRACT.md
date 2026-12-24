@@ -1811,7 +1811,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.pan.chart_of_accounts_and_02` | Chart of accounts and opening balances | PAN-02 | standard or commitment or sensitive | `pantry.chart.start`, `pantry.account.record` |
 
-| `pantry.pan.customers_vendors_and_documents_03` | Customers, vendors and documents | PAN-03 | standard or commitment or sensitive | `pantry.contact.record` |
+| `pantry.pan.customers_vendors_and_documents_03` | Customers, vendors and documents | PAN-03 | standard or commitment or sensitive | `pantry.contact.find`, `pantry.contact.record` |
 
 | `pantry.pan.invoices_and_credits_04` | Invoices and credits | PAN-04 | standard or external or money or commitment or destructive or sensitive | `pantry.invoice.draft`, `pantry.invoice.draft.correct`, `pantry.invoice.draft.discard`, `pantry.invoice.draft.inspect`, `pantry.invoice.issue`, `pantry.invoice.send`, `pantry.credit.issue`, `pantry.invoice.void`, `pantry.sales.record`, `pantry.tax.code.record` |
 
