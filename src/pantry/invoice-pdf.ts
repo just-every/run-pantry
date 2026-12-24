@@ -41,16 +41,22 @@ function literal(text: string) {
 const FIGURE: Record<string, number> = { '0': 556, '1': 556, '2': 556, '3': 556, '4': 556, '5': 556, '6': 556, '7': 556, '8': 556, '9': 556, '$': 556, ',': 278, '.': 278, '-': 333, ' ': 278 }
 const figureWidth = (text: string, size: number) => [...text].reduce((w, ch) => w + (FIGURE[ch] ?? 600), 0) * size / 1000
 
-/** Wrap at roughly `max` characters on word boundaries. */
+// An IBAN, and a number written in groups (an account, a sort code, a phone), is read and copied as one piece.
+const GROUPED = /\b[A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,7}(?: (?=[A-Z]*\d)[A-Z0-9]{1,3})?\b|\b\d{2,6}(?: \d{2,6})+\b/g
+const HELD = '\u00a0'
+
+/** The lines as they were typed, each wrapped at roughly `max` characters on word boundaries. */
 function wrap(text: string, max: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean), lines: string[] = []
-  let line = ''
-  for (const w of words) {
-    if (line && (line + ' ' + w).length > max) { lines.push(line); line = '' }
-    line = line ? line + ' ' + w : w.slice(0, max * 2)
-  }
-  if (line) lines.push(line)
-  return lines.length ? lines : ['']
+  return text.trim().split(/\r?\n/).flatMap(typed => {
+    const words = typed.replace(GROUPED, number => number.replaceAll(' ', HELD)).split(/[^\S\u00a0]+/).filter(Boolean), lines: string[] = []
+    let line = ''
+    for (const w of words) {
+      if (line && (line + ' ' + w).length > max) { lines.push(line); line = '' }
+      line = line ? line + ' ' + w : w.slice(0, max * 2)
+    }
+    if (line) lines.push(line)
+    return lines.length ? lines.map(l => l.replaceAll(HELD, ' ')) : ['']
+  })
 }
 
 export function invoicePdf(doc: InvoiceDocument): Uint8Array<ArrayBuffer> {
@@ -78,7 +84,7 @@ export function invoicePdf(doc: InvoiceDocument): Uint8Array<ArrayBuffer> {
   text(M, 22, doc.title, true); y -= doc.layout === 'banner' ? 55 : 30
   textColor = ink
   for (const [k, v] of doc.facts) {
-    const rows = String(v).split('\n').flatMap(row => wrap(row, 65))
+    const rows = wrap(String(v), 65)
     room(rows.length * 14 + 8)
     text(M, 10, k, true)
     for (const row of rows) { text(M + 115, 10, row); y -= 14 }
