@@ -8,6 +8,7 @@ import { all, audit, run, type Sql } from '../db'
 import { matchPlan } from '../matching'
 import { moneyOut, notCovered, type MoneyOut } from '../missing-costs'
 import { requireEntity } from '../settings'
+import { knownMoney } from '../statement-matching'
 import { PAIRED } from '../transfers'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { contactNames, plain } from './owner-words'
@@ -52,15 +53,22 @@ const instead: Record<string, string> = {
 const held = 'Settle it with the owner first.'
 
 /** Money out about to be booked as a new cost, read the way pantry.costs.inspect reads it. Refuses a line that is something else until the owner has answered for it. */
-export async function newCosts(db: D1Database, lines: Data[], answered: (lineId: string) => string | undefined) {
-  const days = lines.map(l => l.posted_date as string).sort(), { items } = await moneyOut(db, { from: days[0]!, to: days.at(-1)! })
+export async function newCosts(db: D1Database, lines: Data[], answered: (lineId: string) => string | undefined, except: string[] = []) {
+  const days = lines.map(l => l.posted_date as string).sort(), { items } = await moneyOut(db, { from: days[0]!, to: days.at(-1)! }, except)
   const mine = items.filter(i => lines.some(l => l.id === i.line.id))
   const stops = mine.filter(i => i.held && !answered(i.line.id)).map(item => ({ bankLineId: item.line.id, kind: item.kind, why: item.why, ...(item.evidence ? { evidence: item.evidence } : {}), next: item.next ?? instead[item.kind] ?? held }))
   if (stops.length) throw new ToolRefusal(stops.some(s => s.kind === 'recorded') ? 'already_recorded' : 'not_a_new_cost', `Nothing was booked. ${many(stops.length, 'line')} may not be a new cost.`,
     { lines: stops, next: 'Leave these lines out and send the rest again. Follow next on each. Only when the owner answers that a line is a separate cost, add their answer as ownerSays.' })
   return mine
 }
-export const ownerSays = { ...reason, description: 'Only after a refusal: the owner’s own answer that makes this line a separate cost' }
+/** The same for money received about to be counted as new income: it may pay an invoice, be a payout or come from an own account. */
+export async function newIncome(db: D1Database, lines: Data[], answered: boolean, except: string[] = []) {
+  const days = lines.map(l => l.posted_date as string).sort()
+  const known = answered ? new Map() : await knownMoney(db, { from: days[0]!, to: days.at(-1)! }, lines.filter(l => l.amount_cents > 0), except)
+  if (known.size) throw new ToolRefusal([...known.values()].some(k => k.entry) ? 'already_recorded' : 'not_new_income', `Nothing was booked. ${many(known.size, 'line')} may not be new income.`,
+    { lines: [...known].map(([bankLineId, k]) => ({ bankLineId, why: k.why, ...(k.entry ? { evidence: k.entry } : {}), next: k.next ?? instead.recorded })), next: 'Follow next on each line. Only when the owner answers that it is separate income, send it again with their answer as ownerSays. Reverse a journal you posted for it with pantry.journal.reverse.' })
+}
+export const ownerSays = { ...reason, description: 'Only after a refusal: the owner’s own answer that makes this line a separate cost or separate income' }
 export const answeredBy = (says?: string) => says && 'The agent says you answered: ' + says
 
 function shown(item: MoneyOut, accounts: Map<string, Data>) {
