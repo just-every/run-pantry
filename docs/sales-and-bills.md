@@ -65,6 +65,8 @@ Record a vendor's bill with its reference, date and lines, and post it to payabl
 
 With VAT or GST, choose the code on each bill line and enter the amount before tax. Pantry adds the tax as its own line, so the bill still totals what you owe. Type the tax the supplier printed when it differs from the rate by a cent or two. For a reverse charge the supplier bills no tax: Pantry records the tax due and the tax reclaimed together. Leave the code out, and enter the full amount, when the tax cannot be reclaimed.
 
+A person's bill approval limit covers vendor credits too. Ask the owner to record a larger one.
+
 Bank lines, bank rules, captured receipts and vendor credits do not take a VAT or GST code. Record the purchase as a bill, then match its payment.
 
 ## Payments

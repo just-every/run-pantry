@@ -21,6 +21,10 @@ export async function access001Journey(h) {
   const bill = await h.command('bill.save', { vendorId: vendor.id, reference: 'synthetic-pantry-10', billDate: day, lines: [{ description: 'synthetic-pantry-11', accountId: acct['6200'], amount: '6000' }] }, clerk)
   assert.match((await h.command('bill.approve', { id: bill.id, revision: bill.revision }, accountant, 403)).error, /owner|limit/i)
   assert.match((await h.command('bill.record', { id: bill.id, revision: bill.revision }, accountant, 403)).error, /owner|limit/i)
+  // A vendor credit follows the same limit: a larger one is the owner's to record.
+  const credit = (reference, amount) => ({ vendorId: vendor.id, reference, date: '2026-09-21', amount, accountId: acct['6200'] })
+  assert.match((await h.command('vendor-credit.record', credit('VC-1', '6000'), accountant, 403)).error, /owner|limit/i)
+  assert.equal((await h.command('vendor-credit.record', credit('VC-2', '40'), accountant)).amount_cents, 4000)
   await h.command('bill.approve', { id: bill.id, revision: bill.revision })
   assert.equal((await h.command('bill.record', { id: bill.id, revision: bill.revision })).status, 'posted')
   const payment = { direction: 'paid', contactId: vendor.id, date: day, amount: '6000', bankAccountId: bank.id, method: 'check', allocations: [{ targetId: bill.id, amount: '6000' }] }
