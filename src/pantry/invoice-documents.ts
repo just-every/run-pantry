@@ -8,7 +8,8 @@ import { longDay, now, requireThat, sha256, moneyText, type Data } from './core'
 import { all, guard, one, q, type Sql } from './db'
 import { invoicePdf, type InvoiceDocument } from './invoice-pdf'
 import { base64Bytes, bytesBase64 } from './invoice-logo'
-import { customValues, selectedTemplate } from './invoice-templates'
+import { ORDER_REFERENCE, orderReference } from './invoice-fields'
+import { invoiceValues, selectedTemplate } from './invoice-templates'
 import { depositLabel, type Deposit, type Discount } from './discounts'
 import { offerState, offerText, type Offer } from './early-payment'
 import { invoice } from './invoices'
@@ -31,8 +32,8 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
   const template = overrideTemplateId ? await selectedTemplate(db, customer, overrideTemplateId)
     : parsed?.documentTemplate ?? (inv.document_template ? JSON.parse(inv.document_template) : await selectedTemplate(db, customer, inv.document_template_id))
   const previousValues = parsed?.documentValues ?? JSON.parse(inv.document_values ?? '{}')
-  const matching = Object.fromEntries(template.fields.filter((f: Data) => Object.hasOwn(previousValues, f.key)).map((f: Data) => [f.key, previousValues[f.key]]))
-  const values = customValues(template, matching)
+  const matching = Object.fromEntries([...template.fields, ORDER_REFERENCE].filter((f: Data) => Object.hasOwn(previousValues, f.key)).map((f: Data) => [f.key, previousValues[f.key]]))
+  const values = invoiceValues(template, matching)
   const entity = await one(db, 'SELECT legal_name FROM pt_entity WHERE id = 1')
   const booked: Data[] = parsed?.lines ?? inv.lines, written: Written | undefined = parsed?.written, lines: Data[] = written?.lines ?? booked
   // A sale agreed in another currency is shown in it. Book amounts stay in the books.
@@ -58,7 +59,7 @@ export async function buildInvoiceDocument(db: D1Database, inv: Data, parsed?: D
     ...(written ? { currency: written.currency } : {}), business: entity?.legal_name ?? 'Pantry', title: inv.early_for_number ? `Early-payment discount on ${inv.early_for_number} (${inv.number})` : `${await invoiceTitle(db, booked.map(l => l.tax_code ?? l.taxCode), tax, inv.kind === 'credit')} ${inv.number}`,
     templateId: template.id, templateName: template.name, layout: template.layout, accentColor: template.accentColor, textColor: template.textColor, logo: template.logo,
     facts: [['Billed to', inv.customer_name ?? customer.name], ...(customer.billing_address ? [['Billing address', customer.billing_address] as [string, string]] : []),
-      ['Issued', longDay(inv.issue_date)], ['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`],
+      ...orderReference(template, values).map(f => [f.label, f.value] as [string, string]), ['Issued', longDay(inv.issue_date)], ['Due', longDay(due)], ['Terms', terms === 0 ? 'Due on receipt' : `Net ${terms} days`],
       ...(template.address ? [['Business address', template.address] as [string, string]] : []), ...(template.remitTo ? [['Remit to', template.remitTo] as [string, string]] : []),
       ...template.fields.map((f: Data) => [f.label, values[f.key]] as [string, string])],
     lines: lines.map(l => ({ description: l.description, quantity: String((l.qty ?? l.quantity_milli ?? 1000) / 1000), amount: money(l.amount ?? l.amount_cents) })),

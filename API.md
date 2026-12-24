@@ -63,7 +63,8 @@ Writes: `POST /api/pantry/command/:action` with a JSON object.
   read above to keep the sequence. The `customer.invoice-template` command
   takes `customerId, revision, templateId?` with the recording grant.
 - `invoice.save-draft` accepts a `customFields` object keyed by the selected
-  template's field keys. An explicit `templateId` takes precedence over the
+  template's field keys. On any template it also takes `order_reference`, the
+  customer's own order number, printed as "Order or reference". An explicit `templateId` takes precedence over the
   customer template and business default. When due date is omitted, explicit
   customer terms take precedence over the selected template's terms. Omit
   `termsDays` when creating an inheriting customer or set it to `""` to clear

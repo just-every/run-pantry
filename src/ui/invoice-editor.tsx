@@ -3,7 +3,7 @@ import { DimensionFields } from './dimensions'
 // line without a tax code is shown as needing a decision; approval is refused
 // until every line has one.
 import { useState } from 'react'
-import { invoiceFieldValue } from '../pantry/invoice-fields'
+import { invoiceFieldValue, ORDER_REFERENCE } from '../pantry/invoice-fields'
 import { InvoiceDocumentPreview } from './invoice-templates'
 import { accountOptions, Card, command, contactOptions, Field, Table, today, moneyText, useShared, useView, type D } from './kit'
 import { addressMatches, ADDRESS_TAX, taxAmount, type JurisdictionTax, type TaxAddress } from '../pantry/address-tax'
@@ -77,19 +77,21 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
   const contact = state.contacts.find((c: D) => c.id === customer)
   const effectiveTemplateId = templateId || contact?.invoice_template_id || documents?.settings.default_template_id
   const template = documents?.templates.find((t: D) => t.id === effectiveTemplateId)
+  const [reference, setReference] = useState<string>(invoiceFieldValue(customFields, ORDER_REFERENCE.key) ?? '')
+  const ownReference = !template?.fields.some((f: D) => f.key === ORDER_REFERENCE.key)
   const terms = contact?.invoice_terms_override ? contact.terms_days : template?.termsDays
   const dueShown = due ?? (customer && terms !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(issue) ? addDays(issue, Number(terms)) : '')
   return <form className="invoice-editor" onSubmit={async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget))
     setBusy(true); setError('')
-    try { await onDone(await command('invoice.save-draft', { ...f, customerId: customer, kind, taxAddress, releaseExpenseIds: originalExpenseIds.filter(id => !keptExpenseIds.has(id)), creditFor: creditFor?.id ?? invoice?.credit_for, id: invoice?.id, revision: invoice?.revision, templateId: effectiveTemplateId, customFields: Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, invoiceFieldValue(customFields, f.key) ?? f.defaultValue])), lines })) } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+    try { await onDone(await command('invoice.save-draft', { ...f, customerId: customer, kind, taxAddress, releaseExpenseIds: originalExpenseIds.filter(id => !keptExpenseIds.has(id)), creditFor: creditFor?.id ?? invoice?.credit_for, id: invoice?.id, revision: invoice?.revision, templateId: effectiveTemplateId, customFields: { [ORDER_REFERENCE.key]: reference, ...Object.fromEntries((template?.fields ?? []).map((f: D) => [f.key, invoiceFieldValue(customFields, f.key) ?? f.defaultValue])) }, lines })) } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }}>
     <div className="split split-wide-left">
       <div className="stack">
         <Card title={kind === 'credit' ? `Credit for ${creditFor?.number ?? ''}` : 'Invoice details'}>
           <div className="grid-form">
             <Field label="Customer" name="customerId" value={customer} onChange={(e: any) => {
-              setCustomer(e.target.value); setTemplateId(''); setCustomFields({})
+              setCustomer(e.target.value); setTemplateId(''); setCustomFields({}); setReference('')
               setLines(ls => {
                 const remaining = ls.filter(l => !l.billableExpenseId)
                 return remaining.length ? remaining : [blank(income[0]?.value)]
@@ -100,6 +102,7 @@ export function InvoiceEditor({ invoice, creditFor, invoices = [], onDone, onCan
             {!taxAddress && <Field label="Ship-to / destination state" name="destinationState" value={destination} onChange={(e: any) => setDestination(e.target.value.toUpperCase())} maxLength={2} hint="Two-letter US state code. Required to apply a customer exemption certificate." />}
             <Field label="Issue date" name="issueDate" type="date" value={issue} onChange={(e: any) => setIssue(e.target.value)} required />
             <Field label="Due date" name="dueDate" type="date" value={dueShown} onChange={(e: any) => setDue(e.target.value)} hint={due === null && customer && terms !== undefined ? `${terms} days after the issue date` : undefined} />
+            {ownReference && <Field label="Order or reference number" name="orderReference" value={reference} onChange={(e: any) => setReference(e.target.value)} maxLength={300} hint="The customer’s own number, printed near the top" />}
           </div>
         </Card>
         {kind === 'invoice' && <Card title="Sales tax address">
