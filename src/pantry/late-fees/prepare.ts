@@ -2,14 +2,21 @@ import { appliedAmount } from '../allocation-dates'
 import { authority, must, who } from '../access'
 import { assertDoor } from '../access-policy/doors'
 import type { Command, Context } from '../context'
-import { date, daysBetween, now, requireThat, scale, text, uid, moneyText, type Data } from '../core'
-import { assertOpen, audit, guard, one, periodOpen, q, run } from '../db'
+import { addDays, date, daysBetween, now, requireThat, scale, text, uid, moneyText, type Data } from '../core'
+import { assertOpen, audit, guard, one, periodOpen, q, run, type Sql } from '../db'
 import { exemptionDay, exemptionFence } from '../exemptions'
 import { documentSelectionStatements } from '../invoice-documents'
 import { invoice, lineStatements, nextNumber, openBalance, parseInvoice } from '../invoices'
 import { lateFeePolicy } from './policy'
 
 export const preparationView = (row: Data) => ({ ...row, policy: JSON.parse(row.policy_snapshot), source: JSON.parse(row.source_snapshot) })
+
+/** A late fee is issued only while the invoice it was charged on stands. */
+export async function lateFeeChecks(db: D1Database, current: Data | { id: string }): Promise<Sql[]> {
+  const stands = "NOT EXISTS(SELECT 1 FROM pt_late_fee_preparations f JOIN pt_invoices s ON s.id=f.source_invoice_id WHERE f.invoice_id=? AND s.void_date IS NOT NULL)"
+  requireThat(await one(db, `SELECT 1 WHERE ${stands}`, current.id), 'The invoice this late fee was charged on is void', 409)
+  return [guard(stands, current.id)]
+}
 
 async function existing(c: Context, sourceId: string, day: string, key: string) {
   const keyed = await one(c.db, 'SELECT * FROM pt_late_fee_preparations WHERE idempotency_key=?', key)
@@ -40,7 +47,12 @@ export const prepareFee: Command = { need: 'record', async run(c, b) {
   requireThat(source.kind === 'invoice' && source.status === 'issued' && source.open_cents > 0, 'Choose an issued invoice with an open balance', 409)
   requireThat(!await one(c.db, 'SELECT id FROM pt_late_fee_preparations WHERE invoice_id=?', sourceId), 'A late fee cannot be charged on another late fee', 409)
   const overdueDays = daysBetween(source.due_date, day)
-  requireThat(overdueDays >= Math.max(1, policy.graceDays), 'The invoice has not passed the policy grace period', 409)
+  requireThat(day <= await exemptionDay(c.db), 'Date the late fee today or earlier', 409)
+  const grace = Math.max(1, policy.graceDays)
+  requireThat(overdueDays >= grace, 'The invoice has not passed the policy grace period', 409)
+  // A bank payment takes days to arrive. A customer who started it in time is not late.
+  requireThat(!await one(c.db, "SELECT 1 FROM pt_stripe_payments WHERE invoice_id=? AND status='processing' AND created_at<?", sourceId, addDays(source.due_date, grace)),
+    'The customer started a bank payment for this invoice before the late fee was due. Wait until it arrives or fails', 409)
   const basis = await openBalance(c.db, 'invoice', sourceId, source.total_cents, day)
   requireThat(basis > 0, 'The original invoice has no open balance on the late fee date', 409)
   const fee = policy.method === 'percentage' ? scale(basis, policy.percentageMilli!, 100000) : policy.flatCents!

@@ -41,5 +41,15 @@ export async function lateFeeJourney({ h, acct, customer, bea, ann }) {
   await h.command('invoice.issue', { id: second.id }, bea)
   const flat = await h.command('late-fee.prepare', { ...request, invoiceId: second.id, idempotencyKey: 'synthetic-pantry-fee-2' }, bea)
   assert.equal(flat.draft.total_cents, 1250)
+  // The fee falls with its invoice, and no day that has not come yet counts as late.
+  const { revision } = (await h.view('sales')).invoices.find(i => i.id === second.id)
+  await h.command('invoice.void', { id: second.id, revision, date: '2026-10-30', reason: 'Entered twice' })
+  await h.command('invoice.approve', { id: flat.invoiceId, revision: flat.draft.revision }, ann, 409)
+  const third = await h.command('invoice.save-draft', { customerId: customer.id, issueDate: '2026-09-01', dueDate: '2026-09-30', lines: [{ description: 'Third engagement', quantity: '1', rate: '60', accountId: acct['4000'], taxCode: 'exempt' }] }, bea)
+  await h.command('invoice.approve', { id: third.id, revision: third.revision }, ann)
+  await h.command('invoice.issue', { id: third.id }, bea)
+  await h.command('late-fee.prepare', { invoiceId: third.id, date: '2999-01-01', idempotencyKey: 'synthetic-pantry-fee-3' }, bea, 409)
+  const undo = (await h.view('sales')).invoices.find(i => i.id === third.id)
+  await h.command('invoice.void', { id: third.id, revision: undo.revision, date: '2026-10-30', reason: 'Not delivered' })
   await h.command('late-fee.prepare', { ...request, invoiceId: issued.id, date: '2026-12-01', idempotencyKey: 'synthetic-pantry-no-compounding' }, bea, 409)
 }
