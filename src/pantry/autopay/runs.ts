@@ -123,11 +123,14 @@ export async function runDueAutopay(env: Bindings, db: D1Database, today?: strin
   const day = today ?? businessDay((await sendingSettings(db)).time_zone)
   for (const a of await all(db, `SELECT a.invoice_id FROM pt_autopay_attempts a WHERE ${UNANSWERED} AND a.created_at>? ORDER BY a.created_at LIMIT 20`, new Date(Date.now() - 7 * 86400000).toISOString()))
     await findUnanswered(env, db, a.invoice_id).catch(error => console.error('An automatic payment without an answer could not be read from Stripe:', error))
-  for (const a of await all(db, "SELECT id FROM pt_autopay_attempts WHERE payment_intent IS NOT NULL AND status IN('claiming','processing') LIMIT 100")) await syncAutopayPayment(env, db, a.id)
+  for (const a of await all(db, "SELECT id FROM pt_autopay_attempts WHERE payment_intent IS NOT NULL AND status IN('claiming','processing') LIMIT 100"))
+    await syncAutopayPayment(env, db, a.id).catch(error => console.error('An automatic payment could not be read from Stripe:', error))
   // A disputed or stopped invoice waits for the owner, as its reminders do. The day the customer accepted is read exactly in `covers`.
   const due = await all(db, `SELECT d.id FROM pt_invoices d JOIN pt_autopay_policies p ON p.customer_id=d.customer_id AND p.recurring_id=d.recurring_id JOIN pt_contacts c ON c.id=d.customer_id
     WHERE p.enabled=1 AND c.autopay_revoked_at IS NULL AND d.due_date BETWEEN date(c.autopay_accepted_at,'-1 day') AND ? AND ${pursued('', 'd.id')} ORDER BY d.due_date,d.id LIMIT 200`, day)
   for (const row of due) await oneAtATime(db, row.id, async () => { if (!await collectingAtReader(env, db, row.id)) await attempt(env, db, await invoice(db, row.id), day) })
+    // One customer's payment without a clear answer never keeps the others from theirs.
+    .catch(error => console.error('An automatic payment could not be completed:', error))
   await sendAutopayNotices(env, db)
 }
 

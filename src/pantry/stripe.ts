@@ -286,7 +286,7 @@ export async function recordSucceeded(env: Bindings, db: D1Database, row: Data, 
 export async function syncPendingCheckouts(env: Bindings, db: D1Database) {
   if (managedInstall(env) || !await stripeSettings(db)) return
   const pending = await all<{ id: string }>(db, "SELECT id FROM pt_stripe_payments WHERE status IN ('open', 'processing') OR (status = 'succeeded' AND fee_entry_id IS NULL AND updated_at > ?) ORDER BY created_at DESC LIMIT 20", new Date(Date.now() - 3 * 86400000).toISOString())
-  for (const p of pending) await syncCheckout(env, db, p.id)
+  for (const p of pending) await syncCheckout(env, db, p.id).catch(error => console.error('A Stripe payment could not be read:', error))
 }
 
 export async function invoicePayments(db: D1Database, invoiceId: string) {

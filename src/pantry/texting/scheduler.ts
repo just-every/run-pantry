@@ -26,7 +26,10 @@ export async function sendDueTexts(env:Bindings,db:D1Database,at=new Date()) {
    if(step===null)continue
    if(await one(db,"SELECT 1 FROM pt_text_messages WHERE invoice_id=? AND phone=? AND purpose='reminder' AND reminder_day=?",inv.id,consent.phone,day))continue
    try{await reserveText(env,db,textActor,{id:inv.id,kind:'invoice',purpose:'reminder',phone:consent.phone,requestId:`reminder:${inv.id}:${consent.phone}:${day}`,reminderDay:day,reminderStep:step},[],at)}
-   catch(error){if(error instanceof Fault&&error.status===409)continue;throw error}
+   catch(error){
+    if(!(error instanceof Fault))throw error
+    if(error.status!==409)console.error(`Text reminder for ${inv.number} was not sent:`,error)
+   }
   }
  }
 }
