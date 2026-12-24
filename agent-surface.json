@@ -767,7 +767,7 @@
     {
       "id": "invoice-draft-inspect",
       "tool": "pantry.invoice.draft.inspect",
-      "args": {},
+      "args": {"invoiceId": {"$from": "invoice-draft", "pointer": "/id"}},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {
