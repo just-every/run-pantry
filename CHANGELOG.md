@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.3.35 — 2026-12-24
+
+An agent can now put an invoice in front of you before it goes out. It prepares each one as a draft, corrects it when you ask and takes it back when you do not want it. You read it in **Sales & bills**, then approve and issue it. An invoice now shows the price of one unit and, for VAT or GST, the rate of each line. There are five new tools and two new grants, which no existing grant gains. There is no migration. Ask each client to list tools again: tools were added, and descriptions and answers changed.
+
+### What the owner has to do or decide
+
+- **Add the grant first.** An agent prepares drafts only once you add `invoices:draft` to its access on your company's Business, after the update. Until then it works as before. If it cannot prepare a draft, `pantry.setup.status` tells it to ask you.
+- **Add `contacts:read`** when an agent should look up customers. Without it an agent has only `pantry.contact.record`, which adds a customer when the name does not match.
+- **To see every invoice before it goes out,** take `invoices:issue` away. An agent that has it can still post an invoice of its own without a draft.
+- **Approving and issuing stay with a person.** No tool does either for a draft, whatever the agent is granted. Sending can stay with you too: leave `invoices:send` out.
+- **Look at the dates when you issue later.** A draft keeps the dates written on it. Choose **Edit** to change them.
+- **Decide drafts before you lock their month.** Pantry does not lock a month while a draft dated in it waits.
+- **See what an agent may do.** **Settings → Agent access** lists the grants each agent of your Business held at its last call. You change them in the Business.
+- **Your own notes and bank details on invoices** now print on the lines you typed them on. Look at the PDF of the next draft once, and shorten the template's texts if they now take too much room.
+- As before: answer each request before its wait runs out, and everything else [listed under 0.3.34](#0334--2026-12-24).
+
+### Money faults that are left
+
+None is new in this version, and none is known in the new drafts. The 23 faults [listed under 0.3.34](#money-faults-that-are-left-and-who-each-touches) are all still there, each with who it touches and what to do.
+
+WHAT AN AGENT CAN NOW DO:
+
+- `pantry.invoice.draft` prepares one invoice for a person to read. The answer carries the totals and `needs`: a line without a tax decision, a missing address or tax number, a month closed since. The same lines for the same customer are refused while the first draft waits, so a request sent twice makes one draft.
+- `pantry.invoice.draft.correct` changes a price, wording, date, note or order number. If a person changed or approved the draft meanwhile, nothing is overwritten and the agent reads what happened.
+- `pantry.invoice.draft.discard` takes back a draft that an agent prepared. A person removes one that a person made.
+- `pantry.invoice.draft.inspect` lists what waits, and what became of earlier drafts.
+- `pantry.contact.find` looks up a customer or vendor by name or part of it. It adds nobody.
+
+These tools price a draft in the currency of the books. A sale agreed in another currency still goes through `pantry.invoice.issue`.
+
+WHAT CHANGES FOR PEOPLE:
+
+- **Discard draft** removes an invoice draft that is not wanted, after it asks once. It cannot be brought back. The history keeps who did it and when. If it held the newest number, the next invoice takes that number. Otherwise the number is skipped, and the history says why.
+- An invoice shows **Unit price** beside the quantity. With VAT or GST on it, it also shows the rate of each line, or **Exempt** or **Reverse charge**. The page the customer opens shows the same. Documents already issued keep the form they were issued in.
+- Any invoice can carry the customer's order number, under **Order or reference**.
+- Days are written the way the company's country reads them, such as 23 Dec 2026.
+- Until a person issues it, the PDF of an invoice says it is a draft.
+
+FAULTS FIXED:
+
+1. Details typed on several lines, such as bank details in the footer, ran together on the invoice, and a long account number could be split.
+2. A draft dated before the books start could not be approved, corrected or moved once the first month was locked, and nothing said so. The agent now hears it and is told to discard it and prepare it again.
+3. Whoever approved, issued or changed a draft that somebody else had discarded only read "Invoice not found". The answer now says that it was discarded, when, and whether an agent did it.
+4. An agent that asked about the emails or the record of a draft was told its whole total was open. Nobody owes a draft, so it is now 0.
+
+UPDATING FROM FAR BEHIND: [UPGRADING.md](UPGRADING.md) is the one page to read first when a company is several versions behind.
+
+MOVING IN: none of the three ways in was tried with a real export. Not from QuickBooks Online, not from Xero and not from tables. All were tried with invented ones. Compare every balance, open invoice and open bill, and the tax of the first few items, with the old service before you sign off.
+
+To take a move back before you sign it off, first discard the drafts made on what it brought in: Pantry refuses until then.
+
+All of this was tested with invented companies, never with a real one, a real bank or a real mail.
+
+### Before you update or undo
+
+Update from signed v0.3.34. First answer every request that waits on the **Agents** page. Back up the database, documents, identity, configuration, keys and erasure journal together. For a deployed copy see [the backup guide](docs/backup.md#before-an-update-of-a-hosted-pantry). Keep rer 0.2.278. This version has no migration of its own. Existing keys and grants keep working and gain nothing.
+
+To undo, first issue or discard the drafts that wait, above all those with an order number. Decide every held call for a draft or a look up. Take back `invoices:draft` and `contacts:read`. Then pause jobs, drain requests, freeze writers and back up again. Run the signed previous release, v0.3.34, on the same stores. While it runs:
+
+- A draft that still waits stays, and a person can approve and issue it. Its order number is not printed, and the document keeps that form for good. A draft with an order number is refused when someone saves it there.
+- No draft can be discarded, and an agent can neither prepare nor correct one.
+- A new invoice shows neither unit price nor VAT rate. The PDF of an invoice issued by this version stays the same. The customer's page leaves the two columns out.
+- A yes to a held draft, discard or look up runs nothing. The page gives a wrong reason, that the person the agent works for is unavailable. Ask the agent again after you return.
+
+This was tried there and back on one local store with v0.3.34 built from its source, not on a hosted one or the signed package. The store held a draft with an order number, a corrected draft, a discarded one, an issued invoice with a unit price and a VAT rate, and three held calls. The older version showed the same balances and the same bytes of the issued PDF. Back on this version the drafts, their history and the invoice issued in between were all there. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
+
 ## 0.3.34 — 2026-12-24
 
 A locked month now stays as it is, also when something is dated before your books start. A company can take a whole year to its accountant, or back to Xero or QuickBooks Online, with what moved in open and with its VAT or GST. An agent can say what repeats, what a customer was sent for an invoice, and what is on one supplier bill. There are two new tools, one new record address and three new grants, which no existing grant gains. One migration adds a view and renews two triggers. Ask each client to list tools again: tools were added, and titles, descriptions and answers changed.
