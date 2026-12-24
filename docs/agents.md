@@ -129,8 +129,13 @@ decides each call. Setup sends nothing and connects to no bank or provider.
 
 1. Record the business with `pantry.company.record`. Use `undeclared` for the
    tax method until the owner and accountant decide. Only the owner changes
-   these details later. Start the chart with `pantry.chart.start` and add
-   accounts with `pantry.account.record`.
+   these details later. Choose `booksStart` on or before the earliest job,
+   invoice or payment that the company wants in Pantry and its old books do
+   not hold. Ask about finished work not yet invoiced before you propose a
+   day. A day still to come, such as the next 1 January, suits only a company
+   that keeps its old books until then. The day cannot move once something is
+   posted. Start the chart with `pantry.chart.start` and add accounts with
+   `pantry.account.record`.
 2. Add each bank or card with `pantry.bank_account.record`. Its opening date
    is the day before the first statement starts. Post one balanced
    `pantry.journal.record` entry on that date with the same bank balance.
