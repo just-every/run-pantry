@@ -8873,7 +8873,7 @@
       "executable": false
     },
     "tests/app/late-fee-journey.mjs": {
-      "sha256": "3de9eddd3cb845218252eec527c2614dd843f4b77140c53909029c2a19ae18f8",
+      "sha256": "aeae8bbbbc47da09102c57c50147a9711a98a26b1d63c376974ce72cb2d766c5",
       "executable": false
     },
     "tests/app/learning-journey.mjs": {
