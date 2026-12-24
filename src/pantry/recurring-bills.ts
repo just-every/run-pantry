@@ -82,9 +82,10 @@ export async function runDueBills(db: D1Database, today: string) {
 }
 
 const generate: Command = { need: 'record', async run(c, b) {
-  const through = date(b.through, 'Generate through')
+  // Without a day it means what the scheduler means: due by today on the company's calendar, whatever the caller's computer says.
+  const companyDay = businessDay(await savedZone(c.db)), through = b.through === undefined ? companyDay : date(b.through, 'Generate through')
   // East of UTC the company's day starts first; west of it, the UTC day this has always allowed does.
-  requireThat(through <= [businessDay(await savedZone(c.db)), businessDay('UTC')].sort()[1], 'Generate only occurrences due by today')
+  requireThat(through <= [companyDay, businessDay('UTC')].sort()[1], 'Generate only occurrences due by today')
   await run(c.db, [authority(c.actor, 'record')])
   await runDueBills(c.db, through)
   return recurringBillsView(c.db)
