@@ -9,11 +9,13 @@ import { assertOpen, one, run } from '../db'
 import { customerRecipients } from '../customer-profile'
 import { agentAddresses, agentSendable, invoiceMail, invoiceStanding, mailUnavailable, sendInvoiceOnce } from '../delivery'
 import { prepareInvoice } from '../integrations/postings'
+import { ORDER_REFERENCE } from '../invoice-fields'
 import { invoice, parseInvoice } from '../invoices'
 import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
 import { deliveredAt, invoiceDelivered, remindersOf } from '../outside-delivery'
 import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
 import { countedAs, currencyCode, firstOfCurrency, rateInput } from './currency'
+import { orderReference, sameWork, withoutDrafts } from './drafts'
 import { documentLines, sum } from './owner-words'
 import { amount, askedAt, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
@@ -66,12 +68,18 @@ export function salesTools(dispatch: Dispatch) {
   const receipt = (row: Record<string, any>) => ({ id: row.id, number: row.number, total: row.total_cents, ...(row.foreign ? foreignResult(row.foreign) : {}) })
   return [
     writeTool(dispatch, {
-      ...sale, receipt: row => ({ ...receipt(row), reminders: row.reminders }), name: 'invoice.issue',
-      command: { need: 'post', async run(c, b) { const row = await issueSale.run(c, b); return { ...row, reminders: await remindersOf(c.db, row) } } }, scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
-      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way. For a sale agreed in another currency give currency and the rate of the issue date, with line rates in that currency: total is then the book amount, and the invoice its customer gets shows the other currency. Pantry sends no payment reminders for such an invoice: the company chases it itself.',
-      input: schema({ customerId: id, issueDate: day, dueDate: day, memo: { type: 'string', maxLength: 1000 }, lines: saleLines,
+      ...sale, name: 'invoice.issue',
+      receipt: row => ({ ...receipt(row), reminders: row.reminders,
+        ...(row.waiting ? { alsoADraft: { id: row.waiting.id, number: row.waiting.number, next: 'A draft with these same lines still waits for this customer. If it is the same work, take it back with pantry.invoice.draft.discard or ask the owner to discard it, so that the customer is not billed twice.' } } : {}) }),
+      command: { need: 'post', async run(c, b) {
+        const row = await issueSale.run(c, b), waiting = await sameWork(c.db, row.customer_id, row.issue_date, row.lines.map((l: Data) => ({ description: l.description, qty: l.quantity_milli, unit: l.unit_cents })), true)
+        return { ...row, reminders: await remindersOf(c.db, row), waiting }
+      } }, scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
+      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. It is in the books at once, as far as company policy lets this agent act alone, and nobody can edit it afterwards. When somebody wants to see the invoice before it goes out, do not use this: prepare it with pantry.invoice.draft, and a person approves and issues that draft in Sales & bills. ' + withoutDrafts + ' The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way. For a sale agreed in another currency give currency and the rate of the issue date, with line rates in that currency: total is then the book amount, and the invoice its customer gets shows the other currency. Pantry sends no payment reminders for such an invoice: the company chases it itself.',
+      input: schema({ customerId: id, issueDate: day, dueDate: day, reference: orderReference, memo: { type: 'string', maxLength: 1000 }, lines: saleLines,
         currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' + firstOfCurrency }, rate: rateInput }, ['customerId', 'issueDate', 'lines']),
-      async inspect(db, { currency, rate, ...sent }, ctx) {
+      async inspect(db, { currency, rate, reference, ...args }, ctx) {
+        const sent: Data = reference ? { ...args, customFields: { [ORDER_REFERENCE.key]: reference } } : args
         const book = await bookCurrency(db), other = foreignCurrency(currency, book), written = await parseInvoice(db, sent)
         requireThat(other || !rate, 'Give the three-letter code of the other currency with its rate, a two-decimal currency')
         const books = other ? await inBooks(db, other, written, { rate }) : null
@@ -79,10 +87,10 @@ export function salesTools(dispatch: Dispatch) {
         const p = books ? await parseInvoice(db, b, { charged: books.taxes, rounding: books.rounding }) : written
         await assertOpen(db, p.issueDate)
         requireThat(!books || p.total === books.foreign.home, 'The converted lines do not add up to the total', 409)
-        const counted = books && await countedAs(ctx, books.foreign.of)
+        const counted = books && await countedAs(ctx, books.foreign.of), waiting = await sameWork(db, p.customer.id, p.issueDate, p.lines, true)
         return { count: p.lines.length, value: p.total, limit: counted?.limit, source: [p.customer.revision, p.tax], body: b,
           description: 'Issue an invoice dated ' + p.issueDate + ', due ' + p.dueDate, party: p.customer.name, sumLabel: 'Total with tax',
-          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), counted?.unconfirmed, ...await documentLines(db, sent.lines, other ?? book), sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
+          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), counted?.unconfirmed, waiting && `A draft with the same lines already waits in Sales & bills: ${waiting.number}`, ...await documentLines(db, sent.lines, other ?? book), reference && 'Order or reference: ' + reference, sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
       },
     }),
     writeTool(dispatch, {

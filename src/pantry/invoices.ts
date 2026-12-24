@@ -194,10 +194,12 @@ const saveDraft: Command = { need: 'record', async run(c, b) {
     requireThat(current.revision === b.revision, 'Invoice changed; reload', 409)
     await assertOpen(c.db, current.issue_date)
     // Editing an approved invoice returns it to draft: approval covered the earlier revision.
-    // The editor becomes the preparer, so whoever last changed it cannot approve it.
+    // The editor becomes the preparer, so whoever last changed it cannot approve it. A person's draft stays theirs
+    // when an agent corrects it: the agent approves nothing, and a second person still has to.
+    const preparer = c.actor.kind === 'agent' && !/^(agent|pantry):/.test(current.prepared_by) ? current.prepared_by : c.actor.email
     await run(c.db, [authority(c.actor, 'record'), ...depositScope, ...certificateGuards, ...expenses.guards, periodOpen(current.issue_date), periodOpen(p.issueDate),
       q("UPDATE pt_invoices SET customer_id = ?, destination_state = ?, tax_address = ?, exemption_evidence = ?, issue_date = ?, due_date = ?, status = 'draft', memo = ?, credit_for = ?, subtotal_cents = ?, tax_cents = ?, total_cents = ?, discounts = ?, discount_cents = ?, after_tax_discount_cents = ?, discount_account_id = ?, deposit = ?, early_terms = ?, early_offer = ?, approved_by = NULL, approved_revision = NULL, prepared_by = ?, revision = ? WHERE id = ? AND revision = ? AND status IN ('draft','approved') AND void_date IS NULL",
-        p.customer.id, p.destination, taxAddress, p.exemption ? JSON.stringify(p.exemption) : null, p.issueDate, p.dueDate, p.memo, creditFor, p.subtotal, p.tax, p.total, ...discountColumns(p), c.actor.email, uid(), current.id, b.revision), changed(),
+        p.customer.id, p.destination, taxAddress, p.exemption ? JSON.stringify(p.exemption) : null, p.issueDate, p.dueDate, p.memo, creditFor, p.subtotal, p.tax, p.total, ...discountColumns(p), preparer, uid(), current.id, b.revision), changed(),
       ...documentSelectionStatements(current.id, p), q('DELETE FROM pt_invoice_lines WHERE invoice_id = ?', current.id), ...lineStatements(current.id, p.lines, expenses.ids),
       audit(who(c.actor), `${kind}.edit`, kind, current.id, { total: p.total, earlyOffer: p.offer, ...expenses.audit })])
     return invoice(c.db, current.id)
