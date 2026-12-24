@@ -2,7 +2,7 @@
 // stack into label/value blocks on a phone.
 import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { Icon } from './icons'
-import { formatMoney, homeCurrency } from '../money'
+import { formatMoney, homeCurrency, writtenDay } from '../money'
 export { homeCurrency } from '../money'
 
 export type D = Record<string, any>
@@ -55,13 +55,12 @@ export function sourceMoneyText(c: number | null | undefined, currency?: string 
 /** Today on this computer's calendar, as YYYY-MM-DD. */
 export const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
 export const thisMonth = () => today().slice(0, 7)
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export function day(iso?: string | null) {
   if (!iso) return '—'
   // A timestamp is shown on this computer's calendar; a plain date is already a calendar day.
   const at = iso.length > 10 ? new Date(iso) : null
   const [y, m, d] = at ? [at.getFullYear(), at.getMonth() + 1, at.getDate()] : iso.split('-').map(Number)
-  return <time dateTime={iso}>{`${MONTHS[m - 1]} ${d}, ${y}`}</time>
+  return <time dateTime={iso}>{writtenDay(y, m, d)}</time>
 }
 export function monthName(period: string) {
   const [y, m] = period.split('-').map(Number)

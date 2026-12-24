@@ -76,7 +76,7 @@ export const treatmentFence = (offer: Offer | null) => offer ? [...new Map(offer
   .map(c => guard('(SELECT early_treatment_revision FROM pt_tax_codes WHERE id = ?) IS ?', c.id, c.revision)) : []
 
 /** R1.5: what the PDF and hosted page say about the offer: the offer, then its tax effect. */
-export function offerText(offer: Offer): [string, string] {
+export function offerText(offer: Offer, monthFirst?: boolean): [string, string] {
   const tax = offer.lines.reduce((s, l) => s + l.tax, 0)
   const byCode = new Map<string, { name: string; tax: number; reduction: number; reduce: boolean }>()
   for (const l of offer.lines) if (l.code) {
@@ -87,7 +87,7 @@ export function offerText(offer: Offer): [string, string] {
   const effect = !reduce ? `Sales tax stays ${moneyText(tax)}.`
     : byCode.size === 1 ? `Sales tax on the discounted price: ${moneyText(tax - offer.reduction)}.`
     : [...byCode.values()].map(c => c.reduce ? `${c.name}: sales tax on the discounted price ${moneyText(c.tax - c.reduction)}` : `${c.name}: sales tax stays ${moneyText(c.tax)}`).join('; ') + '.'
-  return [`Early-payment discount: ${percentLabel(offer.percentMilli)} if paid by ${longDay(offer.windowEnd)}. Pay ${moneyText(offer.payBy)} by then.`, effect]
+  return [`Early-payment discount: ${percentLabel(offer.percentMilli)} if paid by ${longDay(offer.windowEnd, monthFirst)}. Pay ${moneyText(offer.payBy)} by then.`, effect]
 }
 
 const parse = <T>(v: unknown): T | null => typeof v === 'string' ? JSON.parse(v) : (v as T) ?? null

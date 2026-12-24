@@ -1,11 +1,12 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { Field } from './kit'
+import { writtenDay } from '../money'
 
 /** Calendar dates retain their day; instants use the browser's calendar and omit seconds. */
 export function dateText(iso?: string | null) {
   if (!iso) return '—'
   const value = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso)
-  return value.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  return writtenDay(value.getFullYear(), value.getMonth() + 1, value.getDate())
 }
 
 export function timeText(iso?: string | null) {

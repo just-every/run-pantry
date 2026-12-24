@@ -31,7 +31,7 @@ export type Issue = {
 }
 export type Settings = { deposit_days: number; file_days: number; receipt_cents: number }
 
-const shortDay = (d: string) => longDay(d).replace(/, \d{4}$/, '')
+const shortDay = (d: string) => longDay(d).replace(/,? \d{4}$/, '')
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const title = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase())
 

@@ -1,6 +1,6 @@
 // Shared request facts and input parsing. Money is integer cents of the workspace currency (../money.ts)
 // and every amount a person or agent sends is a decimal string the server converts exactly.
-import { formatMoney } from '../money'
+import { formatMoney, writtenDay } from '../money'
 export type Data = Record<string, any>
 
 export class Fault extends Error {
@@ -34,10 +34,10 @@ export function date(value: unknown, label = 'Date'): string {
 export const period = (day: string) => day.slice(0, 7)
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-/** "2026-09-30" → "Sep 30, 2026", the way the screens show a day. */
-export function longDay(day: string) {
+/** "2026-09-30" → "Sep 30, 2026" or "30 Sep 2026", the way the screens show a day. */
+export function longDay(day: string, monthFirst?: boolean) {
   const [y, m, d] = day.split('-').map(Number)
-  return `${MONTHS[m - 1].slice(0, 3)} ${d}, ${y}`
+  return writtenDay(y, m, d, monthFirst)
 }
 /** "2026-09" → "September 2026". */
 export function monthName(id: string) {

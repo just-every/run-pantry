@@ -105,13 +105,14 @@ export async function currentCopy(db: D1Database, inv: Data, issued: { document:
   if (money.open === null || digits(doc.totals.find(([label]) => label === 'Amount due')?.[1]) === digits(money.text(money.open))) return null
   const today = businessDay(await savedZone(db)), credited = await creditedMoney(db, inv, money.foreign), paid = money.total - money.open - credited
   // The offer as printed asks for the whole early amount. The copy asks for the rest of it, or drops an offer that has ended.
-  const early = await offerState(db, inv, today), printed: string[] = early ? offerText(early.offer) : []
+  // Invoices issued before days followed the books' currency carry the month first.
+  const early = await offerState(db, inv, today), printed: string[] = early ? [...offerText(early.offer), ...offerText(early.offer, true)] : []
   const live: string[] = early?.state === 'live' && early.due > 0 && early.due <= inv.open_cents ? offerText({ ...early.offer, payBy: early.due }) : []
   return { ...doc, title: `Copy of ${doc.title}`,
     facts: [['This copy', `Shows what is left to pay on ${longDay(today)}. ${issued.basis === 'import' ? 'The invoice you first received has the details.' : 'It does not replace the invoice as issued.'}`], ...doc.facts],
     totals: [...doc.totals.slice(0, doc.totals.findIndex(([label]) => label === 'Total') + 1), ...(paid ? [['Paid', '-' + money.text(paid)] as [string, string]] : []),
       ...(credited ? [['Credited', '-' + money.text(credited)] as [string, string]] : []), ['Amount due', money.text(money.open)]],
-    notes: doc.notes.flatMap(note => printed.includes(note) ? live[printed.indexOf(note)] ?? [] : [note]) }
+    notes: doc.notes.flatMap(note => printed.includes(note) ? live[printed.indexOf(note) % 2] ?? [] : [note]) }
 }
 export function documentSelectionStatements(id: string, parsed: Data): Sql[] {
   const t = parsed.documentTemplate
