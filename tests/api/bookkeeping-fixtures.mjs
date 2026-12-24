@@ -55,17 +55,22 @@ export default async function prepare({ request, cookie, origin }) {
   const draft = await command('journal.save-draft', { documentId: document.id, date: routinePeriod + '-10',
     memo: 'Equipment contribution', lines: [{ accountId: acct['1500'], debit: '20' }, { accountId: acct['3000'], credit: '20' }] })
   await command('journal.post', { id: draft.id, revision: draft.revision })
-  // A run of more than two minutes meets Pantry's own daily check, whose open flags keep a packet with people.
-  for (const { id, revision, status } of (await api('continuous-checks')).flags) if (status === 'open')
-    await command('continuous-check.dismiss', { id, revision, reason: 'Synthetic records' })
   const preparer = await command('agent.create', { name: 'Packet fixture ' + index })
-  const prepared = await request(origin + '/api/pantry/agent/month-close', {
-    method: 'POST', headers: { origin, authorization: 'Bearer ' + preparer.token, 'content-type': 'application/json' },
-    body: JSON.stringify({ period: routinePeriod }),
-  })
-  if (!prepared.ok) throw new Error('Packet preparation failed with ' + prepared.status)
-  const { packet } = await prepared.json()
-  await command('proposal.decide', { id: packet.id, revision: packet.revision, delegatePacket: true })
+  // A run of more than two minutes meets Pantry's own daily check, whose open flags keep a packet with people.
+  // When that check ends between the packet and its approval, Pantry asks to prepare the month again.
+  const approvePacket = async () => {
+    for (const { id, revision, status } of (await api('continuous-checks')).flags) if (status === 'open')
+      await command('continuous-check.dismiss', { id, revision, reason: 'Synthetic records' })
+    const prepared = await request(origin + '/api/pantry/agent/month-close', {
+      method: 'POST', headers: { origin, authorization: 'Bearer ' + preparer.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ period: routinePeriod }),
+    })
+    if (!prepared.ok) throw new Error('Packet preparation failed with ' + prepared.status)
+    const { packet } = await prepared.json()
+    await command('proposal.decide', { id: packet.id, revision: packet.revision, delegatePacket: true })
+    return packet
+  }
+  const packet = await approvePacket().catch(error => { if (error.message !== 'command/proposal.decide failed with 409') throw error; return approvePacket() })
   await command('agent.deactivate', { id: preparer.id })
   if (!(await api('state')).bankAccounts.some(b => b.institution === 'Stripe')) await command('stripe.connect', { secretKey: 'synthetic-pantry-1010' })
   const stripe = (await api('state')).bankAccounts.find(b => b.institution === 'Stripe')
