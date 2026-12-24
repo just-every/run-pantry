@@ -222,4 +222,13 @@ export async function firstMonthAfterAMove(t, timeZone) {
   await write('journal.reverse', { id: put.id, date: early.date, memo: 'Belongs to a later day' })
   for (const period of [first, kept]) assert.equal((await read('close.inspect', { period })).beforeStart, undefined)
   assert.deepEqual((await state()).slice(0, 3), settled.slice(0, 3))
+  // Sales tax counted on such a day keeps its state too, once the first month is locked again.
+  const owed = await command('account.save', { code: '2291', name: 'Old sales tax', type: 'liability', subtype: 'tax' })
+  const tax = await command('tax-code.save', { name: 'Old sales tax', state: 'NY', rate: '10', accountId: owed.id })
+  const taxed = await write('journal.record', { ...early, memo: 'An old sale', lines: [{ accountId: spare[0].id, debit: '11' }, { accountId: spare[1].id, credit: '10' }, { accountId: tax.account_id, credit: '1', taxCode: tax.id, taxSide: 'sales', taxNet: '10' }] })
+  await write('journal.reverse', { id: taxed.id, date: early.date, memo: 'Belongs to a later day' })
+  await write('close.prepare', { period: first })
+  for (const task of (await read('close.inspect', { period: first })).tasks.filter(x => !x.done)) await write('close.task', { id: task.id, revision: task.revision, done: true, note: 'Agrees to the signed opening balances' })
+  await write('period.lock', { period: first })
+  await command('tax-code.save', { id: tax.id, revision: tax.revision, name: tax.name, state: 'NJ' }, h.owner, 409)
 }
