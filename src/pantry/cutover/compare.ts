@@ -226,7 +226,7 @@ export async function compareMoveIn(c: Pick<Context, 'db' | 'env'>, b: Data = {}
   }
   const where = (parts: Part[] | null) => !parts ? null : parts.length === 1 ? label(parts[0].accountId) : parts.map(p => `${label(p.accountId)} ${moneyText(Math.abs(p.amount))}`).join(', ')
   const tell = (x: Case, extra: Data = {}): Data => {
-    const bank = x.bank ? `bank account ${x.bank.number_last4}` : 'a bank account', money_ = moneyText(Math.abs(x.line.amount_cents))
+    const bank = x.bank ? `bank account ••${x.bank.number_last4}` : 'a bank account', money_ = moneyText(Math.abs(x.line.amount_cents))
     const note = x.verdict === 'different' ? x.outcome.how === 'rule' ? `The rule matched and does not know why the bookkeeper chose another account. It would move ${moneyText(x.difference)}. Change the rule in Bank → Rules, or make it only suggest.`
         : x.better === 'new' ? `${x.outcome.why} The old books counted it as income again and left the invoice open. Check that invoice with the owner before asking the customer to pay it.` : x.outcome.why
       : x.risk ? `${x.outcome.why} If the payment is not recorded in Pantry before the bank line arrives, an automatic rule files it to ${where(ruleParts(x.risk, Math.abs(x.line.amount_cents), codes.find(k => k.id === x.risk!.tax_code_id)))} instead.`

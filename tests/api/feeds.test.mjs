@@ -60,9 +60,10 @@ test('Bank and card feeds: connect once, choose accounts, and transactions arriv
   assert.deepEqual([after.added, after.fromFeed], [0, 1])
 
   // A signed webhook says updates are available: the pending ride posts, a fee is removed, a name changes.
-  for (const bad of [{ jwt: '' }, { ...(await plaid.webhook({ webhook_type: 'TRANSACTIONS', webhook_code: 'SYNC_UPDATES_AVAILABLE' }, { tamper: true })) }]) {
+  const signed = options => plaid.webhook({ webhook_type: 'TRANSACTIONS', webhook_code: 'SYNC_UPDATES_AVAILABLE' }, options)
+  for (const [bad, status] of [[{ jwt: '' }, 401], [{ jwt: 'not.a.token' }, 401], [await signed({ tamper: true }), 401], [await signed({ key: 'unknown' }), 401], [await signed({ key: 'offline' }), 500]]) {
     const r = await h.send('/api/pantry/feeds/plaid/webhook', bad.body ? JSON.parse(bad.body) : {}, { headers: { 'plaid-verification': bad.jwt } })
-    assert.equal(r.status, 401)
+    assert.equal(r.status, status)
   }
   plaid.state.updatesArrived = true
   const hook = await plaid.webhook({ webhook_type: 'TRANSACTIONS', webhook_code: 'SYNC_UPDATES_AVAILABLE', initial_update_complete: true, historical_update_complete: true })
@@ -533,6 +534,13 @@ test('RULE-004 connected transfers and card payments pair once; missing halves w
   const choose = { bankLineId: unknownLine.id, revision: unknownLine.transfer.revision, otherBankAccountId: savings.id }
   await h.command('transfer.expect', choose, viewer, 403)
   await h.command('transfer.expect', choose, '', 401)
+  const limited = await h.member('transfer-limited@example.test', 'bookkeeper', { canPost: true, journalLimit: '10' })
+  assert.match((await h.command('transfer.expect', choose, limited, 403)).error, /approval limit; route to the owner/)
+  // Feed lines file under the person who last saved the rule, held to the same limit.
+  const shop = { name: 'Corner shop', descriptionContains: 'CORNER SHOP', accountId: acct['6200'] }, { rule: ownerRule } = await h.command('bank-rule.save', shop)
+  await h.command('bank-rule.save', { ...shop, id: ownerRule.id, revision: ownerRule.revision }, limited)
+  await deliver({ added: [txn('author-within', '0000', 9, 'CORNER SHOP'), txn('author-above', '0000', 11, 'CORNER SHOP')] })
+  assert.ok((await line('author-within')).match_id); assert.equal((await line('author-above')).match_id, null)
   await h.command('transfer.expect', choose)
   await h.command('transfer.expect', choose, h.owner, 409)
   await deliver({ added: [txn('unknown-arrived', '1111', -18, 'TRANSFER RECEIVED')] })

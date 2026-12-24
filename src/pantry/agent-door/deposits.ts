@@ -10,7 +10,7 @@ import { depositMoney, recordDeposit } from '../customer-deposits/record'
 import { one, run } from '../db'
 import { invoice } from '../invoices'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
-import { currencyCode } from './currency'
+import { countedAs, currencyCode, firstOfCurrency } from './currency'
 import { accountNames, bankName, contactName, sum } from './owner-words'
 import { amount, day, id, reason, schema, writeTool, type Dispatch } from './tools'
 
@@ -50,16 +50,16 @@ export const depositTools = (dispatch: Dispatch) => [
     input: schema({ customerId: id, bankAccountId: id, liabilityAccountId: { ...id, description: 'Account of type liability, subtype other, for customer deposits' }, date: day, reference: { ...reason, maxLength: 80 }, memo: reason,
       amount: { ...amount, description: 'What arrived in the bank, in the book currency exactly as the bank shows it' },
       fee: { ...schema({ amount, accountId: id }), description: 'What the bank kept before the money arrived, so it is not in amount, and the expense account for it' },
-      currency: { ...currencyCode, description: 'The currency the customer paid in, when it is not the book currency' }, foreignAmount: { ...amount, description: 'What the customer paid, in that currency' } },
+      currency: { ...currencyCode, description: 'The currency the customer paid in, when it is not the book currency' + firstOfCurrency }, foreignAmount: { ...amount, description: 'What the customer paid, in that currency' } },
     ['customerId', 'bankAccountId', 'liabilityAccountId', 'date', 'reference', 'amount']),
     financial: true, command: record, resource: { kind: 'journal', scope: 'journals:read' }, receipt: row => row,
     async repeats(db, b: Data) {
       requireThat(!await one(db, 'SELECT 1 FROM pt_customer_deposits WHERE customer_id=? AND lower(reference)=lower(?)', b.customerId, String(b.reference).trim()), 'The books already records a deposit from this customer with this reference', 409)
     },
-    async inspect(db, b) {
-      const { home, fee, book, paidIn } = await depositMoney(db, b)
-      return { count: 1, value: home, source: [home, b.foreignAmount ?? null], description: 'Record money a customer paid ahead on ' + b.date, party: await contactName(db, b.customerId), sumLabel: 'Held for them',
-        facts: [b.memo && 'For: ' + b.memo, 'Reference: ' + b.reference, paidIn && 'They paid: ' + sum(paidIn.foreign, paidIn.currency), 'Into ' + await bankName(db, b.bankAccountId), fee && 'The bank kept: ' + sum(fee, book),
+    async inspect(db, b, ctx) {
+      const { home, fee, book, paidIn } = await depositMoney(db, b), counted = paidIn && await countedAs(ctx, paidIn)
+      return { count: 1, value: home, limit: counted?.limit, source: [home, b.foreignAmount ?? null], description: 'Record money a customer paid ahead on ' + b.date, party: await contactName(db, b.customerId), sumLabel: 'Held for them',
+        facts: [b.memo && 'For: ' + b.memo, 'Reference: ' + b.reference, paidIn && 'They paid: ' + sum(paidIn.foreign, paidIn.currency), counted?.unconfirmed, 'Into ' + await bankName(db, b.bankAccountId), fee && 'The bank kept: ' + sum(fee, book),
           'Held in ' + (await accountNames(db, [b.liabilityAccountId]))(b.liabilityAccountId), 'This moves no money'] }
     },
   }),
@@ -71,7 +71,7 @@ export const depositTools = (dispatch: Dispatch) => [
     async inspect(db, b) {
       const { amount: value, exchange } = await application(db, b), applies = cents(value, 'Amount'), inv = await invoice(db, b.invoiceId)
       const deposit = (await one(db, 'SELECT date, reference FROM pt_customer_deposits WHERE id = ?', b.depositId))!
-      return { count: 1, value: applies, source: [inv.revision, inv.open_cents, applies, exchange?.invoice ?? applies], description: `Set a deposit against invoice ${inv.number} on ${b.date}`, party: inv.customer_name, sumLabel: 'Applied',
+      return { count: 1, value: applies, limit: { value: Math.max(applies, exchange?.invoice ?? 0) }, source: [inv.revision, inv.open_cents, applies, exchange?.invoice ?? applies], description: `Set a deposit against invoice ${inv.number} on ${b.date}`, party: inv.customer_name, sumLabel: 'Applied',
         facts: [`The deposit: ${deposit.reference} of ${deposit.date}`, b.foreignAmount && 'In the invoice’s currency: ' + sum(cents(b.foreignAmount, 'Foreign amount'), (await currencyDocument(db, 'invoice', inv.id))!.currency), `Open on the invoice before it: ${sum(inv.open_cents, await bookCurrency(db))}`, 'This moves no money'] }
     },
   }),

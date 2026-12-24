@@ -22,7 +22,7 @@ function NewCredential({ scopes, onCreated }: { scopes: Scope[]; onCreated: (cre
       </label>)}
     </fieldset>
     <div className="field-wide"><Help label="How scopes work"><p>Choose each record type separately. Read grants allow business records without writing or posting. Saved report and management package definition grants delegate access to all definitions of that type, separately from sharing with people. Security settings, credentials and webhook history remain owner-only.</p>
-      <p>The <strong>post</strong> scope lets a sibling book post its approved records in Pantry. Without it, bills, invoices and journals stay drafts for a person to review. Recording money already received or paid needs both <strong>payments:write</strong> and <strong>post</strong>; it does not move money. Vendor credits and their allocations also need both <strong>vendor-credits:write</strong> and <strong>post</strong>; credits post immediately and have no draft state.</p></Help></div>
+      <p>The <strong>post</strong> scope lets a sibling book post its approved records in Pantry. Without it, bills, invoices and journals stay drafts for a person to review. Recording money already received or paid needs both <strong>payments:write</strong> and <strong>post</strong>; it does not move money. A deposit on an invoice is recorded with <strong>invoices:write</strong> and <strong>post</strong> alone. Vendor credits and their allocations also need both <strong>vendor-credits:write</strong> and <strong>post</strong>; credits post immediately and have no draft state.</p></Help></div>
   </Form>
 }
 

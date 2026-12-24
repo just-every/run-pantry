@@ -3,7 +3,7 @@ import { monthCloseCommands, prepareMonthClose } from './month-close'
 import { autopayCommands, registerAutopayRoutes } from './autopay'
 import { textingCommands, registerTextingRoutes, textingView } from './texting'
 import { paymentNoticeCommands,paymentNoticesView } from './payment-notices'
-import { compareStripeEvents,stripeEventsView } from './stripe-events'
+import { compareStripeEvents,decideRefund,stripeEventsView } from './stripe-events'
 import { invoiceVoidCommands } from './invoice-void'
 import { refundCommands } from './refunds/commands'
 import { refundsView } from './refunds/store'
@@ -164,7 +164,7 @@ const commands: Record<string, Command> = {
   ...notificationCommands,
   ...autopayCommands, ...textingCommands, ...statementCommands,
   ...taxReminderCommands,...taxReadinessCommands,...w9Commands, ...currencyCommands,...archiveCommands,...collectionCommands, ...standingCommands, ...learningCommands, ...assetCommands, ...dimensionCommands, ...siblingCommands,
-  'stripe.events-compare': { need:'owner', async run(c) { await run(c.db,[authority(c.actor,'owner')]); return compareStripeEvents(c.env,c.db,true) } }, ...paymentNoticeCommands, ...invoiceVoidCommands, ...refundCommands, ...customerCreditCommands, ...lateDiscountCommands, ...approvedWriteOffCommands, ...lateFeeCommands, ...estimateCommands, ...customerDepositCommands, ...accessPolicyCommands, ...timeCommands, ...webhookCommands, ...erasureCommands, ...issuingLimitCommands, ...invoiceDocumentCommands, ...discountCommands, ...earlyPaymentCommands, ...billLifecycleCommands, ...recurringBillCommands, ...customReportCommands, ...itemCommands, ...salesReceiptCommands, ...checkCommands, ...budgetCommands, ...recognitionCommands, ...recurringJournalCommands, ...transferCommands, ...billApprovalCommands, ...exemptionCommands, ...nexusCommands, ...reviewCommands, ...writeOffCommands, ...settingsCommands, ...accountCommands, ...cashFlowCommands, ...contactCommands, ...journalCommands, ...invoiceCommands, ...billableExpenseCommands, ...payableCommands, ...vendorCreditCommands,
+  'stripe.events-compare': { need:'owner', async run(c) { await run(c.db,[authority(c.actor,'owner')]); return compareStripeEvents(c.env,c.db,true) } }, 'stripe.refund-decide': decideRefund, ...paymentNoticeCommands, ...invoiceVoidCommands, ...refundCommands, ...customerCreditCommands, ...lateDiscountCommands, ...approvedWriteOffCommands, ...lateFeeCommands, ...estimateCommands, ...customerDepositCommands, ...accessPolicyCommands, ...timeCommands, ...webhookCommands, ...erasureCommands, ...issuingLimitCommands, ...invoiceDocumentCommands, ...discountCommands, ...earlyPaymentCommands, ...billLifecycleCommands, ...recurringBillCommands, ...customReportCommands, ...itemCommands, ...salesReceiptCommands, ...checkCommands, ...budgetCommands, ...recognitionCommands, ...recurringJournalCommands, ...transferCommands, ...billApprovalCommands, ...exemptionCommands, ...nexusCommands, ...reviewCommands, ...writeOffCommands, ...settingsCommands, ...accountCommands, ...cashFlowCommands, ...contactCommands, ...journalCommands, ...invoiceCommands, ...billableExpenseCommands, ...payableCommands, ...vendorCreditCommands,
   ...monthCloseCommands, ...continuousCheckCommands, ...yearEndCommands, ...bankCommands, ...matchCommands, ...queueCommands, ...depositCommands, ...reconcileCommands, ...closeCommands, ...proposalCommands, ...moveInCommands, ...contractorCommands,
   ...reportDeliveryCommands, ...ruleCommands, ...feedCommands,
   ...terminalCommands, ...receiptCommands, ...deliveryCommands, 'invoice.delivered': invoiceDelivered, ...recurringCommands, ...stripeCommands, ...questionCommands, ...payoutCommands, ...cardSaleCommands, ...gustoCommands, ...integrationCommands,
@@ -192,7 +192,7 @@ api.use('/api/pantry/*', async (c, next) => { await next(); c.header('cache-cont
 // Feed syncs that have come due run after an ordinary read answers, as well as on the Cron trigger.
 api.use('/api/pantry/*', async (c, next) => { await next(); if (c.req.method === 'GET' && await anyDue(c.env)) c.executionCtx.waitUntil(runDue(c.env, 2).catch(e => console.error(e))) })
 api.use('/api/pantry/*', async (c, next) => {
-  const path = new URL(c.req.url).pathname
+  const path = c.req.path
   if (!/^\/api\/pantry\/(?:command\/|agent\/|integration\/v1(?:\/|$)|feeds\/plaid\/webhook$|stripe\/webhook$)/.test(path)) {
     const actor = await person(c.req.raw, c.env)
     await assertDoor({ db: c.env.DB, env: c.env, request: c.req.raw, actor }, path)
@@ -205,7 +205,7 @@ async function reader(c: C): Promise<Context> {
   const actor = await person(c.req.raw, c.env)
   must(actor, 'read')
   const ctx = { db: c.env.DB, env: c.env, request: c.req.raw, actor }
-  await assertDoor(ctx, c.req.url)
+  await assertDoor(ctx, c.req.path)
   return ctx
 }
 
@@ -473,7 +473,7 @@ api.post('/api/pantry/command/:op', async c => {
   const body = await c.req.json().catch(() => { throw new Fault(400, 'Send a JSON object') })
   requireThat(body && typeof body === 'object' && !Array.isArray(body), 'Send a JSON object')
   const ctx = { db: c.env.DB, env: c.env, request: c.req.raw, actor }
-  await assertDoor(ctx, c.req.url, body as Data)
+  await assertDoor(ctx, c.req.path, body as Data)
   return c.json(await projectAccess(ctx, await command.run(ctx, body as Data)))
 })
 

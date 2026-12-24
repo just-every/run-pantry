@@ -13,7 +13,7 @@ import { checked, day, schema, type Dispatch } from './tools'
 const assumptions = [
   'Estimate for 13 seven-day weeks. A shortfall means a close below zero. The week starts on the reported date. Cash can also dip within a week.',
   'Each active asset bank account uses its latest statement or entered opening plus recorded movements through the start date. Settlement and completeness are unverified.',
-  'Add the customer’s median days to pay, rounded up, to the issue date. Use the latest 12 invoices paid in full in the preceding year. With fewer than three or valid autopay, use the due date.',
+  'Add the customer’s median days to pay, rounded up, to the issue date. Use the latest 12 invoices paid in full in the preceding year. With fewer than three, or when autopay charges the invoice, use the due date.',
   'Open bills use the planned date or due date. Past expectations enter week one. Active recurring work includes forecast drafts.',
   'Current schedules apply even for earlier start dates. Payroll forecasts and what-if items are excluded.',
 ]

@@ -6,15 +6,16 @@ import { bookCurrency, convertDocument, creditTerms, currencyDocument, decimal, 
 import { showsWrongCurrency, writtenSale } from '../currency/own-invoice'
 import { now, requireThat, type Data } from '../core'
 import { assertOpen, one, run } from '../db'
-import { agentSendable, invoiceMail, invoiceStanding, mailUnavailable, sendInvoiceOnce } from '../delivery'
+import { customerRecipients } from '../customer-profile'
+import { agentAddresses, agentSendable, invoiceMail, invoiceStanding, mailUnavailable, sendInvoiceOnce } from '../delivery'
 import { prepareInvoice } from '../integrations/postings'
 import { invoice, parseInvoice } from '../invoices'
 import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
 import { deliveredAt, invoiceDelivered, remindersOf } from '../outside-delivery'
-import { ToolRefusal } from '../../modules/agent-door/index.ts'
-import { currencyCode, rateInput } from './currency'
+import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
+import { countedAs, currencyCode, firstOfCurrency, rateInput } from './currency'
 import { documentLines, sum } from './owner-words'
-import { amount, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
+import { amount, askedAt, day, description, id, reason, schema, writeTool, type Dispatch } from './tools'
 
 const saleLines = { type: 'array', minItems: 1, maxItems: 100, items: schema({
   description, quantity: { type: 'string', pattern: '^[0-9]{1,9}(\\.[0-9]{1,3})?$' }, rate: amount, accountId: id, taxCode: id,
@@ -53,6 +54,13 @@ export function outcome(d: Data, index: number) {
   return { ...not(code || 'refused', refusal.reason, refusal.next), ...(reason ? { reason } : {}) }
 }
 
+/** A first mail to an address that only an agent stands behind is a kind of its own, and the owner reads which address it is. */
+const enteredByAgent = (addresses: string[]) => addresses.length && `Entered by an agent, and you have approved no mail there yet: ${addresses.join(', ')}`
+async function byAgentAddress(ctx: ToolContext, invoiceId: string) {
+  const customer = (await one(ctx.db, 'SELECT c.* FROM pt_contacts c JOIN pt_invoices i ON i.customer_id = c.id WHERE i.id = ?', invoiceId))!
+  return (await agentAddresses(ctx.db, customer, await askedAt(ctx))).length ? '.agent-address' : ''
+}
+
 export function salesTools(dispatch: Dispatch) {
   const sale = { financial: true, command: issueSale, resource: { kind: 'invoice' as const, scope: 'invoices:read' } }
   const receipt = (row: Record<string, any>) => ({ id: row.id, number: row.number, total: row.total_cents, ...(row.foreign ? foreignResult(row.foreign) : {}) })
@@ -62,8 +70,8 @@ export function salesTools(dispatch: Dispatch) {
       command: { need: 'post', async run(c, b) { const row = await issueSale.run(c, b); return { ...row, reminders: await remindersOf(c.db, row) } } }, scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
       description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way. For a sale agreed in another currency give currency and the rate of the issue date, with line rates in that currency: total is then the book amount, and the invoice its customer gets shows the other currency. Pantry sends no payment reminders for such an invoice: the company chases it itself.',
       input: schema({ customerId: id, issueDate: day, dueDate: day, memo: { type: 'string', maxLength: 1000 }, lines: saleLines,
-        currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' }, rate: rateInput }, ['customerId', 'issueDate', 'lines']),
-      async inspect(db, { currency, rate, ...sent }) {
+        currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' + firstOfCurrency }, rate: rateInput }, ['customerId', 'issueDate', 'lines']),
+      async inspect(db, { currency, rate, ...sent }, ctx) {
         const book = await bookCurrency(db), other = foreignCurrency(currency, book), written = await parseInvoice(db, sent)
         requireThat(other || !rate, 'Give the three-letter code of the other currency with its rate, a two-decimal currency')
         const books = other ? await inBooks(db, other, written, { rate }) : null
@@ -71,9 +79,10 @@ export function salesTools(dispatch: Dispatch) {
         const p = books ? await parseInvoice(db, b, { charged: books.taxes, rounding: books.rounding }) : written
         await assertOpen(db, p.issueDate)
         requireThat(!books || p.total === books.foreign.home, 'The converted lines do not add up to the total', 409)
-        return { count: p.lines.length, value: p.total, source: [p.customer.revision, p.tax], body: b,
+        const counted = books && await countedAs(ctx, books.foreign.of)
+        return { count: p.lines.length, value: p.total, limit: counted?.limit, source: [p.customer.revision, p.tax], body: b,
           description: 'Issue an invoice dated ' + p.issueDate + ', due ' + p.dueDate, party: p.customer.name, sumLabel: 'Total with tax',
-          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), ...await documentLines(db, sent.lines, other ?? book), sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
+          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), counted?.unconfirmed, ...await documentLines(db, sent.lines, other ?? book), sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
       },
     }),
     writeTool(dispatch, {
@@ -84,13 +93,13 @@ export function salesTools(dispatch: Dispatch) {
         const deliveries = row.deliveries.map(outcome)
         return { id: row.invoice.id, number: row.invoice.number, recipients: deliveries.length, accepted: deliveries.filter((d: Data) => d.status === 'accepted').length, deliveries }
       },
-      async inspect(db, b) {
+      async inspect(db, b, ctx) {
         const unavailable = mailUnavailable(dispatch.env)
         if (unavailable) throw new ToolRefusal('mail_unavailable', 'This installation cannot send mail.', { next: 'The invoice stays issued and unsent. Ask the owner to set up mail for Pantry.' })
         const current = await invoice(db, b.invoiceId)
         if (current.status === 'issued' && await showsWrongCurrency(db, current.id)) throw new ToolRefusal('foreign_invoice', 'Pantry’s copy of this invoice shows the book currency, and the sale was agreed in another one. It came from another tool or from before Pantry could show it.', { next: 'Ask the owner to send the customer the invoice in its own currency. The books already hold it.' })
         await agentSendable(db, current)
-        const standing = await invoiceStanding(db, current), ready = standing.filter(s => s.state === 'ready')
+        const standing = await invoiceStanding(db, current, await askedAt(ctx)), ready = standing.filter(s => s.state === 'ready')
         if (!ready.length) {
           if (standing.some(s => s.state === 'unknown')) throw new ToolRefusal('delivery_unknown', 'An earlier send of this invoice has no confirmed answer.', { next: unknownNext })
           const stopped = standing.find(s => s.state === 'stopped')
@@ -100,33 +109,42 @@ export function salesTools(dispatch: Dispatch) {
           }
           throw new ToolRefusal('invoice_already_sent', 'The mail provider already accepted this invoice.', { next: 'Do not send it again. Ask the owner if the customer needs another copy.' })
         }
-        const customer = (await one(db, 'SELECT name, revision FROM pt_contacts WHERE id = ?', current.customer_id))!
+        const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', current.customer_id))!
         // The approver decides on this alone, so it says what the customer is asked to pay, in the currency the mail names, and in which words.
         const mail = await invoiceMail(dispatch.env, db, current), asked = (mail.money.open! / 100).toFixed(2) + ' ' + (mail.currency ?? await bookCurrency(db))
         const reminded = (await remindersOf(db, { ...current, sent_at: now() })).state === 'on'
         return { count: 1, body: { id: current.id }, recipients: { count: ready.length, known: ready.every(s => s.known) },
           source: [current.revision, current.open_cents, mail.money.open, customer.revision, standing.map(s => s.state)],
           description: 'Email invoice ' + current.number + ', ' + asked + ' due ' + current.due_date + ', to ' + ready.length + ' billing contact' + (ready.length === 1 ? '' : 's'), party: customer.name,
-          facts: [mail.attachment && 'Attached: ' + mail.attachment, reminded && 'Payment reminders then follow the schedule in Settings until it is paid'],
+          facts: [mail.attachment && 'Attached: ' + mail.attachment, enteredByAgent(await agentAddresses(db, customer, await askedAt(ctx))), reminded && 'Payment reminders then follow the schedule in Settings until it is paid'],
           mail: { to: ready.map(s => s.recipient), text: mail.text } }
       },
-      standing: { words: { 'pantry.invoices.send': 'Agents may email your customers their issued invoices, each once and only to the customer’s own billing contacts, after which payment reminders follow the schedule in Settings.' }, kind: async () => 'pantry.invoices.send' },
+      standing: { words: {
+        'pantry.invoices.send': 'Agents may email your customers their issued invoices, each once and only to the customer’s own billing contacts, after which payment reminders follow the schedule in Settings. An address that an agent entered is asked about first.',
+        'pantry.invoices.send.agent-address': 'Agents may email your customers their issued invoices, each once and also to addresses that agents entered and nobody checked, after which payment reminders follow the schedule in Settings.' },
+      kind: async (b, ctx) => 'pantry.invoices.send' + await byAgentAddress(ctx, b.invoiceId) },
     }),
     writeTool(dispatch, {
       name: 'invoice.delivered', scope: 'invoices:delivered', clause: 'INVOICE-004', title: 'Record that the customer already has an invoice',
-      description: 'Record the day a customer got an issued, unpaid invoice outside Pantry: by hand, by post or from another mailbox. Pantry sends nothing now. From then on its payment reminders follow the same rules as for an invoice Pantry emailed, so an overdue one can get its latest reminder the same day, unless that one was due more than 30 days ago; the answer says whether any goes. Give only a day you have evidence for, and say how in how. To stop the reminders use pantry.reminders.stop. When the customer does not have it yet, use pantry.invoice.send.',
+      description: 'Record the day a customer got an issued, unpaid invoice outside Pantry: by hand, by post or from another mailbox. Pantry sends nothing now. From then on its payment reminders follow the same rules as for an invoice Pantry emailed, so an overdue one can get its latest reminder the same day, unless that one was due more than 30 days ago; the answer says whether any goes. Give only a day you have evidence for, and say how in how. To stop the reminders use pantry.reminders.stop. A call that starts reminders counts as a mail outside the company under its policy. Where the policy forbids that, stop this invoice’s reminders first, then record the day. When the customer does not have it yet, use pantry.invoice.send.',
       input: schema({ invoiceId: id, date: { ...day, description: 'The day the customer got it' }, how: { type: 'string', minLength: 1, maxLength: 200, description: 'Such as handed over at the visit' } }),
       command: { need: 'record', async run(c, b) { const row = await invoiceDelivered.run(c, b); return { ...row, reminders: await remindersOf(c.db, row) } } }, resource: { kind: 'invoice', scope: 'invoices:read' },
       receipt: row => ({ id: row.id, number: row.number, countsAsSentOn: String(row.sent_at).slice(0, 10), reminders: row.reminders }),
-      async inspect(db, b) {
+      external: true,
+      async inspect(db, b, ctx) {
         const current = await invoice(db, b.invoiceId), reminders = await remindersOf(db, { ...current, sent_at: deliveredAt(b.date) })
+        const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', current.customer_id))!, to = reminders.state === 'on' ? customerRecipients(customer) : []
         return { count: 1, body: { id: current.id, date: b.date, how: b.how }, source: [current.revision, current.sent_at, reminders.state],
+          recipients: to.length ? { count: to.length, known: (await invoiceStanding(db, current, await askedAt(ctx))).every(s => s.known) } : null,
           description: 'Record that the customer got invoice ' + current.number + ' on ' + b.date, party: current.customer_name,
-          facts: ['How they got it: ' + b.how, 'Open on it: ' + sum(current.open_cents, await bookCurrency(db)) + ', due ' + current.due_date, reminders.next] }
+          facts: ['How they got it: ' + b.how, 'Open on it: ' + sum(current.open_cents, await bookCurrency(db)) + ', due ' + current.due_date, reminders.next,
+            to.length && 'Reminders go to: ' + to.join(', '), to.length && enteredByAgent(await agentAddresses(db, customer, await askedAt(ctx)))] }
       },
       // Pantry sends nothing for it now, but its reminders start, and no earlier yes covers those.
-      standing: { words: { 'pantry.reminders.start': 'Agents may start Pantry’s payment reminders, in the wording and on the schedule in Settings, for an invoice they record as already with the customer.' },
-        kind: async (db, b) => (await remindersOf(db, { ...await invoice(db, b.invoiceId), sent_at: deliveredAt(b.date) })).state === 'on' ? 'pantry.reminders.start' : null },
+      standing: { words: {
+        'pantry.reminders.start': 'Agents may start Pantry’s payment reminders, in the wording and on the schedule in Settings, for an invoice they record as already with the customer. An address that an agent entered is asked about first.',
+        'pantry.reminders.start.agent-address': 'Agents may start Pantry’s payment reminders, in the wording and on the schedule in Settings, for an invoice they record as already with the customer, also to addresses that agents entered and nobody checked.' },
+      kind: async (b, ctx) => (await remindersOf(ctx.db, { ...await invoice(ctx.db, b.invoiceId), sent_at: deliveredAt(b.date) })).state === 'on' ? 'pantry.reminders.start' + await byAgentAddress(ctx, b.invoiceId) : null },
     }),
     writeTool(dispatch, {
       ...sale, receipt: row => ({ ...receipt(row), creditFor: row.credit_for }), resource: undefined,

@@ -12,7 +12,8 @@ import { nextCode } from '../stripe'
 import { seal } from '../feeds/vault'
 import type { Command, Context } from '../context'
 import { availability, gusto, GustoError } from './client'
-import { gustoSettings, payrollsView, syncPayrolls } from './payrolls'
+import { gustoSettings, payrollsView, syncPayrolls, type PayrollAnswer } from './payrolls'
+import { payrollQuestions } from './questions'
 
 const STATE_MS = 10 * 60_000
 
@@ -34,13 +35,24 @@ const configure: Command = { need: 'owner', async run(c, b) {
   return { sync: availability(c.env).available ? await syncPayrolls(c.env, c.db) : null, gusto: await gustoView(c) }
 } }
 
-const syncNow: Command = { need: 'record', async run(c) {
+async function readNow(c: Context, answer?: PayrollAnswer) {
   gusto(c.env)
   const g = await gustoSettings(c.db)
   requireThat(g?.bank_account_id, 'Choose the bank account Gusto debits first', 409)
-  const sync = await syncPayrolls(c.env, c.db)
+  const sync = await syncPayrolls(c.env, c.db, answer)
   requireThat(sync.claimed, 'Payrolls are already being read; try again in a minute', 409)
+  if (answer) requireThat(!sync.refusal && !sync.error, sync.refusal || sync.error, 409)
   return { sync, gusto: await gustoView(c) }
+}
+const syncNow: Command = { need: 'record', run: c => readNow(c) }
+
+/** A person says which entry records a waiting payroll, or that none does and Pantry posts it now. */
+const decidePayroll: Command = { need: 'record', async run(c, b) {
+  const uuid = text(b.payroll, 'Payroll'), entryId = b.entryId ? text(b.entryId, 'Entry') : null
+  requireThat(!!entryId !== (b.post === true), 'Choose the entry that records this payroll, or post it now')
+  const payroll = (await payrollQuestions(c.db)).find(p => p.uuid === uuid)
+  requireThat(payroll, 'Nothing about this payroll waits for an answer; reload', 409)
+  return readNow(c, { payroll, entryId, actor: c.actor })
 } }
 
 const disconnect: Command = { need: 'owner', async run(c) {
@@ -55,6 +67,7 @@ export const gustoCommands: Record<string, Command> = {
   'gusto.connect': start,
   'gusto.settings': configure,
   'gusto.sync': syncNow,
+  'gusto.payroll-decide': decidePayroll,
   'gusto.disconnect': disconnect,
 }
 

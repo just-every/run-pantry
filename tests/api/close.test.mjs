@@ -83,7 +83,7 @@ test('PAN-14 the accountant package holds the period\'s reports, reconciliations
   await assert.doesNotReject(() => assertSeptemberReports(h), 'PAN-12 report tie-outs before PAN-14 accountant package')
   const fix = await h.command('journal.save-draft', { date: '2026-09-29', memo: 'Equipment', lines: [{ accountId: s.acct['1500'], debit: '300.00' }, { accountId: s.acct['3000'], credit: '300.00' }] })
   const posted = await h.command('journal.post', { id: fix.id, revision: fix.revision })
-  await h.command('journal.reverse', { id: posted.id, date: '2026-09-30', memo: 'Belonged to October' })
+  await h.command('journal.reverse', { id: posted.id, date: '2026-09-30', memo: '=Belonged to October' })
   await closeReady(h, s, st)
   await h.command('period.lock', { period: '2026-09' })
   const viewer = await h.member('acct@example.test', 'viewer')
@@ -98,7 +98,8 @@ test('PAN-14 the accountant package holds the period\'s reports, reconciliations
   assert.ok(pkg.documents.some(d => d.name === 'brightline-inv-88.pdf' && d.sha256.length === 64))
   const csv = await (await fetch(`${h.origin}/api/pantry/package/2026-09/general-ledger.csv?basis=accrual`, { headers: { cookie: viewer } })).text()
   assert.match(csv.split('\r\n')[0], /^Account code,Account,Date,Entry/)
-  assert.ok(csv.includes('Belonged to October'))
+  assert.ok(csv.includes(",'=Belonged to October,"), 'words stay words in a spreadsheet')
+  assert.match(csv, /,-\d+\.\d\d,/, 'and amounts stay numbers')
   assert.equal((await fetch(`${h.origin}/api/pantry/package/2026-09?basis=accrual`)).status, 401)
 
   // The real scheduled door publishes the complete recovery archive to private

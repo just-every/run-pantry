@@ -1,5 +1,5 @@
 import { autopayPanel } from './autopay-page'
-import { publicAutopay, startAutopaySetup, confirmAutopaySetup, revokeAutopay } from './autopay'
+import { awaitingAutopay, publicAutopay, startAutopaySetup, confirmAutopaySetup, revokeAutopay } from './autopay'
 import { processStripeEvent } from './stripe-events'
 // The customer's side of a sent invoice: /i/<token> shows the invoice, its PDF
 // and how to pay it, without signing in. The first opening by someone who is
@@ -14,6 +14,7 @@ import branding from '../branding.json'
 import { pantry } from './access'
 import { Fault, longDay, now, moneyText, type Data } from './core'
 import { all, audit, one, run } from './db'
+import { inTurn } from './checkout-pages'
 import { invoiceByLink, LINK_TOKEN } from './invoice-links'
 import { currentCopy, issuedDocument, pdfName } from './invoice-documents'
 import { invoicePdf } from './invoice-pdf'
@@ -82,7 +83,7 @@ customer.get('/i/:token', async c => {
   if (returned && /^cs_[A-Za-z0-9_]+$/.test(returned)) {
     const owned = await one(db, 'SELECT id FROM pt_stripe_payments WHERE id = ? AND invoice_id = ?', returned, inv.id)
     if (owned) {
-      const r = await syncCheckout(c.env, db, returned).catch(error => { if (error instanceof Fault) return null; throw error })
+      const r = await inTurn(db, `return:${inv.id}`, () => syncCheckout(c.env, db, returned)).catch(error => { if (error instanceof Fault) return null; throw error })
       outcome = r?.status === 'succeeded' ? '<p class="status paid" role="status">Thank you: your payment was received.</p>'
         : r?.status === 'processing' ? '<p class="status due" role="status">Your bank payment is processing. Banks usually take a few business days; this page shows it as paid when it clears.</p>'
         : '<p class="status due" role="status">Stripe has not confirmed a payment yet. If you paid, this page updates when it does.</p>'
@@ -95,7 +96,7 @@ customer.get('/i/:token', async c => {
     if (r.meta.changes === 1) await run(db, [audit(pantry('customer'), 'invoice.viewed', 'invoice', inv.id)])
   }
   const issued = await issuedDocument(db, inv.id), doc = issued.document, copy = await currentCopy(db, inv, issued), paid = inv.open_cents <= 0
-  const processing = await one(db, "SELECT 1 FROM pt_stripe_payments WHERE invoice_id = ? AND status = 'processing'", inv.id)
+  const processing = await one(db, "SELECT 1 FROM pt_stripe_payments WHERE invoice_id = ? AND status = 'processing'", inv.id) || await awaitingAutopay(db, inv.id)
   const overdue = !paid && inv.due_date < businessDay(await savedZone(db))
   const chip = inv.disputed_cents > 0 ? '<p class="status due">Payment disputed</p>' : paid ? '<p class="status paid">Paid</p>' : processing ? '<p class="status due">Payment processing</p>' : `<p class="status due">${overdue ? 'Overdue · was due' : 'Due'} ${escape(longDay(inv.due_date))}</p>`
   const offered = paid || processing ? [] : await offeredMethods(c.env, db, inv.customer_id)

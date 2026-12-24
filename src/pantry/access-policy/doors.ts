@@ -1,6 +1,7 @@
 // One deny-by-default boundary for the narrower roles, shared by ordinary
 // handlers and their direct HTTP transports. Full-book reports require full
 // bank visibility; custom reports additionally check their native source.
+import { getPath } from 'hono/utils/url'
 import { type Actor, type Person } from '../access'
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
@@ -19,10 +20,11 @@ export function financialSourceAllowed(actor: Actor, source: string) {
 const saleCommands = new Set(['texting.share', 'late-fee.prepare', 'statement.send', 'estimate.save-draft', 'estimate.send', 'estimate.convert', 'estimate.refresh-invoice', 'contact.save', 'customer.invoice-template', 'invoice.save-draft', 'invoice.approve', 'invoice.approve-issue', 'invoice.issue', 'invoice.send', 'invoice.delivered', 'invoice.reminders', 'recurring.save', 'recurring.approve', 'recurring.price', 'recurring.approve-price', 'recurring.status', 'time.save', 'time-project.save'])
 const payableCommands = new Set(['contact.save', 'bill.save', 'bill.record', 'bill.approve', 'bill.post', 'bill.waive-evidence', 'bill.update', 'bill.submit', 'bill.schedule', 'recurring-bill.save', 'recurring-bill.generate', 'recurring-bill.status', 'document.upload', 'time.save'])
 
+/** `path` is the address as the router reads it (`c.req.path`), so a check and its route always agree. */
 export async function assertDoor(c: Context, path: string, body?: Data) {
   const actor = c.actor
   if (actor.kind !== 'person' || actor.role === 'owner') return
-  const url = new URL(path, c.request.url), door = url.pathname.replace(/^\/api\/pantry\//, '').replace(/^\//, '')
+  const door = path.replace(/^\/api\/pantry\//, '')
   const op = door.startsWith('command/') ? door.slice(8) : null
   // These handlers take their recipient exclusively from the native session
   // and project linked accounting records through the viewer's grants.
@@ -31,6 +33,7 @@ export async function assertDoor(c: Context, path: string, body?: Data) {
   if (op === 'statement.send' || /^statements\//.test(door)) requireThat(!limitedBanks(actor), 'Customer statements require access to all bank accounts', 403)
   // Original bytes and full accountant packages cannot be field-masked.
   if ((actor.policy?.maskTin || actor.policy?.maskBank) && /^(documents|package)\//.test(door)) requireThat(false, 'Original files and accountant packages require unmasked access; ask the owner', 403)
+  if (actor.policy?.maskTin && door === 'reports/contractors/export') requireThat(false, 'Contractor review files require unmasked access; ask the owner', 403)
   if (narrow(actor)) {
     if (op) {
       const permitted = actor.role === 'time-only' ? op === 'time.save' : actor.role === 'sales' ? saleCommands.has(op) : payableCommands.has(op)
@@ -87,10 +90,10 @@ async function checkBankTargets(c: Context, body: Data) {
   requireThat(groups.flat().every(r => !r.bank_id || allowed.includes(r.bank_id)), 'Bank account is outside your access', 403)
 }
 
-export async function projectAccess(c: Context, value: unknown, path = new URL(c.request.url).pathname): Promise<any> {
+export async function projectAccess(c: Context, value: unknown, path = getPath(c.request)): Promise<any> {
   const actor = c.actor
   if (actor.kind !== 'person' || actor.role === 'owner') return value
-  const door = path.replace(/^\/api\/pantry\//, '').split('?')[0], v = value as Data
+  const door = path.replace(/^\/api\/pantry\//, ''), v = value as Data
   let out: any = v
   if (door === 'state' && narrow(actor)) {
     if (actor.role === 'time-only') return { actor: { email: v.actor.email, name: v.actor.name, role: v.actor.role, can: v.actor.can }, names: { [actor.email]: actor.name }, settings: { entity: v.settings?.entity ? { legal_name: v.settings.entity.legal_name } : null }, accounts: [], contacts: [], bankAccounts: [], taxCodes: [], items: [], overview: null }
@@ -127,10 +130,13 @@ function payablesBill(bill: Data) {
 }
 function redact(value: any, actor: Person): any {
   if (Array.isArray(value)) return value.map(v => redact(v, actor))
+  // Pantry writes an account's last digits into a sentence as "Checking ••1234".
+  if (typeof value === 'string' && actor.policy?.maskBank) return value.replace(/(?<!•)••\w+/g, '••••')
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(Object.entries(value).filter(([key]) => !key.startsWith('autopay_')).map(([key, v]) => {
     if (actor.policy?.maskTin && /(^|_)(tin|ein|ssn)(_|$)|(tin|ein|ssn)(Last4|Kind|Hash)$|tax.?id|taxpayer/i.test(key)) return [key, v ? '••••' : v]
-    if (actor.policy?.maskBank && /routing|(^|_)last4$|number_last4|account_number|bank_number/i.test(key)) return [key, v ? '••••' : v]
+    // A feed keeps the last digits as `mask`; a positive-pay format keeps the bank's account identifier as `account`.
+    if (actor.policy?.maskBank && (/routing|(^|_|card)last4$|number_last4|account_number|bank_number|^mask$/i.test(key) || (key === 'account' && 'issueCode' in value))) return [key, v ? '••••' : v]
     if (typeof v === 'string' && /^[\[{]/.test(v)) { try { return [key, JSON.stringify(redact(JSON.parse(v), actor))] } catch {} }
     return [key, redact(v, actor)]
   }))

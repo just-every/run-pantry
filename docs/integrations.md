@@ -14,7 +14,7 @@ The credential cannot sign in as a person. It keeps working after the owner sign
 
 | Scope | Allows |
 | --- | --- |
-| `contacts:write` | Read contacts through `state` and create vendors or customers. |
+| `contacts:write` | Read contacts through `state` and create or update vendors or customers. [A changed vendor name](/docs/sales-and-bills#payments) is shown, and can be held, before the next check. |
 | `invoices:write` | Read and create invoices and credits. |
 | `bills:write` | Read and create bills; mark a posted bill received or ready to pay. |
 | `journals:write` | Read and create journal entries. |
@@ -28,7 +28,7 @@ The credential cannot sign in as a person. It keeps working after the owner sign
 
 Read-only connections select the explicit record-type grants in [Record-type readers](#record-type-readers), including contacts:read, invoices:read, bills:read, journals:read and documents:read. A `:write` scope includes reading its existing record type. It does not grant access to the other record types. The `post` scope alone grants no record access. Without `post`, created bills, invoices and journals stay drafts for a person to review and post or issue in Pantry.
 
-Payment recording needs both `payments:write` and `post`: it records money that already moved outside Pantry. Payments have no draft state. These credentials cannot move money, sign in, manage users, lock a period or reopen one. A sibling book still needs to map its records to Pantry's accounts, bank accounts, tax codes and contact IDs; the item catalogue is available with items:read, while contact matching remains governed by the existing native write rules.
+Payment recording needs both `payments:write` and `post`: it records money that already moved outside Pantry. The one exception is the `deposit` of an invoice. `invoices:write` with `post` records it as money received into the bank account the call names, without `payments:write`. Payments have no draft state. These credentials cannot move money, sign in, manage users, lock a period or reopen one. A sibling book still needs to map its records to Pantry's accounts, bank accounts, tax codes and contact IDs; the item catalogue is available with items:read, while contact matching remains governed by the existing native write rules.
 
 Recording or allocating vendor credits needs both `vendor-credits:write` and `post`. Vendor credits have no draft state. A read-only vendor-credit credential can read credits without the `post` grant.
 
@@ -110,7 +110,7 @@ Every POST below needs its own `Idempotency-Key`.
 | `journals` | `date`, `memo`, `post`, `lines[{accountId, debit}]` and `lines[{accountId, credit}]`, optional `separateFrom`; debits and credits must balance. A line for tax also takes `taxCode`, `taxSide` (`sales` or `purchases`) and `taxNet`, the amount before tax, together: the tax reports then count it. |
 | `documents` | `name`, `mediaType`, `base64`, `linkedKind` (for example `bill`), `linkedId`, `note` |
 | `bills/:id/readiness` | `received` and `readyToPay` booleans |
-| `payments` | `direction` (`received` or `paid`), `contactId`, `date`, `amount`, `bankAccountId`, `reference`, `allocations[{targetId, amount}]`; optional `method`, `memo`, `post: true` |
+| `payments` | `direction` (`received` or `paid`), `contactId`, `date`, `amount`, `bankAccountId`, `reference`, `allocations[{targetId, amount}]`; optional `method`, `memo`, `post: true`. The customer sees the memo of a received payment on the invoice page; keep internal notes elsewhere |
 | `payments/:id/allocations` | Nonempty `allocations[{targetId, amount}]`; optional `date` (default payment date), `post: true`. Applies money already recorded, such as an advance, under `payments:write` and `post`. |
 | `vendor-credits` | `vendorId`, `date`, `amount`, `reference`, `accountId`; optional `allocations[{targetId, amount}]`, `post: true` |
 | `vendor-credits/:id/allocations` | Nonempty `allocations[{targetId, amount}]`; optional `date` (default credit date), `post: true` |
@@ -125,7 +125,14 @@ Invoice creation also accepts the native INVOICE-010 and INVOICE-012 to INVOICE-
 
 Keep a stable reference such as the Stripe payment intent ID and keep the original idempotency key. If a response is lost, retry with that key and unchanged body, or find the payment through the exact `reference` filter and check its allocations. Different payments may share a reference; a reference lookup does not replace the idempotency key. Inspect all pages and verify the contact, amount and allocated invoice before adopting a recovered record.
 
-Contact upserts remember the sibling's `externalId`. On the first upsert from a connection or replacement credential, Pantry links an existing contact with the same kind and exact name. Omitted email and payment terms stay as they are; an inactive contact waits for the owner to reactivate it.
+Contact upserts remember the sibling's `externalId`. On the first upsert from a connection or replacement credential, Pantry links an existing contact with the same kind and exact name, and leaves its email and payment terms as they are. Later calls with that `externalId` update the name, email and terms they send, once a call has sent the email Pantry has for that contact. Until then only the name links the two, and the contact stays as the company keeps it. A contact the connection added itself is always updated. A replacement credential goes on where an earlier one stopped when it uses the same `externalId`. An inactive contact waits for the owner to reactivate it.
+
+Two people can share a name. Pantry adds a separate contact, named with the end of its `externalId`, such as `John Smith (cust-2)`, when:
+
+- this credential already linked another `externalId` to the contact with that name, or
+- it is a customer, the call sends an `email` and that contact has another one, or none. Capitals do not matter.
+
+A vendor's email makes no difference: a new `externalId` with the same name is linked to that vendor, so its bills and 1099 totals stay together. The answer is the contact Pantry used, so take its `id` from there. To let a connection find a customer you made yourself, give it the same email in Pantry before the connection first sends it.
 
 Document uploads preserve the exact decoded bytes and have a 1.5 MB file limit. Base64-encode the file; do not send a path or a download URL.
 

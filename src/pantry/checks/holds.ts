@@ -23,19 +23,64 @@ export const setFirstCheckThreshold: Command = { need: 'owner', async run(c, b) 
   return { threshold_cents: threshold, revision }
 } }
 
-export const priorVendorPayment = "SELECT 1 FROM pt_payments WHERE contact_id = ? AND direction = 'paid' AND reversal_id IS NULL"
 export const pendingVendorHold = "SELECT id FROM pt_first_check_holds WHERE vendor_id = ? AND status = 'pending'"
+
+const VENDOR_DETAILS = ['name', 'address', 'phone'] as const
+export type VendorChange = { vendorId: string; field: (typeof VENDOR_DETAILS)[number]; was: string; now: string; by: string; at: string; owner: boolean; approver: boolean }
+const cleared = 'EXISTS (SELECT 1 FROM pt_journal_lines l JOIN pt_match_postings m ON m.journal_line_id = l.id AND m.active = 1 WHERE l.entry_id = p.journal_id)'
+const released = 'EXISTS (SELECT 1 FROM pt_checks k JOIN pt_first_check_holds h ON h.check_id = k.id WHERE k.payment_id = p.id)'
+/** Vendor, requester, threshold: a vendor has a payment history once a second person released its check or recorded a payment
+ *  to it, or once the requester's own payments that cleared the bank come to more than the threshold. */
+export const priorVendorPayment = `SELECT 1 FROM pt_payments p WHERE p.contact_id = ? AND p.direction = 'paid' AND p.reversal_id IS NULL GROUP BY p.contact_id
+  HAVING MAX((p.recorded_by <> ? AND p.recorded_by NOT LIKE 'pantry:%') OR ${released}) = 1 OR SUM(CASE WHEN ${cleared} THEN p.amount_cents ELSE 0 END) > ?`
+// Capitals, spacing and punctuation leave a name, address or number the same.
+const plain = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/** What the activity log says changed in vendors' details since the last check a second person released,
+ *  or the last one above the threshold that cleared the bank. `by` is the latest person to change it. */
+export async function vendorChanges(db: D1Database, vendorId: string | null = null): Promise<VendorChange[]> {
+  const past = (when: 'before' | 'after', field: string) => `json_extract(a.detail, '$.${when}.${field}')`
+  const rows = await all(db, `SELECT c.id, a.at, a.actor_email, ${VENDOR_DETAILS.map(f => `c.${f}, ${past('before', f)} AS was_${f}, ${past('after', f)} AS then_${f}`).join(', ')},
+      EXISTS (SELECT 1 FROM oa_operators o WHERE lower(o.email) = a.actor_email AND o.role = 'owner' AND o.status = 'active') AS owner,
+      EXISTS (SELECT 1 FROM pt_members m WHERE m.email = a.actor_email AND m.active = 1 AND m.can_post = 1 AND m.role IN ('bookkeeper', 'accountant')) AS approver
+    FROM pt_audit a JOIN pt_contacts c ON c.id = a.subject_id AND c.kind = 'vendor' AND c.erased_at IS NULL
+    WHERE a.subject_kind = 'vendor' AND (? IS NULL OR a.subject_id = ?) AND (${VENDOR_DETAILS.map(f => `${past('before', f)} <> ${past('after', f)}`).join(' OR ')})
+      AND a.at > COALESCE((SELECT MAX(p.created_at) FROM pt_payments p JOIN pt_checks x ON x.payment_id = p.id AND x.status = 'issued' WHERE p.contact_id = c.id
+        AND (${released} OR (p.amount_cents > COALESCE((SELECT threshold_cents FROM pt_first_check_settings WHERE id = 1), 0) AND ${cleared}))), '')
+    ORDER BY a.at, a.rowid`, vendorId, vendorId)
+  return [...new Set(rows.map(r => r.id as string))].flatMap(id => VENDOR_DETAILS.flatMap(field => {
+    const steps = rows.filter(r => r.id === id && r[`was_${field}`] !== r[`then_${field}`]), last = steps.at(-1)
+    if (!last || plain(steps[0][`was_${field}`]) === plain(last[field])) return []
+    return [{ vendorId: id, field, was: steps[0][`was_${field}`], now: last[field], by: last.actor_email, at: last.at, owner: !!last.owner, approver: !!last.approver }]
+  }))
+}
+
+/** Whether a replaced name or address still needs a second person: not when the owner or another approver
+ *  made the change, nor when somebody else approved every bill this check pays after it. */
+export async function unconfirmedPayee(db: D1Database, changes: VendorChange[], item: Data, requester: string) {
+  const open = changes.filter(x => x.field !== 'phone' && x.was && !x.owner && !(x.approver && x.by !== requester))
+  for (const { by, at } of open) for (const bill of item.allocations ?? [null]) {
+    if (!bill || !await one(db, `SELECT 1 FROM pt_bills b LEFT JOIN pt_capture_drafts d ON d.bill_id = b.id
+      JOIN pt_approvals a ON a.subject_id IN (b.id, d.id) AND a.subject_revision = COALESCE(d.approved_revision, b.approved_revision)
+      WHERE b.id = ? AND a.decision = 'approved' AND a.at > ? AND a.actor_email NOT IN (?, ?)`, bill.targetId, at, requester, by)) return true
+  }
+  return false
+}
+
+/** The number the second person must check: one that replaced another, or was added beside a replaced name or address,
+ *  unless an approver who neither asked for the check nor made the call put it there. */
+export const numberToConfirm = (changes: VendorChange[], hold: Data) => changes.find(x => x.field === 'phone' && changes.some(y => y.was)
+  && ([hold.requested_by, hold.callback_by].includes(x.by) || !(x.owner || x.approver)))
 
 const phoneHash = (id: string, phone: string) => sha256(JSON.stringify([id, phone]))
 
-export async function newHold(c: Context, draft: { item: Data; amount: number; phone: string }, bankId: string, day: string, threshold: number) {
+export async function newHold(c: Context, draft: { item: Data; amount: number; phone: string }, bankId: string, day: string, threshold: number, changes: VendorChange[]) {
   const id = uid(), vendorId = draft.item.contactId
   return { id, statements: [
     guard('EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL AND name = ? AND phone = ?)', vendorId, draft.item.payee, draft.phone),
-    guard(`NOT EXISTS (${priorVendorPayment})`, vendorId),
     q(`INSERT INTO pt_first_check_holds (id, vendor_id, bank_account_id, check_date, amount_cents, threshold_cents, payload, phone_hash, requested_by, requested_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, vendorId, bankId, day, draft.amount, threshold, JSON.stringify(draft.item), draft.phone ? await phoneHash(id, draft.phone) : null, c.actor.email, now()),
-    audit(who(c.actor), 'check.hold', 'check-hold', id, { vendorId, bankAccountId: bankId, date: day, amountCents: draft.amount, thresholdCents: threshold }),
+    audit(who(c.actor), 'check.hold', 'check-hold', id, { vendorId, bankAccountId: bankId, date: day, amountCents: draft.amount, thresholdCents: threshold, vendorChanges: changes.map(({ field, was, now, by, at }) => ({ field, was, now, by, at })) }),
   ] }
 }
 
@@ -82,11 +127,11 @@ export const cancelCheckHold: Command = { need: 'record', async run(c, b) {
   return { id: hold.id, status: 'cancelled' }
 } }
 
-export async function checkHoldsView(db: D1Database) {
+export async function checkHoldsView(db: D1Database, changes: VendorChange[]) {
   const holds = await all(db, `${holdWithVendor} WHERE h.status = 'pending' AND c.erased_at IS NULL ORDER BY h.requested_at, h.id`)
   return Promise.all(holds.map(async h => {
     const { vendor_active, vendor_phone, vendor_name, phone_hash, payload, ...hold } = h
-    const item = JSON.parse(payload), payeeChanged = vendor_name !== item.payee
-    return { ...hold, phone: payeeChanged ? null : await onFilePhone(h), item, payeeChanged }
+    const item = JSON.parse(payload), payeeChanged = vendor_name !== item.payee, own = changes.filter(x => x.vendorId === h.vendor_id)
+    return { ...hold, phone: payeeChanged ? null : await onFilePhone(h), item, payeeChanged, changes: own, confirmPhone: !!numberToConfirm(own, h) }
   }))
 }

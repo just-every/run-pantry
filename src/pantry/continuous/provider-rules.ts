@@ -3,6 +3,7 @@
 // books could not tie to the provider's totals.
 import { daysBetween, longDay, moneyText } from '../core'
 import { all, q, run } from '../db'
+import { payrollQuestions } from '../gusto/questions'
 import { clearingState } from '../stripe-clearing'
 import type { CheckSettings } from './settings'
 import type { Finding } from './types'
@@ -27,11 +28,10 @@ export async function clearingDifference(db: D1Database, today: string, s: Check
     extra: { difference: state.differenceCents } }]
 }
 
-/** A payroll read from the connected provider whose entry the books could not balance to its totals (held for a person). */
+/** A payroll read from the connected provider that the books could not tie to one entry (held for a person). */
 export async function payrollMismatch(db: D1Database): Promise<Finding[]> {
-  const rows = await all(db, "SELECT uuid, check_date, gross_cents, debit_cents, reason FROM pt_gusto_payrolls WHERE status = 'held' ORDER BY check_date, uuid")
-  return rows.map(p => ({ rule: 'payroll', subject: p.uuid, title: `Payroll paid ${longDay(p.check_date)} does not add up`,
-    detail: `The payroll checked ${longDay(p.check_date)} (gross ${moneyText(p.gross_cents)}, tax debit ${moneyText(p.debit_cents)}) is held and not booked: ${p.reason}`,
+  return (await payrollQuestions(db)).map(p => ({ rule: 'payroll', subject: p.uuid, title: `Payroll paid ${longDay(p.check_date)} ${p.status === 'held' ? 'is not booked' : 'needs an answer'}`,
+    detail: `The payroll paid ${longDay(p.check_date)} (gross ${moneyText(p.gross_cents)}, debited ${moneyText(p.debit_cents)}) ${p.status === 'held' ? 'is held and not booked' : 'needs an answer'}: ${p.question}`,
     ruleText: 'A payroll difference between the connected provider\'s totals and the entry the books can post (PAYROLL-001).', setting: {},
-    lines: [{ kind: 'payroll' as const, id: p.uuid, label: `Payroll ${p.check_date}`, date: p.check_date, amountCents: p.gross_cents }], extra: { reason: p.reason } }))
+    lines: [{ kind: 'payroll' as const, id: p.uuid, label: `Payroll ${p.check_date}`, date: p.check_date, amountCents: p.gross_cents }], extra: { reason: p.question } }))
 }

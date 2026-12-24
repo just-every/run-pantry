@@ -2,6 +2,7 @@ import type { Bindings } from '../../auth.server'
 import { requireThat, type Data } from '../core'
 import { guard, one, type Sql } from '../db'
 import { stripeCall } from '../stripe-api'
+import { adoptCharge } from '../autopay'
 import { syncCheckout } from '../stripe'
 import { instantDay } from '../time-zone'
 
@@ -25,6 +26,10 @@ export async function paymentForIntent(c: EventContext, intent: string | null) {
   if (!intent) return null
   let row = await one(c.db, 'SELECT * FROM pt_stripe_payments WHERE payment_intent=?', intent)
   if (row) return row
+  if (await one(c.db, 'SELECT 1 FROM pt_autopay_attempts WHERE payment_intent IS NULL')) {
+    const pi = await stripeCall(c.key, 'GET', `/payment_intents/${encodeURIComponent(intent)}`)
+    if (await adoptCharge(c.env, c.db, pi)) return one(c.db, 'SELECT * FROM pt_stripe_payments WHERE payment_intent=?', intent)
+  }
   const sessions = await stripeCall(c.key, 'GET', '/checkout/sessions', { payment_intent: intent, limit: 100 })
   requireThat(Array.isArray(sessions.data) && sessions.has_more === false, 'Stripe session lookup is incomplete', 409)
   for (const session of sessions.data) {

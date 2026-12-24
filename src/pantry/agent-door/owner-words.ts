@@ -3,6 +3,7 @@
 import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
 import type { Data } from '../core'
 import { all, one } from '../db'
+import type { Target } from '../processor-payouts/match'
 
 // The door takes a label of more than 160 characters, or one with a line break,
 // for words that go out to somebody. The record's digest has to fit beside the first.
@@ -65,6 +66,7 @@ async function names(db: D1Database, sql: string, ids: unknown[]) {
   return (id: string) => found.get(id) ?? id
 }
 export const accountNames = (db: D1Database, ids: unknown[]) => names(db, "SELECT id, code || ' ' || name AS name FROM pt_accounts WHERE id IN (SELECT value FROM json_each(?))", ids)
+export const contactNames = (db: D1Database, ids: unknown[]) => names(db, 'SELECT id, name FROM pt_contacts WHERE id IN (SELECT value FROM json_each(?))', ids)
 export const taxNames = (db: D1Database, ids: unknown[]) => names(db, 'SELECT id, name FROM pt_tax_codes WHERE id IN (SELECT value FROM json_each(?))', ids)
 export const bankName = async (db: D1Database, id: string) =>
   (await names(db, "SELECT id, name || ' …' || number_last4 AS name FROM pt_bank_accounts WHERE id IN (SELECT value FROM json_each(?))", [id]))(id)
@@ -84,10 +86,26 @@ export async function postingLines(db: D1Database, lines: Data[], currency: stri
     + (l.taxCode ? `, tax ${tax(l.taxCode)} on ${l.taxSide} of ${currency} ${written(l.taxNet)}` : ''))
 }
 
-/** Entries the books hold: number, day and what each says. */
+/** The customer or supplier of entry `e`, where its memo does not name them. */
+export const PARTY = "coalesce((SELECT ', ' || group_concat(DISTINCT c.name) FROM pt_journal_lines x JOIN pt_contacts c ON c.id = x.contact_id WHERE x.entry_id = e.id AND instr(e.memo, c.name) = 0), '')"
+
+/** Entries the books hold: number, day, what each says, its sum and whom it concerns. */
 export async function entryLines(db: D1Database, ids: string[]) {
-  const name = await names(db, "SELECT id, coalesce(number || ' of ', '') || entry_date || ': ' || memo AS name FROM pt_journal_entries WHERE id IN (SELECT value FROM json_each(?))", ids)
-  return ids.map(id => 'Entry ' + name(id))
+  const rows = new Map((await all(db, `SELECT e.id, coalesce(e.number || ' of ', '') || e.entry_date || ': ' || e.memo AS name, ${PARTY} AS party, (SELECT sum(debit_cents) FROM pt_journal_lines WHERE entry_id = e.id) AS total
+    FROM pt_journal_entries e WHERE e.id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids))).map(r => [r.id as string, `${r.name}, ${plain(r.total)}${r.party}`]))
+  return ids.map(id => 'Entry ' + (rows.get(id) ?? id))
+}
+
+/** What payout lines settle: each record with its number, and the customer or supplier it belongs to. */
+export async function settledRecords(db: D1Database, targets: Target[]) {
+  const party = (t: Target) => t.kind === 'held' ? t.held.contactId : t.kind === 'bill' ? t.bill.vendorId : t.sale.customerId
+  const contact = await contactNames(db, targets.map(party))
+  const number = await names(db, 'SELECT id, number AS name FROM pt_invoices WHERE id IN (SELECT value FROM json_each(?))', targets.flatMap(t => t.kind === 'held' ? t.held.invoices : []))
+  const record = (t: Target) => t.kind === 'held' ? `the ${t.held.kind} of ${t.held.date} over ${plain(t.held.amount)}${t.held.invoices.length ? ' for ' + t.held.invoices.map(number).join(', ') : ''}`
+    : t.kind === 'bill' ? 'bill ' + t.bill.number
+    : t.kind === 'refund' ? t.source.kind === 'credit' ? `credit ${t.source.number} of invoice ${t.sale.number}` : `money left from the payment of ${t.source.date} for ${t.sale.number}`
+    : 'invoice ' + t.sale.number
+  return (t: Target) => `${record(t)}, ${contact(party(t))}`
 }
 
 /** The invoices, bills or credits a payment is applied to. */

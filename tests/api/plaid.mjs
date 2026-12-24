@@ -25,7 +25,7 @@ export async function fakePlaid() {
       case '/item/public_token/exchange': return answer(recorded['item-public-token-exchange'])
       case '/accounts/get': return answer(recorded['accounts-get'])
       case '/item/remove': return answer({ request_id: 'gk2Xg' })
-      case '/webhook_verification_key/get': return answer({ key: { ...(await webcrypto.subtle.exportKey('jwk', publicKey)), alg: 'ES256', kid, use: 'sig', created_at: 1760000000, expired_at: null }, request_id: 'Ki0Vb' })
+      case '/webhook_verification_key/get': return body.key_id === 'offline' ? answer({}, 500) : body.key_id !== kid ? answer({ error_type: 'INVALID_INPUT', error_code: 'INVALID_WEBHOOK_VERIFICATION_KEY_ID' }, 400) : answer({ key: { ...(await webcrypto.subtle.exportKey('jwk', publicKey)), alg: 'ES256', kid, use: 'sig', created_at: 1760000000, expired_at: null }, request_id: 'Ki0Vb' })
       case '/transactions/sync': {
         if (state.loginRequired) return answer(recorded['item-login-required'], 400)
         const at = body.cursor ? pages.findIndex(p => p.next_cursor === body.cursor) + 1 : 0
@@ -37,9 +37,9 @@ export async function fakePlaid() {
   }
 
   /** A webhook body and its Plaid-Verification header. */
-  async function webhook(payload, { tamper = false } = {}) {
+  async function webhook(payload, { tamper = false, key = kid } = {}) {
     const body = JSON.stringify({ environment: 'sandbox', item_id: recorded['item-public-token-exchange'].item_id, ...payload })
-    const head = b64url(JSON.stringify({ alg: 'ES256', kid, typ: 'JWT' }))
+    const head = b64url(JSON.stringify({ alg: 'ES256', kid: key, typ: 'JWT' }))
     const claims = b64url(JSON.stringify({ iat: Math.floor(Date.now() / 1000), request_body_sha256: createHash('sha256').update(body).digest('hex') }))
     const signature = b64url(new Uint8Array(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, Buffer.from(`${head}.${claims}`))))
     return { body: tamper ? body.replace('sandbox', 'production') : body, jwt: `${head}.${claims}.${signature}` }

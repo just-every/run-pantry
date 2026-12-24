@@ -12,6 +12,7 @@ import { BASIS_LABEL, type Basis } from './basis'
 import { cashFlow } from './cash-flow'
 import { entryDocuments } from './receipts/attachments'
 import { reconciliationHistory } from './reconciliation-undo'
+import { reportText } from './portability/format'
 
 export async function accountantPackage(db: D1Database, period: string, basis: Basis = 'accrual', dimension?: DimensionScope): Promise<Data> {
   const entity = await requireEntity(db)
@@ -48,7 +49,7 @@ export async function accountantPackage(db: D1Database, period: string, basis: B
   }
 }
 
-const cell = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
+export const cell = (v: unknown) => { const s = reportText(v); return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
 const amount = (c: number) => (c / 100).toFixed(2)
 
 export async function ledgerCsv(db: D1Database, period: string, basis: Basis = 'accrual', dimension?: DimensionScope) {

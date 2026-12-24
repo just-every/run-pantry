@@ -66,6 +66,10 @@ test('CHECK-001 write expense and bill checks, align and print both stocks, expo
   const beforeMatch = (await h.view('journal')).entries.length
   const connection = await h.command('feed.connect', { publicToken: 'synthetic-checks-token', institution: { name: 'Community Bank' } })
   await h.command('feed.map', { itemId: connection.id, accounts: [{ id: at(connection.accounts, a => a.mask === '0000').id, bankAccountId: bank.id }] })
+  const privacy = at((await h.view('state')).settings.rolePrivacy, r => r.role === 'viewer')
+  await h.command('role-privacy.save', { role: 'viewer', revision: privacy.revision, maskTin: false, maskBank: true })
+  const feedMasks = async cookie => (await h.view('bank/feeds', cookie)).connections[0].accounts.map(a => a.mask)
+  assert.ok((await feedMasks(viewer)).every(mask => mask === '••••')); assert.ok((await feedMasks()).includes('0000'))
   const fed = await h.view('bank/lines'), cleared = fed.lines.filter(l => l.bank_account_id === bank.id && l.match_id)
   assert.deepEqual(cleared.map(l => l.feed_txn_id).sort(), ['check-clearing-0', 'check-clearing-1'])
   assert.equal((await h.view('journal')).entries.length, beforeMatch, 'provider-feed clearing never posts a second payment')
@@ -171,6 +175,16 @@ test('BANK-005 / PAN-07 CSV and OFX statements import against the right bank acc
   assert.deepEqual([cardUpdate.added, cardUpdate.duplicates], [1, 1])
   assert.deepEqual((await h.view('bank/lines')).lines.filter(l => l.bank_account_id === card.id).map(l => l.amount_cents).sort((a,b) => a-b), [-1750, 1000])
   await h.command('statement.import', { ...base, fileName: 'bad.csv', content: 'When,What\n09/01/2026,x\n', confirmLast4: '4821' }, h.owner, 400)
+  // The same line in other words in a later file waits for a person, not for a rule. Equal lines within one file never ask.
+  await h.command('bank-rule.save', { name: 'Bank fees', payee: 'MONTHLY', direction: 'out', accountId: s.acct['6400'], mode: 'automatic' })
+  const reworded = await h.command('statement.import', { ...base, fileName: 'checking-sep-reworded.csv', content: extended.replace('MONTHLY SERVICE FEE', 'MONTHLY FEE SEP') + 'DEBIT,09/30/2026,"MONTHLY CARD FEE",-3.00,FEE_TRANSACTION,27782.02,\n'.repeat(2), closing: '27779.02', confirmLast4: '4821' })
+  assert.deepEqual([reworded.added, reworded.possibleDuplicates, reworded.filedByRule], [3, 1, 2])
+  const asked = (await h.view('bank/feeds')).history.duplicates
+  assert.deepEqual(asked.map(q => [q.description, q.candidates.map(l => l.description)]), [['MONTHLY FEE SEP', ['MONTHLY SERVICE FEE']]])
+  const same = { id: asked[0].id, revision: asked[0].revision, decision: 'duplicate', bankLineId: asked[0].candidates[0].id }
+  await h.command('feed.duplicate-decide', { ...same, bankLineId: 'another-line' }, h.owner, 400)
+  await h.command('feed.duplicate-decide', same); await h.command('feed.duplicate-decide', same, h.owner, 409)
+  assert.ok(!(await h.view(`reconciliation/${reworded.statement.id}`)).blockers.some(x => x.kind === 'statement'), 'a repeated line does not count in the statement')
 })
 
 // PAN-08 matching is the first step of PAN-09 reconciliation on these same statements.

@@ -51,6 +51,9 @@ export async function missingCostsOnce(t) {
     assert.equal(line(says).waitsForOwner, true, says)
     const refusal = await refused('costs.record', { costs: [{ bankLineId: line(says).bankLineId, accountId: acct['6300'] }] })
     assert.equal(refusal.code, 'not_a_new_cost', says)
+    // The same line is no new cost for a match that adds one either.
+    const { bankLineId, amount } = line(says), added = await refused('match.record', { bankLineIds: [bankLineId], create: [{ type: 'fee', accountId: acct['6300'], amount: money(amount) }] })
+    assert.deepEqual([added.code, added.message, added.lines, added.next], [refusal.code, refusal.message, refusal.lines, refusal.next], says)
   }
   assert.deepEqual([line('ADOBE SYSTEMS').evidence.journalId, line('MYFONTS').evidence.journalId, line('OAKLEAF PRINT').evidence.billId, line('SP XJ LTD').evidence.billId], [early.id, onCard.id, print, print])
   assert.deepEqual([line(payoff[1]).kind, line(payoff[1]).evidence?.bankAccountId], ['transfer', card.id])
@@ -58,6 +61,7 @@ export async function missingCostsOnce(t) {
   assert.notEqual(parcel.id, early.id)
   // The owner says that one of them is a cost of its own.
   await write('costs.record', { costs: [{ bankLineId: line('ADOBE SYSTEMS').bankLineId, accountId: acct['6200'], ownerSays: 'A second plan for the new designer' }] })
+  await write('match.record', { bankLineIds: [line('MYFONTS').bankLineId], create: [['6200', '30'], ['6300', '8.50']].map(([code, amount]) => ({ type: 'fee', accountId: acct[code], amount })), ownerSays: 'A second set, part of it paper' })
 
   const shop = costs.questions.filter(q => q.bankSays.startsWith('SHOP')).map(q => ({ bankLineId: q.bankLineId, accountId: acct['6300'] }))
   const booked = await write('costs.record', { costs: shop })

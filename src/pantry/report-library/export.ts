@@ -3,7 +3,8 @@ import { Fault } from '../core'
 import { one } from '../db'
 import { reportPdf } from '../report-pdf'
 import type { LibraryReport } from './types'
-const cell = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`
+import { reportText } from '../portability/format'
+const cell = (v: unknown) => `"${reportText(v).replaceAll('"', '""')}"`
 export async function libraryExport(db: D1Database, report: LibraryReport, format: string) {
   const headers = { 'content-disposition': `attachment; filename="${report.kind}-${report.to}.${format}"`, 'cache-control': 'no-store', 'x-pantry-basis': report.basisLabel }
   const display = (v: string | number, i: number) => report.moneyColumns.includes(i) ? (Number(v) / 100).toFixed(2) : String(v)

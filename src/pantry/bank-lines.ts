@@ -25,6 +25,23 @@ export async function bankLineRecords(db: D1Database, bankLineId?: string) {
     ORDER BY l.posted_date DESC, l.id`, ...filter)
 }
 
+/** A line excluded as a duplicate is no money the bank moved. One excluded as personal is. */
+export const notRepeated = (line: string) => `NOT (${line}.excluded_at IS NOT NULL AND ${line}.excluded_kind = 'duplicate')`
+
+/** CSV lines that an earlier file may already hold in other words, each with the lines it may repeat. They wait until a person
+ *  answers, files the line or excludes it; restoring an excluded one asks again. */
+export async function possibleRepeats(db: D1Database): Promise<Data[]> {
+  const rows = await all(db, `SELECT l.id, l.bank_account_id, l.posted_date, l.amount_cents, l.description, COALESCE(l.exclusion_revision, l.id) AS revision, b.name AS bank_name,
+      (SELECT json_group_array(json_object('id', o.id, 'posted_date', o.posted_date, 'amount_cents', o.amount_cents, 'description', o.description)) FROM json_each(a.detail, '$.lines') x JOIN pt_bank_lines o ON o.id = x.value WHERE o.removed_at IS NULL) AS candidates
+    FROM pt_audit a JOIN pt_bank_lines l ON l.id = a.subject_id JOIN pt_bank_accounts b ON b.id = l.bank_account_id
+    WHERE a.action = 'statement.possible-duplicate' AND l.rules_off = 1 AND l.removed_at IS NULL AND l.excluded_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = l.id AND m.active = 1)
+      AND NOT EXISTS (SELECT 1 FROM pt_transfer_halves h WHERE h.bank_line_id = l.id AND h.status IN ('pending', 'exception', 'paired'))
+      AND NOT EXISTS (SELECT 1 FROM pt_audit d WHERE d.action = 'feed.duplicate-decide' AND d.subject_id = l.id AND json_extract(d.detail, '$.decision') = 'distinct')
+    ORDER BY l.posted_date, l.id`)
+  return rows.map(r => ({ ...r, date: r.posted_date, state: 'doubtful', candidates: JSON.parse(r.candidates) }))
+}
+
 export async function bankLinesView(db: D1Database): Promise<Data> {
   const lines = await bankLineRecords(db)
   const matches = [...new Set(lines.map(l => l.match_id).filter(Boolean))] as string[]

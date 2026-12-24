@@ -25,8 +25,10 @@ test('PAY-004 payment-reference deposits clear, amount-only deposits confirm, an
       await command('invoice.approve', { id: draft.id, revision: draft.revision })
       return command('invoice.issue', { id: draft.id })
     }
-    const automatic = await issue('1200.00'), wire = await issue(width === 1440 ? '500.00' : '501.00')
-    await command('statement.import', { bankAccountId: bank.id, fileName: `october-${width}.csv`, content: `Posting Date,Description,Amount\n10/05/2026,ZELLE CEDAR DESIGN ${width},1200.00\n10/06/2026,WIRE ${width},${width === 1440 ? '500.00' : '501.00'}\n`, opening: '0', closing: width === 1440 ? '1700.00' : '1701.00', start: '2026-10-01', end: '2026-10-31', confirmLast4: '4821' })
+    // Each file brings amounts of its own. One it shares with an earlier file's day would rightly wait for the owner's answer.
+    const named = width === 1440 ? '1200.00' : '1202.00'
+    const automatic = await issue(named), wire = await issue(width === 1440 ? '500.00' : '501.00')
+    await command('statement.import', { bankAccountId: bank.id, fileName: `october-${width}.csv`, content: `Posting Date,Description,Amount\n10/05/2026,ZELLE CEDAR DESIGN ${width},${named}\n10/06/2026,WIRE ${width},${width === 1440 ? '500.00' : '501.00'}\n`, opening: '0', closing: width === 1440 ? '1700.00' : '1703.00', start: '2026-10-01', end: '2026-10-31', confirmLast4: '4821' })
     const context = await browser.newContext({ storageState: signedIn, viewport: { width, height: width === 390 ? 844 : 1000 } })
     const page = await context.newPage(), errors = []; page.on('pageerror', e => errors.push(String(e)))
     await page.goto(`${app.origin}/app/bank`)

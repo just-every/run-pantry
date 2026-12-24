@@ -6,6 +6,7 @@ import { authority, who } from './access'
 import type { Command } from './context'
 import { addDays, date, requireThat, text, type Data } from './core'
 import { all, audit, changed, one, q, run } from './db'
+import { customerRecipients } from './customer-profile'
 import { businessDay, reminderPlans, sendingSettings } from './delivery'
 import { linkInvoice } from './invoice-links'
 import { invoice } from './invoices'
@@ -78,8 +79,10 @@ export const invoiceDelivered: Command = { need: 'record', async run(c, b) {
   requireThat(inv.open_cents > 0, 'This invoice is paid; there is nothing to remind about', 409)
   requireThat(!inv.sent_at, `This invoice already counts as sent on ${String(inv.sent_at).slice(0, 10)}`, 409)
   requireThat(day >= inv.issue_date && day <= businessDay((await sendingSettings(c.db)).time_zone), 'Give a day from the invoice date to today')
+  // Whom a yes to this lets Pantry remind stays in the record.
+  const remindersTo = (await remindersOf(c.db, { ...inv, sent_at: at })).state === 'on' ? customerRecipients((await one(c.db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!) : []
   await run(c.db, [authority(c.actor, 'record'), linkInvoice(inv.id),
     q('UPDATE pt_invoices SET sent_at = ? WHERE id = ? AND sent_at IS NULL', at, inv.id), changed(),
-    audit(who(c.actor), 'invoice.delivered-outside', 'invoice', inv.id, { date: day, how })])
+    audit(who(c.actor), 'invoice.delivered-outside', 'invoice', inv.id, { date: day, how, ...(remindersTo.length ? { remindersTo } : {}) })])
   return invoice(c.db, inv.id)
 } }

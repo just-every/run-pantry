@@ -277,9 +277,10 @@ async function captureLocalPdfEvidenceRefersToAStored(t) {
 }
 
 async function receiptsAnEmailForwardedToThePrivatePantry(t) {
+  let expected = 'document', total = '640.00'
   const { model, seen } = fakeModel(file => {
-    assert.equal(file.type, 'document')
-    return { receipt: true, vendor: 'Brightline Software', date: '2026-09-08', total: '640.00', tax: null, currency: 'USD', category: '6200', note: '' }
+    assert.equal(file?.type, expected)
+    return { receipt: true, vendor: 'Brightline Software', date: '2026-09-08', total, tax: null, currency: 'USD', category: '6200', note: '' }
   })
   const h = await harness({ outbound: model }); t.after(() => h.close())
   const { acct } = await books(h)
@@ -317,6 +318,28 @@ async function receiptsAnEmailForwardedToThePrivatePantry(t) {
   const view = await h.view('receipts')
   assert.equal(at(view.attached, x => x.id === r.id).linked_label.includes('Brightline Software'), true)
   assert.equal(view.inbox.address, settings.address); assert.ok(view.inbox.lastReceivedAt)
+
+  // A rule met in a locked month records nothing: the email or photo is kept once, for review.
+  await h.command('statement.import', { bankAccountId: bank.id, fileName: 'oct.csv', content: 'Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\nDEBIT,09/11/2026,"BRIGHTLINE SOFTWARE ACH PMT",-75.00,ACH_DEBIT,1285.00,\nDEBIT,09/11/2026,"BRIGHTLINE SOFTWARE ACH PMT",-76.00,ACH_DEBIT,1209.00,\n', opening: '1360.00', closing: '1209.00', start: '2026-09-01', end: '2026-09-30', confirmLast4: '4821' })
+  await h.db.prepare("INSERT INTO pt_periods (id,start_date,end_date,status,revision) VALUES ('2026-09','2026-09-01','2026-09-30','locked','receipt-lock')").run()
+  total = '75.00'
+  const late = await deliver(h, settings.address, email({ to: settings.address, subject: 'Late receipt', attachment: Buffer.from('%PDF-1.4 late') }))
+  assert.equal(late.status, 200, await late.text())
+  expected = 'image'; total = '76.00'
+  const snapped = await capture(h, Buffer.from('late photo'))
+  const waiting = (await h.view('receipts')).review
+  assert.deepEqual([waiting.filter(x => x.subject === 'Late receipt').length, at(waiting, x => x.subject === 'Late receipt').rule_id, at(waiting, x => x.id === snapped.id).rule_id], [1, null, null])
+  total = '640.00'
+
+  // An HTML message is read as its words, and a long odd one is kept as quickly as any other.
+  expected = undefined
+  const page = async (subject, html) => {
+    const started = Date.now(), kept = await deliver(h, settings.address, ['From: shop@brightline.example', `To: ${settings.address}`, `Subject: ${subject}`, `Message-ID: <${crypto.randomUUID()}@brightline.example>`, 'MIME-Version: 1.0', 'Content-Type: text/html; charset=utf-8', '', html, ''].join('\r\n'))
+    assert.ok(kept.ok, await kept.text()); return Date.now() - started
+  }
+  await page('A page', '<style>p { color: red }</style ><h1>Brightline</h1><p>Seats 3 < 5</p><script>var a = "<p>"</script><p>Total&nbsp;&#36;640.00 &amp; tax</p>')
+  assert.match(seen.at(-1).body.messages[0].content.at(-1).text, /\n\nBrightline\n Seats 3 < 5\n Total \$640\.00 & tax\n<\/email>/)
+  for (const [subject, html] of [['tags', '<'.repeat(300_000)], ['styles', '<style '.repeat(60_000)], ['[Pantry '.repeat(12_000), 'words']]) assert.ok(await page(subject, html) < 5_000, subject.slice(0, 20))
 }
 
 

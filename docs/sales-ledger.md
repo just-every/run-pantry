@@ -40,7 +40,7 @@ The answer is `{ "results": [] }` with one result for each entry, in order, each
 | --- | --- |
 | `recorded` | Now in the books. `recordedOn` appears when that is not the entry's own date. |
 | `already` | The books already held this entry. Nothing was added. |
-| `waiting` | A bad debt above the owner's write-off limit. It waits as a draft for approval in Pantry. |
+| `waiting` | A bad debt above the owner's write-off limit. It waits as a draft for approval in Pantry. What is already written off of that invoice counts, less what was recovered. Above the limit only the whole balance is taken, and a part is refused. |
 | `refused` | Not recorded. `code`, `message` and `next` say why and what to do. Later entries still run. |
 
 `booksStart` is the first day the tool sends. After a move-in it is the day after the last day of the old books, because the opening balances already count everything up to then.
@@ -125,6 +125,8 @@ Every amount is a whole number in the currency's smallest unit, such as `12000` 
 | `other` | `amount`, `reason`, optional `number` | Something that has no kind here. `amount` is its effect on what the customer owes, below zero when they owe less. Pantry never records it. It is always named as `not_sent`. |
 
 `invoice` and `of` hold the `id` of another entry. Send that one first.
+
+Pantry remembers which contact each customer `id` stands for. A new `id` takes the contact with exactly the same name. It gets a contact of its own, named with the end of its `id`, such as `John Smith (cust-2)`, when the tool already has another customer there or when both sides have an `email` and they differ. Send `contactId` if it is the same customer after all. An entry never changes the email of a contact.
 
 For a card payment, put the processor's own payment ID in `reference`, such as `pi_…`. [`pantry.payout.record`](/docs/agent-work#explain-card-payouts) then finds the payment inside its payout and books it once, whichever arrives first. Without that ID Pantry recognizes only the same amount for the same invoice, dated within five days, and part of an invoice paid later than that can be booked twice. Never send processor fees or payouts here.
 

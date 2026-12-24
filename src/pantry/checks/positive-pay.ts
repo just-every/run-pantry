@@ -1,4 +1,4 @@
-import { authority, who } from '../access'
+import { authority, who, type Actor } from '../access'
 import type { Command } from '../context'
 import { now, requireThat, text, uid, type Data } from '../core'
 import { audit, guard, one, q, run } from '../db'
@@ -22,11 +22,16 @@ export function positivePayCsv(batch: Data, format: PayFormat) {
   return rows.map(row => row.map(quote).join(format.delimiter)).join('\r\n') + '\r\n'
 }
 
+export function positivePayAccess(actor: Actor, format: PayFormat) {
+  requireThat(actor.kind !== 'person' || !actor.policy?.maskBank || !format.columns.some(c => c.field === 'account'), 'Positive-pay files with the account number require unmasked access; ask the owner', 403)
+}
+
 export const exportPositivePay: Command = { need: 'record', async run(c, b) {
   const batch = await batchView(c.db, text(b.batchId, 'Check batch'))
   const profile = await one(c.db, 'SELECT positive_pay, revision FROM pt_check_profiles WHERE bank_account_id = ?', batch.bank_account_id)
   requireThat(profile, 'Set up the bank’s positive-pay format first', 409)
   const format = parseFormat(JSON.parse(profile.positive_pay)), content = positivePayCsv(batch, format), id = uid()
+  positivePayAccess(c.actor, format)
   // The file is a durable snapshot of this batch's exact issue/void state.
   await run(c.db, [authority(c.actor, 'record'), guard('EXISTS (SELECT 1 FROM pt_check_profiles WHERE bank_account_id = ? AND revision = ?)', batch.bank_account_id, profile.revision),
     ...batch.checks.map((check: Data) => guard('EXISTS (SELECT 1 FROM pt_checks WHERE id = ? AND status = ?)', check.id, check.status)),

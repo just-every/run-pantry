@@ -40,6 +40,8 @@ export const saveSettings: Command = { need: 'record', async run(c, b) {
   requireThat(Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 20 && Math.abs(y) <= 20, 'Alignment offsets must be within 20 mm')
   const format = parseFormat(b.positivePay), current = await one(c.db, 'SELECT * FROM pt_check_profiles WHERE bank_account_id = ?', bank.id)
   requireThat(!current || current.revision === b.revision, 'Check setup changed; reload', 409)
+  // A role that sees the identifier masked sends the dots back; the one on file stays.
+  if (current && format.account === '••••') format.account = JSON.parse(current.positive_pay).account
   const highest = Number((await one(c.db, 'SELECT COALESCE(MAX(number), 0) AS n FROM pt_checks WHERE bank_account_id = ?', bank.id))!.n)
   requireThat(next > highest && (!current || next >= current.next_number), 'Check numbers cannot be reused or moved backwards', 409)
   const revision = uid()

@@ -61,7 +61,7 @@ the steps after it again: nothing is booked twice.
 | `pantry.move_in.split` | `move-in:record` | Write | standard | PAN-16 |
 | `pantry.invoice.issue` | `invoices:issue` | Write | standard + commitment | PAN-04 |
 | `pantry.invoice.send` | `invoices:send` | Write | standard + external | PAN-04 |
-| `pantry.invoice.delivered` | `invoices:delivered` | Write | standard | INVOICE-004 |
+| `pantry.invoice.delivered` | `invoices:delivered` | Write | standard + external | INVOICE-004 |
 | `pantry.deliveries.inspect` | `deliveries:read` | Read only | standard | INVOICE-004 |
 | `pantry.tax.code.record` | `tax-codes:record` | Write | standard | PAN-04 |
 | `pantry.tax.inspect` | `tax:read` | Read only | standard | PAN-12 |
@@ -272,11 +272,19 @@ it: a central bank or tax office table for that date, or the bank statement.
    line amounts in it, and `rate` with its `value` and `source` for the
    date of the document. For a bill already paid in full you can give
    `bankAmount`, what the bank or card took for it, instead of a rate.
+   Until the owner has confirmed a rate near yours for that currency, a
+   company limit counts the sum in the other currency. The first bill, sale or
+   deposit then waits for the owner under a limit in the book currency, or is
+   refused where the policy forbids all above it. Their yes confirms the rate,
+   and so does a rate they enter in the company's list. Later ones count in
+   the book currency.
 2. Give the payment, receipt or refund the `amount` the bank shows and the
    `foreignAmount` it settled. Pantry works out the rate from the two. Put a
    fee the bank kept in `fee`, with its account: money out has the fee inside
    `amount`, money in arrives without it. The first difference also needs
-   `exchangeAccountId`, the account for exchange gains and losses.
+   `exchangeAccountId`, the account for exchange gains and losses. A company
+   limit counts what the payment settles in the books, or what moved with its
+   fee where that is more.
 3. A credit takes its invoice's own rate. Give its lines in that currency.
 4. At month end, first load the month's statements and record every payment
    they show. Then call `pantry.currency.revalue` once for each currency with
@@ -644,14 +652,22 @@ Without `business_request`, the request is answered in `/agents`.
 A first mail to customers waits too, even where the policy lets agents work
 alone. It does not where a rule of the owner names writing outside the company
 (`external`) and lets it go. A rule that asks or forbids decides each invoice
-mail, while the first start of reminders still waits for a yes. The owner can say
+mail, and each call that starts reminders to an address on file. The owner can say
 yes to one mail, or to that kind from now on, and take a lasting yes back in
 `/agents`. `tools/list` marks both tools under `com.runeditrun/standing`.
 
+An address that an agent entered with `pantry.contact.record` is a kind of its
+own until a person has sent a mail there or said yes to one. The yes to other
+customers does not cover it. After one yes for that address it counts as any
+other customer's.
+
+Where a rule forbids mail outside the company, you can still record that the
+customer has an invoice: stop its reminders with `pantry.reminders.stop` first.
+
 | What goes to a customer | Asks the owner for a first yes |
 | --- | --- |
-| An issued invoice, with `pantry.invoice.send` | Yes, as `pantry.invoices.send` |
-| Reminders that start when you record that the customer already has the invoice, with `pantry.invoice.delivered` | Yes, as `pantry.reminders.start` |
+| An issued invoice, with `pantry.invoice.send` | Yes, as `pantry.invoices.send`, or `pantry.invoices.send.agent-address` |
+| Reminders that start when you record that the customer already has the invoice, with `pantry.invoice.delivered` | Yes, as `pantry.reminders.start`, or `pantry.reminders.start.agent-address` |
 | Reminders on the company's schedule after an invoice was emailed | No, they follow from that yes |
 | An invoice from a schedule that a person lets go out by itself | No, that person switched it on |
 | Receipts and notices about a payment the customer made or a card they saved | No, they follow from what the customer did |

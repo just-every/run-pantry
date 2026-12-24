@@ -7,7 +7,7 @@ import { LearnedRecognition } from './learned-recognition'
 // writes are read into an answer that waits for their yes.
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Action, Card, Chip, command, day, Field, FileInput, Loading, PageHead, readFileBase64, useShared, useView, useWho, type D } from './kit'
+import { Action, Card, Chip, command, day, Field, FileInput, FileLink, Loading, PageHead, readFileBase64, useShared, useView, useWho, type D } from './kit'
 import { Icon } from './icons'
 import { AssignAccountant } from './ask-accountant'
 import { QuestionApproval } from './proposals'
@@ -25,7 +25,7 @@ const questionRecipient = (q: D) => (q.receipt_card_revision && q.emailed_to) ||
 export function Thread({ messages }: { messages: D[] }) {
   const who = useWho()
   return <ol className="thread">{messages.map(m => <li key={m.id} className={`bubble${m.via === 'agent' ? '' : ' mine'}`}>
-    <p>{m.body}</p><small>{m.via === 'agent' ? 'Pantry' : who(m.author)}{m.via === 'email' ? ' · by email' : ''} · {day(m.at)}</small>
+    <p>{m.body}</p><small>{m.via === 'agent' ? 'Pantry' : m.via === 'email' ? `By email from ${m.author}` : who(m.author)} · {day(m.at)}</small>
   </li>)}</ol>
 }
 
@@ -58,22 +58,27 @@ export function QuestionAnswer({ q, onDone, compact = false, inline = false }: {
   const lineQuestion = q.subject_kind === 'bank-line' && (q.kind === 'unfiled' || q.kind === 'unmatched-deposit')
   const categories = state.accounts.filter((a: D) => a.active && !['bank', 'receivable', 'payable', 'retained'].includes(a.subtype))
   const send = async (body: D) => { await command('question.answer', { id: q.id, ...body }); await onDone() }
-  const notThat = <Action run={async () => { await command('question.confirm', { id: q.id, yes: false }); await onDone() }}>Not that</Action>
-  const yes = <Action tone="primary" run={async () => { await command('question.confirm', { id: q.id, yes: true }); await onDone() }}>Yes, do it</Action>
+  // Refused when another reply changed what waits; either way the question is read again.
+  const decide = async (yes: boolean) => { try { await command('question.confirm', { id: q.id, revision: q.revision, yes }) } finally { await onDone() } }
+  const notThat = <Action run={() => decide(false)}>Not that</Action>
+  const yes = <Action tone="primary" run={() => decide(true)}>Yes, do it</Action>
   const pending = q.pending && { choice: q.pending.choice, accountId: q.pending.accountId, remember: q.pending.remember, note: q.pending.note }
-  if (inline && q.status === 'confirm' && can && q.kind !== 'accountant') {
-    const lead = <><p>You said: “{q.pending.read}”</p><p className="hint">Pantry reads that as <b>{q.pending.label}</b>{q.pending.effects ? '' : `. ${q.pending.effect}`}{q.pending.remember ? '. And from now on, the same for this payee (a bank rule).' : ''}</p></>
+  // An answer in someone's words, or one of Pantry's answers read from them. Anyone can write a From address, so an emailed one names its address.
+  const said = q.pending && <>{q.pending.from ? `By email from ${q.pending.from}` : 'You said'}: “{q.pending.read}”</>
+  const reads = q.pending && (q.pending.document ? <><FileLink id={q.pending.document.id} name={q.pending.document.name} mediaType={q.pending.document.mediaType} />. </> : q.kind === 'accountant' ? null : <>Pantry reads that as <b>{q.pending.label}</b>. </>)
+  if (inline && q.status === 'confirm' && can) {
+    const lead = <><p>{said}</p><p className="hint">{reads}{q.pending.effects ? '' : q.pending.effect}{q.pending.remember ? ' And from now on, the same for this payee (a bank rule).' : ''}</p></>
     return q.pending.effects ? <QuestionApproval q={q} answer={pending} label="Yes, do it" onDone={onDone} folded={{ lead, also: notThat }} />
       : <div className="answer-inline"><div className="answer-text">{lead}</div><div className="row-actions">{yes}{notThat}</div></div>
   }
   return q.status !== 'open' && q.status !== 'confirm' ? <div className="callout" role="status"><Icon name="ok" /><div>
       <strong>{q.answer ? <>Answered: “{q.answer}”</> : STATUS[q.status]?.[0]}</strong>
       <span>{q.answered_by ? <>{who(q.answered_by)}{q.answered_via === 'email' ? ' by email' : ' in Pantry'}, {day(q.answered_at)}. </> : null}{q.messages.filter((m: D) => m.via === 'agent').at(-1)?.body}</span>
-    </div></div> : !can ? <p className="hint">The owner, bookkeeper or accountant answers.</p> : q.kind === 'accountant' ? <div className="own-words">
+    </div></div> : !can ? <p className="hint">The owner, bookkeeper or accountant answers.</p> : q.kind === 'accountant' && q.status === 'open' ? <div className="own-words">
       <Field label="Your answer" name={`words-${q.id}`} type="textarea" value={words} maxLength={2000} onChange={(e: any) => setWords(e.target.value)} hint="Your answer is kept with this record and settles the question. It does not post an entry." />
       <Action tone="primary" disabled={!words.trim()} run={async () => { await send({ words }); setWords('') }}>Save answer</Action>
     </div> : q.status === 'confirm' ? <div className="callout" role="status"><Icon name="agent" /><div>
-      <strong>You said: “{q.pending.read}”</strong><span>Pantry reads that as <b>{q.pending.label}</b>. {q.pending.effects ? 'Review the current report effects below.' : q.pending.effect}{q.pending.remember ? ' And from now on, the same for this payee (a bank rule).' : ''}</span>
+      <strong>{said}</strong><span>{reads}{q.pending.effects ? 'Review the current report effects below.' : q.pending.effect}{q.pending.remember ? ' And from now on, the same for this payee (a bank rule).' : ''}</span>
       {q.pending.effects ? <QuestionApproval q={q} answer={pending} label="Yes, do it" onDone={onDone} /> : yes}
       {notThat}
     </div></div> : <>
@@ -138,7 +143,7 @@ function AgentSettings({ agent, onSaved }: { agent: D; onSaved: () => Promise<vo
       <Field label="Remind the assignee after (days)" name="followUpDays" type="number" min={1} max={89} defaultValue={s.followUpDays} required />
       <Field label="Escalate to me in Overview after (days)" name="escalateDays" type="number" min={2} max={90} defaultValue={s.escalateDays} required />
       <p className="hint field-wide">{brandName} counts from when the deposit or transfer question was asked or assigned. Saving with follow-ups and question emails on allows one reminder email per question to the owner or an assignee with full access.</p>
-      <p className="hint field-wide">{agent.replyTo ? <>Replies come back to your Pantry address, {agent.replyTo}: reply with a number, in your own words, or with the receipt attached.</>
+      <p className="hint field-wide">{agent.replyTo ? <>Replies come back to your Pantry address, {agent.replyTo}: reply with a number, in your own words, or with the receipt attached. Then choose <b>Yes, do it</b> here.</>
         : agent.hosting === 'local' ? 'On this computer no email reaches Pantry; answer here, or send a saved reply (.eml) to your Pantry address in Settings › Receipts to try it.'
         : agent.hosting === 'no-domain' ? 'RER Managed hosting has no domain of yours yet, so replies cannot reach Pantry; the emails link here to answer.'
         : <>To answer by replying, create your Pantry address in <a href="/app/settings/receipts">Settings › Receipts</a>. Until then the emails link here to answer.</>}</p>

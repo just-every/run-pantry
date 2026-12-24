@@ -2,7 +2,7 @@
 // bill it belongs to, with any difference on a named account, or against an
 // account alone. A dispute the company lost is settled the same way.
 import { authority, who } from '../access'
-import { accountNames } from '../agent-door/owner-words'
+import { accountNames, settledRecords } from '../agent-door/owner-words'
 import type { Command } from '../context'
 import { date, requireThat, type Data } from '../core'
 import { assertOpen, audit, one, run, type Sql } from '../db'
@@ -68,7 +68,7 @@ async function decision(db: D1Database, b: Data) {
     requireThat(account || held.amount === amount, `The ${held.kind} is ${plain(held.amount)} and the line is ${plain(amount)}. Give an accountId for the difference`, 409)
     target = { kind: 'held', held, amount: held.amount }
   }
-  return { row, lost, settled, target, fence: books.fence, difference: row.amount_cents - (target ? into ? target.amount : -target.amount : 0), account }
+  return { row, lost, settled, target, disputed: books.sales.get(row.dispute_sale), fence: books.fence, difference: row.amount_cents - (target ? into ? target.amount : -target.amount : 0), account }
 }
 
 export const resolveLine: Command = { need: 'post', async run(c, b) {
@@ -99,10 +99,11 @@ export const resolveLine: Command = { need: 'post', async run(c, b) {
 } }
 
 export async function describeResolution(db: D1Database, b: Data) {
-  const { row, lost, settled, target, difference, account } = await decision(planningReads(db), b)
-  const what = target ? target.kind === 'held' ? `the ${target.held.kind} of ${target.held.date} over ${plain(target.held.amount)}` : target.kind === 'bill' ? 'bill ' + target.bill.number : target.kind === 'refund' ? 'credit ' + target.source.number : 'invoice ' + ('sale' in target ? target.sale.number : '') : null
+  const { row, lost, settled, target, disputed, difference, account } = await decision(planningReads(db), b)
+  // A lost dispute settled to an account alone still names the sale it was about.
+  const about: Target | null = target ?? (lost && disputed ? { kind: 'dispute', sale: disputed, amount: 0 } : null), what = about && (await settledRecords(db, [about]))(about)
   return { count: 1, value: settled ? 0 : Math.max(Math.abs(row.amount_cents), target?.amount ?? 0, Math.abs(difference)), source: [row.status, row.entry_id, target && 'amount' in target ? target.amount : null, difference],
     description: `Settle a ${lost ? 'lost dispute' : 'card payout line'} of ${row.event_date}`, sumLabel: 'Settled',
-    facts: ['Reason: ' + b.reason, `The line: ${plain(row.amount_cents)}, ${row.id}`, settled && 'Already settled', what && 'Against ' + what,
+    facts: ['Reason: ' + b.reason, `The line: ${plain(row.amount_cents)}, ${row.id}`, settled && 'Already settled', what && (target ? 'Against ' : 'The disputed sale: ') + what,
       !settled && difference && `${plain(difference)}, account ${(await accountNames(db, [account]))(account)}`] }
 }

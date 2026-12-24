@@ -20,7 +20,8 @@ export async function openingInvoice(c: Context & { actor: Integration }, source
   if (e.currency !== currency) throw new Refusal('other_currency', `Pantry's opening balances hold ${e.number} in ${currency}, and this entry is in ${e.currency}.`, 'Keep it in the billing tool and tell the owner. The accountant records its money by hand.')
   const named = e.customer.contactId ?? await customerLink(c.db, source, e.customer.id)
   const same = named ? named === row.customer_id : e.customer.name === row.name
-  if (!same || row.issue_date !== e.date || open > e.total || await claimed(c.db, row.id) || await customerFor(c, source, e.customer) !== row.customer_id)
+  // The bill's number, date and name say whose it is, so another address on it does not.
+  if (!same || row.issue_date !== e.date || open > e.total || await claimed(c.db, row.id) || await customerFor(c, source, { ...e.customer, email: '' }) !== row.customer_id)
     throw new Refusal('number_taken', `Pantry's opening balances hold ${e.number}: ${currency} ${text(open)} from ${row.name}, dated ${row.issue_date}. It is not this entry.`, 'Compare the two records, and correct the wrong one. Until then its later payments wait.')
   return row.id
 }

@@ -1,4 +1,4 @@
-import { isAutopayPayment, syncAutopayPayment } from './autopay'
+import { awaitingAutopay, findUnanswered, isAutopayPayment, syncAutopayPayment } from './autopay'
 import { notifyPayment } from './payment-notices'
 import { STRIPE_PAYMENT_EVENTS } from './stripe-events'
 import { intoStripeBalance } from './stripe-balance'
@@ -10,6 +10,7 @@ import { processorDimensions } from './dimensions/processor'
 // customer pays in Stripe Checkout; Pantry reads the outcome back from Stripe
 // (on return, by webhook and in due work), records the payment against the
 // invoice and books Stripe's fee. Card and bank numbers never reach Pantry.
+import { inTurn, stillOpen } from './checkout-pages'
 import { invoiceByLink } from './invoice-links'
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { authority, pantry, who } from './access'
@@ -149,8 +150,7 @@ export async function offeredMethods(env: Bindings, db: D1Database, customerId: 
   return available.filter(method => allowed.includes(method))
 }
 
-/** End the card pages opened for this invoice before this one, so a customer who presses Pay twice cannot pay
- *  twice. Stripe itself ends a session after 24 hours, so older rows need no call. */
+/** End the pages opened for this invoice before this one, so a customer with two of them cannot pay twice. Stripe itself ends a session after 24 hours, so older rows need no call. */
 async function endEarlierCheckouts(env: Bindings, db: D1Database, key: string, invoiceId: string, sessionId: string) {
   const earlier = await all<{ id: string }>(db, "SELECT id FROM pt_stripe_payments WHERE invoice_id = ? AND status = 'open' AND substr(id, 1, 3) = 'cs_' AND created_at > ? AND rowid < (SELECT rowid FROM pt_stripe_payments WHERE id = ?)", invoiceId, new Date(Date.now() - 86400000).toISOString(), sessionId)
   for (const { id } of earlier) {
@@ -164,24 +164,43 @@ async function endEarlierCheckouts(env: Bindings, db: D1Database, key: string, i
 
 /** Start Stripe Checkout for the invoice's open balance; returns the address to send the customer to. */
 export async function startCheckout(env: Bindings, db: D1Database, token: string, method: string) {
-  const inv = await invoiceByLink(db, token)
-  requireThat(inv, 'Invoice not found', 404)
+  const linked = await invoiceByLink(db, token)
+  requireThat(linked, 'Invoice not found', 404)
+  return inTurn(db, linked.id, () => openCheckout(env, db, token, linked.id, method))
+}
+
+/** The page the customer opened last, when it still asks for the same money the same way and nothing is being paid. */
+async function openedPage(db: D1Database, key: string, inv: Data, method: string, charge: { amount: number; windowEnd: string | null }, back: string) {
+  const last = await one(db, "SELECT * FROM pt_stripe_payments WHERE invoice_id=? AND status IN('open','processing') AND created_at>? ORDER BY status DESC,rowid DESC LIMIT 1", inv.id, new Date(Date.now() - 86400000).toISOString())
+  if (last?.status !== 'open' || !last.id.startsWith('cs_') || last.method !== method || last.amount_cents !== charge.amount || last.early_window_end !== charge.windowEnd) return null
+  const session = await stripeCall(key, 'GET', `/checkout/sessions/${encodeURIComponent(last.id)}`, { expand: ['payment_intent.latest_charge.balance_transaction'] })
+  return (session.customer_email ?? '') === (inv.customer_email ?? '') ? stillOpen(session, back) : null
+}
+
+async function openCheckout(env: Bindings, db: D1Database, token: string, invoiceId: string, method: string) {
+  // An automatic payment without an answer may have been taken. Read it from Stripe before asking for the money again.
+  await findUnanswered(env, db, invoiceId)
+  requireThat(!await awaitingAutopay(db, invoiceId), 'An automatic payment for this invoice is being confirmed. Try again in an hour', 409)
+  const inv = await invoice(db, invoiceId)
   requireThat(inv.open_cents > 0, 'This invoice is already paid', 409)
   // A card page collects the book amount, which would settle an invoice made in another currency by the wrong money.
   requireThat(!await currencyDocument(db, 'invoice', inv.id), 'This invoice is in another currency and cannot be paid here. Pay the business directly', 409)
   const offered = await offeredMethods(env, db, inv.customer_id)
   requireThat((method === 'card' || method === 'us_bank_account') && (offered as string[]).includes(method), 'That payment method is not offered for this invoice', 409)
-  const s = (await stripeSettings(db))!, link = customerLink(env, token)
-  const e = await one(db, 'SELECT legal_name FROM pt_entity WHERE id = 1')
+  const s = (await stripeSettings(db))!, link = customerLink(env, token), back = `${link}?checkout={CHECKOUT_SESSION_ID}`
   const charge = await checkoutAmount(db, inv), key = await unseal(env, s.key_sealed)
+  const opened = await openedPage(db, key, inv, method, charge, back)
+  if (opened) return opened
+  const e = await one(db, 'SELECT legal_name FROM pt_entity WHERE id = 1')
   const session = await stripeCall(key, 'POST', '/checkout/sessions', {
     mode: 'payment', allowed_payment_method_types: [method], client_reference_id: inv.id, ...(inv.customer_email ? { customer_email: inv.customer_email } : {}), ...(charge.expiresAt ? { expires_at: charge.expiresAt } : {}),
     line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: charge.amount, product_data: { name: `Invoice ${inv.number}`, description: `${e?.legal_name ?? 'Pantry'} · ${inv.customer_name}${charge.windowEnd ? ' · early-payment discount' : ''}` } } }],
     metadata: { pantry_invoice: inv.id, pantry_number: inv.number }, payment_intent_data: { description: `Invoice ${inv.number}`, metadata: { pantry_invoice: inv.id, pantry_number: inv.number } },
-    success_url: `${link}?checkout={CHECKOUT_SESSION_ID}`, cancel_url: link,
+    success_url: back, cancel_url: link,
   })
   try {
-    await run(db, [guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND status='issued' AND void_date IS NULL AND revision=? AND link_token=?)",inv.id,inv.revision,token), q("INSERT INTO pt_stripe_payments (id, invoice_id, method, amount_cents, status, created_at, updated_at, early_window_end) VALUES (?, ?, ?, ?, 'open', ?, ?, ?)", session.id, inv.id, method, charge.amount, now(), now(), charge.windowEnd),
+    await run(db, [guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND status='issued' AND void_date IS NULL AND revision=? AND link_token=?)",inv.id,inv.revision,token),
+      guard("NOT EXISTS(SELECT 1 FROM pt_autopay_attempts WHERE invoice_id=? AND (status='processing' OR status='claiming' AND created_at>?))", inv.id, new Date(Date.now() - 3600000).toISOString()), q("INSERT INTO pt_stripe_payments (id, invoice_id, method, amount_cents, status, created_at, updated_at, early_window_end) VALUES (?, ?, ?, ?, 'open', ?, ?, ?)", session.id, inv.id, method, charge.amount, now(), now(), charge.windowEnd),
       audit(pantry('customer'), 'stripe.checkout', 'invoice', inv.id, { method, amount: charge.amount, earlyPaymentWindowEnd: charge.windowEnd })])
     await endEarlierCheckouts(env, db, key, inv.id, session.id)
   } catch (error) {

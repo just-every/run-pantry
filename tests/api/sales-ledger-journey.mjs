@@ -127,6 +127,16 @@ export async function salesLedgerJourney(t) {
   const part = await call('/check', { ...tool({ from: '2026-12-01', to: '2026-12-03', entries: december.slice(0, 4), figures: { customersOwe: 0, customersOweBefore: 0 } }), source: 'dollar-till' })
   assert.deepEqual([part.agrees, part.currencies[0].customersOwe.pantry, part.currencies[0].inBooks.customersOwe], [true, 70000, 56000], JSON.stringify(part))
 
+  // The owner's limit is 100.00 for each invoice, also when a bad debt comes in parts, one after another or at once.
+  const lost = (id, invoice, amount) => entry(id, 'bad_debt', '2026-12-04', { invoice, amount, reason: 'Gone' })
+  assert.deepEqual((await send([bill('i11', 'T-11', '2026-12-04', [vat(50000, 10000)]), bill('i12', 'T-12', '2026-12-04', [vat(50000, 10000)]), lost('b11', 'i11', 6000), lost('b12', 'i11', 4000), lost('b13', 'i11', 1), lost('b14', 'i11', 50000)])).map(r => r.code ?? r.status),
+    ['recorded', 'recorded', 'recorded', 'recorded', 'not_supported', 'waiting'])
+  await Promise.all(['b15', 'b16', 'b17'].map(id => send([lost(id, 'i12', 10000)])))
+  assert.equal((await h.view('sales')).invoices.find(i => i.number === 'T-12').open_cents, 50000)
+
+  // A day no calendar has is named, and the entry after it still runs.
+  assert.deepEqual((await send([bill('i13', 'T-13', '2026-99-99', [vat(5000, 1000)]), bill('i14', 'T-14', '2026-12-04', [vat(5000, 1000)])])).map(r => [r.id, r.code ?? r.status]), [['i13', 'invalid_entry'], ['i14', 'recorded']])
+
   // Pause holds for an agent's work. Revoking the credential ends all of it.
   await h.db.prepare("INSERT INTO bs_settings(singleton,stopped) VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET stopped=1").run()
   await call('', tool({ startedBy: 'agent', accounts, entries: [bill('i10', 'T-10', '2026-12-04', [vat(100, 20)])] }), 409)
@@ -144,7 +154,8 @@ export async function openingInvoicePaid(t) {
   await h.command('chart.start', {})
   const acct = Object.fromEntries((await h.view('state')).accounts.map(a => [a.code, a.id]))
   const bank = await h.command('bank-account.save', { name: 'Current account', institution: 'Synthetic Bank', accountId: acct['1000'], numberLast4: '1234', openingDate: '2026-10-01', openingBalance: '0' })
-  await h.command('contact.save', { kind: 'customer', name: 'Old Mill' })
+  // Each side has its own address. The bill's number, date and name still say whose it is.
+  await h.command('contact.save', { kind: 'customer', name: 'Old Mill', email: 'office@oldmill.example' })
   const move = { source: 'spreadsheet', cutoverDate: '2026-10-01', files: {
     // Of EUR 1,200.00 billed in September EUR 1,000.00 is still open. At 0.86 the old books hold it as 860.00.
     openInvoices: { name: 'open.csv', content: 'number,party,date,due,open,original,account,taxDecision,currency,foreignOpen,rate,rateSource\nM-1,Old Mill,2026-09-15,2026-10-15,240.00,360.00,1200,included,,,,\nM-2,Old Mill,2026-09-20,2026-10-20,860.00,1032.00,1200,included,EUR,1000.00,0.86,Month-end table of the old books' },
@@ -152,7 +163,7 @@ export async function openingInvoicePaid(t) {
   const credential = await h.command('integration.create', { name: 'Billing', scopes: ['contacts:write', 'invoices:write', 'payments:write', 'post'] })
   const call = async (path, body) => (await h.send('/api/pantry/integration/v1/sales-ledger' + path, { shape: 'sales-ledger/1', source: 'till', ...body }, { headers: { authorization: `Bearer ${credential.token}` } })).value
   const send = async entries => (await call('', { startedBy: 'agent', accounts: { income: acct['4000'], bank: bank.id }, entries })).results
-  const entry = (id, kind, date, more) => ({ id, kind, date, currency: 'GBP', customer: { id: 'm1', name: 'Old Mill' }, ...more })
+  const entry = (id, kind, date, more) => ({ id, kind, date, currency: 'GBP', customer: { id: 'm1', name: 'Old Mill', email: 'accounts@oldmill.example' }, ...more })
   const bill = entry('b1', 'invoice', '2026-09-15', { number: 'M-1', due: '2026-10-15', total: 36000, lines: [vat(30000, 6000)] })
   const later = [entry('p1', 'payment', '2026-11-04', { amount: 24000, reference: 'OLD MILL', applied: [] }), entry('a1', 'application', '2026-12-05', { of: 'p1', applied: [{ invoice: 'b1', amount: 24000 }] })]
 

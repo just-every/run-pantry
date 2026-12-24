@@ -2,6 +2,7 @@ import { authority, who } from './access'
 import { cents, moneyText, monthBounds, now, requireThat, text } from './core'
 import { all, assertOpen, audit, guard, one, periodOpen, q, run } from './db'
 import { documentStatements } from './documents'
+import { cancelled } from './gusto/questions'
 import { STATES } from './states'
 import { csvRows } from './statement-files'
 import { requireEntity } from './settings'
@@ -44,8 +45,10 @@ report AS (
 ),
 pay_runs AS (
   SELECT p.uuid AS id, p.check_date AS day, p.entry_id, CASE
+    WHEN ${cancelled} THEN NULL
     WHEN p.status <> 'booked' THEN COALESCE(NULLIF(p.reason, ''), 'Payroll is held')
     WHEN e.status IS NOT 'posted' OR reversal.entry_date <= w.end THEN 'Payroll journal is missing or reversed'
+    WHEN p.reason <> '' THEN p.reason
   END AS problem
   FROM pt_gusto_payrolls p JOIN window w ON p.check_date BETWEEN w.start AND w.end
   LEFT JOIN pt_journal_entries e ON e.id = p.entry_id

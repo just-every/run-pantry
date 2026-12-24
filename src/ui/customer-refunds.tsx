@@ -5,6 +5,7 @@ export function RefundCustomerBalance({ sourceKind, source, data, onDone }: { so
   const { state } = useShared(), [method,setMethod] = useState('recorded')
   const available = sourceKind === 'payment' ? source.unallocated_cents : source.open_cents
   const rows = (data.refunds ?? []).filter((r: D) => r.source_kind === sourceKind && r.source_id === source.id)
+  const withinLimit = (r: D) => state.actor.policy?.paymentLimit == null || r.amount_cents <= state.actor.policy.paymentLimit
   const customer = sourceKind === 'payment' ? source.contact_id : source.customer_id
   const payments = data.payments.filter((p: D) => p.direction === 'received' && !p.reversal_id && p.contact_id === customer)
   return <details className="details"><summary>Refund customer balance</summary>
@@ -18,9 +19,10 @@ export function RefundCustomerBalance({ sourceKind, source, data, onDone }: { so
       <Field label="Refund reason" name="reason" required />
     </Form>}
     <Table heads={['Date','Amount','Method','Outcome','Actions']} empty="No refunds for this balance.">
-      {rows.map((r:D)=><tr key={r.id}><td>{r.refund_date}</td><td>{moneyText(r.amount_cents)}</td><td>{r.method}</td><td><Chip>{r.status}</Chip>{r.provider_id && <span className="sub block">{r.provider_id}</span>}{r.journal_id && <a href={`/app/reports?record=${encodeURIComponent(`entry:${r.journal_id}`)}`}>View refund entry</a>}</td><td>
-        {r.status === 'draft' && state.actor.can.post && <Action run={async()=>{await command('customer-refund.approve',{id:r.id,revision:r.revision,limitRevision:state.settings.issuingLimits.effective?.revision});await onDone()}}>Approve refund</Action>}
-        {['approved','pending'].includes(r.status) && state.actor.can.post && <Action run={async()=>{await command('customer-refund.post',{id:r.id});await onDone()}}>{r.status === 'pending' ? 'Check refund outcome' : r.method === 'stripe' ? 'Send Stripe refund' : 'Record refund'}</Action>}
+      {rows.map((r:D)=><tr key={r.id}><td>{r.refund_date}</td><td>{moneyText(r.amount_cents)}</td><td>{r.method}</td><td><Chip>{r.status}</Chip>{r.provider_id && <span className="sub block">{r.provider_id}</span>}{r.status === 'failed' && !r.provider_id && <span className="sub block">Stripe refused it and returned no money. Look at the payment in Stripe, then prepare the refund again.</span>}{r.journal_id && <a href={`/app/reports?record=${encodeURIComponent(`entry:${r.journal_id}`)}`}>View refund entry</a>}</td><td>
+        {['draft','approved'].includes(r.status) && state.actor.can.post && !withinLimit(r) && <span className="hint">Ask the owner to handle this refund.</span>}
+        {r.status === 'draft' && state.actor.can.post && withinLimit(r) && <Action run={async()=>{await command('customer-refund.approve',{id:r.id,revision:r.revision,limitRevision:state.settings.issuingLimits.effective?.revision});await onDone()}}>Approve refund</Action>}
+        {(r.status === 'pending' || r.status === 'approved' && withinLimit(r)) && state.actor.can.post && <Action run={async()=>{await command('customer-refund.post',{id:r.id});await onDone()}}>{r.status === 'pending' ? 'Check refund outcome' : r.method === 'stripe' ? 'Send Stripe refund' : 'Record refund'}</Action>}
         {['draft','approved'].includes(r.status) && state.actor.can.post && <Action run={async()=>{await command('customer-refund.cancel',{id:r.id,revision:r.revision});await onDone()}}>Cancel refund</Action>}
       </td></tr>)}
     </Table>

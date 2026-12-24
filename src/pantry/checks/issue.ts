@@ -3,10 +3,10 @@ import { approvalAuthority } from '../access-policy/approvals'
 import { bankAuthority } from '../access-policy/banks'
 import { dimensionTags } from '../dimensions'
 import type { Command, Context } from '../context'
-import { cents, date, list, now, optionalText, requireThat, text, uid, type Data } from '../core'
+import { cents, date, list, longDay, now, optionalText, requireThat, text, uid, type Data } from '../core'
 import { approval, audit, changed, guard, one, periodOpen, q, run, type Sql } from '../db'
 import { bill, billStatements, paymentStatements } from '../payables'
-import { firstCheckSettings, newHold, pendingHold, pendingVendorHold, priorVendorPayment, requireOnFilePhone, settingsUnchanged } from './holds'
+import { firstCheckSettings, newHold, numberToConfirm, pendingHold, pendingVendorHold, priorVendorPayment, requireOnFilePhone, settingsUnchanged, unconfirmedPayee, vendorChanges } from './holds'
 import { payingBank } from './settings'
 import { batchView } from './views'
 
@@ -57,11 +57,11 @@ async function checkPlan(c: Context, b: Data) {
       reference: String(number), method: 'check', memo, allocations: expenseBillId ? [] : draft.allocations })
     statements.push(...p.statements)
     if (expenseBillId) statements.push(q("INSERT INTO pt_allocations (id, source_kind, source_id, target_kind, target_id, amount_cents, allocation_date, created_by, created_at) VALUES (?, 'payment', ?, 'bill', ?, ?, ?, ?, ?)", uid(), p.id, expenseBillId, amount, day, c.actor.email, now()))
-    const payee = await one(c.db, 'SELECT name, phone FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL', contactId)
+    const payee = await one(c.db, 'SELECT name, address, phone FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL', contactId)
     requireThat(payee, 'Choose an active vendor')
     draft.payee = payee.name
     drafts.push({ id, item: draft, amount, phone: payee.phone })
-    statements.push(guard('EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL AND name = ?)', contactId, payee.name),
+    statements.push(guard('EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL AND name = ? AND address = ?)', contactId, payee.name, payee.address),
       guard("NOT EXISTS (SELECT 1 FROM pt_payments WHERE bank_account_id = ? AND method = 'check' AND reference = ? AND id <> ?)", bank.id, String(number), p.id),
       q('INSERT INTO pt_checks (id, batch_id, bank_account_id, number, payment_id, expense_bill_id, payee, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, batchId, bank.id, number, p.id, expenseBillId, payee.name, memo))
     // The release attaches its approval to this same check before the audit event.
@@ -71,7 +71,7 @@ async function checkPlan(c: Context, b: Data) {
 }
 
 export const issueChecks: Command = { need: 'record', async run(c, b) {
-  const plan = await checkPlan(c, b)
+  const plan = await checkPlan(c, b), changes = await vendorChanges(c.db)
   const policy = await firstCheckSettings(c.db), threshold = policy.threshold_cents
   const holdIds = new Map<string, string>()
   const holdWrites: Sql[] = []
@@ -86,11 +86,13 @@ export const issueChecks: Command = { need: 'record', async run(c, b) {
     }
     issueGuards.push(guard(`NOT EXISTS (${pendingVendorHold})`, vendorId))
     if (threshold === null || draft.amount <= threshold) continue
-    if (await one(c.db, priorVendorPayment, vendorId)) {
-      issueGuards.push(guard(`EXISTS (${priorVendorPayment})`, vendorId))
+    const own = changes.filter(x => x.vendorId === vendorId), history = [vendorId, c.actor.email, threshold], paid = await one(c.db, priorVendorPayment, ...history)
+    if (paid && !await unconfirmedPayee(c.db, own, draft.item, c.actor.email)) {
+      issueGuards.push(guard(`EXISTS (${priorVendorPayment})`, ...history))
       continue
     }
-    const hold = await newHold(c, draft, plan.bankId, plan.day, threshold)
+    const hold = await newHold(c, draft, plan.bankId, plan.day, threshold, own)
+    if (!paid) holdWrites.push(guard(`NOT EXISTS (${priorVendorPayment})`, ...history))
     holdIds.set(vendorId, hold.id)
     holdWrites.push(...hold.statements)
   }
@@ -102,7 +104,8 @@ export const issueChecks: Command = { need: 'record', async run(c, b) {
     return { status: 'held', holdIds: [...holdIds.values()] }
   }
   await run(c.db, [...issueGuards, ...plan.statements])
-  return batchView(c.db, plan.batchId)
+  const payees = new Set(plan.drafts.map(d => d.item.contactId))
+  return { ...await batchView(c.db, plan.batchId), vendorChanges: changes.filter(x => payees.has(x.vendorId)) }
 } }
 
 export const approveCheckHold: Command = { need: 'post', async run(c, b) {
@@ -110,7 +113,8 @@ export const approveCheckHold: Command = { need: 'post', async run(c, b) {
   const access = [...bankAuthority(c.actor, [hold.bank_account_id], 'post'), ...approvalAuthority(c.actor, 'payment', hold.amount_cents, 'post')]
   requireThat(hold.callback_at, 'Record the callback before approving this check', 409)
   requireThat(c.actor.email !== hold.requested_by && c.actor.email !== hold.callback_by, 'A different person must approve this check', 403)
-  const phone = await requireOnFilePhone(hold)
+  const phone = await requireOnFilePhone(hold), number = numberToConfirm(await vendorChanges(c.db, hold.vendor_id), hold)
+  requireThat(!number || b.confirmedPhone === hold.vendor_phone, `${number?.by} changed this vendor’s number from ${number?.was || 'none'} to ${number?.now} on ${number && longDay(number.at.slice(0, 10))}. Check the new number yourself, for example on an earlier invoice, then approve with confirmedPhone set to it.`, 409)
   const profile = await one(c.db, 'SELECT revision FROM pt_check_profiles WHERE bank_account_id = ?', hold.bank_account_id)
   const plan = await checkPlan(c, { bankAccountId: hold.bank_account_id, revision: profile?.revision, date: hold.check_date, items: [JSON.parse(hold.payload)] })
   const checkId = plan.drafts[0].id
@@ -119,6 +123,6 @@ export const approveCheckHold: Command = { need: 'post', async run(c, b) {
     ...plan.statements,
     q("UPDATE pt_first_check_holds SET status = 'released', check_id = ?, payload = NULL, phone_hash = NULL WHERE id = ?", checkId, hold.id), changed(),
     approval(who(c.actor), 'check', checkId, hold.id, 'check.release', 'approved'),
-    audit(who(c.actor), 'check.release', 'check-hold', hold.id, { checkId, batchId: plan.batchId, vendorId: hold.vendor_id })])
+    audit(who(c.actor), 'check.release', 'check-hold', hold.id, { checkId, batchId: plan.batchId, vendorId: hold.vendor_id, confirmedNewNumber: !!number })])
   return batchView(c.db, plan.batchId)
 } }

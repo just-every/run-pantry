@@ -112,6 +112,9 @@ export async function shopPayoutMonth(t) {
   await adopt(approvalPolicy())
   const held = await ask('payout.record', { ...send(1), idempotency_key: 'payout-1' })
   assert.equal(await entries(), before)
+  // The owner reads whose invoice each line settles, and who bills the fees.
+  const { approval } = (await h.send('/agents/api/approvals/' + error(held).approval.id, undefined, { cookie: h.owner })).value
+  assert.deepEqual(approval.summary.items.slice(-4), [...[[1, '66.00'], [2, '34.90'], [3, '110.00']].map(([n, amount]) => `Sale of AUD ${amount}: invoice ${number(n)}, Stall shoppers`), 'Fees billed by Stripe, account 6400 Bank fees'])
   assert.equal((await decide(h, held, 'approve')).state, 'executed')
   const first = (await ask('payout.record', { ...send(1), idempotency_key: 'payout-1' })).value.result.structuredContent
   assert.deepEqual([first.state, first.matched, first.waiting, first.explained], ['booked', 4, 0, { sales: 21090, refunds: 0, disputes: 0, other: 0, fees: -473 }])

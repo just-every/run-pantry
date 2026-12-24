@@ -1,5 +1,5 @@
 import { pantry } from '../access'
-import { now, requireThat, uid, type Data } from '../core'
+import { moneyText, now, requireThat, uid, type Data } from '../core'
 import { all, audit, changed, guard, one, q, run, type Sql } from '../db'
 import { releaseAllocations } from '../refunds/release'
 import { refundOutcome } from '../refunds/posting'
@@ -23,15 +23,23 @@ async function ownership(c: EventContext, outcome: Data, refund: Data): Promise<
     guard('EXISTS(SELECT 1 FROM pt_stripe_event_movements WHERE account_id=? AND balance_transaction=? AND refund_id=? AND amount_cents=?)', c.settings.account_id, btId, refund.id, -refund.amount_cents)]
 }
 
-/** The refund of this payment, or of its invoice's credit, that a billing tool sent or a payout booked before Stripe told Pantry. */
-const toldRefund = (db: D1Database, row: Data, cents: number, day: string) => one(db, `SELECT r.id,r.bank_account_id FROM pt_customer_refunds r JOIN pt_journal_entries j ON j.id=r.journal_id
+/** The refund of this payment, or of its invoice's credit, recorded before Stripe told Pantry. `told` when a billing tool sent it
+ *  or a payout booked it. One a person recorded may be other money of the same amount. */
+const recordedRefund = (db: D1Database, row: Data, cents: number, day: string) => one(db, `SELECT * FROM (SELECT r.id,r.bank_account_id,r.refund_date,r.source_kind,
+    EXISTS(SELECT 1 FROM pt_audit WHERE action='sales-ledger.record' AND json_extract(detail,'$.recordId')=r.id) OR EXISTS(SELECT 1 FROM pt_stripe_clearing_items i WHERE i.entry_id=r.journal_id AND i.account_id LIKE 'payouts:%') AS told
+  FROM pt_customer_refunds r JOIN pt_journal_entries j ON j.id=r.journal_id
   WHERE r.status='succeeded' AND r.method='recorded' AND r.provider_id IS NULL AND j.reversed_by_id IS NULL AND r.amount_cents=?1
-    AND (r.source_kind='payment' AND r.source_id=?2 OR r.source_kind='credit' AND r.source_id IN (SELECT id FROM pt_invoices WHERE kind='credit' AND credit_for=?3))
-    AND (EXISTS(SELECT 1 FROM pt_audit WHERE action='sales-ledger.record' AND json_extract(detail,'$.recordId')=r.id) OR EXISTS(SELECT 1 FROM pt_stripe_clearing_items i WHERE i.entry_id=r.journal_id AND i.account_id LIKE 'payouts:%'))
-  ORDER BY r.source_kind='payment' DESC,abs(julianday(r.refund_date)-julianday(?4)),r.id LIMIT 1`, cents, row.payment_id, row.invoice_id, day)
+    AND (r.source_kind='payment' AND r.source_id=?2 OR r.source_kind='credit' AND r.source_id IN (SELECT id FROM pt_invoices WHERE kind='credit' AND credit_for=?3)))
+  ORDER BY told DESC,source_kind='payment' DESC,abs(julianday(refund_date)-julianday(?4)),id LIMIT 1`, cents, row.payment_id, row.invoice_id, day)
+
+const ASKED = 'May already be recorded'
+/** What the owner said about one Stripe refund, with the fences and history that commit beside it. */
+export type RefundAnswer = { refundId: string; same: boolean; statements: Sql[] }
+/** Held events that ask whether a refund somebody recorded is this one. */
+export const askedRefunds = (db: D1Database, account: string) => all(db, `SELECT id,object_id FROM pt_stripe_events WHERE account_id=? AND status='held' AND reason LIKE '${ASKED}%' ORDER BY type LIKE 'refund.%' DESC,provider_created,id`, account)
 
 /** Provider-side refunds are recorded facts. This path never asks Stripe to move money. False when no Pantry record explains the refund. */
-export async function recordRefund(c: EventContext, row: Data | null, charge: Data, outcome: Data, completeStatements: (sessionId?: string) => Sql[], finish: CompleteEvent): Promise<boolean> {
+export async function recordRefund(c: EventContext & { answer?: RefundAnswer }, row: Data | null, charge: Data, outcome: Data, completeStatements: (sessionId?: string) => Sql[], finish: CompleteEvent): Promise<boolean> {
   const cents = amount(outcome.amount), intent = objectId(charge.payment_intent)
   requireThat(outcome.currency === 'usd' && objectId(outcome.charge) === charge.id && (!outcome.payment_intent || objectId(outcome.payment_intent) === intent), 'Stripe refund does not match its charge', 409)
   const metadataId = outcome.metadata?.pantry_refund
@@ -46,13 +54,16 @@ export async function recordRefund(c: EventContext, row: Data | null, charge: Da
     const payment = await one(c.db, 'SELECT * FROM pt_payments WHERE id=?', row.payment_id)
     requireThat(payment && !payment.reversal_id && cents <= payment.amount_cents, 'Stripe refund source is no longer an unreversed customer payment', 409)
     const id = uid(), day = returnDay(c, outcome.created, payment.payment_date), reason = `Refund issued in Stripe: ${safe(outcome.reason ?? 'provider refund')}`
-    const told = ['failed', 'canceled'].includes(outcome.status) ? null : await toldRefund(c.db, row, cents, day)
+    const recorded = ['failed', 'canceled'].includes(outcome.status) ? null : await recordedRefund(c.db, row, cents, day)
+    if (recorded) requireThat(outcome.status === 'succeeded', 'The books already hold a refund like this one and Stripe has not finished it; compare it again after settlement', 409)
+    const answer = c.answer?.refundId === outcome.id ? c.answer : null
+    if (recorded && !recorded.told) requireThat(answer, `${ASKED}: a refund of ${moneyText(cents)} for invoice ${(await one(c.db, 'SELECT number FROM pt_invoices WHERE id=?', row.invoice_id))!.number} is in the books on ${recorded.refund_date}. The owner says under Online payments (Stripe) whether Stripe refund ${outcome.id} is that one or another`, 409)
+    const told = recorded?.told || answer?.same ? recorded : null
     if (told) {
-      requireThat(outcome.status === 'succeeded', 'The books already hold this refund and Stripe has not finished it; compare it again after settlement', 409)
-      await run(c.db, [accountFence(c), q(`UPDATE pt_customer_refunds SET method='stripe',provider_account=?,provider_id=?,provider_status=?,provider_created=?,payment_intent=?,payment_id=?,updated_at=? WHERE id=? AND provider_id IS NULL`, c.settings.account_id, outcome.id, outcome.status, outcome.created, intent, row.payment_id, now(), told.id), changed(),
+      await run(c.db, [...answer?.statements ?? [], accountFence(c), q(`UPDATE pt_customer_refunds SET method='stripe',provider_account=?,provider_id=?,provider_status=?,provider_created=?,payment_intent=?,payment_id=?,updated_at=? WHERE id=? AND provider_id IS NULL`, c.settings.account_id, outcome.id, outcome.status, outcome.created, intent, row.payment_id, now(), told.id), changed(),
         ...await intoStripeBalance(c.db, c.settings, told.bank_account_id, { cents: -cents, day, id: outcome.id }),
         audit(pantry('stripe'), 'stripe.refund-observed', 'invoice', row.invoice_id, { refundId: told.id, providerId: outcome.id, amount: cents })])
-    } else await run(c.db, [accountFence(c), q(`INSERT INTO pt_customer_refunds(id,source_kind,source_id,customer_id,invoice_id,payment_id,amount_cents,refund_date,bank_account_id,method,reason,status,revision,prepared_by,approved_by,provider_account,provider_id,provider_status,provider_created,payment_intent,created_at,updated_at)
+    } else await run(c.db, [...answer?.statements ?? [], accountFence(c), q(`INSERT INTO pt_customer_refunds(id,source_kind,source_id,customer_id,invoice_id,payment_id,amount_cents,refund_date,bank_account_id,method,reason,status,revision,prepared_by,approved_by,provider_account,provider_id,provider_status,provider_created,payment_intent,created_at,updated_at)
       VALUES(?,'payment',?,?,?,?,?,?,?,'stripe',?,'pending',?,?,?,?,?,?,?,?,?,?)`, id, row.payment_id, payment.contact_id, row.invoice_id, row.payment_id, cents, day, c.settings.payout_bank_account_id ? c.settings.bank_account_id : payment.bank_account_id, reason, uid(), pantry('stripe').email, pantry('stripe').email, c.settings.account_id, outcome.id, outcome.status, outcome.created, intent, now(), now()),
     audit(pantry('stripe'), 'stripe.refund-observed', 'invoice', row.invoice_id, { refundId: id, providerId: outcome.id, amount: cents })])
     refund = (await one(c.db, 'SELECT * FROM pt_customer_refunds WHERE id=?', told?.id ?? id))!

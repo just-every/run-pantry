@@ -2,7 +2,7 @@
 // pt_record_revisions in its own batch, so that key makes an entry exact-once
 // for good, through any credential, and its audit row says what was recorded.
 import type { AuditActor } from '../db'
-import { all, audit, guard, one, type Sql } from '../db'
+import { all, audit, guard, one, q, type Sql } from '../db'
 import { facts, type Entry } from './shape'
 
 const KIND = 'sales-ledger', CUSTOMER = 'sales-ledger-customer'
@@ -51,6 +51,13 @@ export const toolInvoices = async (db: D1Database, ids: string[], { adopted = fa
 export const recovered = async (db: D1Database, source: string, invoice: string) =>
   Number((await one(db, `SELECT COALESCE(SUM(json_extract(json_extract(a.detail,'$.facts'),'$[6]')),0) AS n FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision
     WHERE r.subject_kind=? AND r.subject_id>=? AND r.subject_id<? AND json_extract(a.detail,'$.kind')='recovery' AND json_extract(json_extract(a.detail,'$.facts'),'$[5]')=?`, KIND, source + ':', source + ';', invoice))?.n)
+
+/** SQL for what one of this tool's invoices has lost as bad debt so far: every write-off of it, here or in Pantry, less what
+ *  was brought back, and with what was then written off of that. A batch counts it again as it commits. */
+export const writtenOff = (source: string, entry: string, record: string) => q(`(WITH back(id) AS (SELECT json_extract(a.detail,'$.recordId') FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision
+    WHERE r.subject_kind=? AND r.subject_id>=? AND r.subject_id<? AND json_extract(a.detail,'$.kind')='recovery' AND json_extract(json_extract(a.detail,'$.facts'),'$[5]')=?)
+  SELECT COALESCE(SUM(CASE WHEN kind='credit' THEN total_cents ELSE -total_cents END),0) FROM pt_invoices WHERE status='issued' AND void_date IS NULL AND write_off=1
+    AND CASE WHEN kind='credit' THEN credit_for=? OR credit_for IN (SELECT id FROM back) ELSE id IN (SELECT id FROM back) END)`, KIND, source + ':', source + ';', entry, record)
 
 export async function customerLink(db: D1Database, source: string, id: string) {
   return (await one(db, `SELECT json_extract(a.detail,'$.contactId') AS contact FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision WHERE r.subject_kind=? AND r.subject_id=?`, CUSTOMER, key(source, id)))?.contact as string | undefined

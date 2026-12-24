@@ -23,7 +23,7 @@ function Choose({ connection, onDone }: { connection: D; onDone: (r: D) => void 
   const compatible = (a: D, b: D) => state.accounts.some((l: D) => l.id === b.account_id && l.active && l.type === (debt(a) ? 'liability' : 'asset'))
   const free = state.bankAccounts
   const [choices, setChoices] = useState<Record<string, Choice>>(() => Object.fromEntries(connection.accounts.map((a: D) => {
-    const same = free.find((b: D) => compatible(a, b) && b.number_last4 === a.mask)
+    const same = free.find((b: D) => compatible(a, b) && b.number_last4 === a.mask && !state.actor.policy?.maskBank)
     const balance = a.balance_cents === null ? '' : ((debt(a) ? -a.balance_cents : a.balance_cents) / 100).toFixed(2)
     return [a.id, { target: a.bank_account_id ?? same?.id ?? '', name: a.name, ledger: CREATE, openingDate: today(), openingBalance: balance, historyMode: a.history_mode ?? 'booksStart', historyDate: a.history_start ?? '' }]
   })))

@@ -3,6 +3,7 @@ import { dimensionTags,dimensionValues } from './dimensions'
 // other account; amount alone never establishes identity. Both matches and the
 // single balanced posting commit together.
 import { authority, who } from './access'
+import { nativeApprovalAuthority } from './access-policy/approvals'
 import { addDays, Fault, now, requireThat, text, uid, type Data } from './core'
 import { all, audit, changed, guard, one, periodOpen, q, run, type Sql } from './db'
 import { entry, entryStatements, reversalStatements } from './journal'
@@ -229,7 +230,8 @@ const expect: Command = { need: 'record', async run(c, b) {
   requireThat(line.bank_account_id !== other && await one(c.db, 'SELECT id FROM pt_bank_accounts WHERE id = ?', other), 'Choose a different bank account')
   const current = await one(c.db, 'SELECT * FROM pt_transfer_halves WHERE bank_line_id = ?', id)
   requireThat(!current || (['pending', 'exception'].includes(current.status) && current.revision === b.revision), 'Transfer changed; reload before choosing its account', 409)
-  await run(c.db, [authority(c.actor, 'record'), freeLine(line), periodOpen(line.posted_date), guard('NOT EXISTS (SELECT 1 FROM pt_match_bank_lines WHERE bank_line_id = ? AND active = 1)', id),
+  // Naming the other account posts the transfer once both lines are here, so it is held to the same limit as approving the match.
+  await run(c.db, [authority(c.actor, 'record'), ...nativeApprovalAuthority(c.actor, 'journal', Math.abs(line.amount_cents), 'record'), freeLine(line), periodOpen(line.posted_date), guard('NOT EXISTS (SELECT 1 FROM pt_match_bank_lines WHERE bank_line_id = ? AND active = 1)', id),
     ...(current ? [guard('EXISTS (SELECT 1 FROM pt_transfer_halves WHERE bank_line_id = ? AND revision = ?)', id, current.revision)] : [guard('NOT EXISTS (SELECT 1 FROM pt_transfer_halves WHERE bank_line_id = ?)', id)]),
     q(`INSERT INTO pt_transfer_halves (bank_line_id, expected_bank_account_id, basis, due_date, status, detected_at, revision) VALUES (?, ?, 'person', ?, 'pending', ?, ?)
       ON CONFLICT(bank_line_id) DO UPDATE SET expected_bank_account_id = excluded.expected_bank_account_id, basis = 'person', status = 'pending', revision = excluded.revision`, id, other, dueDate(line.posted_date), now(), uid()),

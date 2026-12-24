@@ -6,6 +6,7 @@ import type { Command } from './context'
 import { now, optionalText, requireThat, text, uid, type Data } from './core'
 import { all, approval, assertOpen, audit, changed, guard, one, periodOpen, q } from './db'
 import { run } from './db'
+import { vendorChanges } from './checks/holds'
 import { bill, parseBill } from './payables'
 import { requiresOwner } from './receipts/draft-approval'
 import { billLineStatements } from './vat'
@@ -14,7 +15,7 @@ export async function billRules(db: D1Database, p: Data) {
   const rules = await all(db, 'SELECT * FROM pt_capture_approval_rules ORDER BY id')
   return { ownerRequired: await requiresOwner(db, p, rules), guards: [guard("(SELECT COALESCE(group_concat(revision), '') FROM (SELECT revision FROM pt_capture_approval_rules ORDER BY id)) = ?", rules.map(r => r.revision).join(','))] }
 }
-export const billRulePayload = (b: Data) => ({ total: b.total_cents, vendorId: b.vendor_id, className: b.class_name, lines: b.lines.map((l: Data) => ({ accountId: l.account_id })) })
+export const billRulePayload = (b: Data) => ({ total: b.total_cents, vendorId: b.vendor_id, className: b.class_name, lines: b.lines.map((l: Data) => ({ accountId: l.account_id, className: l.class_name })) })
 
 export async function manualBillPostingApproval(db: D1Database, current: Data) {
   const rules = await billRules(db, billRulePayload(current))
@@ -32,7 +33,7 @@ const approve: Command = { need: 'post', async run(c, b) {
     q("UPDATE pt_bills SET approved_by = ?, approved_revision = revision WHERE id = ? AND revision = ? AND status = 'draft'", c.actor.email, current.id, current.revision), changed(),
     approval(who(c.actor), 'bill', current.id, current.revision, 'bill.approve', 'approved', optionalText(b.note, 'Note', 500)),
     audit(who(c.actor), 'bill.approve', 'bill', current.id, { revision: current.revision, ownerRequired: rules.ownerRequired })])
-  return bill(c.db, current.id)
+  return { ...await bill(c.db, current.id), vendorChanges: await vendorChanges(c.db, current.vendor_id) }
 } }
 const update: Command = { need: 'record', async run(c, b) {
   const current = await bill(c.db, text(b.id, 'Bill'))

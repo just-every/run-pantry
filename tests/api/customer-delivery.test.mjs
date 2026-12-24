@@ -19,8 +19,8 @@ test('INVOICE-009 customer payment offerings are enforced at hosted checkout; in
     if (url.pathname === '/v1/checkout/sessions' && request.method === 'POST') {
       const body = new URLSearchParams(await request.text()), id = `cs_customer_${sessions.size + 1}`
       stripeBodies.push(body.toString())
-      sessions.set(id, { id, status: 'open', payment_intent: null, body })
-      return Response.json({ id, url: `https://checkout.stripe.com/c/pay/${id}` })
+      sessions.set(id, { id, status: 'open', payment_intent: null, url: `https://checkout.stripe.com/c/pay/${id}`, success_url: body.get('success_url'), customer_email: body.get('customer_email'), expires_at: Date.parse('2026-10-21T12:00:00Z') / 1000, body })
+      return Response.json({ id, url: sessions.get(id).url })
     }
     if (request.method === 'POST' && url.pathname.endsWith('/expire')) {
       const ending = sessions.get(url.pathname.split('/').at(-2))
@@ -80,7 +80,9 @@ test('INVOICE-009 customer payment offerings are enforced at hosted checkout; in
   assert.match(html, /Pay by card/); assert.doesNotMatch(html, /Pay by bank account|How to pay/)
   await pay('us_bank_account', 409); await pay('offline', 409)
   assert.equal(sessions.size, 0, 'refused methods never reach Stripe')
-  await pay('card', 303)
+  const pressed = await Promise.all([1, 2, 3].map(() => pay('card', 303)))
+  assert.deepEqual([...new Set(pressed.map(r => r.headers.get('location')))], [sessions.get('cs_customer_1').url], 'pressing Pay again leads to the page already open')
+  assert.equal(sessions.size, 1)
   assert.equal(sessions.get('cs_customer_1').body.get('allowed_payment_method_types[0]'), 'card')
 
   await update({ payMethods: ['us_bank_account'] })
@@ -88,6 +90,7 @@ test('INVOICE-009 customer payment offerings are enforced at hosted checkout; in
   assert.match(html, /Pay by bank account/); assert.doesNotMatch(html, /Pay by card|How to pay/)
   await pay('card', 409); await pay('us_bank_account', 303)
   assert.equal(sessions.get('cs_customer_2').body.get('allowed_payment_method_types[0]'), 'us_bank_account')
+  assert.equal(sessions.get('cs_customer_1').status, 'expired', 'another method gets a new page and ends the first')
   await update({ payMethods: [] })
   assert.doesNotMatch(await page(), /Pay by|How to pay/)
   await pay('card', 409); await pay('us_bank_account', 409)

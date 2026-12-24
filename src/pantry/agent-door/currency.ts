@@ -1,16 +1,19 @@
 // Amounts in another currency: what is open, the rate list, and month end.
 import { WORKSPACE_CURRENCIES } from '../../money'
 import { attestRate } from '../currency'
-import { ATTESTED, bookCurrency, foreignCurrency, plainRate, rateValue, rateWords, settlements } from '../currency/foreign'
+import { ATTESTED, bookCurrency, confirmedRate, foreignCurrency, plainRate, rateValue, rateWords, settlements, type Rate } from '../currency/foreign'
 import { gainOf, openForeign, revaluationPlan, revalue } from '../currency/month-end'
 import { date, requireThat, type Data } from '../core'
 import { all } from '../db'
-import { amount, day, id, month, reason, readTool, schema, writeTool, type Dispatch } from './tools'
+import type { ToolContext } from '../../modules/agent-door/index.ts'
+import { amount, askedAt, day, id, month, reason, readTool, schema, writeTool, type Dispatch } from './tools'
 
 const rateNumber = { type: 'string', pattern: '^[0-9]{1,4}(\\.[0-9]{1,8})?$' }
 export const currencyCode = { enum: [...WORKSPACE_CURRENCIES] }
 export const rateInput = { ...schema({ value: { ...rateNumber, description: 'Book currency for one unit of the other currency: 0.79 when one USD costs 0.79 GBP' },
   source: { ...reason, description: 'Where the rate is published and for which date, or the bank statement that shows it' } }), description: 'Never estimate one. Without it Pantry uses the rate list for exactly this date, or says what it needs' }
+/** On a new document or deposit in another currency. */
+export const firstOfCurrency = '. Until the owner has confirmed a rate near this one, with a yes to such a call or in the company’s rate list, a company limit counts the sum in that currency, so the call can wait for the owner. Later ones count in the book currency'
 const exchangeAccountId = { ...id, description: 'Income or expense account for exchange gains and losses. Needed once, then remembered' }
 /** The extra facts a payment, receipt or refund takes when its item is in another currency. */
 export const foreignMoney = (moves: string, fee: string) => ({
@@ -18,6 +21,14 @@ export const foreignMoney = (moves: string, fee: string) => ({
   foreignAmount: { ...amount, description: 'For an item in another currency: how much of that currency this settles' },
   rate: rateInput, fee: { ...schema({ amount, accountId: id }), description: fee }, exchangeAccountId })
 export const foreignWords = ' For an item in another currency give two of amount, foreignAmount and rate: amount with foreignAmount is best, because the bank’s own figures then give the rate. Pantry settles that share, keeps the fee apart and books the difference as an exchange gain or loss.'
+
+/** What a company limit counts for a document or deposit in another currency. Until a person has confirmed a rate near this one it is the sum
+ *  as written, in its own currency, so a rate the agent brings never decides whether the owner is asked. */
+export async function countedAs(ctx: ToolContext, written: { currency: string; foreign: number; rate: Rate }) {
+  if (await confirmedRate(ctx.db, written.rate, await askedAt(ctx))) return { limit: undefined, unconfirmed: null }
+  return { limit: { value: written.foreign, currency: written.currency },
+    unconfirmed: `You have confirmed no rate near this one for ${written.currency} yet. A yes confirms ${rateWords(written.currency, written.rate.value, await bookCurrency(ctx.db))}` }
+}
 
 const listRate = { need: 'record' as const, async run(c: Parameters<typeof attestRate>[0], b: Data) {
   return b.existing ? { id: b.existing, existing: true } : { id: await attestRate(c, 'record', b), existing: false }

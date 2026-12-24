@@ -192,15 +192,31 @@ export function mailUnavailable(env: Bindings): string | null {
   return null
 }
 
-/** Where one invoice stands with each billing contact. A send without a confirmed answer may have arrived. */
-export async function invoiceStanding(db: D1Database, inv: Data): Promise<Standing[]> {
+/** Where one invoice stands with each billing contact, and whether they had mail from the company before `asOf`. A send without a confirmed answer may have arrived. */
+export async function invoiceStanding(db: D1Database, inv: Data, asOf = now()): Promise<Standing[]> {
   const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
   const sent = await all(db, `SELECT lower(recipient) AS recipient, status FROM pt_deliveries WHERE invoice_id = ? AND kind = 'invoice' AND ${ANSWERED_OR_OPEN}`, inv.id)
   const out: Standing[] = []
   for (const recipient of recipients(undefined, customerRecipients(customer))) {
     const mine = sent.filter(d => d.recipient === recipient), detail = await stoppedBy(db, recipient)
-    const known = !!await one(db, "SELECT 1 FROM pt_deliveries WHERE lower(recipient) = ? AND status = 'accepted' LIMIT 1", recipient)
+    const known = !!await one(db, "SELECT 1 FROM pt_deliveries WHERE lower(recipient) = ? AND status = 'accepted' AND at <= ? LIMIT 1", recipient, asOf)
     out.push({ recipient, detail, known, state: mine.some(d => d.status === 'accepted') ? 'accepted' : mine.length ? 'unknown' : detail ? 'stopped' : 'ready' })
+  }
+  return out
+}
+
+/** The billing addresses that an agent wrote by itself and to which, up to that moment, no person had sent or approved a mail. */
+export async function agentAddresses(db: D1Database, customer: Data, asOf: string): Promise<string[]> {
+  const byAgent = "a.actor_email >= 'agent:' AND a.actor_email < 'agent;'", people = "coalesce(json_array_length(a.detail, '$.business.approvers'), 0)"
+  const writes = await all(db, `SELECT json_extract(a.detail, '$.before') AS before, json_extract(a.detail, '$.after') AS after FROM pt_audit a WHERE ${byAgent} AND a.subject_kind = 'customer' AND a.subject_id = ? AND ${people} = 0`, customer.id)
+  const of = (row: string | null) => row ? customerRecipients(JSON.parse(row)) : []
+  const written = new Set(writes.flatMap(w => of(w.after).filter(r => !of(w.before).includes(r)))), out: string[] = []
+  for (const recipient of customerRecipients(customer).filter(r => written.has(r))) {
+    // Only a person's own email stands in sent_by without a colon.
+    const approved = await one(db, `SELECT 1 FROM pt_deliveries d WHERE lower(d.recipient) = ?1 AND d.at <= ?2 AND (instr(d.sent_by, ':') = 0
+        OR EXISTS (SELECT 1 FROM pt_audit a WHERE a.actor_email = d.sent_by AND a.subject_kind = 'invoice' AND a.subject_id = d.invoice_id AND a.action = 'invoice.send' AND a.at <= ?2 AND ${people} > 0 AND lower(json_extract(a.detail, '$.recipient')) = ?1))
+      UNION ALL SELECT 1 FROM pt_audit a WHERE ${byAgent} AND a.subject_kind = 'invoice' AND a.action = 'invoice.delivered-outside' AND a.at <= ?2 AND ${people} > 0 AND EXISTS (SELECT 1 FROM json_each(a.detail, '$.remindersTo') WHERE value = ?1) LIMIT 1`, recipient, asOf)
+    if (!approved) out.push(recipient)
   }
   return out
 }

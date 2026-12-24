@@ -86,6 +86,28 @@ export async function access001Journey(h) {
   const original = await h.command('document.upload', { name: 'synthetic-pantry-27.txt', mediaType: 'text/plain', base64: Buffer.from('TIN 123456789; bank account 987654321').toString('base64') })
   await h.view(`documents/${original.id}`, maskedReader, 403)
   await h.view('package/2026-10', maskedReader, 403)
+  // An address means the same however its letters are written.
+  for (const door of [`%64ocuments/${original.id}`, 'packag%65/2026-10', 'reports/contractors/2025/109%39-nec.csv']) await h.view(door, maskedReader, 403)
+  await h.view(`%64ocuments/${original.id}`)
+  // A masked role writes, prints and sets up checks without the account number, and files that carry a number stay with unmasked roles.
+  const layout = { name: 'synthetic-pantry-50', account: '998877665544', columns: ['account', 'number', 'amount', 'date', 'status'].map(field => ({ field, header: field })), header: true, delimiter: ',', dateFormat: 'YYYY-MM-DD', amountFormat: 'decimal', issueCode: 'I', voidCode: 'V' }
+  const setup = await h.command('check.settings', { bankAccountId: bank.id, nextNumber: 501, stock: 'voucher', positivePay: layout })
+  const batch = await h.command('check.issue', { bankAccountId: bank.id, revision: setup.revision, date: day, items: [{ kind: 'expense', contactId: vendor.id, amount: '12.34', accountId: acct['6200'], description: 'synthetic-pantry-51' }] }, maskedReader)
+  const positivePay = await h.command('check.export-positive-pay', { batchId: batch.id }), file = positivePay.url.replace('/api/pantry/', '')
+  assert.match(await h.view(file), /998877665544/)
+  await h.view(file, maskedReader, 403)
+  await h.command('check.export-positive-pay', { batchId: batch.id }, maskedReader, 403)
+  assert.equal(/998877665544|4821/.test(JSON.stringify(await h.view('checks', maskedReader))), false)
+  const printed = await h.view(`checks/batches/${batch.id}/print`, maskedReader)
+  assert.match(printed, /\$12\.34/); assert.equal(printed.includes('4821'), false)
+  assert.match(await h.view(`checks/batches/${batch.id}/print`), /…4821/)
+  const profile = async cookie => at((await h.view('checks', cookie)).profiles, p => p.bank_account_id === bank.id)
+  const shown = await profile(maskedReader)
+  await h.command('check.settings', { bankAccountId: bank.id, revision: shown.revision, nextNumber: 601, stock: 'voucher', positivePay: shown.positive_pay }, maskedReader)
+  assert.equal((await profile()).positive_pay.account, layout.account); assert.equal((await profile()).next_number, 601)
+  const review = 'reports/contractors/export?year=2026&from=2026-01-01&to=2026-12-31&format=csv'
+  await h.view(review, maskedReader, 403)
+  assert.match(await h.view(review), /•6789/)
 
   const time = await h.member(timeEmail, 'time-only', { journalLimit: '5000' })
   const service = await h.command('item.save', { name: 'synthetic-pantry-15', kind: 'service', rate: '125', accountId: acct['4000'], taxCategory: 'non-taxable' })

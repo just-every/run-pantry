@@ -35,7 +35,7 @@ export async function sendEstimate(c:Context,b:Data) {
     ...(p.validity?[guard("strftime('%Y-%m-%dT%H:%M:%fZ','now') < ?",p.validity.expiresAt)]:[]),
     guard("EXISTS(SELECT 1 FROM pt_estimates WHERE id=? AND revision=? AND status IN ('draft','sent') AND erased_at IS NULL)",row.id,row.revision),
     ...(retained?[]:[q('INSERT INTO pt_estimate_documents(estimate_id,revision,document,pdf_base64,sha256,retained_at)VALUES(?,?,?,?,?,?)',row.id,row.revision,JSON.stringify(document),bytesBase64(pdf),hash,at)]),
-    q("UPDATE pt_estimates SET status='sent',link_token=?,sent_at=COALESCE(sent_at,?) WHERE id=? AND revision=?",token,at,row.id,row.revision),changed(),
+    q("UPDATE pt_estimates SET status='sent',link_token=?,sent_at=COALESCE(sent_at,?) WHERE id=? AND revision=? AND link_token IS ?",token,at,row.id,row.revision,row.link_token),changed(),
     ...deliveries.map(d=>q("INSERT INTO pt_estimate_deliveries(id,estimate_id,revision,recipient,status,at,attachment_sha256)VALUES(?,?,?,?,'sending',?,?)",d.id,row.id,row.revision,d.recipient,at,hash)),
     audit(who(c.actor),'estimate.sent','estimate',row.id,{revision:row.revision,sha256:hash,recipients:recipients.length})])
   const link=`${runtimeBindings(c.env).AUTH_ORIGIN}/e/${token}`,settings=await sendingSettings(c.db)
@@ -64,7 +64,8 @@ export async function confirmAcceptance(env:Context['env'],db:D1Database,row:Dat
       try{
         const result=await mailer.send({deliveryId:d.id,from:env.MAIL_FROM,to:[d.recipient],replyTo:settings.reply_to||await ownerEmail(db,env),
           subject:`Accepted estimate ${row.number} from ${document.business}`,
-          text:`${row.accepted_name} electronically signed estimate ${row.number}, revision ${row.accepted_revision}, at ${row.accepted_at}. Download the accepted estimate PDF: ${link}`})
+          // The company's own words only. Who signed is in the PDF.
+          text:`Estimate ${row.number}, revision ${row.accepted_revision}, was accepted and signed electronically at ${row.accepted_at}. Download the accepted estimate PDF, which names who signed: ${link}`})
         status=result.status==='development'?'suppressed':String(result.status);detail=String(result.code??'')
       }catch(error){if((error as Error).name==='MailValidationError'){status='failed';detail=String((error as Data).code??'message_refused')}}
     }

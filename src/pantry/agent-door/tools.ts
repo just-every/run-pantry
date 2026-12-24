@@ -148,12 +148,20 @@ export function readTool({ asked, ...def }: Definition & { asked?(b: Data, db: D
   })
 }
 
+/** When this call was first made, or now. A held call is judged by what people had confirmed then, so one yes never closes the others that wait. */
+export async function askedAt({ db, agent, idempotencyKey }: ToolContext) {
+  const call = await one(db, 'SELECT created_at FROM agent_door_calls WHERE agent=? AND key=?', agent.id, idempotencyKey)
+  return new Date(call?.created_at ?? Date.now()).toISOString()
+}
+
 export type Dispatch = { env: Bindings; request: Request; seq: number }
 type Effect = OwnerWords & {
   count: number; value?: number; currency?: string; source?: unknown
+  /** What a company limit counts, where that is not the sum the owner reads. */
+  limit?: { value: number; currency?: string }
   body?: Data
-  /** For a tool that sends: how many people it writes to, and whether each has had mail from the company before. */
-  recipients?: { count: number; known: boolean }
+  /** For a tool that sends or starts mail: how many people get it, and whether each has had mail from the company before. */
+  recipients?: { count: number; known: boolean } | null
 }
 type Write = Definition & {
   command: Command; financial?: boolean; statement?: boolean; external?: boolean
@@ -161,7 +169,7 @@ type Write = Definition & {
   money?: boolean
   steps?: NextStep[]
   /** A new way of writing to customers. The first of its kind waits for the owner, also where policy lets the call run. */
-  standing?: { words: Record<string, string>; kind(db: D1Database, args: Data): Promise<string | null> }
+  standing?: { words: Record<string, string>; kind(args: Data, ctx: ToolContext): Promise<string | null> }
   inspect(db: D1Database, args: Data, ctx: ToolContext): Promise<Effect>
   /** Grants this call needs beside its own scope. */
   alsoNeeds?: Grant[]
@@ -188,10 +196,10 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
     const facts: ClassAndFacts[] = [{ class: 'standard', facts: { measure: effect.count } }]
     if (valued) {
       if (!Number.isSafeInteger(effect.value)) throw new ToolRefusal('invalid_amount', 'The amount is outside the supported range.', { next: 'Check the amounts and currency.' })
-      facts.push({ class: valued, facts: { measure: effect.value!, currency, counterparty: def.money ? 'known' : 'internal' } })
+      facts.push({ class: valued, facts: { measure: effect.limit?.value ?? effect.value!, currency: effect.limit?.currency ?? currency, counterparty: def.money ? 'known' : 'internal' } })
     }
     if (def.statement) facts.push({ class: 'sensitive', facts: { measure: effect.count, kind: 'statement' } })
-    if (def.external) facts.push({ class: 'external', facts: { measure: effect.recipients!.count, counterparty: effect.recipients!.known ? 'known' : 'new' } })
+    if (effect.recipients) facts.push({ class: 'external', facts: { measure: effect.recipients.count, counterparty: effect.recipients.known ? 'known' : 'new' } })
     // What the books can already refuse is refused here, before a person is asked to approve it.
     const body = effect.body ?? b
     await rehearse(ctx, command.need, (db, actor) => command.run({ db, actor, env: dispatch.env, request: dispatch.request, rehearsal: true }, body))
@@ -225,7 +233,7 @@ export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
       return plan.facts
     },
     summary(b) { return plans.get(b)!.summary },
-    ...(def.standing ? { standing: { words: def.standing.words, kind: (b: Data, ctx: ToolContext) => def.standing!.kind(ctx.db, b) } } : {}),
+    ...(def.standing ? { standing: { words: def.standing.words, kind: def.standing.kind } } : {}),
     async run(b, ctx) {
       const plan = plans.get(b)
       if (!plan) throw new ToolRefusal('evidence_unavailable', 'The reviewed evidence is unavailable.', { next: 'Inspect the current records before proceeding.' })

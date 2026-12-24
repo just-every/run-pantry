@@ -19,9 +19,11 @@ Book questions go to the owner unless the question has an assigned recipient. Th
 
 If you have set up your **Pantry address** (**Settings › Receipts**), the question comes from your books with that address to reply to:
 
-- Reply with the **number** to file it that way. Add **always** (for example `2 always`) and Pantry also makes a bank rule, so the next ones from that payee file themselves.
-- For a receipt question, reply with the **receipt attached**, and Pantry attaches it to the bill or entry.
-- Or reply **in your own words**, like *that was my lunch, I'll pay it back*. With an AI model key (below), Pantry reads your answer into one of the answers, emails you what it understood, and waits: reply **yes** to do it or **no** to leave it.
+- Reply with the **number** to pick that answer. Add **always** (for example `2 always`) and Pantry also makes a bank rule, so the next ones from that payee file themselves.
+- For a receipt question, reply with the **receipt attached**.
+- Or reply **in your own words**, like *that was my lunch, I'll pay it back*. With an AI model key (below), Pantry reads your answer into one of the answers.
+
+An answer by email is kept with the question, marked with the address it came from, and waits there. Pantry emails you once to say so. Open the question in Pantry and choose **Yes, do it** to file it or attach the receipt, or **Not that** to leave it. If another reply arrives while you read, Pantry shows you the question again first. An email's From address can be written by anyone, so a reply of "yes" does not settle it; the question shows in the app until someone who may answer it does. Pantry sends no reminders meanwhile. Out-of-office notes, bounces and bulk mail answer nothing.
 
 Email replies are scoped to the recipient. On this computer, upload the receipt from the question in Pantry. On RER Managed hosting, cardholders use the private upload link.
 
@@ -79,7 +81,9 @@ questions can also be assigned to that accountant.
 
 The accountant answers in Questions or in the month's close. With a mail provider
 and a routed Pantry address, the assigned accountant can reply to the question's
-email; the saved answer names the person and channel. Removing the accountant's
+email. The emailed answer is kept with the question and settles it once the
+accountant, or anyone else who may answer, chooses **Yes, do it** in Pantry.
+The saved answer names who said yes and the address it came from. Removing the accountant's
 access prevents later email replies. A plain question records an answer without
 posting an entry; the agent's filing questions retain their offered changes and
 posting grants. Open questions remain visible at close and prevent the lock.

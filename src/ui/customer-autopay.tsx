@@ -13,6 +13,7 @@ export function CustomerAutopay({ customerId }: { customerId: string }) {
   return <Fold title="Saved payment and autopay" chip={<Chip tone={saved?.active ? 'good' : 'neutral'}>{saved?.active ? 'Authorized' : 'Off'}</Chip>}>
     {saved && <dl className="facts"><div><dt>Saved method</dt><dd>{saved.method === 'card' ? 'Card' : 'ACH bank account'} ending {saved.last4}</dd></div><div><dt>Customer authorization</dt><dd>{day(saved.acceptedAt)}{saved.acceptedIP && <> · IP {saved.acceptedIP}</>}{saved.revokedAt && <> · {saved.revokedAt === 'restored' ? 'Restored: new authorization required' : <>Revoked {day(saved.revokedAt)}</>}</>}</dd></div></dl>}
     {p && <p>{p.valid ? 'Approved schedule' : 'Schedule needs fresh approval'} · {p.purpose}. Retry days: {p.retryDays.join(', ')}.</p>}
+    {saved?.active && <p>Charges this template’s invoices due on or after {day(saved.chargesFrom)}. The customer pays an earlier one from its own page. An invoice whose collection case is disputed or stopped is not charged until you resume it.</p>}
     <details className="details"><summary>Authorization and schedule</summary>
       {saved?.mandateText && <p>{saved.mandateText}</p>}
       <p>The customer saves their method on a sent invoice’s page. Owner approval applies to the selected recurring template, its current schedule and this customer’s billing address and email.</p>

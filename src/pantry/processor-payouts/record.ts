@@ -3,6 +3,7 @@
 // in clearing by name. Sending the same payout again books nothing twice and
 // tries the waiting lines again.
 import { authority, who } from '../access'
+import { accountNames, settledRecords } from '../agent-door/owner-words'
 import type { Command, Context } from '../context'
 import { addDays, Fault, now, requireThat, type Data } from '../core'
 import { all, assertOpen, audit, changed, one, periodOpen, q, run, type Sql } from '../db'
@@ -125,11 +126,12 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
   const first = [payout.arrivalDate, ...payout.lines.map(l => l.date)].sort()[0]
   const { statements: opened, ...clearing } = await clearingAccounts(db, c.actor, payout.provider, first)
   const statements: Sql[] = [authority(c.actor, 'post'), ...opened], books = await Books.read(db, key, references(plan.lines))
-  const place = { payoutId: payout.id, clearing, days }
+  const place = { payoutId: payout.id, clearing, days, beside: [] as string[] }
   statements.push(q(`DELETE FROM pt_stripe_clearing_items AS i WHERE i.id IN (SELECT value FROM json_each(?)) AND ${ONLY_READ}`, JSON.stringify(payout.lines.map(l => l.id))))
   const blank = statements.length
   const post = async ({ line, target }: Extract<Outcome, { target: unknown }>) => {
     const posted = await postTarget(reading, place, line, target), undone = await undoDifference(reading, plan.held.get(line.id), posted.day)
+    if (posted.paymentId) place.beside.push(posted.paymentId)
     statements.push(...undone, ...posted.statements, ...lineRow(key, payout.id, line, payout.currency, posted, ''))
     return posted
   }
@@ -150,16 +152,21 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
   return { ...await payoutView(c.db, payout.id), existing: false }
 } }
 
+const SAID = { sale: 'Sale', refund: 'Refund', dispute: 'Dispute', dispute_won: 'Won dispute', fee: 'Fee', other: 'Payment' }
 /** What this call would do, for the company's policy and the person who may approve it. */
 export async function describePayout(db: D1Database, b: Data) {
   const reads = planningReads(db), plan = await planPayout(reads, b), books = await Books.read(reads, plan.key, references(plan.lines))
   const found: Outcome[] = []
   for await (const o of outcomes(reads, plan, books, async ({ line }) => ({ day: line.date, paymentId: line.id }))) found.push(o)
-  const matched = found.filter(o => 'target' in o), p: Payout = plan.payout, total = (...types: string[]) => plain(sum(p.lines.filter(l => types.includes(l.type)), l => l.gross))
+  const matched = found.filter(o => 'target' in o), record = await settledRecords(reads, matched.map(o => o.target)), fees = plan.fees.length ? await feeAnswer(reads, b.fees) : null
+  const p: Payout = plan.payout, total = (...types: string[]) => plain(sum(p.lines.filter(l => types.includes(l.type)), l => l.gross))
   const moved = sum(matched, o => Math.abs(o.line.gross)) + sum(plan.fees, g => Math.abs(g.gross))
   return { count: Math.max(1, found.length + plan.fees.length), value: plan.done ? 0 : Math.max(moved, plan.transfer ? Math.abs(p.amount) : 0),
     source: [plan.done, plan.last, plan.transfer, found.map(o => 'waits' in o ? o.waits : [o.target.kind, 'held' in o.target ? o.target.held.id : 'sale' in o.target ? o.target.sale.id : o.target.bill.id, o.target.amount])],
     description: `Book a card payout of ${p.arrivalDate}`, sumLabel: 'Money the lines explain',
     facts: [`Reached the bank: ${p.currency} ${plain(p.amount)}, into ${plan.bank.name}`, `From ${p.provider}, payout ${p.id}`, `Sales ${total('sale')}, refunds ${total('refund')}, disputes ${total('dispute', 'dispute_won')}`, `Other ${total('other')}, fees ${plain(-sum(p.lines, l => l.fee))}, net ${plain(sum(p.lines, net))}`,
-      plan.done ? 'Already recorded' : `Lines matched: ${matched.length}, still waiting: ${plan.lines.length - matched.length}${plan.last ? '' : ', more lines in the next call'}`] }
+      plan.done ? 'Already recorded' : `Lines matched: ${matched.length}, still waiting: ${plan.lines.length - matched.length}${plan.last ? '' : ', more lines in the next call'}`,
+      // One call matches at most LINES_PER_CALL lines, so every one is named.
+      ...matched.map(o => `${SAID[o.line.type]} of ${p.currency} ${plain(Math.abs(o.line.gross))}: ${record(o.target)}`),
+      fees && `Fees billed by ${fees.name}, account ${(await accountNames(reads, [fees.accountId]))(fees.accountId)}`] }
 }

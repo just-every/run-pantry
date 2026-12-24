@@ -1,20 +1,22 @@
 // Questions by email. Each question goes to the owner as one plain email: what
 // doesn't add up, the numbered answers with what each changes, and a link that
 // opens the exact record. A reply to the address the owner routed to this
-// install comes back here: a number files that answer, a receipt attached to
-// a receipt question is kept and attached, and other words are read by the
-// install's model into an answer that waits for a "yes".
+// install comes back here: a number picks that answer, a receipt attached to
+// a receipt question is kept, and other words are read by the install's model.
+// Each then waits on the question for one Yes in Pantry.
 import branding from '../../branding.json'
 import { runtimeBindings, type Bindings } from '../../auth.server'
 import { operatorMail, mailOff } from '../../mail.server.mjs'
 // @ts-expect-error Base's inbound MIME parser ships without type declarations.
 import { parseMime as parseBaseMime } from '../../modules/mail/src/inbound/mime.mjs'
+// @ts-expect-error The same parser's reading of one message's headers.
+import { entity } from '../../modules/mail/src/inbound/multipart.mjs'
 import { ownerEmail } from '../access'
 import { now, uid, type Data } from '../core'
 import { all, changed, guard, one, q, run } from '../db'
 import { questionRecipients } from './recipients'
 import { pantryAddress } from '../receipts/mail'
-import { answer, confirm, hear, ownerByEmail, memberByEmail, effectMessage, financialQuestionAllowed } from './answer'
+import { answer, hear, ownerByEmail, memberByEmail, effectMessage, financialQuestionAllowed } from './answer'
 import { AGENT, OPEN, parse, say, type AgentSettings, type Question } from './store'
 import { cardholderCharge } from '../receipts/attachments'
 import { attachCardholderReceipt, cardholderReplyKey, cardholderStillAssigned, cardholderUploadLink, currentCardholder, isCardholderReceipt, receiptFileLimit, receiptFileType, type CardholderCharge } from './cardholders'
@@ -78,9 +80,9 @@ function questionBody(qn: Question, link: string, replies: boolean, business: st
     ...(receiptReply ? ['1. Send the receipt attached\n   Attaches the source document to this record.'] : []),
     ...qn.choices.map((c, i) => `${i + (receiptReply ? 2 : 1)}. ${c.label}\n   ${c.effect}${c.note ? ` Add a few words: ${c.note.toLowerCase()}.` : ''}`),
   ].join('\n')
-  const how = qn.kind === 'accountant' ? (replies ? 'Reply with your answer; Pantry keeps it with this record.' : 'Open the link to answer in Pantry.') : qn.kind === 'missing-receipt'
-    ? (replies ? 'Reply 1 with the receipt attached and Pantry attaches it, or reply 2 and say why there is none.' : 'Open the link to upload it, or to say why there is none.')
-    : replies ? `Reply with the number${qn.choices.some(c => c.learn) ? ' (add "always" to file the next ones from this payee the same way)' : ''}, or say in your own words what it was.` : 'Open the link to answer.'
+  const how = qn.kind === 'accountant' ? (replies ? 'Reply with your answer; Pantry keeps it with this record. Then choose Yes in Pantry to settle it.' : 'Open the link to answer in Pantry.') : qn.kind === 'missing-receipt'
+    ? (replies ? 'Reply 1 with the receipt attached, or reply 2 and say why there is none. Then choose Yes in Pantry.' : 'Open the link to upload it, or to say why there is none.')
+    : replies ? `Reply with the number${qn.choices.some(c => c.learn) ? ' (add "always" to file the next ones from this payee the same way)' : ''}, or say in your own words what it was. Then choose Yes in Pantry.` : 'Open the link to answer.'
   const facts = Object.entries(qn.facts).map(([k, v]) => `${k}: ${v}`).join('\n')
   const text = `${qn.question}\n\n${qn.why}\n\n${facts}\n\n${choices ? `${choices}\n\n` : ''}${how}\n\nOpen it in Pantry: ${link}\n\nNothing changes in the books for ${business} until you answer.\n`
   const html = `<p><strong>${escapeHtml(qn.question)}</strong></p><p>${escapeHtml(qn.why)}</p>` +
@@ -183,12 +185,13 @@ const MAX_REPLY_BYTES = 12_000_000
 const LIMITS = { maxRawBytes: MAX_REPLY_BYTES, maxBodyBytes: 2_000_000, maxAttachments: 20, maxAttachmentBytes: MAX_REPLY_BYTES, maxTotalAttachmentBytes: MAX_REPLY_BYTES }
 const parseMime = parseBaseMime as (bytes: Uint8Array, limits: typeof LIMITS, envelope?: { from: string; to: string }) => Parsed
 
-const stripHtml = (html: string) => html.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<blockquote[\s\S]*$/i, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|li)>/gi, '\n').replace(/<[^>]+>/g, ' ')
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+/** An email's HTML as text. Each pattern reads the message once: a tag ends at the next `<`, an unclosed style or script at the end. */
+export const stripHtml = (html: string) => html.replace(/<(style|script)(?=[\s/>])[\s\S]*?(<\/\1\s*>|$)/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<[^<>]+>/g, ' ')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#36;|&dollar;/g, '$').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
 
 /** The words the owner typed, without the quoted question below them. */
 export function replyText(m: { text: string | null; html: string | null }) {
-  const body = (m.text ?? (m.html ? stripHtml(m.html) : '')).replace(/\r\n/g, '\n')
+  const body = (m.text ?? stripHtml((m.html ?? '').replace(/<blockquote[\s\S]*$/i, ' '))).replace(/\r\n/g, '\n')
   const kept: string[] = []
   for (const line of body.split('\n')) {
     if (/^\s*>/.test(line) || /^On .+wrote:\s*$/.test(line.trim()) || /^-{2,}\s*Original Message/i.test(line.trim()) || /^_{5,}/.test(line.trim()) || /^From: .+/.test(line.trim())) break
@@ -197,7 +200,13 @@ export function replyText(m: { text: string | null; html: string | null }) {
   return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
-export type ReplyOutcome = { result: 'not-mine' } | { result: 'refused'; reason: string } | { result: 'filed' | 'answered' | 'confirm' | 'unclear'; question: string }
+export type ReplyOutcome = { result: 'not-mine' } | { result: 'refused'; reason: string } | { result: 'filed' | 'answered' | 'confirm' | 'unclear' | 'automatic'; question: string }
+
+/** Mail a machine sent (an out-of-office note, a bounce, a bulk message) answers nothing. */
+function automatic(raw: Uint8Array, envelopeFrom?: string) {
+  const headers = entity(raw).headers as Map<string, string>
+  return /^(<>)?$/.test(envelopeFrom ?? 'unknown') || !/^no\s*(;|$)/i.test(headers.get('auto-submitted') ?? 'no') || /\b(bulk|auto_reply|junk)\b/i.test(headers.get('precedence') ?? '')
+}
 
 async function receiveCardholderReply(env: Bindings, qn: Question, m: Parsed, envelopeFrom?: string): Promise<ReplyOutcome> {
   const db = env.DB, card = await currentCardholder(db, qn), from = m.from?.toLowerCase()
@@ -232,29 +241,33 @@ export async function receiveReply(env: Bindings, raw: Uint8Array, envelopeFrom?
   let m: Parsed
   try { m = parseMime(raw, LIMITS) } catch { return { result: 'not-mine' } }
   // Older messages still use the original reply marker.
-  const ref = /.*\[(?:Books|Pantry) ([A-Z2-9]{10})\]/.exec(m.subject ?? '')?.[1]
+  const ref = /^[\s\S]*\[(?:Books|Pantry) ([A-Z2-9]{10})\]/.exec(m.subject ?? '')?.[1]
   if (!ref) return { result: 'not-mine' }
   const row = await one(db, 'SELECT * FROM pt_questions WHERE ref = ?', ref)
   if (!row) return { result: 'not-mine' }
   const qn = parse(row)
+  if (automatic(raw, envelopeFrom)) return { result: 'automatic', question: qn.id }
   if (qn.receipt_card_revision || await currentCardholder(db, qn)) return receiveCardholderReply(env, qn, m, envelopeFrom)
   const owner = await ownerEmail(db, env), from = String(m.from ?? '').toLowerCase()
   const recipient = qn.assignee || owner
   if (!from || from !== recipient || (qn.emailed_to && from !== qn.emailed_to)) return { result: 'refused', reason: 'Only the question’s recipient answers by email' }
   const by = from === owner ? ownerByEmail(owner) : await memberByEmail(db, from), words = replyText(m)
   if (!by || !financialQuestionAllowed(by)) return { result: 'refused', reason: 'The recipient no longer has full, unmasked access to these books' }
-  if (qn.kind === 'accountant' && OPEN.includes(qn.status) && words) { await hear(env, db, qn.id, words, by); return { result: 'answered', question: qn.id } }
+  // The person hears once that an answer from their address waits for their yes; a later reply only changes what waits.
+  const waits = async (question: Question, message: string): Promise<ReplyOutcome> => {
+    if (qn.status === 'open') await emailConfirmation(env, db, question, message)
+    return { result: 'confirm', question: qn.id }
+  }
   if (!OPEN.includes(qn.status)) {
     await run(db, [say(qn.id, by.audit.email, 'email', words || '(an empty reply)'), say(qn.id, AGENT.email, 'agent', 'This question was already settled, so the reply changed nothing.')])
     return { result: 'answered', question: qn.id }
   }
   const file = qn.kind === 'missing-receipt' ? m.attachments.find(a => receiptFileType.test(a.contentType) && a.content.length <= receiptFileLimit) : null
-  if (file) { await answer(env, db, qn.id, { document: { name: file.filename || 'receipt', mediaType: file.contentType, bytes: file.content }, note: words.slice(0, 500) }, by); return { result: 'filed', question: qn.id } }
-  if (qn.status === 'confirm' && /^(yes|y|yep|yeah|ok|okay|sure|do it|file it|approve)\b/i.test(words)) {
-    await confirm(env, db, qn.id, true, by)
+  if (file) return waits(await answer(env, db, qn.id, { document: { name: file.filename || 'receipt', mediaType: file.contentType, bytes: file.content }, note: words.slice(0, 500) }, by), 'Pantry kept the file from your email. Look at it in Pantry before it is attached.')
+  if (qn.status === 'confirm' && /^(yes|y|yep|yeah|ok|okay|sure|do it|file it|approve|no|nope|not now|leave it)\b/i.test(words)) {
+    await run(db, [by.authority('record'), say(qn.id, by.audit.email, 'email', words), say(qn.id, AGENT.email, 'agent', 'For your security, this answer still waits for confirmation in Pantry.')])
     return { result: 'confirm', question: qn.id }
   }
-  if (qn.status === 'confirm' && /^(no|nope|not now|leave it)\b/i.test(words)) { await confirm(env, db, qn.id, false, by); return { result: 'confirm', question: qn.id } }
   const numbered = /^(\d{1,2})\b[.):]?\s*([\s\S]*)$/.exec(words)
   if (numbered) {
     const number = Number(numbered[1]), choice = qn.kind === 'missing-receipt' ? qn.choices[number === 1 ? 0 : number - 2] : qn.choices[number - 1], rest = numbered[2].trim()
@@ -263,11 +276,7 @@ export async function receiveReply(env: Bindings, raw: Uint8Array, envelopeFrom?
       const note = rest.replace(/\balways\b|\bfrom now on\b|\bevery time\b/gi, '').replace(/^[\s,.;:—-]+/, '').trim()
       if (choice.action.type !== 'no-receipt' || note) {
         const done = await answer(env, db, qn.id, { choice: choice.id, remember, note, words }, by)
-        if (done.status === 'confirm') {
-          await emailConfirmation(env, db, done, `Review this answer in Pantry before confirming it: ${done.pending!.label}.${done.pending!.effects ? effectMessage(done.pending!.effects) : ''}`)
-          return { result: 'confirm', question: qn.id }
-        }
-        return { result: done.status === 'filed' ? 'filed' : 'answered', question: qn.id }
+        return waits(done, `Review this answer in Pantry before confirming it: ${done.pending!.label}.${done.pending!.effects ? effectMessage(done.pending!.effects) : ''}`)
       }
     }
   }
@@ -276,8 +285,7 @@ export async function receiveReply(env: Bindings, raw: Uint8Array, envelopeFrom?
     return { result: 'unclear', question: qn.id }
   }
   const heard = await hear(env, db, qn.id, words, by)
-  if (heard.result === 'confirm') await emailConfirmation(env, db, heard.question, heard.message)
-  return { result: heard.result, question: qn.id }
+  return heard.result === 'confirm' ? waits(heard.question, heard.message) : { result: heard.result, question: qn.id }
 }
 
 /** Count the actual automatic attempts, including a provider refusal or timeout. */

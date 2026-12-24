@@ -4,7 +4,7 @@ import { books, harness } from './harness.mjs'
 
 export function autopayProvider() {
   const sessions = new Map(), intents = new Map(), mandates = new Map(), customers = new Map(), writes = []
-  let serial = 0, outcome = 'succeeded', uncertain = false, providerDate = '2026-10-21'
+  let serial = 0, outcome = 'succeeded', uncertain = false, unanswered = false, providerDate = '2026-10-21'
   const id = () => `synthetic-pantry-${++serial}`
   const completeSetup = sessionId => {
     const s = sessions.get(sessionId)
@@ -16,7 +16,7 @@ export function autopayProvider() {
     s.status = 'complete'
     return s
   }
-  return { sessions, intents, mandates, writes, completeSetup, at: date => { providerDate = date }, outcome: value => { outcome = value }, uncertain: () => { uncertain = true },
+  return { sessions, intents, mandates, writes, completeSetup, at: date => { providerDate = date }, outcome: value => { outcome = value }, uncertain: () => { uncertain = true }, unanswered: () => { unanswered = true },
     async outbound(request) {
       const url = new URL(request.url), path = url.pathname.replace('/v1', '')
       assert.equal(url.hostname, 'api.stripe.com')
@@ -26,8 +26,9 @@ export function autopayProvider() {
       if (path === '/checkout/sessions' && request.method === 'POST') {
         const b = new URLSearchParams(await request.text())
         assert.equal(b.get('mode'), 'setup')
-        const row = { id: id(), mode: 'setup', status: 'open', livemode: false, customer: b.get('customer'), client_reference_id: b.get('client_reference_id'), method: b.get('allowed_payment_method_types[0]') }
-        sessions.set(row.id, row); return Response.json({ ...row, url: `https://checkout.stripe.com/c/pay/${row.id}` })
+        const row = { id: id(), mode: 'setup', status: 'open', livemode: false, customer: b.get('customer'), client_reference_id: b.get('client_reference_id'), method: b.get('allowed_payment_method_types[0]'), success_url: b.get('success_url'), expires_at: Date.parse('2026-10-21T16:00:00Z') / 1000 }
+        row.url = `https://checkout.stripe.com/c/pay/${row.id}`
+        sessions.set(row.id, row); return Response.json(row)
       }
       if (path.startsWith('/checkout/sessions/')) return Response.json(sessions.get(path.split('/').at(-1)))
       if (path.startsWith('/mandates/')) return Response.json(mandates.get(path.split('/').at(-1)))
@@ -40,8 +41,10 @@ export function autopayProvider() {
           latest_charge: { id: id(), status: outcome === 'succeeded' ? 'succeeded' : 'failed', payment_method_details: { type: method, [method]: method === 'card' ? { brand: 'visa', last4: '6789' } : { bank_name: 'Synthetic credit union', last4: '6789' } }, balance_transaction: { id: id(), amount, currency: 'usd', fee: 0, net: amount, created: Date.parse(providerDate + 'T16:00:00Z') / 1000 } },
           ...(outcome === 'requires_payment_method' ? { last_payment_error: { code: 'card_declined' } } : {}) }
         intents.set(pi.id, pi)
+        if (unanswered) { unanswered = false; throw new Error('Synthetic network disconnect after the charge') }
         return outcome === 'requires_payment_method' ? Response.json({ error: { payment_intent: pi } }, { status: 402 }) : Response.json(pi)
       }
+      if (path === '/payment_intents') return Response.json({ data: [...intents.values()].filter(pi => pi.customer === url.searchParams.get('customer')), has_more: false })
       if (path.startsWith('/payment_intents/')) return Response.json(intents.get(path.split('/').at(-1)))
       if (['/events', '/balance_transactions', '/payouts', '/checkout/sessions'].includes(path)) return Response.json({ data: [], has_more: false })
       if (path === '/balance') return Response.json({ available: [{ currency: 'usd', amount: 0 }], pending: [] })
@@ -60,9 +63,9 @@ export async function autopayJourney(t, factory = harness) {
   const discount = await h.command('account.save', { code: '4952', name: 'Autopay early discounts', type: 'expense' })
   await h.command('discount-settings.save', { discountAccountId: discount.id, earlyAccountId: discount.id })
   const accountant = await memberAt(h,clock,'autopay-accountant@example.test', 'accountant', { canPost: true })
-  const scene = async (name, { early = false, termsDays = 1 } = {}) => {
+  const scene = async (name, { early = false, termsDays = 1, startDate = '2026-10-20' } = {}) => {
     const customer = await h.command('contact.save', { kind: 'customer', name, email: `${name.toLowerCase().replace(/\s+/g, '-')}@example.test`, billingAddress: '12 Cedar Street, New York, NY 10001', termsDays })
-    let recurring = await h.command('recurring.save', { customerId: customer.id, startDate: '2026-10-20', every: 1, unit: 'month', termsDays, mode: 'send', ...(early ? { earlyPayment: { percent: '2', days: Math.min(10,termsDays) } } : {}), lines: [{ description: 'Monthly design retainer', quantity: '1', rate: '100', accountId: acct['4000'], taxCode: 'exempt' }] })
+    let recurring = await h.command('recurring.save', { customerId: customer.id, startDate, every: 1, unit: 'month', termsDays, mode: 'send', ...(early ? { earlyPayment: { percent: '2', days: Math.min(10,termsDays) } } : {}), lines: [{ description: 'Monthly design retainer', quantity: '1', rate: '100', accountId: acct['4000'], taxCode: 'exempt' }] })
     recurring = await h.command('recurring.approve', { id: recurring.id, revision: recurring.revision })
     await h.cron(Date.parse(clock))
     const invoice = (await h.view('sales')).invoices.find(i => i.recurring_id === recurring.id)
@@ -171,7 +174,26 @@ export async function autopayJourney(t, factory = harness) {
   assert.equal((await state(uncertainScene)).attempts[0].status, 'uncertain', 'an uncertain submission is retained without automatic replay')
   await h.command('autopay.revoke', { customerId: uncertainScene.customer.id })
 
-  const changed = await approve(await scene('Autopay changed recipient'))
+  const unanswered = await approve(await scene('Autopay lost answer'))
+  await setup(unanswered, 'card'); provider.outcome('succeeded'); provider.unanswered(); await due('2026-10-21')
+  assert.equal((await state(unanswered)).attempts[0].status, 'uncertain')
+  const at = { headers: { 'x-synthetic-pantry-clock': '2026-10-21T16:10:00Z' } }
+  assert.match((await h.send(unanswered.page, undefined, at)).value, /Payment processing/, 'the customer is not asked to pay while a charge has no answer')
+  assert.match((await h.send(unanswered.page + '/pay', undefined, { raw: 'method=card', headers: { ...at.headers, 'content-type': 'application/x-www-form-urlencoded' } })).value, /already paid/)
+  assert.equal((await state(unanswered)).attempts[0].status, 'succeeded', 'the charge Stripe holds is recorded once')
+  assert.equal((await h.view('sales')).invoices.find(i => i.id === unanswered.invoice.id).open_cents, 0)
+
+  const recording = await approve(await scene('Autopay charge being recorded'))
+  await setup(recording, 'card'); provider.unanswered(); await due('2026-10-21')
+  const charge = [...provider.intents.values()].at(-1), pages = provider.writes.filter(path => path === '/checkout/sessions').length
+  await h.db.batch([h.db.prepare("UPDATE pt_autopay_attempts SET payment_intent=?,status='claiming' WHERE invoice_id=?").bind(charge.id, recording.invoice.id), h.db.prepare('UPDATE pt_stripe_payments SET payment_intent=? WHERE invoice_id=?').bind(charge.id, recording.invoice.id)])
+  assert.match((await h.send(recording.page, undefined, at)).value, /Payment processing/, 'a charge that due work is recording still counts as a payment on its way')
+  assert.match((await h.send(recording.page + '/pay', undefined, { raw: 'method=card', headers: { ...at.headers, 'content-type': 'application/x-www-form-urlencoded' } })).value, /already paid/)
+  assert.equal(provider.writes.filter(path => path === '/checkout/sessions').length, pages, 'no second payment page is asked for')
+  assert.equal((await state(recording)).attempts[0].status, 'succeeded')
+  assert.equal((await h.view('sales')).invoices.find(i => i.id === recording.invoice.id).open_cents, 0)
+
+  const changed= await approve(await scene('Autopay changed recipient'))
   await setup(changed, 'card'); await h.command('contact.save', { ...(await h.view(`customers/${changed.customer.id}`)).customer, kind: 'customer', email: 'changed-autopay@example.test' }); await due('2026-10-21')
   assert.equal((await state(changed)).attempts.length, 0, 'changed recipient requires purpose-bound consent again')
   const inside = await approve(await scene('Autopay early window', { early: true }))
@@ -182,6 +204,38 @@ export async function autopayJourney(t, factory = harness) {
   await setup(outside, 'card'); await due('2026-11-01')
   assert.equal((await state(outside)).attempts[0].amount_cents, 10000, 'autopay charges the full balance after the discount window')
   assert.equal((await h.view('sales')).invoices.filter(i => i.credit_for === outside.invoice.id && i.early_discount).length, 0)
+
+  // The month before was already past due when the customer accepted: it stays theirs to pay, from its own page.
+  const later = await scene('Autopay second month', { startDate: '2026-09-20' })
+  await h.cron(Date.parse(clock)); await approve(later)
+  const [past, present] = await Promise.all(['2026-09-21', '2026-10-21'].map(async dueDate => (await h.view('sales')).invoices.find(i => i.recurring_id === later.recurring.id && i.due_date === dueDate)))
+  later.page = `/i/${past.link_token}`
+  assert.match((await h.send(later.page)).value, /an invoice already past due is not charged/)
+  const start = async method => (await h.send(later.page + '/autopay/setup', { method, policyRevision: later.policy.revision, accepted: true }, { headers: { 'cf-connecting-ip': '192.0.2.10' } })).value
+  const made = provider.writes.length, [one, two] = await Promise.all([start('us_bank_account'), start('us_bank_account')])
+  assert.equal(one.url, two.url, 'pressing again leads to the page already open')
+  assert.notEqual((await setup(later, 'card')).url, one.url)
+  assert.equal(provider.writes.slice(made).filter(path => path === '/customers').length, 1, 'the customer is made once at Stripe')
+  provider.outcome('requires_payment_method'); await due('2026-10-20'); await due('2026-10-21')
+  const tried = async () => (await state(later)).attempts.map(a => [a.invoice_id, a.attempted_on]).reverse()
+  assert.deepEqual(await tried(), [[present.id, '2026-10-21']], 'charges start with the invoice due after the customer accepted')
+  const pastPage = (await h.send(later.page)).value
+  assert.match(pastPage, /charges your recurring invoices due on or after Oct 20, 2026/); assert.match(pastPage, /Pay by card/)
+  assert.deepEqual((await h.view('sales')).deliveries.filter(d => d.kind === 'reminder' && [past.id, present.id].includes(d.invoice_id)).map(d => d.invoice_id), [past.id], 'the earlier invoice keeps its reminders')
+  // A dispute the owner records holds the next retry until the owner resumes it.
+  const owned = async (op, body) => {
+    const r = await h.send('/api/pantry/command/' + op, body, { cookie: h.owner, headers: { 'x-synthetic-pantry-clock': '2026-10-22T12:00:00Z' } })
+    assert.equal(r.status, 200, JSON.stringify(r.value))
+    return r.value.cases.find(c => c.invoice_id === present.id).revision
+  }
+  let revision = await owned('collections.prepare', {})
+  revision = await owned('collections.hold', { id: present.id, revision, status: 'disputed', note: 'The customer questions the hours' })
+  await due('2026-10-22'); assert.equal((await tried()).length, 1, 'a disputed invoice is not retried')
+  await owned('collections.hold', { id: present.id, revision, status: 'draft', note: 'Agreed with the customer' })
+  provider.outcome('succeeded'); await due('2026-10-23')
+  assert.deepEqual(await tried(), [[present.id, '2026-10-21'], [present.id, '2026-10-23']])
+  assert.deepEqual((await h.view('sales')).invoices.filter(i => i.recurring_id === later.recurring.id && i.due_date < '2026-11-01').map(i => [i.id, i.open_cents]), [[present.id, 0], [past.id, 10000]])
+
   const quiet = await approve(await scene('Autopay quiet notice'))
   await setup(quiet, 'card'); provider.outcome('requires_payment_method'); provider.at('2026-10-21'); await h.cron(Date.parse('2026-10-21T23:00:00Z'))
   assert.equal((await state(quiet)).attempts[0].status, 'failed', 'charges remain on their due date during quiet hours')
