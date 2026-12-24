@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.3.37 — 2026-12-24
+
+**A lasting yes that you take back now stays taken back.** In 0.3.31 to 0.3.36 an earlier yes that was still on its way could finish after the take-back and put the permission back. The next invoice or start of reminders then went ahead without asking you. We found this in tests with invented data and know of no live case.
+
+### Look once after the update
+
+The update does not remove a permission that already came back. Before your agents start again, open **Agents** and check:
+
+1. **Goes out without asking you.** Choose **Take back** on everything that should not be there. Mail to customers, mail to an address that an agent entered, and starting reminders each have their own.
+2. **Agent policy, Sending outside the company.** Also check any rule for Pantry or for a single agent, because it can decide instead of the general one. With a Business, choose **Manage policy in Business**.
+3. **Waiting requests.** They stay open after a take-back. **Yes, to this and later ones** on one of them gives a new lasting yes.
+4. **Messages with an unknown outcome,** under **Deliveries** on the invoice. Find out whether the customer got it. Do not press again or resend.
+
+If you chose **Ask first** because of our warning, keep it until you have checked all four. Keep every hold that you set for another reason.
+
+### What happens after you take a yes back
+
+Company policy decides first, so the next one does not always ask you:
+
+| Your policy for **Sending outside the company** | The next one of that kind |
+|---|---|
+| No rule names it, and agents may work alone | Asks you, unless you have since given a newer lasting yes |
+| **Allow** or **Allow, then review** | Goes ahead without asking |
+| **Ask first** | Asks whoever the rule names |
+| **Block** | Is refused, and nobody is asked |
+
+The **Agents** pages and the answers that agents read now say this too. To have every later one wait, choose **Ask first** before you take the yes back.
+
+### What a take-back does not stop
+
+- An invoice mail that you already approved can still go once. Mail that the provider has accepted cannot be recalled.
+- Reminders for invoices already sent, or recorded as delivered, keep their schedule. Neither **Take back** nor **Ask first** stops them. Choose **Pause reminders** on the invoice, or turn off **Send reminders for unpaid invoices** for all.
+- Invoices that a person lets a schedule send, and receipts for payments, do not use this permission.
+
+### What an agent can do
+
+An agent can send an invoice or start its reminders while your policy or a lasting yes allows it. Before each call it can read in `tools/list`, under `com.runeditrun/standing`, whether that kind asks. `needed` and `each_time` mean that a person is asked. `standing` means that a lasting yes counts, and `not_needed` that your policy lets it go. It can tell you when a kind you took back still counts. With `reminders:stop` it can stop the reminders of an invoice. It cannot give a lasting yes or take one back.
+
+There are no new tools, grants, settings or migrations.
+
+### Before you update or undo
+
+Update from signed v0.3.36. Let every yes you pressed show an outcome, and answer every waiting request on **Agents**. Pause agents and jobs, stop writers and [back up the installation](docs/backup.md). Keep rer 0.2.278. For earlier updates see [UPGRADING.md](UPGRADING.md). An invoice with an issued credit still cannot be voided. If you have not yet done so, [compare earlier voids](#if-you-already-voided-an-invoice-with-a-credit). The [23 other known money faults](#money-faults-that-are-left-and-who-each-touches) remain.
+
+To undo, first set **Sending outside the company** to **Ask first** and take back every lasting yes. Answer waiting requests, stop agents, jobs and writers, back up again and run v0.3.36 on the same stores. The fault is open again there. Keep **Ask first**, and answer only with **Yes to this one only**. Keep all postings and decisions and never replay work.
+
+We switched from v0.3.36 to this version, back, and forward again on one local store, both built from source. A lasting yes and a take-back held each time, and nobody got a mail twice. No hosted store, signed package, real customer or mail provider was used.
+
 ## 0.3.36 — 2026-12-24
 
 **An issued credit now protects its invoice from a second reduction.** Reversing a payment can leave the whole invoice open while the customer still holds a credit for it. Previously the owner or a signed bookkeeper could then void the invoice and take the credit off sales twice. This affected shops switching from Pier invoices to Stall’s sales export, and could happen with any invoice.
