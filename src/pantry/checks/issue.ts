@@ -6,7 +6,7 @@ import type { Command, Context } from '../context'
 import { cents, date, list, longDay, now, optionalText, requireThat, text, uid, type Data } from '../core'
 import { approval, audit, changed, guard, one, periodOpen, q, run, type Sql } from '../db'
 import { bill, billStatements, paymentStatements } from '../payables'
-import { firstCheckSettings, newHold, numberToConfirm, pendingHold, pendingVendorHold, priorVendorPayment, requireOnFilePhone, settingsUnchanged, unconfirmedPayee, vendorChanges } from './holds'
+import { firstCheckSettings, newHold, numberToConfirm, openChecks, pendingHold, pendingVendorHold, priorVendorPayment, requireOnFilePhone, settingsUnchanged, unconfirmedPayee, vendorChanges } from './holds'
 import { payingBank } from './settings'
 import { batchView } from './views'
 
@@ -76,22 +76,27 @@ export const issueChecks: Command = { need: 'record', async run(c, b) {
   const holdIds = new Map<string, string>()
   const holdWrites: Sql[] = []
   const issueGuards = [settingsUnchanged(policy.revision)]
-  for (const draft of plan.drafts) {
-    const vendorId = draft.item.contactId
-    if (holdIds.has(vendorId)) continue
+  for (const vendorId of new Set<string>(plan.drafts.map(d => d.item.contactId))) {
+    const drafts = plan.drafts.filter(d => d.item.contactId === vendorId)
     const pending = await one(c.db, pendingVendorHold, vendorId)
     if (pending) {
       holdIds.set(vendorId, pending.id)
       continue
     }
     issueGuards.push(guard(`NOT EXISTS (${pendingVendorHold})`, vendorId))
-    if (threshold === null || draft.amount <= threshold) continue
+    if (threshold === null) continue
     const own = changes.filter(x => x.vendorId === vendorId), history = [vendorId, c.actor.email, threshold], paid = await one(c.db, priorVendorPayment, ...history)
-    if (paid && !await unconfirmedPayee(c.db, own, draft.item, c.actor.email)) {
-      issueGuards.push(guard(`EXISTS (${priorVendorPayment})`, ...history))
+    // Checks to one payee are read together: these and the earlier ones nobody has confirmed yet.
+    const open = []
+    for (const d of drafts) if (!paid || await unconfirmedPayee(c.db, own, d.item, c.actor.email)) open.push(d)
+    const earlier = await openChecks(c.db, vendorId, paid ? own : null)
+    const together = open.reduce((n, d) => n + d.amount, 0) + (open.length ? earlier.amount : 0)
+    if (together <= threshold) {
+      issueGuards.push(earlier.unchanged, ...(paid && !open.length ? [guard(`EXISTS (${priorVendorPayment})`, ...history)] : []))
       continue
     }
-    const hold = await newHold(c, draft, plan.bankId, plan.day, threshold, own)
+    const draft = open.reduce((most, d) => d.amount > most.amount ? d : most)
+    const hold = await newHold(c, draft, plan.bankId, plan.day, threshold, own, together)
     if (!paid) holdWrites.push(guard(`NOT EXISTS (${priorVendorPayment})`, ...history))
     holdIds.set(vendorId, hold.id)
     holdWrites.push(...hold.statements)

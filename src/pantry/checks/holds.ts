@@ -67,6 +67,20 @@ export async function unconfirmedPayee(db: D1Database, changes: VendorChange[], 
   return false
 }
 
+/** What earlier checks to a vendor add up to while no second person released them and no bank line shows them. With `changes`,
+ *  only those a replaced name or address still leaves open. `unchanged` fails when another check to the vendor was written meanwhile. */
+export async function openChecks(db: D1Database, vendorId: string, changes: VendorChange[] | null) {
+  const count = 'SELECT COUNT(*) FROM pt_payments WHERE contact_id = ?', written = (await one<{ n: number }>(db, `SELECT (${count}) AS n`, vendorId))!.n
+  const since = changes === null ? '' : changes.filter(x => x.field !== 'phone').map(x => x.at).sort()[0]
+  const checks = since === undefined ? [] : await all(db, `SELECT p.amount_cents, p.recorded_by, x.expense_bill_id,
+      (SELECT json_group_array(json_object('targetId', a.target_id)) FROM pt_allocations a WHERE a.source_kind = 'payment' AND a.source_id = p.id AND a.target_kind = 'bill' AND a.voided_by IS NULL) AS bills
+    FROM pt_payments p JOIN pt_checks x ON x.payment_id = p.id AND x.status = 'issued'
+    WHERE p.contact_id = ? AND p.direction = 'paid' AND p.reversal_id IS NULL AND p.created_at >= ? AND NOT ${released} AND NOT ${cleared}`, vendorId, since)
+  let amount = 0
+  for (const c of checks) if (changes === null || await unconfirmedPayee(db, changes, c.expense_bill_id ? {} : { allocations: JSON.parse(c.bills) }, c.recorded_by)) amount += c.amount_cents
+  return { amount, unchanged: guard(`(${count}) = ?`, vendorId, written) }
+}
+
 /** The number the second person must check: one that replaced another, or was added beside a replaced name or address,
  *  unless an approver who neither asked for the check nor made the call put it there. */
 export const numberToConfirm = (changes: VendorChange[], hold: Data) => changes.find(x => x.field === 'phone' && changes.some(y => y.was)
@@ -74,13 +88,14 @@ export const numberToConfirm = (changes: VendorChange[], hold: Data) => changes.
 
 const phoneHash = (id: string, phone: string) => sha256(JSON.stringify([id, phone]))
 
-export async function newHold(c: Context, draft: { item: Data; amount: number; phone: string }, bankId: string, day: string, threshold: number, changes: VendorChange[]) {
-  const id = uid(), vendorId = draft.item.contactId
+export async function newHold(c: Context, draft: { item: Data; amount: number; phone: string }, bankId: string, day: string, threshold: number, changes: VendorChange[], together: number) {
+  // A check under the threshold is held for the sum it belongs to, which the second person sees.
+  const id = uid(), vendorId = draft.item.contactId, item = { ...draft.item, ...(together > draft.amount ? { togetherCents: together } : {}) }
   return { id, statements: [
     guard('EXISTS (SELECT 1 FROM pt_contacts WHERE id = ? AND active = 1 AND erased_at IS NULL AND name = ? AND phone = ?)', vendorId, draft.item.payee, draft.phone),
     q(`INSERT INTO pt_first_check_holds (id, vendor_id, bank_account_id, check_date, amount_cents, threshold_cents, payload, phone_hash, requested_by, requested_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, vendorId, bankId, day, draft.amount, threshold, JSON.stringify(draft.item), draft.phone ? await phoneHash(id, draft.phone) : null, c.actor.email, now()),
-    audit(who(c.actor), 'check.hold', 'check-hold', id, { vendorId, bankAccountId: bankId, date: day, amountCents: draft.amount, thresholdCents: threshold, vendorChanges: changes.map(({ field, was, now, by, at }) => ({ field, was, now, by, at })) }),
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, vendorId, bankId, day, draft.amount, threshold, JSON.stringify(item), draft.phone ? await phoneHash(id, draft.phone) : null, c.actor.email, now()),
+    audit(who(c.actor), 'check.hold', 'check-hold', id, { vendorId, bankAccountId: bankId, date: day, amountCents: draft.amount, togetherCents: together, thresholdCents: threshold, vendorChanges: changes.map(({ field, was, now, by, at }) => ({ field, was, now, by, at })) }),
   ] }
 }
 

@@ -150,6 +150,16 @@ async function billpayHoldsAFirstVendorCheckWithoutPosting(t) {
   assert.equal(first.status, 'held')
   await h.command('check.cancel-hold', { id: first.holdIds[0] }, ungranted)
 
+  // Checks to one new vendor count together, in one batch and in the next. The hold says what they come to.
+  const parts = await h.command('contact.save', { kind: 'vendor', name: 'Parts Co', phone: '212-555-0177' })
+  const { holdIds: [half] } = await h.command('check.issue', await issue([expense(parts.id, '60.00'), expense(parts.id, '55.00')]), ungranted)
+  assert.deepEqual(at((await checks()).holds, row => row.id === half).item.togetherCents, 11500)
+  await h.command('check.cancel-hold', { id: half }, ungranted)
+  assert.equal((await h.command('check.issue', await issue([expense(parts.id, '60.00')]), ungranted)).checks.length, 1)
+  const next = await h.command('check.issue', await issue([expense(parts.id, '60.00')]), ungranted)
+  assert.deepEqual([next.status, at((await checks()).holds, row => row.id === next.holdIds[0]).item.togetherCents], ['held', 12000])
+  await h.command('check.cancel-hold', { id: next.holdIds[0] }, ungranted)
+
   // The second person confirms a number the requester replaced, and sees the earlier one.
   await h.command('contact.save', { id: birch.id, revision: birch.revision, kind: 'vendor', phone: '212-555-0166' }, ungranted)
   const { holdIds: [called] } = await h.command('check.issue', await issue([expense(birch.id, '900.00')]), ungranted)
