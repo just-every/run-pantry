@@ -27,6 +27,11 @@ export const currencyKnown = () => known
 /** A field for an amount, with the currency it is in when that is known. */
 export const inHomeCurrency = (label: string) => known ? `${label} (${code})` : label
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** Pantry keeps no country of its own, so the currency of the books says how a day is written: "Dec 23, 2026" where that is usual, "23 Dec 2026" everywhere else. */
+export const writtenDay = (y: number, m: number, d: number, monthFirst = ['USD', 'CAD', 'PHP'].includes(code)) =>
+  monthFirst ? `${MONTHS[m - 1]} ${d}, ${y}` : `${d} ${MONTHS[m - 1]} ${y}`
+
 /** Keep one book's formatting across awaits without reading or changing the display default. */
 export function moneyForCurrency(currency: string) {
   const prefix = currencySymbol(currency)

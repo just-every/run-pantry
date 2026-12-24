@@ -35,7 +35,7 @@ export async function moveInReviewJourney(t) {
   const opening = page.getByRole('heading', { name: /^Opening balances on / }).locator('../..')
   await opening.waitFor({ timeout: 30000 })
   const words = await opening.innerText()
-  for (const part of ['Opening balances on Oct 31, 2026', '£8,215.40', 'Statement of Oct 31, 2026: £8,405.40, and −£190.00 not on it yet']) assert.ok(words.includes(part), words)
+  for (const part of ['Opening balances on 31 Oct 2026', '£8,215.40', 'Statement of 31 Oct 2026: £8,405.40, and −£190.00 not on it yet']) assert.ok(words.includes(part), words)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await page.getByRole('button', { name: 'Accountant sign-off', exact: true }).click()
   await page.getByText('Signed off', { exact: true }).waitFor()
