@@ -10,7 +10,7 @@ import { Link, useSearch } from '@tanstack/react-router'
 import { Action, amountText, api, Card, Chip, command, day, Field, FileLink, Form, IMAGE_TYPE as IMAGE, Loading, PageHead, Table, moneyText, sourceMoneyText, useShared, useView, useWho, type D } from './kit'
 import { CaptureButtons } from './receipt-capture'
 import { Icon } from './icons'
-import { homeCurrency } from '../money'
+import { currencyKnown, homeCurrency } from '../money'
 
 const KIND: Record<string, string> = { bankline: 'Bank or card line', bill: 'Bill', payment: 'Payment', journal: 'Entry' }
 
@@ -93,7 +93,7 @@ function ReceiptCard({ r, data, onChange }: { r: D; data: D; onChange: () => Pro
           <Field label="Tax" name="tax" inputMode="decimal" defaultValue={(r.tax_cents ?? r.read_tax_cents) !== null && (r.tax_cents ?? r.read_tax_cents) !== undefined ? amountText(r.tax_cents ?? r.read_tax_cents) : ''} />
           <Field label="Currency" name="currency" defaultValue={r.currency ?? r.read_currency ?? ''} maxLength={3} onChange={m.type('currency')} required={confirm.includes('currency')} />
           <Field label="Printed tip" name="tip" inputMode="decimal" defaultValue={m.fields.tip} onChange={m.type('tip')} hint="Allows this much difference from the receipt total" />
-          <Field label={`${homeCurrency()} charge on receipt or card evidence`} name="chargedUsd" inputMode="decimal" defaultValue={m.fields.chargedUsd} onChange={m.type('chargedUsd')} hint="Required for foreign currency; never an estimated exchange rate" />
+          <Field label={currencyKnown() ? `${homeCurrency()} charge on receipt or card evidence` : 'Charge on receipt or card evidence'} name="chargedUsd" inputMode="decimal" defaultValue={m.fields.chargedUsd} onChange={m.type('chargedUsd')} hint="Required for foreign currency; never an estimated exchange rate" />
           <Field label="Card last four" name="cardLast4" maxLength={4} defaultValue={m.fields.cardLast4} onChange={m.type('cardLast4')} />
           <Field label={chosen?.record ? 'Record to account' : 'Category'} name="accountId" defaultValue={r.account_id ?? r.read_account_id ?? ''} required={!!chosen?.record} options={data.accounts.map((a: D) => ({ value: a.id, label: `${a.code} · ${a.name}` }))} />
           <fieldset className="checks field-wide match-choices" aria-busy={m.looking}><legend>Attach to</legend>

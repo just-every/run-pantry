@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Action, Card, Chip, command, Field, Form, ROLE_LABEL, Table, today, moneyText, useShared, useView, type D } from './kit'
 import { Help } from './help'
-import { homeCurrency } from '../money'
+import { inHomeCurrency } from '../money'
 
 export function canSelfApprove(state: D, document: D) {
   const limit = state.settings.issuingLimits?.effective
@@ -19,8 +19,8 @@ export function IssuingLimits() {
     <Help label="How limits apply"><p>A posting grant is still required. Limits cover the full total in the book currency including tax, after discounts and delivery, before deposits or early-payment offers. A person setting overrides their role, including no limit. Blank or zero means a second person approves.</p></Help>
     <div className="limits-edit"><Field label="Limit for" name="limitFor" value={id} onChange={(e: any) => setId(e.target.value)} options={[{ value: 'role:bookkeeper', label: 'Bookkeeper role' }, { value: 'role:accountant', label: 'Accountant role' }, { value: 'role:sales', label: 'Sales role' }, ...people.map(p => ({ value: `person:${p.email}`, label: p.name + ' — ' + p.email }))]} />
     <Form key={id + current?.revision} label="Save issuing limits" submit={b => command('issuing-limit.save', { ...b, id, revision: current?.revision })} onDone={reload} className="limits-fields">
-      <Field label={`Invoice issuing limit (${homeCurrency()})`} name="issuing" inputMode="decimal" defaultValue={current ? (current.issuing_cents / 100).toFixed(2) : ''} />
-      <Field label={`Credit limit (${homeCurrency()})`} name="credit" inputMode="decimal" defaultValue={current ? (current.credit_cents / 100).toFixed(2) : ''} />
+      <Field label={inHomeCurrency('Invoice issuing limit')} name="issuing" inputMode="decimal" defaultValue={current ? (current.issuing_cents / 100).toFixed(2) : ''} />
+      <Field label={inHomeCurrency('Credit limit')} name="credit" inputMode="decimal" defaultValue={current ? (current.credit_cents / 100).toFixed(2) : ''} />
     </Form></div>
     {id.startsWith('person:') && current && <Action run={async () => { await command('issuing-limit.save', { id, revision: current.revision, inherit: true }); await reload() }}>Use role limit</Action>}
     <Table heads={['Role or person', 'Issuing', 'Credit']} empty="No self-approval limits configured.">{rows.map(r => <tr key={r.id}><td>{r.id.startsWith('role:') ? ROLE_LABEL[r.id.slice(5)] + ' role' : people.find(p => p.email === r.id.slice(7))?.name ?? r.id.slice(7)}</td><td>{r.issuing_cents ? moneyText(r.issuing_cents) : 'No self-approval'}</td><td>{r.credit_cents ? moneyText(r.credit_cents) : 'No self-approval'}</td></tr>)}</Table>

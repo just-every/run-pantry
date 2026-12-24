@@ -13,13 +13,19 @@ import { OwnerMenu } from './owner-menu'
 import { AppMenu } from './app-menu'
 import { countText, currentEntry, grouped, offered, SEARCH, SETTINGS, TOOLS_PAGE, type Job } from './destinations'
 import { roleScreen } from './role-navigation'
-import { setHomeCurrency } from '../money'
+import { currencyKnown, setHomeCurrency } from '../money'
+
+/** The books' currency, or before set-up the one this company was installed with. */
+const currencyOf = ({ entity, accountingPrefill }: D) => entity ? entity.book_currency ?? 'USD' : accountingPrefill?.currency
+
+/** The pages made of amounts. Overview has its own words for them. */
+const AMOUNTS = ['/app/sales', '/app/bank', '/app/books', '/app/reports', TOOLS_PAGE]
 
 export function Shell() {
   const path = useRouterState({ select: s => s.location.pathname.replace(/\/$/, '') || '/app' })
   const [state, setState] = useState<D>(), [error, setError] = useState(''), [menu, setMenu] = useState(false)
   // Amounts render in the workspace currency, so it is set before the new state renders.
-  const reload = useCallback(async () => { try { const next = await api('state'); setHomeCurrency(next.settings.entity?.book_currency); setState(next); setError('') } catch (e) { setError((e as Error).message) } }, [])
+  const reload = useCallback(async () => { try { const next = await api('state'); setHomeCurrency(currencyOf(next.settings)); setState(next); setError('') } catch (e) { setError((e as Error).message) } }, [])
   useEffect(() => { void reload() }, [reload])
   const navigate = useNavigate(), menuButton = useRef<HTMLButtonElement>(null)
   const actor = state?.actor, offer = offered(actor), current = currentEntry(path), queue = state?.overview?.queue
@@ -57,7 +63,7 @@ export function Shell() {
       </div>
     </header></HydrationUnit>
     <main className="workspace">
-      {state ? <SharedState.Provider value={{ state, reload }}><>{allowed(path) ? <Outlet /> : <><h1>Access restricted</h1><p>This screen is not part of your role. Choose an available destination above.</p>{state.actor.role === 'time-only' && <Link to="/app/time">Record time</Link>}</>}</></SharedState.Provider> : <><Loading error={error} what="your books" />{error && <p><a href="/signout">Sign out or switch person</a></p>}</>}
+      {state ? <SharedState.Provider value={{ state, reload }}><>{!currencyKnown() && AMOUNTS.includes(current ?? '') && <p className="callout" role="status">The books are not set up yet, so no amounts are shown. Choose the currency in the <Link to="/app/settings/business">business details</Link>.</p>}{allowed(path) ? <Outlet /> : <><h1>Access restricted</h1><p>This screen is not part of your role. Choose an available destination above.</p>{state.actor.role === 'time-only' && <Link to="/app/time">Record time</Link>}</>}</></SharedState.Provider> : <><Loading error={error} what="your books" />{error && <p><a href="/signout">Sign out or switch person</a></p>}</>}
     </main>
     {actor && <nav className="tabbar" aria-label="Work">
       {bar.map(j => <Entry key={j.to} to={j.to} current={!menu && current === j.to} className={`tabbar-link${!menu && current === j.to ? ' active' : ''}`} aria-description={waiting(j)}>

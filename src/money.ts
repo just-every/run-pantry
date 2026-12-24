@@ -1,8 +1,9 @@
 // The workspace currency: every amount Pantry stores is an integer count of cents (minor units) of the
-// one currency the business chose at set-up (pt_entity.book_currency, USD until set). It is a label, not a
-// conversion: Pantry never converts the books. The native API, Cron and email load the display
-// default via loadHomeCurrency. The browser sets it from the books' state (ui/shell.tsx).
-let code = 'USD', symbol = '$'
+// one currency the business chose at set-up (pt_entity.book_currency). Until then it is the currency the
+// company was installed with, when one was given. It is a label, not a conversion: Pantry never converts
+// the books. The native API, Cron and email load the display default via loadHomeCurrency. The browser
+// sets it from the books' state (ui/shell.tsx).
+let code = 'USD', symbol = '$', known = true
 
 /** Two-decimal ISO 4217 codes a workspace can keep its books in. Pantry stores cents, so zero- and three-decimal currencies are not offered. */
 export const WORKSPACE_CURRENCIES = ['USD', 'AUD', 'CAD', 'EUR', 'GBP', 'NZD', 'SGD', 'HKD', 'CHF', 'ZAR', 'INR', 'MXN', 'BRL', 'SEK', 'NOK', 'DKK', 'PLN', 'PHP', 'MYR', 'AED']
@@ -17,9 +18,14 @@ export function currencySymbol(value: string) {
 export function setHomeCurrency(value: string | null | undefined) {
   code = value || 'USD'
   symbol = currencySymbol(code)
+  known = !!value
 }
 
 export const homeCurrency = () => code
+/** False while neither the books nor the installation name a currency. A screen then shows no amount. */
+export const currencyKnown = () => known
+/** A field for an amount, with the currency it is in when that is known. */
+export const inHomeCurrency = (label: string) => known ? `${label} (${code})` : label
 
 /** Keep one book's formatting across awaits without reading or changing the display default. */
 export function moneyForCurrency(currency: string) {

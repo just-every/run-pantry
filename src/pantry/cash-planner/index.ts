@@ -1,7 +1,7 @@
 import type { Context } from '../context'
 import { cents, date, requireThat, type Data } from '../core'
 import { upcomingPayroll } from '../gusto/forecast'
-import { homeCurrency } from '../../money'
+import { currencyKnown, homeCurrency } from '../../money'
 import { localProjection, projectWeeks } from './local'
 
 // Only the native financial session can add live payroll and URL scenarios.
@@ -33,6 +33,6 @@ export async function cashPlanner(c: Context, query: URLSearchParams) {
   return {
     asOf, end, threshold, opening, banks, weeks, expectations: details,
     payrollWarnings: payroll.warnings, lowWeeks: weeks.filter(w => w.low).map(w => w.start),
-    method: `Estimates, not guaranteed balances. Assumptions: 13 seven-day weeks anchored to the selected start date. ${homeCurrency()} cents. Each closing balance is opening plus listed items. Forecasts never post or send.`,
+    method: `Estimates, not guaranteed balances. Assumptions: 13 seven-day weeks anchored to the selected start date.${currencyKnown() ? ` ${homeCurrency()} cents.` : ''} Each closing balance is opening plus listed items. Forecasts never post or send.`,
   }
 }

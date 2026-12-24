@@ -41,6 +41,17 @@ export async function businessCarryJourney() {
         assert.equal(initial.entity, null, 'carrying a Business does not create accounting details')
         assert.deepEqual(initial.business, business ? { name: business.name, legalName: business.legal_name, origin: business.origin, url: business.business_url } : null)
         const storageState = await owner.storageState(), pages = []
+        // Nobody has named a currency yet, so no page shows an amount in one.
+        if (!business && !malformed) for (const width of [1440, 390]) {
+          const context = await browser.newContext({ storageState, viewport: { width, height: 900 } }); contexts.push(context)
+          const page = await context.newPage(), figures = page.locator('.figures')
+          await page.goto(`${app.origin}/app`); await figures.waitFor()
+          assert.equal(await figures.getByText('Books not set up yet', { exact: true }).count(), 2)
+          assert.equal(await page.getByText(/[$€£]/).count(), 0, `no currency before set-up at ${width}`)
+          await page.goto(`${app.origin}/app/reports?report=balance-sheet`)
+          await page.getByText('The books are not set up yet, so no amounts are shown.').waitFor(); await page.getByText('Total assets').first().waitFor()
+          assert.equal(await page.getByText(/[$€£]/).count(), 0, `no currency in a report before set-up at ${width}`)
+        }
         for (const width of [1440]) {
           const context = await browser.newContext({ storageState, viewport: { width, height: width === 390 ? 844 : 1000 } }); contexts.push(context)
           const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(String(error)))
@@ -76,6 +87,8 @@ export async function businessCarryJourney() {
           const legalName = business ? business.legal_name ?? business.name : 'Example Accounting LLC'
           await page.getByLabel('Legal name', { exact: true }).fill(legalName)
           await page.getByLabel('Entity type', { exact: true }).selectOption('single-member-llc')
+          assert.equal(await page.getByLabel('Currency', { exact: true }).inputValue(), '', 'the owner chooses the currency when none is known')
+          await page.getByLabel('Currency', { exact: true }).selectOption('USD')
           await page.getByLabel('US state of organization', { exact: true }).selectOption('NY')
           await page.getByLabel('Fiscal year starts', { exact: true }).selectOption('4')
           await page.getByLabel('Books start', { exact: true }).fill('2026-01-01')

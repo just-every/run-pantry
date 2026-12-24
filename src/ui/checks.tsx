@@ -1,7 +1,7 @@
 import { DimensionFormFields } from './dimensions'
 import { VendorChanges } from './vendor-history'
 import { useState } from 'react'
-import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, contactOptions, day, homeCurrency, moneyText, today, useShared, useView, useWho, type D } from './kit'
+import { Action, Card, Chip, Field, Form, Loading, Table, accountOptions, amountText, command, contactOptions, day, inHomeCurrency, moneyText, today, useShared, useView, useWho, type D } from './kit'
 
 const FIELD_LABELS: Record<string, string> = { account: 'Account', number: 'Check number', date: 'Date', amount: 'Amount', payee: 'Payee', status: 'Issue/void', memo: 'Memo' }
 const defaultColumns = ['account', 'number', 'date', 'amount', 'payee', 'status'].map(field => ({ field, header: FIELD_LABELS[field] }))
@@ -69,7 +69,7 @@ function FirstPaymentSettings({ settings, reload }: { settings: D; reload: () =>
   return <Card title="First-payment threshold">
     <p>Applies across all checking accounts. Checks to one vendor count together until one is approved here or clears the bank. A sum above the threshold needs a callback and a second approver when it is the vendor’s first payment, or when somebody who may not approve payments changed the vendor’s name or mailing address. Payments the requester alone recorded count as earlier ones once they have cleared the bank and together pass the threshold. Without a threshold, Pantry shows a changed name or address beside the payee.</p>
     {state.actor.can.owner ? <Form key={settings.revision} label="Save first-payment threshold" submit={b => command('check.first-payment-settings', { ...b, revision: settings.revision })} onDone={reload}>
-      <Field label={`First-payment threshold (${homeCurrency()})`} name="threshold" inputMode="decimal" defaultValue={settings.threshold_cents === null ? '' : amountText(settings.threshold_cents)} hint="Leave blank to stop creating new holds. Existing holds still need review." />
+      <Field label={inHomeCurrency('First-payment threshold')} name="threshold" inputMode="decimal" defaultValue={settings.threshold_cents === null ? '' : amountText(settings.threshold_cents)} hint="Leave blank to stop creating new holds. Existing holds still need review." />
     </Form> : <p>{settings.threshold_cents === null ? 'New holds are off.' : `Current threshold is ${moneyText(settings.threshold_cents)}.`}</p>}
   </Card>
 }

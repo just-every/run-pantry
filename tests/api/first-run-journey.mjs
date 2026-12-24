@@ -75,6 +75,8 @@ async function useCompanyCurrency(t) {
   const initial = await h.view('state')
   assert.equal(initial.settings.entity, null)
   assert.equal(initial.settings.accountingPrefill.currency, 'CAD')
+  assert.equal((await h.view('currency')).homeCurrency, 'CAD', 'known before the books exist')
+  assert.match((await h.view('cash-planner')).method, / CAD cents\./)
   const saved = await h.command('entity.save', entity)
   assert.equal(saved.book_currency, 'CAD')
 }

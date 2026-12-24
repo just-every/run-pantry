@@ -13,7 +13,7 @@ import { loadHomeCurrency } from './settings'
 /** Minute delivery ticks preserve the existing half-hour accounting schedule. */
 export async function runScheduled(controller:{cron:string;scheduledTime:number},env:Bindings) {
   await upgradeTins(env)
-  await loadHomeCurrency(env.DB)
+  await loadHomeCurrency(env)
   await drainDocumentObjects(env.DB,env.PANTRY_DOCUMENTS)
   const deliveries=runWebhooks(env,controller.scheduledTime)
   if(controller.cron!=='*/30 * * * *'){await Promise.all([deliveries,runHostedBackup(env,controller.scheduledTime,{resumeOnly:true})]);return}

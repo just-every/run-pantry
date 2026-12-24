@@ -55,7 +55,7 @@ const worker = {
   },
   // Cloudflare Email Routing delivers mail for the Pantry address here: forwarded receipts, and replies to Pantry's questions.
   async email(message, env) {
-    await loadHomeCurrency(env.DB)
+    await loadHomeCurrency(env)
     await emailHandler(message, runtimeBindings(env))
     await drainDocumentObjects(env.DB, env.PANTRY_DOCUMENTS)
   },

@@ -177,7 +177,7 @@ export const api = new Hono<{ Bindings: Bindings }>()
 // Ordinary requests also run due work (reminders, recurring invoices, Stripe follow-up) after they answer.
 api.use('*', async (c, next) => {
   await upgradeTins(c.env)
-  await loadHomeCurrency(c.env.DB)
+  await loadHomeCurrency(c.env)
   await next()
   if (c.req.method !== 'GET' && c.res.status < 400) await drainDocumentObjects(c.env.DB, c.env.PANTRY_DOCUMENTS)
   if (c.req.method !== 'GET' && c.res.status < 400) c.executionCtx.waitUntil(endSettledCheckouts(c.env, c.env.DB))

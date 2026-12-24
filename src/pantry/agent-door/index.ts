@@ -53,7 +53,7 @@ export async function agentResponse(request: Request, bindings: Bindings): Promi
   if (!isAgentDoorPath(pathname) && !businessSettingsPaths.includes(pathname)) return null
   const env = runtimeBindings(bindings)
   // An agent's call can be the first one a Worker answers. Invoice mails and the dates of a bank file follow the books' currency.
-  await loadHomeCurrency(env.DB)
+  await loadHomeCurrency(env)
   const origin = env.AUTH_ORIGIN
   const ownerEmail = env.OWNER_EMAIL
   const { RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId, RER_OWNER_CLAIM_PUBLIC_KEYS: keys } = env

@@ -3,7 +3,7 @@
 // part of it releases the same part of both. The money the bank really moved
 // is posted as it is, and the difference is an exchange gain or loss.
 import type { AuditActor } from '../db'
-import { WORKSPACE_CURRENCIES } from '../../money'
+import { homeCurrency, WORKSPACE_CURRENCIES } from '../../money'
 import { allocationPeriods } from '../allocation-dates'
 import { cents, Fault, now, optionalText, requireThat, text, uid, type Data } from '../core'
 import { all, audit, guard, one, q, type Sql } from '../db'
@@ -104,8 +104,9 @@ export function foreignCurrency(value: unknown, home: string): string | null {
   requireThat(WORKSPACE_CURRENCIES.includes(value as string), 'Choose a supported two-decimal currency')
   return value as string
 }
+/** Before the books exist this is the currency the company was installed with. */
 export const bookCurrency = async (db: D1Database) =>
-  (await one<{ currency: string }>(db, "SELECT COALESCE((SELECT book_currency FROM pt_entity WHERE id = 1), 'USD') AS currency"))!.currency
+  (await one<{ currency: string }>(db, 'SELECT book_currency AS currency FROM pt_entity WHERE id = 1'))?.currency ?? homeCurrency()
 
 export type ForeignTotal = { currency: string; home: string; foreign: number; rate: Rate }
 

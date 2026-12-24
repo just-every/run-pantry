@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Card, command, Field, Form, today, moneyText, useShared, type D } from './kit'
-import { homeCurrency } from '../money'
+import { currencyKnown, homeCurrency } from '../money'
 
 /** A person explicitly chooses cash or owner funds; the journal approves it. */
 export function ReceiptCash({ r, onChange }: { r: D; onChange: () => Promise<void> }) {
@@ -22,7 +22,7 @@ export function ReceiptCash({ r, onChange }: { r: D; onChange: () => Promise<voi
       <Field label="Cash receipt vendor" name="vendor" required defaultValue={r.vendor ?? r.read_vendor ?? ''} />
       <Field label="Cash receipt date" name="date" type="date" required defaultValue={r.receipt_date ?? r.read_date ?? (confirm.includes('date') ? '' : today())} />
       <Field label="Cash receipt total" name="total" required inputMode="decimal" defaultValue={total == null ? '' : (total / 100).toFixed(2)} />
-      <Field label="Cash receipt currency" name="currency" required maxLength={3} defaultValue={r.currency ?? r.read_currency ?? (confirm.includes('currency') ? '' : homeCurrency())} hint={`Cash expense drafts use the book currency, ${homeCurrency()}.`} />
+      <Field label="Cash receipt currency" name="currency" required maxLength={3} defaultValue={r.currency ?? r.read_currency ?? (confirm.includes('currency') || !currencyKnown() ? '' : homeCurrency())} hint={currencyKnown() ? `Cash expense drafts use the book currency, ${homeCurrency()}.` : 'Cash expense drafts use the book currency. The books are not set up yet.'} />
       <Field label="Cash expense account" name="accountId" required defaultValue={r.account_id ?? r.read_account_id ?? ''} options={options(accounts.filter((a: D) => a.type === 'expense'))} />
       <Field label="Cash paid from" name="fundingAccountId" required options={options(accounts.filter((a: D) => ['asset', 'equity'].includes(a.type) && !['receivable', 'payable', 'retained'].includes(a.subtype)))} hint="Choose cash on hand or the owner's contribution account." />
     </Form>

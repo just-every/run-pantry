@@ -1,5 +1,5 @@
 // Business setup, people and agents: owner-only work.
-import { operatorAuth, runtimeBindings } from '../auth.server'
+import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { authority, who } from './access'
 import { limitsView } from './issuing-limits'
 import { memberRoles, memberPolicy, privacyView } from './access-policy/settings'
@@ -19,9 +19,12 @@ export async function entity(db: D1Database) {
   return await one(db, 'SELECT * FROM pt_entity WHERE id = 1')
 }
 
+/** What the company was installed with. A demo has its own books and takes none of it. */
+const installed = (env: Bindings) => env.RER_DEMO === '1' ? null : accountingPrefill()
+
 /** Load the workspace currency for this request, Cron tick or email before any amount is formatted. */
-export async function loadHomeCurrency(db: D1Database) {
-  setHomeCurrency((await one(db, 'SELECT book_currency FROM pt_entity WHERE id = 1'))?.book_currency)
+export async function loadHomeCurrency(env: Bindings) {
+  setHomeCurrency((await one(env.DB, 'SELECT book_currency FROM pt_entity WHERE id = 1'))?.book_currency ?? installed(env)?.currency)
 }
 
 export async function requireEntity(db: D1Database) {
@@ -40,7 +43,7 @@ async function writeEntity(c: Context, b: Data, need: 'owner' | 'post') {
   requireThat(ENTITY_TYPES.includes(entityType), 'Choose an entity type')
   const state = optionalText(b.state, 'US state of organization')
   requireThat(state === '' || STATES.includes(state), 'Choose the US state the business is organized in, or none for a business outside the US')
-  const prefill = !current && c.env.RER_DEMO !== '1' ? accountingPrefill() : null
+  const prefill = current ? null : installed(c.env)
   const chosenCurrency = optionalText(b.currency, 'Currency', 3)
   if (!chosenCurrency && prefill?.unsupportedCurrency) throw new Fault(400, `${prefill.unsupportedCurrency} is unavailable. Choose a supported currency.`)
   const currency = (chosenCurrency || current?.book_currency || prefill?.currency || 'USD').toUpperCase()
@@ -222,7 +225,7 @@ export async function settingsView(c: Context): Promise<Data> {
     rolePrivacy: owner ? await privacyView(c.db) : [],
     entity: await entity(c.db),
     timeZone: await savedZone(c.db),
-    accountingPrefill: c.env.RER_DEMO === '1' ? null : accountingPrefill(),
+    accountingPrefill: installed(c.env),
     members: owner ? await all(c.db, 'SELECT * FROM pt_members ORDER BY email') : [],
     agents: owner ? await all(c.db, 'SELECT id, name, created_by, created_at, active FROM pt_agents ORDER BY created_at') : [],
     monthCloseSchedules: owner ? await all(c.db, 'SELECT agent_id, period, enabled FROM pt_month_close_schedules ORDER BY period, agent_id') : [],

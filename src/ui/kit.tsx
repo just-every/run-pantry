@@ -2,8 +2,8 @@
 // stack into label/value blocks on a phone.
 import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { Icon } from './icons'
-import { formatMoney, homeCurrency } from '../money'
-export { homeCurrency } from '../money'
+import { currencyKnown, formatMoney, homeCurrency } from '../money'
+export { currencyKnown, homeCurrency, inHomeCurrency } from '../money'
 
 export type D = Record<string, any>
 
@@ -43,8 +43,9 @@ export function useWho() {
   return (email?: string | null) => email ? names[email.toLowerCase()] ?? email : '—'
 }
 
+/** An amount in the books' currency. While nobody has named one there is no amount to show; the shell says why. */
 export function moneyText(c: number | null | undefined) {
-  return c === null || c === undefined ? '—' : formatMoney(c, '−')
+  return c === null || c === undefined || !currencyKnown() ? '—' : formatMoney(c, '−')
 }
 export const amountText = (c: number) => (c / 100).toFixed(2)
 

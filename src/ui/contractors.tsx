@@ -5,7 +5,7 @@ import { DimensionReportPicker } from './dimensions'
 import { AskAccountant } from './ask-accountant'
 import { useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
-import { Action, Card, Chip, Field, Form, Loading, Metrics, Table, command, day, moneyText, useShared, useView, type D } from './kit'
+import { Action, Card, Chip, Field, Form, Loading, Metrics, Table, command, currencyKnown, day, homeCurrency, moneyText, useShared, useView, type D } from './kit'
 
 const METHODS = [{ value: 'check', label: 'Check' }, { value: 'ach', label: 'ACH' }, { value: 'wire', label: 'Wire' }, { value: 'cash', label: 'Cash' }, { value: 'card', label: 'Card (on a 1099-K)' }, { value: 'payment-network', label: 'Payment network, e.g. PayPal (on a 1099-K)' }]
 const METHOD: Record<string, string> = { unrecorded: 'Not recorded', check: 'Check', ach: 'ACH', wire: 'Wire', cash: 'Cash', card: 'Card', 'payment-network': 'Payment network' }
@@ -76,7 +76,7 @@ function Payments({ c, onDone }: { c: D; onDone: () => Promise<void> }) {
 export function Contractors({ year, onYear }: { year: number; onYear: (y: number) => void }) {
   const search=useSearch({from:'/app/reports'}),scope=new URLSearchParams(search.dimension?{dimension:search.dimension,dimensionValue:search.dimensionValue??''}:{}).toString()
   const { state } = useShared()
-  const supportsFiling = (state.settings.entity?.book_currency ?? 'USD') === 'USD'
+  const supportsFiling = currencyKnown() && homeCurrency() === 'USD'
   const { data: r, error, reload } = useView<D>(supportsFiling ? `reports/contractors?year=${year}&${scope}` : null)
   const [selected, setSelected] = useState<string | null>(null), [adding, setAdding] = useState('')
   const thisYear = new Date().getFullYear()

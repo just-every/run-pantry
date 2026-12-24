@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from 'react'
-import { Action, Card, Details, Field, Form, Loading, PageHead, Table, amountText, command, day, moneyText, useView, type D } from './kit'
+import { Action, Card, Details, Field, Form, Loading, PageHead, Table, amountText, command, currencyKnown, day, moneyText, useView, type D } from './kit'
 
 type Option = { value: string; label: string }
 type RateOption = Option & { currency: string; date: string; monthEnd: boolean }
@@ -104,6 +104,7 @@ function RateComparison({ worksheet, rates, canAttest, reload }: {
 export function Currency() {
   const view = useView<D>('currency'), [quote, setQuote] = useState<D | null>(null)
   if (!view.data) return <Loading error={view.error} what="foreign amount worksheets" />
+  if (!currencyKnown()) return <PageHead title="Foreign amount worksheets" lead="Worksheets start once the business details name the currency of the books." />
   const data = view.data, currency = data.homeCurrency
   const rates: RateOption[] = data.rates.map((r: D) => ({
     value: r.id, currency: r.currency, date: r.rate_date, monthEnd: r.monthEnd,
