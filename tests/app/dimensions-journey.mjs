@@ -279,7 +279,7 @@ export async function dimensionsBrowser(t){
   await expect(page.getByRole('link',{name:'$1,000.00',exact:true}).first()).toBeVisible()
   await shot('budget-easel-class')
   const description=`Routine dimension ${width}`
-  await command('statement.import',{bankAccountId:bank.id,fileName:`synthetic-pantry-${width}.csv`,content:`Posting Date,Description,Amount\n11/01/2026,${description},-10`,opening:'0',closing:'-10',start:'2026-11-01',end:'2026-11-30',confirmLast4:'4821'})
+  await command('statement.import',{bankAccountId:bank.id,fileName:`synthetic-pantry-${width}.csv`,content:`Posting Date,Description,Amount\n11/0${width===1440?1:2}/2026,${description},-10`,opening:'0',closing:'-10',start:'2026-11-01',end:'2026-11-30',confirmLast4:'4821'})
   const line=(await view('bank/lines')).lines.find(l=>l.description===description)
   await command('bank-line.dimensions',{id:line.id,className:`Studio ${width}`,locationName:`New York ${width}`,projectName:`Cedar website ${width}`})
   await page.goto(origin+'/app/bank?tab=rules')

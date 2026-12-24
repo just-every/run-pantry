@@ -8825,7 +8825,7 @@
       "executable": false
     },
     "tests/app/deposits.test.mjs": {
-      "sha256": "8f18ee92d45598a1ef893445573d51884385d7569cf7d9bd218c334a36eac944",
+      "sha256": "135acc38baf38654a67dadc2fdb3939f9b9ad344ff4a57fdd9d5e537b6439f8a",
       "executable": false
     },
     "tests/app/dimension-completion.mjs": {
@@ -8833,7 +8833,7 @@
       "executable": false
     },
     "tests/app/dimensions-journey.mjs": {
-      "sha256": "1c2dc4a7b49490f39f94b24d4bacd57a69ef2f05dee2158f13c6349dd250534d",
+      "sha256": "235f7ed4d00460a0568704fd2c70993bd9485d01b68e1eb390a1edd4f2cef3f5",
       "executable": false
     },
     "tests/app/effects-journey.mjs": {
