@@ -7,6 +7,10 @@
 3. Someone other than the preparer, holding the post grant, chooses **Approve**. Approval covers that exact version; if anyone edits the invoice afterwards, it returns to draft and its editor becomes the preparer, so they cannot approve their own change.
 4. Choose **Issue**. Pantry posts the receivable, the income and any sales tax.
 
+When a customer wants their own number on the invoice, such as a purchase order, enter it under **Order or reference number**. It prints near the top, above the dates.
+
+**Discard draft** takes away a draft or an approved invoice that is not issued yet. Nothing was in the books, so nothing is reversed, and **Activity** keeps that it was discarded. Hours and expenses on it wait for the customer's next invoice. A draft made from an estimate or as a late fee stays.
+
 An issued invoice never changes. To correct one, choose **Issue a credit**, which is approved and issued the same way and reduces what the customer owes.
 
 A bookkeeper connected through **/agents** can void an unpaid invoice, return a card payment through Stripe and stop reminders when you grant it those tools. Company policy decides which of these wait for your approval. See [Put an invoice right](/docs/agents#put-an-invoice-right).

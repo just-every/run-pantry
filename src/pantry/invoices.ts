@@ -210,6 +210,23 @@ const saveDraft: Command = { need: 'record', async run(c, b) {
   return invoice(c.db, id)
 } }
 
+/** A draft or approved invoice or credit that never reached the books goes, with its lines. Its hours and expenses wait for the next invoice again. */
+const discardDraft: Command = { need: 'record', async run(c, b) {
+  const current = await invoice(c.db, text(b.id, 'Invoice'))
+  requireThat(['draft', 'approved'].includes(current.status), 'An issued invoice cannot be discarded; void it or issue a credit', 409)
+  requireThat(current.revision === b.revision, 'Invoice changed; reload', 409)
+  requireThat(!current.estimate_id, 'This draft bills an accepted estimate, so it stays with it', 409)
+  requireThat(!current.write_off && !current.early_detail?.honoredAfterWindow, 'This write-off or late honor keeps what was reviewed; leave it unapproved', 409)
+  requireThat(!await one(c.db, 'SELECT 1 FROM pt_late_fee_preparations WHERE invoice_id = ?', current.id), 'This draft is a prepared late fee and stays on record; leave it unapproved', 409)
+  await run(c.db, [authority(c.actor, 'record'), ...(current.deposit ? bankAuthority(c.actor, [current.deposit.bankAccountId]) : []),
+    q('UPDATE pt_time_entries SET invoice_id = NULL WHERE invoice_id = ?', current.id),
+    q("UPDATE pt_recurring_runs SET invoice_id = NULL, detail = ? WHERE invoice_id = ? AND status = 'drafted'", `Draft ${current.number} was discarded`, current.id),
+    q('DELETE FROM pt_invoice_lines WHERE invoice_id = ?', current.id),
+    q("DELETE FROM pt_invoices WHERE id = ? AND revision = ? AND status IN ('draft','approved') AND journal_id IS NULL", current.id, b.revision), changed(),
+    audit(who(c.actor), `${current.kind}.discard`, current.kind, current.id, { number: current.number, total: current.total_cents })])
+  return { id: current.id, number: current.number, total_cents: current.total_cents }
+} }
+
 async function approvalChecks(db: D1Database, current: Data) {
   const certificateGuards = [...await assertInvoiceExemption(db, current), ...await writeOffChecks(db, current), ...await lateDiscountChecks(db, current), ...await lateFeeChecks(db, current)]
   const untaxed = current.lines.filter((l: Data) => !l.tax_code)
@@ -355,6 +372,7 @@ const approveIssue: Command = { need: 'post', async run(c, b) {
 export const invoiceCommands: Record<string, Command> = {
   'invoice.approve-issue': approveIssue,
   'invoice.save-draft': saveDraft,
+  'invoice.discard': discardDraft,
   'invoice.approve': approve,
   'invoice.issue': issue,
 }
