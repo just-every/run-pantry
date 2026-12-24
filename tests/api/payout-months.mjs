@@ -207,7 +207,13 @@ export async function coursePayoutMonth(t) {
   const pounds = lineOf(await write('payout.record', send('po_2', '2026-07-16', '118.14')), 'txn_3')
   assert.match(pounds.reason, /123\.00 open and this settled as 120\.40.*GBP 104\.20.*exchange/)
   assert.equal((await refused('payout.resolve', { lineId: 'txn_3', invoiceId: three.id, reason: 'Wrong one' })).code, 'books_conflict')
-  const inPounds = { lineId: 'txn_3', invoiceId: abroad.id, accountId: exchange, reason: 'Paid in pounds' }, settled = await write('payout.resolve', inPounds)
+  const inPounds = { lineId: 'txn_3', invoiceId: abroad.id, accountId: exchange, reason: 'Paid in pounds' }
+  // Giving up more than the owner's write-off limit is the owner's decision, and the answer says how to go on.
+  const large = await sell(student, day(12), ['Course for a school', '500', vat]), tooMuch = await refused('payout.resolve', { ...inPounds, invoiceId: large.id })
+  assert.equal(tooMuch.code, 'books_conflict')
+  assert.match(tooMuch.next, /without accountId/)
+  await h.command('invoice.void', { id: large.id, revision: await h.db.prepare('SELECT revision FROM pt_invoices WHERE id = ?').bind(large.id).first('revision'), date: day(12), reason: 'The school did not come' })
+  const settled = await write('payout.resolve', inPounds)
   assert.equal(settled.state, 'booked')
   // Taken back and settled again, the exchange cost of 2.60 is still in the books once.
   await write('receipt.reverse', { paymentId: lineOf(settled, 'txn_3').record.paymentId, date: day(13), reason: 'Checking the entry' })
