@@ -1,10 +1,30 @@
 // An agent that restarts, or a replacement connection, has none of its earlier
 // idempotency keys. The books themselves say whether money is already recorded.
-import { cents, date, optionalText, requireThat, type Data } from './core'
+import { cents, date, optionalText, requireThat, sha256, text, type Data } from './core'
 import { all, guard, one, type Sql } from './db'
 import { dimensionTags } from './dimensions'
 import type { Line } from './journal'
 import { COUNT_LATER } from './journal-tax'
+
+/** The ID a form gave its record, and what it sent. The record's audit event keeps both. */
+export type FormRecord = { id?: string; request?: string }
+
+/** One form records once. A form gives its record a `requestId` of its own, so the same form sent again is answered
+ *  with that record. Two equal payments from two forms are two payments. Without a `requestId` every call records. */
+export async function onceByForm(db: D1Database, actor: string, action: string, kind: string, b: Data, record: (form: FormRecord) => Promise<string>): Promise<string> {
+  if (b.requestId === undefined) return record({})
+  const { requestId, ...sent } = b, id = text(requestId, 'Form request', 36)
+  requireThat(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id), 'Form request must be a UUID')
+  const request = await sha256(JSON.stringify(sent))
+  const recorded = async () => {
+    const held = await one(db, "SELECT json_extract(detail, '$.request') AS request FROM pt_audit WHERE actor_email = ? AND subject_kind = ? AND subject_id = ? AND action = ?", actor, kind, id, action)
+    requireThat(!held || held.request === request, 'This form already recorded something else. Reload the page to see it before you record more.', 409)
+    return !!held
+  }
+  if (await recorded()) return id
+  // Of two copies sent at one moment, the second finds the first one's record.
+  try { return await record({ id, request }) } catch (error) { if (await recorded()) return id; throw error }
+}
 
 /** Refuses an outside payment the books already hold, and fences a concurrent copy. */
 export async function newPayment(db: D1Database, b: Data): Promise<Sql[]> {

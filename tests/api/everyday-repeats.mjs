@@ -35,6 +35,13 @@ export async function everydayRepeats(t) {
   assert.equal((await read('investigation.inspect', { period: '2026-07', asOf: '2026-07-31' })).issues.filter(i => i.kind === 'duplicate-payment').length, 3)
   assert.ok(fuel)
 
+  // One form sent twice at once, and again after its answer was lost, records one payment. Two forms record two equal ones.
+  const cash = await contact('vendor', 'Cash Co'), form = requestId => h.send('/api/pantry/command/payment.record', { direction: 'paid', contactId: cash, date: '2026-07-14', amount: '12', bankAccountId: bank.id, requestId }, { cookie: h.owner })
+  const [one, other] = [crypto.randomUUID(), crypto.randomUUID()]
+  const answered = [...await Promise.all([form(one), form(one)]), await form(one), await form(other)]
+  assert.deepEqual(answered.map(r => [r.status, r.value.id]), [[200, one], [200, one], [200, one], [200, other]])
+  assert.equal((await h.db.prepare('SELECT count(*) n FROM pt_payments WHERE contact_id = ?').bind(cash).first()).n, 2)
+
   // Two postage labels, equal to the cent, on one day under one memo.
   const label = { date: '2026-07-20', memo: 'Postage label', lines: [{ accountId: acct['6300'], debit: '9.85' }, { accountId: acct['1000'], credit: '9.85' }] }
   const labels = async () => (await h.db.prepare("SELECT id FROM pt_journal_entries WHERE memo = 'Postage label'").all()).results.length

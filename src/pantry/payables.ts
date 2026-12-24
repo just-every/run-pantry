@@ -20,6 +20,7 @@ import { requiresOwner } from './receipts/draft-approval'
 import { billRulePayload, billRules, manualBillPostingApproval } from './bill-approval'
 import { paymentReceivedAlert } from './notifications/delivery'
 import { takeEarlyDiscounts } from './early-payment'
+import { onceByForm, type FormRecord } from './repeats'
 import { billLineStatements, purchaseCodes, purchaseTax, reverseChargePostings, withTaxLines } from './vat'
 
 const billLineDetails = `SELECT l.*, s.id IS NOT NULL AS expense_eligible, e.revision AS expense_revision, e.customer_id AS expense_customer_id,
@@ -151,7 +152,8 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
   /** The account, when the same batch opens it. */
   account?: { id: string; account_id: string }
   /** Payments written earlier in the same batch. */
-  beside?: string[] } = {}) {
+  beside?: string[]
+  form?: FormRecord } = {}) {
   const direction = text(b.direction, 'Direction')
   requireThat(direction === 'received' || direction === 'paid', 'A payment is received or paid')
   const who_ = await contact(db, text(b.contactId, direction === 'received' ? 'Customer' : 'Vendor'), direction === 'received' ? 'customer' : 'vendor')
@@ -166,7 +168,7 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
   if (cardLast4) method = 'card'
   const control = await controlAccount(db, direction === 'received' ? 'receivable' : 'payable')
   const allocated = await allocations(db, direction, who_.id, b.allocations, amount, day)
-  const id = uid(), journalId = uid(), received = direction === 'received'
+  const id = opts.form?.id ?? uid(), journalId = uid(), received = direction === 'received'
   // An allocation that first meets an invoice's early-payment offer posts its discount first and is capped (INVOICE-013).
   const early = received ? await takeEarlyDiscounts(db, actor, allocated.list, day, { sessionCounts: opts.sessionCounts, payments: id, beside: opts.beside }) : { allocations: allocated.list.map(a => ({ ...a, counted: false })), before: [], after: [] }
   // An item in another currency is settled at its own book amount. The bank moves its real one, and `exchange.lines` hold the rest.
@@ -182,15 +184,18 @@ export async function paymentStatements(db: D1Database, actor: AuditActor, b: Da
       id, direction, who_.id, day, amount, bank.id, optionalText(b.reference, 'Reference', 80), optionalText(b.memo, 'Memo', 500), method, cardLast4, journalId, actor.email, now()),
     ...early.before, ...early.allocations.map(a => allocationInsert(actor, id, received ? 'invoice' : 'bill', a, day)), ...allocated.guards, ...early.after,
     ...(received && !actor.business ? [paymentReceivedAlert(id)] : []),
-    audit(who(actor), 'payment.record', 'payment', id, { ...dimensionTags(b), direction, amount, method, cardLast4, allocations: early.allocations }),
+    audit(who(actor), 'payment.record', 'payment', id, { ...dimensionTags(b), direction, amount, method, cardLast4, allocations: early.allocations, ...(opts.form?.request ? { request: opts.form.request } : {}) }),
   ]
   return { id, journalId, bankLedgerAccount: bank.account_id, statements, signed: received ? moved : -moved }
 }
 
 const recordPayment: Command = { need: 'record', async run(c, b) {
-  const p = await paymentStatements(c.db, c.actor, b)
-  await run(c.db, [authority(c.actor, 'record'), ...p.statements])
-  return (await one(c.db, 'SELECT * FROM pt_payments WHERE id = ?', p.id))!
+  const id = await onceByForm(c.db, c.actor.email, 'payment.record', 'payment', b, async form => {
+    const p = await paymentStatements(c.db, c.actor, b, { form })
+    await run(c.db, [authority(c.actor, 'record'), ...p.statements])
+    return p.id
+  })
+  return (await one(c.db, 'SELECT * FROM pt_payments WHERE id = ?', id))!
 } }
 
 /** Apply an unallocated part of an earlier payment. */
