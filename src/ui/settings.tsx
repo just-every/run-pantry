@@ -26,7 +26,7 @@ export function Agents() {
     <p>Tokens created here only prepare proposals for a person to decide. For delegated posting and close, review your Business policy in <a href="/agents">Agents</a>.</p>
     {token && <div className="callout callout-warn" role="status"><strong>Copy this token now — it is shown once.</strong><code className="token">{token.token}</code><span>Give it to {token.name}; it is that agent's key to these books.</span>
       <details className="setup-steps"><summary>Set up the agent with its token</summary><p className="hint">The agent reads the token from <code>PANTRY_AGENT_TOKEN</code>.</p></details></div>}
-    <Table heads={['Agent', 'Created', 'Status', '']} empty="No agents yet.">
+    <Table heads={['Agent', 'Created', 'Status', '']} empty="No agent has a token.">
       {state.settings.agents.map((a: D) => <tr key={a.id}><td>{a.name}</td><td>{day(a.created_at)} by {a.created_by}</td><td>{a.active ? <Chip tone="good">Active</Chip> : <Chip>Turned off</Chip>}</td><td>{a.active ? <Action tone="danger" run={async () => { await command('agent.deactivate', { id: a.id }); await reload() }}>Turn off</Action> : null}<Details facts={{ id: a.id }} /></td></tr>)}
     </Table>
     {state.settings.agents.some((a: D) => a.active) && <details className="setup-steps"><summary>Monthly close preparation</summary>
@@ -48,6 +48,7 @@ export function BusinessAgents() {
   if (!data?.agents.length) return null
   return <Card title="Agents of your Business">
     <p>What each agent was allowed to do at its last call here. Add or take away a grant in your Business, under the agent’s access. A change shows here after the agent’s next call.</p>
+    <p>An agent with <code>invoices:issue</code> can post an invoice without showing you a draft first, and one with <code>invoices:send</code> can email it to the customer. Whether it has to ask you before it does is in your policy, under <a href="/agents">Agents</a>.</p>
     <Table heads={['Agent', 'Last call', 'Grants']}>
       {data.agents.map((a: D) => <tr key={a.id}><td>{a.name}{a.removed && <> <Chip>Removed</Chip></>}</td><td>{a.lastCall ? day(a.lastCall) : 'None yet'}</td><td>{a.grants.length ? a.grants.map((g: string, i: number) => <span key={g}>{i ? ', ' : ''}<code>{g}</code></span>) : 'Not seen yet'}</td></tr>)}
     </Table>
