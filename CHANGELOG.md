@@ -12,6 +12,9 @@ A locked month now stays as it is, also when something is dated before your book
 - **Complete what moved in open before you hand the year over.** An item whose lines are not known goes out as one amount without tax, and the package names it. Give the lines on **Move in**, or look them up on the original. An item completed after the first month is locked waits for you: let it count, which changes the cash-basis balances of locked months, or leave it waiting to keep them.
 - **Where the year goes.** If the books return to the Xero or QuickBooks company they came from, skip each request marked `"opening": true`, because that company already has it. In QuickBooks Online put each credit against its invoice or bill by hand. A person matches the accounts and tax types.
 - **Check one thing once.** If someone changed how often a recurring invoice repeats after it had made invoices, look in **Sales & bills** for invoices dated in weeks that were billed already, and void or credit those.
+- **If you used a card reader,** look once at the invoices paid there: for a payment Pantry did not record, one charged twice, and one for an invoice in another currency.
+- **If people with a limit work in your books,** look once at the vendor credits they recorded, at equal payments on one day, and at payout lines that settled an invoice for far less than it had open.
+- **If you locked a year,** look once whether a payment method or the state of a sales tax code was changed after that. It changes what the year's 1099 and sales tax reports count.
 - **Reminders that someone stopped** start again only when a person starts them. The receivables report now names these invoices.
 - As before: answer each request before its wait runs out, sign off the opening balances, post the bills and approve the invoices that a schedule drafts, send credit notes from your own mailbox, allocate or refund an overpayment in Xero before you export from it, ring or write to customers who get no reminder, lock each month where the policy keeps that for a person, file every tax return, and ask the card processor for its tax invoice.
 
@@ -34,17 +37,16 @@ None is new in this version. The one of 0.3.32 about entries dated before the bo
 13. **Companies that revalue a currency at month end.** A wrong closing rate cannot be taken back, but it reverses on the 1st. Before you lock, correct the month end with a journal dated the last day and its opposite dated the 1st.
 14. **Companies that take bank debits through Stripe.** One that Stripe returns after its payout was booked opens the invoice again, but the return waits as a line in a later payout. Settle that line to any income or expense account with `pantry.payout.resolve`, then move the amount to **Stripe balance** with a journal.
 15. **Companies that take card payments online.** A card page left open after an invoice is settled another way can take a payment until Stripe confirms that the page has ended. The money stays unapplied. Refund it. A failed read of Stripe is shown on the payments page but does not by itself hold a month open, so check that the last read succeeded before you lock.
-16. **Companies where several people or agents record payments.** The same payment recorded twice is booked twice. Compare payments with the bank before you lock a month, and reverse the extra one.
-17. **Companies that let agents book from the bank.** Whether a bank line is a new cost is asked for costs only. Compare the journals and the income your agents record with the bank before you lock.
+16. **Companies with a program of their own that records payments.** A payment sent again without a `requestId` is booked twice. Send one with each payment, compare payments with the bank before you lock a month, and reverse the extra one. Pantry's own form sends it.
+17. **Companies that let agents book from the bank.** An entry that an agent posts to equity and then matches to a bank line is not asked about. Read such entries before you lock.
 18. **Companies that load CSV statements that overlap.** A repeated line that waits for your answer can still be matched, by hand, by an agent, or by a payout or a payroll. Answer it first. OFX lines whose bank ID changed are not asked about.
-19. **Companies that set limits.** A vendor credit is not held to anybody's limit. Read new vendor credits before you use them on a bill.
-20. **Companies that pay by check.** The first-payment hold looks at one check at a time, and at checks only. Before you release a run, add up what each new vendor gets. Take a vendor's number from a source of your own.
-21. **Companies that read payroll from Gusto.** A payroll posted by hand before the first reading is not asked about, and one about a year old can be missed. Compare the first payrolls with the books.
-22. **Companies that give an early-payment discount.** Two receipts for one invoice in one bank match miss it. Credit it by hand.
-23. **Companies that send payment links or charge automatically.** A card page opened before you withdraw a link can still take a payment: refund it if you do not want it. An unclear answer from Stripe leaves the rest of that run to a later one. Pantry does not compare the currency of a Stripe payment with the invoice, so do that in Stripe.
-24. **Companies that take payments at a Terminal.** Not settled is whether one can be charged twice. Compare Terminal payments with Stripe each month.
+19. **Companies that pay new vendors other than by check.** The first-payment hold looks at checks only. Take a vendor's number from a source of your own before you pay.
+20. **Companies that read payroll from Gusto.** A payroll posted by hand before the first reading is not asked about, and one about a year old can be missed. Compare the first payrolls with the books.
+21. **Companies that give an early-payment discount.** Two receipts for one invoice in one bank match miss it. Credit it by hand.
+22. **Companies that take card payments through a link.** Pantry does not compare the currency of a Stripe payment with the invoice, so do that in Stripe.
+23. **Companies that charge late fees.** None can be charged once the invoice is paid in full. Charge it before the last payment, or bill it as a sale.
 
-The other faults [listed under 0.3.33](#known-faults), about who is written to, what a request shows and files from outside, are still there too.
+Of the other faults [listed under 0.3.33](#known-faults), the ones about what a proposal and a currency revaluation show, about the direction of text and about what the agent guide says of imports are mended here. Those about new parties under a lasting rule, a renamed vendor, the customer's automatic payment page, files named PDF and contractor review mail are still there.
 
 WHAT AN AGENT CAN NOW DO:
 
@@ -67,6 +69,18 @@ FAULTS FIXED:
 6. A schedule whose rhythm an agent had set could not be saved in the form without choosing another rhythm. Every three weeks is now on the list too.
 7. A record that waited for the owner was shown as "Read", and its answer did not carry the request the agent was told to pass on.
 8. A draft invoice did not show, beside **Approve**, what its template puts on it, or that the template had changed since.
+9. Before set-up, every page showed amounts in dollars, also to a company installed with another currency. Pantry now shows the currency it knows. When it knows none, it shows no amount, says that the books are not set up yet, and leaves the currency for the owner to choose.
+10. Nothing told an agent how to choose the day the books start. The set-up tool and both guides now say it: on or before the earliest job, invoice or payment that the company wants in Pantry and its old books do not hold. A day still to come suits only a company that keeps its old books until then.
+
+A SECOND REVIEW OF 0.3.33 brings stricter rules and calmer work:
+
+- **Card reader.** A payment at the reader is recorded by the hourly run or by Stripe's message, also when nobody presses sync. An invoice is collected in one place at a time: at the reader, on its page or by automatic payment. The reader refuses an invoice in another currency.
+- **Limits.** A vendor credit keeps to a person's bill limit. Checks to one vendor count together for the first-payment hold. A payout line that gives up more than your write-off limit waits for you.
+- **Once each.** A payment or deposit form that is sent again is booked once. An entry an agent posts and then matches to the bank gets the same question as a new cost or new income.
+- **Your approval** shows the party, the amount, the date and the memo of what an agent proposes, and every item a currency revaluation changes.
+- **Locked months** keep their payment methods and the state of their sales tax codes. A method nobody recorded can still be added.
+- **Late fees** follow the invoice: none before it is due, none on a void invoice, and none while a bank payment that was started in time is on its way.
+- **One unclear answer from Stripe** no longer holds up the other customers in the hourly run. Withdrawing a payment link also ends its open Stripe page.
 
 UPDATING FROM FAR BEHIND: [UPGRADING.md](UPGRADING.md) is the one page to read first when a company is several versions behind. Answer waiting requests before the update. The first invoice mail of an agent waits for a yes. After going back below 0.3.19, agents stop until the owner saves the policy again.
 
@@ -85,6 +99,7 @@ To undo, first take the files of any year you want to hand over, and decide ever
 - A yes to a held read of schedules, deliveries or a bill runs nothing. The page gives a wrong reason, that the person the agent works for is unavailable. Other held calls can be answered and run once.
 - The year's export stops again on what moved in open.
 - Do not change how often a recurring invoice repeats once it has made invoices.
+- Press sync after each payment at the card reader, and do not also open the payment page for that invoice. The other rules of the second review do not hold there either.
 - Schedules, also those that repeat every three weeks, go on from the same dates. Stopped reminders stay stopped.
 
 This was tried there and back on local stores with v0.3.33 built from its source, not on a hosted one or the signed package. One store held an entry dated before the books start, posted by the older version, a first month locked here, an invoice and a bill that repeat every three weeks, an invoice whose reminders were stopped, and calls that waited on each side: journals, a schedule and both new reads. The other held a company moved in from Xero, with its first month locked and an item that waited for the owner. The older version showed the same cash and accrual balances for the locked month, refused the entry dated before the start, ran each held journal and schedule once and drafted each document once. Back on this version every figure agreed again. Preserve ledger, documents, holds, decisions, receipts, revocations and erasures. Never replay work.
