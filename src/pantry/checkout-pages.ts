@@ -16,6 +16,11 @@ export async function inTurn<T>(db: D1Database, key: string, work: () => Promise
   const asked = await db.prepare(`INSERT INTO oa_limits(key,window,count) VALUES(?,?,1)
     ON CONFLICT(key) DO UPDATE SET window=excluded.window,count=CASE WHEN oa_limits.window=excluded.window THEN oa_limits.count+1 ELSE 1 END RETURNING count`).bind(`stripe-link:${key}`, Math.floor(Date.now() / WINDOW_MS)).first<{ count: number }>()
   requireThat(asked!.count <= 20, 'This was tried too many times. Wait ten minutes, then try again', 429)
+  return oneAtATime(db, key, work)
+}
+
+/** The same turn for the company's own work on an invoice, which no link can use up. */
+export async function oneAtATime<T>(db: D1Database, key: string, work: () => Promise<T>): Promise<T> {
   const turn = `stripe-turn:${key}`
   let at = Date.now()
   // A turn left behind by a stopped request is free again after a minute.

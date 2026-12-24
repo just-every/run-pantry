@@ -2,6 +2,7 @@ import { awaitingAutopay, findUnanswered, isAutopayPayment, syncAutopayPayment }
 import { notifyPayment } from './payment-notices'
 import { STRIPE_PAYMENT_EVENTS } from './stripe-events'
 import { intoStripeBalance } from './stripe-balance'
+import { collectingAtReader } from './terminal'
 import { methodDetail } from './stripe-events/provider'
 import { processorDimensions } from './dimensions/processor'
 // Card and ACH payment from the invoice link, through the business's own Stripe
@@ -150,9 +151,9 @@ export async function offeredMethods(env: Bindings, db: D1Database, customerId: 
   return available.filter(method => allowed.includes(method))
 }
 
-/** End the pages opened for this invoice before this one, so a customer with two of them cannot pay twice. Stripe itself ends a session after 24 hours, so older rows need no call. */
-async function endEarlierCheckouts(env: Bindings, db: D1Database, key: string, invoiceId: string, sessionId: string) {
-  const earlier = await all<{ id: string }>(db, "SELECT id FROM pt_stripe_payments WHERE invoice_id = ? AND status = 'open' AND substr(id, 1, 3) = 'cs_' AND created_at > ? AND rowid < (SELECT rowid FROM pt_stripe_payments WHERE id = ?)", invoiceId, new Date(Date.now() - 86400000).toISOString(), sessionId)
+/** End the pages opened for this invoice, or only those before `sessionId`, so a customer with two of them cannot pay twice. Stripe itself ends a session after 24 hours, so older rows need no call. */
+export async function endCheckouts(env: Bindings, db: D1Database, key: string, invoiceId: string, sessionId: string | null = null) {
+  const earlier = await all<{ id: string }>(db, "SELECT id FROM pt_stripe_payments WHERE invoice_id = ? AND status = 'open' AND substr(id, 1, 3) = 'cs_' AND created_at > ? AND (? IS NULL OR rowid < (SELECT rowid FROM pt_stripe_payments WHERE id = ?))", invoiceId, new Date(Date.now() - 86400000).toISOString(), sessionId, sessionId)
   for (const { id } of earlier) {
     if ((await syncCheckout(env, db, id))?.status !== 'open') continue
     await stripeCall(key, 'POST', `/checkout/sessions/${encodeURIComponent(id)}/expire`)
@@ -181,6 +182,7 @@ async function openCheckout(env: Bindings, db: D1Database, token: string, invoic
   // An automatic payment without an answer may have been taken. Read it from Stripe before asking for the money again.
   await findUnanswered(env, db, invoiceId)
   requireThat(!await awaitingAutopay(db, invoiceId), 'An automatic payment for this invoice is being confirmed. Try again in an hour', 409)
+  requireThat(!await collectingAtReader(env, db, invoiceId), 'This invoice is being paid at a card reader. Finish there, or try again in a few minutes', 409)
   const inv = await invoice(db, invoiceId)
   requireThat(inv.open_cents > 0, 'This invoice is already paid', 409)
   // A card page collects the book amount, which would settle an invoice made in another currency by the wrong money.
@@ -202,7 +204,7 @@ async function openCheckout(env: Bindings, db: D1Database, token: string, invoic
     await run(db, [guard("EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND status='issued' AND void_date IS NULL AND revision=? AND link_token=?)",inv.id,inv.revision,token),
       guard("NOT EXISTS(SELECT 1 FROM pt_autopay_attempts WHERE invoice_id=? AND (status='processing' OR status='claiming' AND created_at>?))", inv.id, new Date(Date.now() - 3600000).toISOString()), q("INSERT INTO pt_stripe_payments (id, invoice_id, method, amount_cents, status, created_at, updated_at, early_window_end) VALUES (?, ?, ?, ?, 'open', ?, ?, ?)", session.id, inv.id, method, charge.amount, now(), now(), charge.windowEnd),
       audit(pantry('customer'), 'stripe.checkout', 'invoice', inv.id, { method, amount: charge.amount, earlyPaymentWindowEnd: charge.windowEnd })])
-    await endEarlierCheckouts(env, db, key, inv.id, session.id)
+    await endCheckouts(env, db, key, inv.id, session.id)
   } catch (error) {
     await stripeCall(key, 'POST', `/checkout/sessions/${encodeURIComponent(session.id)}/expire`)
     throw error

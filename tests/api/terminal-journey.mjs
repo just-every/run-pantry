@@ -96,6 +96,18 @@ export async function terminalJourney() {
     await h.command('terminal.sync',{id:ip.id})
     assert.equal((await h.view('sales')).payments.filter(p=>p.reference===ip.payment_intent).length,1)
     await h.command('terminal.prepare',{requestId:'synthetic-pantry-paid',readerId:edge.reader.id,invoiceId:inv.id,date:'2026-10-27'},h.owner,409)
+    // A customer who pays at the reader is recorded as paid by the hourly work, without anybody asking.
+    edge.reader.action=null
+    let later=await h.command('invoice.save-draft',{customerId:customer.id,issueDate:'2026-10-27',dueDate:'2026-11-27',lines:[{description:'Second visit',quantity:'1',rate:'30.00',accountId:acct['4000'],taxCode:'exempt'}]})
+    later=await h.command('invoice.issue',{id:(await h.command('invoice.approve',{id:later.id,revision:later.revision})).id})
+    const readerPayment=requestId=>h.command('terminal.prepare',{requestId,readerId:edge.reader.id,invoiceId:later.id,date:'2026-10-27'})
+    const both=[await readerPayment('synthetic-pantry-hourly'),await readerPayment('synthetic-pantry-other-reader')]
+    const waiting=await h.command('terminal.process',{id:both[0].id})
+    await h.command('terminal.process',{id:both[1].id},h.owner,409)
+    edge.complete(waiting.payment_intent,100);await h.cron(Date.parse('2026-10-27T13:00:00Z'));edge.reader.action=null
+    assert.equal((await h.view('sales')).invoices.find(i=>i.id===later.id).open_cents,0)
+    await h.command('terminal.process',{id:both[1].id},h.owner,409)
+    assert.equal(edge.intents.size,3,'No second card is asked for')
     const bank=await h.command('bank-account.save',{name:'Operating checking',institution:'Synthetic bank',accountId:acct['1000'],numberLast4:'4821',openingDate:'2026-01-01',openingBalance:'0.00'})
     const before=(await h.view('journal')).entries.length
     await h.command('stripe.payouts',{bankAccountId:bank.id,salesAccountId:acct['4000'],from:'2026-10-01'})
