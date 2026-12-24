@@ -412,7 +412,17 @@ That is no sign that the customer was reminded. `next` says who can change it.
 
 Read the invoice first. Its links show each payment and refund.
 
-- **Nobody has paid and the invoice is wrong.** Call `pantry.invoice.void`,
+- **There is a credit for the invoice.** Keep both records. Issuing a
+  credit already reduces the sale, even if reversing a receipt leaves the
+  full invoice open. With `investigations:read` and `invoices:read`, check
+  `pantry.investigation.inspect` for each relevant month, including later
+  returns. Match the credit’s `credit_for` to the invoice’s Pantry ID.
+  For an unpaid duplicate, apply the available credit to that invoice with
+  `pantry.credit.apply` before using `pantry.credit.issue` for just the
+  remaining amount, if any. Check with the owner first if a credit was
+  used elsewhere, refunded or cannot be traced. Never send a refund just
+  to remove a duplicate.
+- **The wrong invoice has no payment or credit.** Call `pantry.invoice.void`,
   then issue the right one. Voiding reverses the sale on the date you give,
   ends the customer link and any open card page, and keeps the number. It is
   refused once money or a credit is applied, in a locked month, and while a
