@@ -10,10 +10,13 @@ const KIND: Record<string, string> = { match: 'Bank match', journal: 'Journal en
 
 function ProposalBody({ p, accounts }: { p: D; accounts: D[] }) {
   const name = (id: string) => { const a = accounts.find(x => x.id === id); return a ? `${a.code} · ${a.name}` : id }
-  if (p.kind === 'journal' && p.payload.action) return <Details facts={{ Action: p.payload.action, Record: p.payload.id, Date: p.payload.date, ...(p.payload.allocations ? { Allocation: JSON.stringify(p.payload.allocations) } : {}) }} />
+  const records = <Table heads={['Record', 'Party', 'Memo', 'Date', 'Amount']} figures={[4]} caption="What this changes, as the books hold it">
+    {(p.records ?? []).map((r: D, i: number) => <tr key={i}><td>{r.what}</td><td>{r.party ?? 'None named'}</td><td>{r.memo || '—'}</td><td>{r.date ? day(r.date) : '—'}</td><td className="fig">{moneyText(r.amount_cents)}</td></tr>)}</Table>
+  if (p.kind === 'match' || p.kind === 'journal' && p.payload.action) return records
   if (p.kind === 'journal') return <>
+    {records}
     <Table heads={['Account', 'Debit', 'Credit']} figures={[1, 2]}>{p.payload.lines.map((l: D, i: number) => <tr key={i}><td>{name(l.accountId)}<LineTax code={l.taxCode} side={l.taxSide} net={Math.round(Number(l.taxNet) * 100)} /></td><td className="fig">{l.debit ? moneyText(Math.round(Number(l.debit) * 100)) : ''}</td><td className="fig">{l.credit ? moneyText(Math.round(Number(l.credit) * 100)) : ''}</td></tr>)}</Table>
-    <blockquote className="evidence">{p.payload.passages.map((x: string, i: number) => <p key={i}>“{x}”</p>)}<footer>Quoted from the cited document. <a href={`/api/pantry/documents/${p.payload.documentId}`}>Open document</a></footer></blockquote>
+    <blockquote className="evidence">{p.payload.passages.map((x: string, i: number) => <p key={i}>“{x}”</p>)}<footer>The agent gives these words as the document’s. Compare them before you approve. <a href={`/api/pantry/documents/${p.payload.documentId}`}>Open document</a></footer></blockquote>
   </>
   if (p.kind === 'close-packet' && p.payload.statementId) return <p>Statement balances and matched postings agree. <a href={`/app/bank?statement=${p.payload.statementId}`}>Review statement proof</a>. Approval records the reconciliation; it does not lock the period.</p>
   if (p.kind === 'close-packet') {
@@ -34,8 +37,7 @@ function ProposalBody({ p, accounts }: { p: D; accounts: D[] }) {
       {packet && <Details facts={{ 'Mechanical work': JSON.stringify(packet.mechanical), 'Statement work': JSON.stringify(packet.reconciliations), 'Corrections': JSON.stringify(packet.corrections), 'Schedule exceptions': JSON.stringify(packet.scheduleExceptions), 'Judgment evidence': JSON.stringify(packet.judgments) }} />}
     </>
   }
-  if (p.kind === 'variance-note') return <><p>{p.payload.body}</p><p className="hint">Explanation only: it cites {p.payload.citations.length} posted entries and changes no figure.</p><ul>{p.payload.citations.map((id: string) => <li key={id}><a href={`/api/pantry/reports/record/entry/${id}`}>Open cited entry</a></li>)}</ul></>
-  return <p className="hint">{p.payload.bankLineIds.length} statement line(s) to {(p.payload.journalLineIds ?? []).length} posting(s). Review it on the statement in Bank.</p>
+  return <><p>{p.payload.body}</p><p className="hint">Explanation only: it cites {p.payload.citations.length} posted entries and changes no figure.</p><ul>{p.payload.citations.map((id: string) => <li key={id}><a href={`/api/pantry/reports/record/entry/${id}`}>Open cited entry</a></li>)}</ul></>
 }
 
 export function Agents() {

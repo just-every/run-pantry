@@ -9,9 +9,13 @@ import type { Target } from '../processor-payouts/match'
 // for words that go out to somebody. The record's digest has to fit beside the first.
 const WIDTH = 92
 
+/** Without the marks that turn the direction of the text around them, so a name or memo from outside reads in its own order
+ *  and leaves the amounts beside it alone. */
+const upright = (words: string) => words.replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
+
 function folded(fact: string) {
   const lines: string[] = []
-  let rest = fact.replace(/\s+/g, ' ').trim()
+  let rest = upright(fact).replace(/\s+/g, ' ').trim()
   while (rest.length > WIDTH) {
     const space = rest.lastIndexOf(' ', WIDTH), between = space > WIDTH / 2, at = between ? space : WIDTH
     lines.push(rest.slice(0, at))
@@ -51,7 +55,7 @@ export function ownerSummary(words: OwnerWords, value: number | undefined, curre
   const { description, party, sumLabel = 'Amount', facts = [], mail } = words
   const [first, ...rest] = [description, value ? `${sumLabel}: ${sum(value, currency)}` : '', ...facts].flatMap(fact => fact ? folded(fact) : [])
   return {
-    ...(party ? { target: { name: party } } : {}),
+    ...(party ? { target: { name: upright(party) } } : {}),
     ...(mail ? { recipients: mail.to, text: mail.text } : {}),
     items: [`${first} (${digest.slice(0, 8)}-${digest.slice(8)})`, ...rest],
   }

@@ -65,13 +65,15 @@ Record a vendor's bill with its reference, date and lines, and post it to payabl
 
 With VAT or GST, choose the code on each bill line and enter the amount before tax. Pantry adds the tax as its own line, so the bill still totals what you owe. Type the tax the supplier printed when it differs from the rate by a cent or two. For a reverse charge the supplier bills no tax: Pantry records the tax due and the tax reclaimed together. Leave the code out, and enter the full amount, when the tax cannot be reclaimed.
 
+A person's bill approval limit covers vendor credits too. Ask the owner to record a larger one.
+
 Bank lines, bank rules, captured receipts and vendor credits do not take a VAT or GST code. Record the purchase as a bill, then match its payment.
 
 ## Payments
 
 Pantry records payments; it never moves money itself. Payments made through the invoice link are recorded for you. Record any other payment received or made, choose the bank account, and allocate it to one or more open invoices or bills, wholly or in part. Money not yet applied stays visible as a credit. Reversing a payment reopens what it paid.
 
-When you write a check or approve a bill, Pantry shows a vendor name or mailing address that changed since the last check it knows was right: the earlier one, the new one, who changed it and when. With a **First-payment threshold** set in **Bank → Checks**, a larger check waits for a call to the vendor and a second person when somebody who may not approve payments made that change, and when it is the vendor's first payment. Payments you recorded yourself count as earlier ones once they are matched to bank lines and together pass the threshold. A check for a bill somebody else approved after the change is issued at once. When the vendor's phone number was replaced too, the second person sees the earlier number and checks the new one before approving.
+When you write a check or approve a bill, Pantry shows a vendor name or mailing address that changed since the last check it knows was right: the earlier one, the new one, who changed it and when. With a **First-payment threshold** set in **Bank → Checks**, a larger check waits for a call to the vendor and a second person when somebody who may not approve payments made that change, and when it is the vendor's first payment. Payments you recorded yourself count as earlier ones once they are matched to bank lines and together pass the threshold. Checks to one vendor count together until a second person approves one or the bank clears it, so two smaller checks wait as one larger check does. A check for a bill somebody else approved after the change is issued at once. When the vendor's phone number was replaced too, the second person sees the earlier number and checks the new one before approving.
 
 ## Locked months
 

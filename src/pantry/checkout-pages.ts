@@ -16,6 +16,11 @@ export async function inTurn<T>(db: D1Database, key: string, work: () => Promise
   const asked = await db.prepare(`INSERT INTO oa_limits(key,window,count) VALUES(?,?,1)
     ON CONFLICT(key) DO UPDATE SET window=excluded.window,count=CASE WHEN oa_limits.window=excluded.window THEN oa_limits.count+1 ELSE 1 END RETURNING count`).bind(`stripe-link:${key}`, Math.floor(Date.now() / WINDOW_MS)).first<{ count: number }>()
   requireThat(asked!.count <= 20, 'This was tried too many times. Wait ten minutes, then try again', 429)
+  return oneAtATime(db, key, work)
+}
+
+/** The same turn for the company's own work on an invoice, which no link can use up. */
+export async function oneAtATime<T>(db: D1Database, key: string, work: () => Promise<T>): Promise<T> {
   const turn = `stripe-turn:${key}`
   let at = Date.now()
   // A turn left behind by a stopped request is free again after a minute.
@@ -44,13 +49,14 @@ export async function endPage(key: string, id: string) {
   requireThat(session.status === 'expired', 'Stripe has not confirmed this checkout expired', 409)
 }
 
-/** End pages asking for more than their invoice owes: paid by hand, credited or voided since they opened.
+/** End pages asking for more than their invoice owes: paid by hand, credited or voided since they opened. A page opened from
+ *  a link the company has withdrawn ends too.
  *  A failure is logged and due work tries again. */
 export async function endSettledCheckouts(env: Bindings, db: D1Database) {
   try {
     const stale = await all<{ id: string }>(db, `SELECT s.id FROM pt_stripe_payments s JOIN pt_invoices i ON i.id=s.invoice_id
       WHERE s.status='open' AND s.id NOT LIKE 'terminal:%' AND NOT EXISTS(SELECT 1 FROM pt_autopay_attempts t WHERE t.id=s.id)
-        AND (i.void_date IS NOT NULL OR s.amount_cents>i.total_cents-COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a
+        AND (i.void_date IS NOT NULL OR i.link_token IS NULL OR s.amount_cents>i.total_cents-COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a
           LEFT JOIN pt_payments p ON a.source_kind='payment' AND p.id=a.source_id
           WHERE a.target_kind='invoice' AND a.target_id=i.id AND a.voided_by IS NULL AND (a.source_kind='credit' OR p.reversal_id IS NULL)),0))
       ORDER BY s.created_at LIMIT 20`)

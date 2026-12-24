@@ -4,6 +4,7 @@ import { guard, one, type Sql } from '../db'
 import { stripeCall } from '../stripe-api'
 import { adoptCharge } from '../autopay'
 import { syncCheckout } from '../stripe'
+import { followReaderPayment } from '../terminal'
 import { instantDay } from '../time-zone'
 
 export type EventContext = { env: Bindings; db: D1Database; settings: Data; key: string; event: Data; timeZone: string }
@@ -24,6 +25,7 @@ export const accountFence = (c: EventContext) => guard('EXISTS(SELECT 1 FROM pt_
 /** Resolve the exact provider intent to a locally-created session, never by invoice alone. */
 export async function paymentForIntent(c: EventContext, intent: string | null) {
   if (!intent) return null
+  await followReaderPayment(c.env, c.db, intent)
   let row = await one(c.db, 'SELECT * FROM pt_stripe_payments WHERE payment_intent=?', intent)
   if (row) return row
   if (await one(c.db, 'SELECT 1 FROM pt_autopay_attempts WHERE payment_intent IS NULL')) {

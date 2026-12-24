@@ -25,7 +25,7 @@ function Status({ l, onUndo, picked, onFile }: { l: D; onUndo: () => Promise<voi
     {can && !l.reconciliation_id && <span className="row-reveal"><Action run={async () => { await command('bank-rule.undo', { matchId: l.match_id }); await onUndo() }}>Undo</Action></span>}</span>
   if (l.match_id) return <span className="filed"><Chip tone="good">{l.automatic ? 'Matched automatically' : 'Filed'}</Chip><small className="sub">{l.filed_to.join(', ')}</small>
     {can && !l.reconciliation_id && <span className="row-reveal"><Action run={async () => { await command('match.undo', { id: l.match_id }); await onUndo() }}>Undo</Action></span>}</span>
-  return <span className="filed"><Chip tone="warn">To file</Chip>{can && <button type="button" className="btn btn-link" aria-pressed={picked} onClick={e => { e.stopPropagation(); onFile() }}>{picked ? 'Chosen' : 'File it'}</button>}</span>
+  return <span className="filed"><Chip tone="warn">To file</Chip>{l.may_repeat && <small className="sub">May repeat a line of an earlier file. Answer under Bank and card feeds.</small>}{can && <button type="button" className="btn btn-link" aria-pressed={picked} onClick={e => { e.stopPropagation(); onFile() }}>{picked ? 'Chosen' : 'File it'}</button>}</span>
 }
 
 /** A held half names its expected account; resolving it always needs a person. */

@@ -2,7 +2,7 @@
 // payment or payout only when its words name it, never by the amount alone. What
 // is left is listed once, with the reason.
 import { authority } from './access'
-import { invoicesNamed } from './automatch'
+import { depositProposals, invoicesNamed } from './automatch'
 import type { Command } from './context'
 import { requireThat, type Data } from './core'
 import { all, one, run, type Sql } from './db'
@@ -68,17 +68,18 @@ const why = (line: Data, could: Offer[]) => could.length === 1 && could[0].named
 
 /** A line no payment or payout answers can still be money the books hold, such as a refund or a transfer, or pay an open
  *  bill. It is read the way the cost finder reads it, so the two never tell different things about one line. */
-async function otherwiseKnown(db: D1Database, statement: Data, waiting: { line: Data; could: Offer[] }[]) {
-  const bare = waiting.filter(w => !w.could.length).map(w => w.line), known = new Map<string, { why?: string; next?: string; entry?: { journalLineId: string; date?: string } }>()
+export async function knownMoney(db: D1Database, span: { from: string; to: string }, bare: Data[], except: string[] = []) {
+  const known = new Map<string, { why?: string; next?: string; entry?: { journalLineId: string; date?: string } }>()
   if (!bare.length) return known
-  const out = new Map((await moneyOut(db, { from: statement.start_date, to: statement.end_date })).items.map(i => [i.line.id as string, i]))
-  const into = bare.filter(l => l.amount_cents > 0), books = into.length ? await recordedEntries(db, into) : null, named = await invoicesNamed(db, into)
+  const out = new Map((await moneyOut(db, span, except)).items.map(i => [i.line.id as string, i]))
+  const into = bare.filter(l => l.amount_cents > 0), books = into.length ? await recordedEntries(db, into, except) : null, named = await invoicesNamed(db, into), fits = into.length ? await depositProposals(db, into) : {}
   const elsewhere = await toolInvoices(db, [...named.values()].map(n => n.id), { adopted: true }), accounts = await ownAccounts(db), payout = await payoutReader(db, accounts)
   for (const line of bare) {
     const item = out.get(line.id), bill = named.get(line.id), received = line.amount_cents > 0, own = received ? books!(line).own : null, paidOut = received ? payout(line) : null, from = received ? ownTransfer(line, accounts)?.other : null
     if (own) known.set(line.id, { why: `The books already hold it, dated ${own.date}. Only the match is missing.`, entry: { journalLineId: own.id, date: own.date } })
     else if (bill && (bill.whole || elsewhere.has(bill.id))) known.set(line.id, { why: bill.whole ? 'It names an open invoice and brings exactly what is left on it. The payment is not recorded yet.' : 'It names an invoice and brings another amount than is left on it. The payment is not recorded yet.', next: elsewhere.has(bill.id) ? 'A billing tool such as Nectar made this invoice. Give it this same file, then send from there. Do not enter the payment here.' : `Record it with pantry.receipt.record, invoiceId ${bill.id}, on this line’s date. Then match the statement again.` })
     else if (paidOut) known.set(line.id, paidOut)
+    else if (fits[line.id]) known.set(line.id, { why: `Invoice ${fits[line.id].invoice} is open for exactly this amount, but the line does not name it. Does this pay it?`, next: 'If it does, record it with pantry.receipt.record and match the two with pantry.match.record. Ask the owner when you do not know.' })
     else if (from) known.set(line.id, { why: `Money moved from ${from.name}, one of the company’s own accounts. It is no income.`, next: PAIRED })
     else if (item && (item.kind === 'recorded' || item.kind === 'transfer' || item.next || item.evidence?.billId || item.evidence?.journalId))
       known.set(line.id, { why: item.why, ...(item.next || item.kind === 'transfer' ? { next: item.next ?? PAIRED } : {}), ...(item.evidence?.journalLineId ? { entry: { journalLineId: item.evidence.journalLineId } } : {}) })
@@ -91,7 +92,7 @@ const matchStatement = async (c: Parameters<Command['run']>[0], b: Data) => {
   const plans: Data[] = []
   for (const pair of b.pairs as Pair[]) plans.push(await matchPlan(c.db, c.actor, { bankLineIds: [pair.bankLineId], journalLineIds: [pair.journalLineId], create: [], note: 'Named on the statement line' }))
   if (plans.length) await run(c.db, [authority(c.actor, 'record'), ...plans.flatMap(p => p.statements as Sql[])])
-  const rest = await statementMatches(c.db, b.statementId), known = await otherwiseKnown(c.db, rest.statement!, rest.waiting)
+  const rest = await statementMatches(c.db, b.statementId), known = await knownMoney(c.db, { from: rest.statement!.start_date, to: rest.statement!.end_date }, rest.waiting.filter(w => !w.could.length).map(w => w.line))
   const any = (test: (w: typeof rest.waiting[number]) => boolean) => rest.waiting.some(test), bare = (w: typeof rest.waiting[number]) => !w.could.length && !known.has(w.line.id)
   const next = [
     ...(rest.pairs.length ? [`${rest.pairs.length} more lines are clear: call again with the same statementId and a new idempotency key.`] : []),

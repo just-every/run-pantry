@@ -167,6 +167,9 @@ export async function autopayJourney(t, factory = harness) {
   await h.command('contact.save', { ...(await h.view(`customers/${removed.customer.id}`)).customer, kind: 'customer', payMethods: ['card'] })
   await due('2026-10-21')
   assert.equal((await state(removed)).attempts.length, 0, 'removing ACH prevents automatic charges using an already-saved ACH method')
+  await h.command('autopay.policy', { customerId: removed.customer.id, enabled: false })
+  const stopped = await h.send(removed.page + '/autopay')
+  assert.deepEqual([stopped.value.policy, stopped.value.mandateText, stopped.headers.get('cache-control')], [null, '', 'no-store'], 'a stopped plan shows its terms to nobody')
 
   const uncertainScene = await approve(await scene('Autopay unknown outcome'))
   await setup(uncertainScene, 'card'); provider.uncertain(); await due('2026-10-21'); await due('2026-10-22')

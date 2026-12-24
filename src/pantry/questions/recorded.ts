@@ -20,7 +20,7 @@ export type Recorded = {
 
 type Candidate = Entry & { distance: number; reversal: boolean }
 
-async function candidates(db: D1Database, lines: Data[]): Promise<Map<string, Candidate[]>> {
+async function candidates(db: D1Database, lines: Data[], except: string[]): Promise<Map<string, Candidate[]>> {
   const out = new Map<string, Candidate[]>(lines.map(l => [l.id, []]))
   const memo = "CASE WHEN e.source_kind = 'opening' THEN COALESCE(NULLIF(l.memo, ''), e.memo) ELSE e.memo END"
   const add = (lineId: string, c: Candidate) => out.get(lineId)!.some(x => x.id === c.id) || out.get(lineId)!.push(c)
@@ -38,7 +38,7 @@ async function candidates(db: D1Database, lines: Data[]): Promise<Map<string, Ca
     FROM pt_bank_lines x JOIN pt_bank_accounts b ON b.id = x.bank_account_id JOIN pt_journal_lines l ON l.account_id = b.account_id AND l.debit_cents - l.credit_cents = x.amount_cents
     JOIN pt_journal_entries e ON e.id = l.entry_id
     WHERE x.id IN (SELECT value FROM json_each(?)) AND e.status = 'posted' AND e.reversed_by_id IS NULL AND ${bankDay} BETWEEN date(x.posted_date, '-10 days') AND date(x.posted_date, '+10 days')
-      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) AND e.id NOT IN (${carriedByPayout}) ORDER BY distance, e.number`, JSON.stringify(lines.map(l => l.id))))
+      AND NOT EXISTS (SELECT 1 FROM pt_match_postings m WHERE m.journal_line_id = l.id AND m.active = 1) AND e.id NOT IN (${carriedByPayout}) AND e.id NOT IN (SELECT value FROM json_each(?)) ORDER BY distance, e.number`, JSON.stringify(lines.map(l => l.id)), JSON.stringify(except)))
     add(r.line_id, { id: r.id, date: r.date, memo: r.memo, distance: r.distance, reversal: !!r.reversal })
   return out
 }
@@ -63,8 +63,9 @@ function assign(lines: Data[], found: Map<string, Candidate[]>) {
   return holder
 }
 
-export async function recordedEntries(db: D1Database, lines: Data[]): Promise<(line: Data) => Recorded> {
-  const found = await candidates(db, lines), holder = assign(lines, found), byId = new Map(lines.map(l => [l.id, l]))
+/** `except` names entries to read the lines without, such as the one an agent just posted for a line. */
+export async function recordedEntries(db: D1Database, lines: Data[], except: string[] = []): Promise<(line: Data) => Recorded> {
+  const found = await candidates(db, lines, except), holder = assign(lines, found), byId = new Map(lines.map(l => [l.id, l]))
   const entry = ({ id, date, memo }: Candidate): Entry => ({ id, date, memo })
   return line => {
     const mine = found.get(line.id)!, own = mine.find(c => holder.get(c.id) === line.id)

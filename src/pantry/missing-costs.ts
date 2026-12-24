@@ -48,11 +48,11 @@ export const statementAccounts =(db: D1Database) => all(db, `SELECT b.id, b.name
     AND NOT EXISTS (SELECT 1 FROM pt_stripe s WHERE s.bank_account_id = b.id) ORDER BY b.name, b.id`)
 
 /** Lines the books do not hold, within the dates. `books` says which of them an entry already records. */
-async function openLines(db: D1Database, { from, to }: Span) {
+async function openLines(db: D1Database, { from, to }: Span, except: string[] = []) {
   // Look a little past both ends, so an entry near the edge is given to the line it belongs to.
   const near = await all(db, `SELECT l.* FROM pt_bank_lines l WHERE l.removed_at IS NULL AND l.excluded_at IS NULL AND l.posted_date BETWEEN ? AND ?
     AND NOT EXISTS (SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id = l.id AND m.active = 1) ORDER BY l.posted_date, l.id`, addDays(from, -20), addDays(to, 20))
-  const books = near.length ? await recordedEntries(db, near) : null
+  const books = near.length ? await recordedEntries(db, near, except) : null
   return { near, lines: near.filter(l => l.posted_date >= from && l.posted_date <= to), books: (l: Data) => books!(l) }
 }
 
@@ -84,14 +84,14 @@ type Cost = { date: string; cents: number; account: string; code: string; name: 
 /** An exchange difference on a settlement is no cost that was paid and no sale: no statement ever shows it. */
 const exchanged = (line: string) => `(${line}.memo LIKE 'Exchange gain · %' OR ${line}.memo LIKE 'Exchange loss · %')`
 /** Every cost posted in the dates with the name it goes by: its supplier, the bank's wording or the memo. */
-async function costs(db: D1Database, { from, to }: Span): Promise<Cost[]> {
+async function costs(db: D1Database, { from, to }: Span, except: string[] = []): Promise<Cost[]> {
   const rows = await all(db, `SELECT e.entry_date AS date, a.id AS account, a.code, a.name, SUM(j.debit_cents - j.credit_cents) AS cents,
       COALESCE((SELECT v.name FROM pt_bills b JOIN pt_contacts v ON v.id = b.vendor_id WHERE b.journal_id = e.id), MAX(c.name),
         (SELECT COALESCE(NULLIF(l.payee, ''), l.description) FROM pt_journal_lines x JOIN pt_match_postings mp ON mp.journal_line_id = x.id AND mp.active = 1
           JOIN pt_match_bank_lines mb ON mb.match_id = mp.match_id AND mb.active = 1 JOIN pt_bank_lines l ON l.id = mb.bank_line_id WHERE x.entry_id = e.id LIMIT 1), e.memo) AS payee
     FROM pt_journal_entries e JOIN pt_journal_lines j ON j.entry_id = e.id JOIN pt_accounts a ON a.id = j.account_id AND a.type = 'expense' LEFT JOIN pt_contacts c ON c.id = j.contact_id
-    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.entry_date BETWEEN ? AND ? AND NOT ${exchanged('j')}
-    GROUP BY e.id, a.id HAVING cents > 0 ORDER BY e.entry_date, e.number`, from, to)
+    WHERE e.status = 'posted' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL AND e.entry_date BETWEEN ? AND ? AND NOT ${exchanged('j')} AND e.id NOT IN (SELECT value FROM json_each(?))
+    GROUP BY e.id, a.id HAVING cents > 0 ORDER BY e.entry_date, e.number`, from, to, JSON.stringify(except))
   return rows.map(r => ({ ...r, payee: naming(r.payee) }) as Cost)
 }
 
@@ -171,9 +171,9 @@ const SETTLES = /\b(AUTO ?PAY|E ?PAY|PAYMENT|PYMT|PMT)\b/
 const LIABILITY =/\b(IRS|HMRC|USATAXPYMT|TAX|VAT|GST|PAYROLL|WAGES|SALARY|LOAN|MORTGAGE)\b/
 const CASH = /\b(ATM|CASH WITHDRAWAL|CHECK(?! CARD)|CHEQUE)\b/
 
-/** Every money-out line of the period the books lack, with what it most likely is and why. */
-export async function moneyOut(db: D1Database, span: Span) {
-  const accounts = await statementAccounts(db), found = await openLines(db, span), lines = found.lines.filter(l => l.amount_cents < 0)
+/** Every money-out line of the period the books lack, with what it most likely is and why. `except` names entries to read them without. */
+export async function moneyOut(db: D1Database, span: Span, except: string[] = []) {
+  const accounts = await statementAccounts(db), found = await openLines(db, span, except), lines = found.lines.filter(l => l.amount_cents < 0)
   const entered = await enteredOnly(db, accounts, found.near, found.books, span)
   if (!lines.length) return { items: [] as MoneyOut[], moneyIn: found.lines.filter(l => l.amount_cents > 0 && !found.books(l).own), entered, accounts: [] as Data[] }
   const ids = JSON.stringify(lines.map(l => l.id))
@@ -192,7 +192,7 @@ export async function moneyOut(db: D1Database, span: Span) {
       JOIN pt_match_postings mp ON mp.match_id = mb.match_id AND mp.active = 1 JOIN pt_journal_lines bank ON bank.id = mp.journal_line_id JOIN pt_journal_entries e ON e.id = bank.entry_id
       JOIN pt_journal_lines j ON j.entry_id = e.id AND j.id <> bank.id AND j.debit_cents > 0 JOIN pt_accounts a ON a.id = j.account_id
       WHERE mb.active = 1 AND l.amount_cents < 0 AND e.status = 'posted' AND e.reversed_by_id IS NULL ORDER BY l.posted_date DESC, e.number DESC LIMIT 3000`),
-    costs(db, { from: addDays(span.from, -400), to: span.to }),
+    costs(db, { from: addDays(span.from, -400), to: span.to }, except),
     // An entered cost or payment of exactly this amount, further off than a bank delay or from another account.
     all(db, `SELECT x.id AS line, e.id AS journal, e.entry_date AS date, bank.id AS bank_posting FROM pt_bank_lines x JOIN pt_journal_lines c ON c.credit_cents = -x.amount_cents AND c.debit_cents = 0
       JOIN pt_accounts ca ON ca.id = c.account_id AND ca.type <> 'income' AND ca.subtype <> 'receivable' JOIN pt_journal_entries e ON e.id = c.entry_id LEFT JOIN pt_journal_lines bank ON bank.id = c.id AND ca.subtype = 'bank'
@@ -252,7 +252,7 @@ export async function moneyOut(db: D1Database, span: Span) {
     const paidBill = suggested[line.id]?.billId
     if (paidBill) return { kind: 'question', held: true, why: 'A document for this payment is attached to a bill. Does this pay it?', evidence: { billId: paidBill } }
 
-    const twin = lookalikes.find(x => x.line === line.id && !assigned.has(x.bank_posting))
+    const twin = lookalikes.find(x => x.line === line.id && !except.includes(x.journal) && !assigned.has(x.bank_posting))
     if (twin) return { kind: 'question', held: true, why: `An entry dated ${twin.date} records the same amount and no statement line shows it yet. Is it this money?`, evidence: { journalId: twin.journal } }
 
     const prior = history.filter(h => samePayee(wording(h), name)), last = prior.filter(h => h.entry === prior[0]?.entry)

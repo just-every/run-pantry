@@ -27,8 +27,9 @@ async function linked(db: D1Database, token: string) {
 export async function publicAutopay(env: Bindings, db: D1Database, token: string) {
   const inv = await linked(db, token), state = await policyState(env, db, inv.customer_id), view = await autopayView(env, db, inv.customer_id)
   const saved = view.saved ? {method:view.saved.method,active:view.saved.active,chargesFrom:view.saved.chargesFrom,revoked:!!view.saved.revokedAt} : null
-  return { invoiceId: inv.id, customerName: inv.customer_name, policy: view.policy ? { revision: view.policy.revision, purpose: view.policy.purpose, enabled: view.policy.enabled, valid: view.policy.valid, retryDays: view.policy.retryDays, schedule: view.policy.schedule, recurringId: view.policy.recurring_id } : null,
-    mandateText: await mandateText(db, state), methods: view.methods, saved }
+  // A plan the company has stopped or changed since is nobody's to accept, so a link shows neither its terms nor the address in them.
+  return { invoiceId: inv.id, customerName: inv.customer_name, policy: view.policy?.valid ? { revision: view.policy.revision, purpose: view.policy.purpose, enabled: view.policy.enabled, valid: view.policy.valid, retryDays: view.policy.retryDays, schedule: view.policy.schedule, recurringId: view.policy.recurring_id } : null,
+    mandateText: state.valid ? await mandateText(db, state) : '', methods: view.methods, saved }
 }
 
 export async function startAutopaySetup(env: Bindings, db: D1Database, token: string, body: Data, request: Request) {

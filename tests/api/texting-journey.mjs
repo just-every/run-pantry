@@ -72,7 +72,7 @@ export async function textingJourney(t,{credentials={testAccountSid:'synthetic-p
  reminder=(await h.view('texting')).messages.find(m=>m.id===reminder.id)
  assert.equal(reminder.status,'queued');assert.equal(sends,2)
  const reminderPath='/api/pantry/texting/twilio/status?messageId='+reminder.id
- for(const status of ['sent','failed','undeliverable'])assert.equal((await signed(reminderPath,{AccountSid:credentials.testAccountSid,MessageSid:reminder.provider_message_id,MessageStatus:status})).status,200)
+ for(const status of ['accepted','sending','sent','failed','undelivered'])assert.equal((await signed(reminderPath,{AccountSid:credentials.testAccountSid,MessageSid:reminder.provider_message_id,MessageStatus:status})).status,200)
  view=await h.view('texting')
  assert.ok(view.messages.find(m=>m.id===reminder.id).events.some(e=>e.status==='undeliverable'))
  const fields={AccountSid:credentials.testAccountSid,MessageSid:'synthetic-pantry-20',From:phone,To:phone,Body:'HELP'}

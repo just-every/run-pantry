@@ -9,6 +9,7 @@ import { assertOpen, audit, one, run, type Sql } from '../db'
 import { sendingSettings } from '../delivery'
 import { planningReads } from '../planning-reads'
 import { businessDay } from '../time-zone'
+import { writeOffLimit } from '../write-offs'
 import { clearingAccounts } from './accounts'
 import { takeHeld } from './held'
 import { Books, type Target } from './match'
@@ -74,6 +75,14 @@ async function decision(db: D1Database, b: Data) {
 export const resolveLine: Command = { need: 'post', async run(c, b) {
   const db = planningReads(c.db), { row, lost, settled, target, difference, account, fence } = await decision(db, b), view = () => payoutView(c.db, row.payout_id)
   if (settled) return { ...await view(), existing: true }
+  // What a customer still owed, or the company owed a supplier, is given up here like any other write-off, within the owner's
+  // limit. A person who approved this very call has decided it.
+  const givenUp = target && row.amount_cents > 0 === (target.kind !== 'bill') ? target.amount - Math.abs(row.amount_cents) : 0
+  const decided = 'business' in c.actor && !!c.actor.business?.approvers.length
+  if (givenUp > 0 && !decided) {
+    const limit = await writeOffLimit(db)
+    requireThat(givenUp <= limit, `This would give up ${plain(givenUp)}, and the owner's write-off limit is ${plain(limit)}`, 409)
+  }
   const reading = { ...c, db }, provider = row.account_id.slice('payouts:'.length), today = businessDay((await sendingSettings(db)).time_zone)
   // A record already in the books keeps its day, so the account it sits in is right at every month end.
   const days = await calendar(db, [row.arrival_date ?? row.event_date, ...(target?.kind === 'held' ? [target.held.date] : []), today]), earliest = [row.event_date, row.reversed_on ?? ''].sort().at(-1)!, on = b.date ? date(b.date) : days.on(earliest)

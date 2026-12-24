@@ -6,6 +6,8 @@ import { callbackUrl, credentials, validSignature } from './provider'
 import { phoneNumber } from './policy'
 import { textingSettings } from './store'
 
+/** Twilio's words for a state Pantry already names. */
+const TWILIO_WORDS:Record<string,string>=Object.assign(Object.create(null),{accepted:'queued',scheduled:'queued',sending:'queued',undelivered:'undeliverable'})
 const actor={email:'pantry:twilio',kind:'integration' as const}
 const xml=(s:string)=>s.replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]!))
 async function verified(request:Request,env:Bindings,path:string) {
@@ -26,7 +28,7 @@ export function registerTextingRoutes(api:Hono<{Bindings:Bindings}>) {
   requireThat(id,'Message reference is required')
   const {params}=await verified(c.req.raw,c.env,'status'+query),m=await one(c.env.DB,'SELECT * FROM pt_text_messages WHERE id=?',id)
   requireThat(m&&m.provider_message_id===params.get('MessageSid'),'Text message does not match',404)
-  const status=params.get('MessageStatus')
+  const word=params.get('MessageStatus')??'',status=TWILIO_WORDS[word]??word
   requireThat(status&&['queued','sent','delivered','failed','undeliverable'].includes(status),'Unknown message status')
   const detail=params.get('ErrorCode')?`Twilio error ${String(params.get('ErrorCode')).replace(/[^0-9]/g,'').slice(0,10)}`:'Signed Twilio status callback (test account: synthetic event)'
   const terminal=['delivered','failed','undeliverable'],rank:Record<string,number>={queued:1,sent:2,delivered:3,failed:3,undeliverable:3},at=now()

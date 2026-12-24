@@ -55,6 +55,10 @@ export async function missingCostsOnce(t) {
     const { bankLineId, amount } = line(says), added = await refused('match.record', { bankLineIds: [bankLineId], create: [{ type: 'fee', accountId: acct['6300'], amount: money(amount) }] })
     assert.deepEqual([added.code, added.message, added.lines, added.next], [refusal.code, refusal.message, refusal.lines, refusal.next], says)
   }
+  // An entry the agent posted for the line first does not answer the question.
+  const posted = await write('journal.record', { date: '2026-08-15', memo: 'Printing', lines: [{ accountId: acct['6300'], debit: '100' }, { accountId: acct['1000'], credit: '100' }] })
+  const posting = (await h.db.prepare('SELECT id FROM pt_journal_lines WHERE entry_id = ? AND account_id = ?').bind(posted.id, acct['1000']).first()).id
+  assert.equal((await refused('match.record', { bankLineIds: [line('OAKLEAF PRINT').bankLineId], journalLineIds: [posting] })).code, 'not_a_new_cost')
   assert.deepEqual([line('ADOBE SYSTEMS').evidence.journalId, line('MYFONTS').evidence.journalId, line('OAKLEAF PRINT').evidence.billId, line('SP XJ LTD').evidence.billId], [early.id, onCard.id, print, print])
   assert.deepEqual([line(payoff[1]).kind, line(payoff[1]).evidence?.bankAccountId], ['transfer', card.id])
   assert.deepEqual([line(notMoves[0][1]).evidence.billId, line(notMoves[1][1]).accountId], [print, acct['6400']])
@@ -81,6 +85,10 @@ export async function missingCostsOnce(t) {
   const { waiting } = await write('match.record', { statementId }), next = Object.fromEntries(waiting.map(w => [w.amount, w.next]))
   assert.match(next[9710], /pantry\.payout\.record/)
   assert.deepEqual([next[2000], next[1500]], [undefined, undefined])
+  // The payout is no new income for a match that adds some either. Money that nothing explains is.
+  const income = amount => ({ bankLineIds: [waiting.find(w => w.amount === amount).bankLineId], create: [{ type: 'income', accountId: acct['4000'], amount: money(amount) }] })
+  assert.equal((await refused('match.record', income(9710))).lines[0].next, next[9710])
+  await write('match.record', income(2000))
 }
 
 export async function missingCostsMonth(t) {

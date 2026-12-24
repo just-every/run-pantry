@@ -12,7 +12,7 @@ import { openTin, sealTin } from './contractor-tin'
 import { authority, who, tinAuthority } from './access'
 import { operatorAuth, runtimeBindings } from '../auth.server'
 import { requireThat, text, uid, now, type Data } from './core'
-import { all, audit, changed, guard, one, q, run, type Sql, type AuditActor } from './db'
+import { all, assertOpen, audit, changed, guard, one, periodOpen, q, run, type Sql, type AuditActor } from './db'
 import { contact } from './contacts'
 import { requireEntity, savedZone } from './settings'
 import { STATES } from './states'
@@ -169,7 +169,10 @@ const setMethod: Command = { need: 'record', async run(c, b) {
   requireThat((METHODS as readonly string[]).includes(method), 'Payment method is check, ACH, wire, cash, card or a payment network')
   requireThat(method === 'check' || !await one(c.db, 'SELECT 1 FROM pt_checks WHERE payment_id = ?', payment.id), 'A numbered check keeps its check payment method', 409)
   requireThat(!payment.card_last4 || method === 'card', 'A payment from a card or line of credit keeps its card payment method')
-  await run(c.db, [authority(c.actor, 'record'), q('UPDATE pt_payments SET method = ? WHERE id = ?', method, payment.id), changed(), audit(who(c.actor), 'payment.method', 'payment', payment.id, { from: payment.method, to: method })])
+  // A method nobody recorded can be added after the year closes. One already counted in a locked month stays.
+  const counted = payment.method !== 'unrecorded' && payment.method !== method
+  if (counted) await assertOpen(c.db, payment.payment_date)
+  await run(c.db, [authority(c.actor, 'record'), ...(counted ? [periodOpen(payment.payment_date)] : []), q('UPDATE pt_payments SET method = ? WHERE id = ?', method, payment.id), changed(), audit(who(c.actor), 'payment.method', 'payment', payment.id, { from: payment.method, to: method })])
   return (await one(c.db, 'SELECT * FROM pt_payments WHERE id = ?', payment.id))!
 } }
 

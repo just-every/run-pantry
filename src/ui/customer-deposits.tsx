@@ -21,7 +21,7 @@ function ApplyDeposit({ deposit: d, invoices, onDone }: { deposit: D; invoices: 
 
 export function CustomerDeposits({ sales, onChange }: { sales: D; onChange: () => Promise<void> }) {
   const { state } = useShared(), { data, error, reload } = useView<D>('customer-deposits')
-  const [selected, setSelected] = useState(''), [formKey, setFormKey] = useState(0)
+  const [selected, setSelected] = useState(''), [formKey, setFormKey] = useState<string>(() => crypto.randomUUID())
   if (!mayRecordDeposits(state)) return <Card title="Customer deposits"><p>Customer deposits require financial posting access.</p></Card>
   if (!data) return <Loading error={error} what="customer deposits" />
   const current = data.deposits.find((d: D) => d.id === selected && d.available_cents > 0)
@@ -36,7 +36,7 @@ export function CustomerDeposits({ sales, onChange }: { sales: D; onChange: () =
     </Card>
     {current && <ApplyDeposit key={current.id + current.revision} deposit={current} invoices={sales.invoices} onDone={async () => { setSelected(''); await refresh() }} />}
   </div><Card title="Record an advance deposit">
-    <Form key={formKey} label="Record customer deposit" submit={b => command('customer-deposit.record', b)} onDone={async () => { setFormKey(k => k + 1); await refresh() }}>
+    <Form key={formKey} label="Record customer deposit" submit={b => command('customer-deposit.record', { ...b, requestId: formKey })} onDone={async () => { setFormKey(crypto.randomUUID()); await refresh() }}>
       <div className="grid-form">
         <Field label="Deposit customer" name="customerId" required options={contactOptions(state.contacts, 'customer')} />
         <Field label="Date received" name="date" type="date" defaultValue={today()} required />

@@ -72,8 +72,8 @@ function GustoSettings({ g, onDone }: { g: D; onDone: () => Promise<void> }) {
 function PayrollQuestion({ p, can, onDone }: { p: D; can: boolean; onDone: () => Promise<void> }) {
   const decide = async (answer: D) => { await command('gusto.payroll-decide', { payroll: p.uuid, ...answer }); await onDone() }
   return <><Chip tone="warn">Needs you</Chip><small className="sub block">{p.question}</small>
-    {can && <>{p.choices.map((e: D) => <div key={e.id}><a href={`/app/reports?record=${encodeURIComponent(`entry:${e.id}`)}`}>Entry {e.number} of {day(e.date)}</a> <small className="sub">{e.memo}</small> <Action run={() => decide({ entryId: e.id })}>{p.live && e.id === p.entry_id ? 'Keep this entry as it is' : 'Already posted by hand: this entry'}</Action></div>)}
-      {!p.live && <Action run={() => decide({ post: true })}>Post it now</Action>}</>}</>
+    {can && <>{p.choices.map((e: D) => <div key={e.id}><a href={`/app/reports?record=${encodeURIComponent(`entry:${e.id}`)}`}><span>Entry {e.number} of {day(e.date)}</span></a><small className="sub block">{`${moneyText(e.wages > 0 ? e.wages : e.cost > 0 ? e.cost : e.paid)}${e.wages > 0 ? ' in wages' : ''} · ${e.memo}`}</small><div style={{ marginTop: 8 }}><Action run={() => decide({ entryId: e.id })}>{p.live && e.id === p.entry_id ? 'Keep this entry as it is' : 'Already posted by hand: this entry'}</Action></div></div>)}
+      {!p.live && <div style={{ marginTop: 8 }}><Action run={() => decide({ post: true })}>Post it now</Action></div>}</>}</>
 }
 
 function Payroll({ g, onDone }: { g: D; onDone: () => Promise<void> }) {

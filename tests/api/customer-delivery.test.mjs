@@ -156,6 +156,13 @@ test('INVOICE-009 customer payment offerings are enforced at hosted checkout; in
   assert.equal(pdf.status, 200); assert.match(pdf.headers.get('content-type'), /application\/pdf/)
   assert.doesNotMatch(pdf.value, new RegExp(PRIVATE))
   assert.match(await page(), /Public invoice memo/)
+
+  // Withdrawing the link also ends the Stripe page the customer opened from it.
+  await h.command('stripe.methods', { card: true, ach: false })
+  await pay('card', 303)
+  await h.command('invoice.link-revoke', { id: invoice.id })
+  await h.cron()
+  assert.equal([...sessions.values()].at(-1).status, 'expired')
   for (const mail of h.mail) {
     assert.doesNotMatch(JSON.stringify(mail), new RegExp(PRIVATE))
     for (const attachment of mail.attachments ?? []) assert.doesNotMatch(Buffer.from(attachment.content, 'base64').toString('latin1'), new RegExp(PRIVATE))

@@ -74,6 +74,7 @@ import { reportPdf } from './report-pdf'
 import { closeCommands, closeState } from './close'
 import { continuousCheckCommands, continuousChecksView } from './continuous/run'
 import { proposalCommands, proposalsView, agentContext, fileProposal, proposal } from './proposals'
+import { proposalRecords } from './proposal-records'
 import { moveInCommands, moveInView } from './cutover/commands'
 import { openingSplits } from './opening-splits/view'
 import { compareMoveIn } from './cutover/compare'
@@ -315,7 +316,7 @@ api.get('/api/pantry/year-end/:year/adjusting-entries.pdf', async c => {
 })
 view('continuous-checks', async ctx => continuousChecksView(ctx.db))
 view('close/:period', async (ctx, c) => closeState(ctx.db, c.req.param('period')!))
-view('proposals', async ctx => ({ proposals: await proposalsView(ctx.db) }))
+view('proposals', async ctx => ({ proposals: await Promise.all((await proposalsView(ctx.db)).map(async p => p.status === 'proposed' ? { ...p, records: await proposalRecords(ctx.db, p) } : p)) }))
 view('questions/record', async (ctx, c) => ({ questions: await questionThreads(ctx.db, (await all(ctx.db, 'SELECT * FROM pt_questions WHERE subject_kind = ? AND subject_id = ? ORDER BY asked_at', c.req.query('kind') ?? '', c.req.query('id') ?? '')).map(parseQuestion)) }))
 view('questions', async (ctx, c) => questionsView(ctx, c.req.query('q') || undefined))
 view('move-in', async ctx => moveInView(ctx))

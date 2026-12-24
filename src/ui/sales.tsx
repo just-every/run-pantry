@@ -182,7 +182,7 @@ function Payments({ data, reload }: { data: D; reload: () => Promise<void> }) {
   const payingBank = state.bankAccounts.find((b: D) => b.id === bankId)
   const card = direction === 'paid' && state.accounts.some((a: D) => a.id === payingBank?.account_id && a.type === 'liability')
   const open = openFor(data, direction, contact)
-  const [alloc, setAllocState] = useState<Record<string, string>>({}), [formKey, setFormKey] = useState(0), [amount, setAmount] = useState(''), [typed, setTyped] = useState(false)
+  const [alloc, setAllocState] = useState<Record<string, string>>({}), [formKey, setFormKey] = useState<string>(() => crypto.randomUUID()), [amount, setAmount] = useState(''), [typed, setTyped] = useState(false)
   // The open item the amount pays is filled in for you; once you change an allocation yourself, it is yours.
   const setAlloc = (f: (a: Record<string, string>) => Record<string, string>) => { setTyped(true); setAllocState(f) }
   const choose = (nextContact: string, nextAmount: string, nextDirection = direction) => { setTyped(false); setAllocState(likelyAllocation(openFor(data, nextDirection, nextContact), nextAmount)) }
@@ -198,7 +198,7 @@ function Payments({ data, reload }: { data: D; reload: () => Promise<void> }) {
     {current && current.direction === 'received' && state.actor.can.record && <Card title="Customer balance refund"><RefundCustomerBalance sourceKind="payment" source={current} data={data} onDone={reload} /></Card>}
     {current && current.unallocated_cents > 0 && state.actor.can.record && <ApplyPayment key={current.id + current.unallocated_cents} p={current} data={data} onDone={async () => { setSelected(null); await reload() }} />}
     {state.actor.can.record && <Card title="Record a payment">
-      <Form key={formKey} label="Record payment" submit={b => command('payment.record', { ...b, allocations: Object.entries(alloc).filter(([, v]) => v).map(([targetId, amount]) => ({ targetId, amount })) })} onDone={async () => { setAllocState({}); setTyped(false); setAmount(''); setContact(''); setBankId(''); setFormKey(k => k + 1); await reload() }}>
+      <Form key={formKey} label="Record payment" submit={b => command('payment.record', { ...b, requestId: formKey, allocations: Object.entries(alloc).filter(([, v]) => v).map(([targetId, amount]) => ({ targetId, amount })) })} onDone={async () => { setAllocState({}); setTyped(false); setAmount(''); setContact(''); setBankId(''); setFormKey(crypto.randomUUID()); await reload() }}>
         <div className="grid-form">
           <Field label="Direction" name="direction" value={direction} onChange={(e: any) => { setDirection(e.target.value); setContact(''); choose('', amount, e.target.value) }} required options={[{ value: 'received', label: 'Received from a customer' }, { value: 'paid', label: 'Paid to a vendor' }]} />
           <Field label={direction === 'received' ? 'Customer' : 'Vendor'} name="contactId" value={contact} onChange={(e: any) => { setContact(e.target.value); choose(e.target.value, amount) }} required options={contactOptions(state.contacts, direction === 'received' ? 'customer' : 'vendor')} />

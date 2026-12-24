@@ -67,7 +67,7 @@ function Write({ bankId, profile, bills, vendorChanges, reload }: { bankId: stri
 function FirstPaymentSettings({ settings, reload }: { settings: D; reload: () => Promise<void> }) {
   const { state } = useShared()
   return <Card title="First-payment threshold">
-    <p>Applies across all checking accounts. A check above the threshold needs a callback and a second approver when it is the vendor’s first payment, or when somebody who may not approve payments changed the vendor’s name or mailing address. Payments the requester alone recorded count as earlier ones once they have cleared the bank and together pass the threshold. Without a threshold, Pantry shows a changed name or address beside the payee.</p>
+    <p>Applies across all checking accounts. Checks to one vendor count together until one is approved here or clears the bank. A sum above the threshold needs a callback and a second approver when it is the vendor’s first payment, or when somebody who may not approve payments changed the vendor’s name or mailing address. Payments the requester alone recorded count as earlier ones once they have cleared the bank and together pass the threshold. Without a threshold, Pantry shows a changed name or address beside the payee.</p>
     {state.actor.can.owner ? <Form key={settings.revision} label="Save first-payment threshold" submit={b => command('check.first-payment-settings', { ...b, revision: settings.revision })} onDone={reload}>
       <Field label={`First-payment threshold (${homeCurrency()})`} name="threshold" inputMode="decimal" defaultValue={settings.threshold_cents === null ? '' : amountText(settings.threshold_cents)} hint="Leave blank to stop creating new holds. Existing holds still need review." />
     </Form> : <p>{settings.threshold_cents === null ? 'New holds are off.' : `Current threshold is ${moneyText(settings.threshold_cents)}.`}</p>}
@@ -86,6 +86,7 @@ function FirstPaymentHolds({ holds, bills, reload }: { holds: D[]; bills: D[]; r
         <p>{bank?.name} · {day(h.check_date)} · Requested by {who(h.requested_by)} on {day(h.requested_at)}</p>
         {h.item.kind === 'bill' ? <ul>{h.item.allocations.map((a: D) => <li key={a.targetId}>Bill {bills.find(b => b.id === a.targetId)?.reference ?? a.targetId} · {moneyText(Math.round(Number(a.amount) * 100))}</li>)}</ul> :
           <p>{h.item.description} · {state.accounts.find((a: D) => a.id === h.item.accountId)?.name ?? h.item.accountId}</p>}
+        {h.item.togetherCents > 0 && <p>With other checks to this vendor that nobody has confirmed yet: <strong>{moneyText(h.item.togetherCents)}</strong>, above the threshold of {moneyText(h.threshold_cents)}.</p>}
         {h.item.memo && <p>Memo · {h.item.memo}</p>}
         {[h.item.className, h.item.locationName, h.item.projectName].some(Boolean) && <p>{[h.item.className, h.item.locationName, h.item.projectName].filter(Boolean).join(' · ')}</p>}
         <VendorChanges changes={h.changes} />

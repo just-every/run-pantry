@@ -226,7 +226,8 @@ books each of them. Never write a journal for one, except as steps 6 and 7 say.
    the line with `pantry.payout.resolve`. When the line names a receipt or
    refund someone typed in, give its ID there as `receiptId` or `refundId`.
    Ask the owner what a line is when nothing names it. A waiting line holds up
-   neither the payout nor the month.
+   neither the payout nor the month. Settling an invoice or bill in full for
+   less than it has open stays within the owner's write-off limit.
 5. An open dispute sits in its own account. If it is won, the money returns in
    a later payout. If it is lost, issue the credit and give its ID to
    `pantry.payout.resolve`. When a billing tool made the bill, record
@@ -533,7 +534,10 @@ old records. Never add a row to make the totals meet.
    `pantry.balances.inspect`, not one account at a time. It agrees with the
    trial balance and shows each bank account's latest statement beside it.
 2. Keep to [the order of a month](#a-month-in-order). Use
-   `pantry.statement.import` for evidence only. Read the statement with
+   `pantry.statement.import` to load what the bank shows. The import itself
+   books nothing. Pantry's next scheduled run then books transfers between the
+   company's own accounts and the lines its owner has given a standing
+   permission for. Read the statement with
    `statements:read` and add `bank-lines:read` and `journals:read` to see
    the line and posting IDs. Call `pantry.match.record` with only
    `statementId` first. It matches each line that names a payment or payout

@@ -1,6 +1,7 @@
 import { allocationRoom, appliedAmount, requireRoom } from './allocation-dates'
 import { refunded } from './refunds/store'
 import { lateDiscountChecks } from './late-discount'
+import { lateFeeChecks } from './late-fees/prepare'
 import { writeOffChecks } from './approved-write-offs'
 import { dimensionTags, dimensionValues } from './dimensions'
 import { dimensionAmounts } from './dimensions/allocations'
@@ -210,7 +211,7 @@ const saveDraft: Command = { need: 'record', async run(c, b) {
 } }
 
 async function approvalChecks(db: D1Database, current: Data) {
-  const certificateGuards = [...await assertInvoiceExemption(db, current), ...await writeOffChecks(db, current), ...await lateDiscountChecks(db, current)]
+  const certificateGuards = [...await assertInvoiceExemption(db, current), ...await writeOffChecks(db, current), ...await lateDiscountChecks(db, current), ...await lateFeeChecks(db, current)]
   const untaxed = current.lines.filter((l: Data) => !l.tax_code)
   requireThat(!untaxed.length, `Tax treatment needed before approval: line ${untaxed.map((l: Data) => l.line_no).join(', ')}`, 409)
   const addressLine = current.lines.find((l: Data) => l.chosen_tax_code === ADDRESS_TAX && l.tax_code !== 'exempt')
@@ -264,7 +265,7 @@ export type Issuable = { id: string; kind: string; number: string; customer_id: 
 
 /** Issue posts the approved revision: receivable against income and sales tax (reversed for a credit). */
 export async function issueStatements(db: D1Database, current: Issuable, actor: AuditActor, preparedBy = actor.email, parsed?: Data): Promise<{ journalId: string; statements: Sql[] }> {
-  const certificateGuards = [...await assertInvoiceExemption(db, current), ...await writeOffChecks(db, current), ...await lateDiscountChecks(db, current), ...await invoiceExpenseFences(db, current.id, current.lines)]
+  const certificateGuards = [...await assertInvoiceExemption(db, current), ...await writeOffChecks(db, current), ...await lateDiscountChecks(db, current), ...await lateFeeChecks(db, current), ...await invoiceExpenseFences(db, current.id, current.lines)]
   const receivable = await controlAccount(db, 'receivable')
   const taxAccounts = new Map((await all(db, 'SELECT id, account_id FROM pt_tax_codes')).map(t => [t.id, t.account_id]))
   const taxName = await taxLabel(db, current.lines.map(l => l.tax_code))

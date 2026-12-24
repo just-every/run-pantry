@@ -179,6 +179,8 @@ export async function typedMonthCorrections(h, s, agent, member, ann) {
   const viewer = await member('synthetic-pantry-33@example.test', 'viewer')
   const proposal = id => agent.call('proposals/' + id)
   const decide = async p => {
+    if (['post-bill', 'approve-invoice', 'issue-invoice', 'allocate-payment'].includes(p.payload.action)) for (const record of (await h.view('proposals')).proposals.find(x => x.id === p.id).records)
+      assert.ok(record.what && record.party && record.date && record.amount_cents > 0, 'the page names whom a correction concerns, its date and its amount')
     await h.command('proposal.preview', { id: p.id, revision: p.revision }, viewer, 403)
     await h.command('proposal.decide', { id: p.id, revision: p.revision }, viewer, 403)
     const effects = (await h.command('proposal.preview', { id: p.id, revision: p.revision })).effects
