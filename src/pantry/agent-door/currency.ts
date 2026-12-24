@@ -6,6 +6,7 @@ import { gainOf, openForeign, revaluationPlan, revalue } from '../currency/month
 import { date, requireThat, type Data } from '../core'
 import { all } from '../db'
 import type { ToolContext } from '../../modules/agent-door/index.ts'
+import { plain } from './owner-words'
 import { amount, askedAt, day, id, month, reason, readTool, schema, writeTool, type Dispatch } from './tools'
 
 const rateNumber = { type: 'string', pattern: '^[0-9]{1,4}(\\.[0-9]{1,8})?$' }
@@ -84,7 +85,8 @@ export function currencyTools(dispatch: Dispatch) {
         const plan = await revaluationPlan(db, b)
         return { count: Math.max(1, plan.now.length), value: plan.now.reduce((n, o) => n + Math.abs(gainOf(o)), 0), source: plan.now.map(o => [o.id, o.open, o.value]), body: plan,
           description: 'Revalue ' + plan.now.length + ' open ' + b.currency + ' item' + (plan.now.length === 1 ? '' : 's') + ' on ' + plan.day, sumLabel: 'Exchange differences',
-          facts: ['Rate: ' + rateWords(b.currency, plan.rate.value, book), 'Source: ' + plan.rate.source, 'It reverses the next day and cannot be taken back'] }
+          facts: ['Rate: ' + rateWords(b.currency, plan.rate.value, book), 'Source: ' + plan.rate.source, 'It reverses the next day and cannot be taken back',
+            ...plan.now.map(o => `${o.item[0].toUpperCase() + o.item.slice(1)} ${o.number}: ${b.currency} ${plain(o.open.foreign)}, in the books ${plain(o.open.home)}, now ${plain(o.value)}`)] }
       },
     }),
   ]
