@@ -28,7 +28,9 @@ What an agent may do alone depends on the grants you gave it:
 | `invoices:issue` | Post an invoice of its own straight into the books, without a draft. | Only what your company policy holds for you, such as invoices above an amount. |
 | `invoices:send` | Email an invoice that is already issued. | The first mail, and whatever your policy holds. |
 
-To see every invoice before it goes out, leave `invoices:issue` out. An agent that has it can still prepare drafts, and those still wait for you.
+You choose these grants on your Business when you approve the agent's access, and take them away there. To see every invoice before it goes out, leave `invoices:issue` out or take it away. An agent that has it can still prepare drafts, and those still wait for you.
+
+Until a person issues it, the PDF is marked as a draft. A draft keeps the dates written on it, so change them before you issue it on a later day.
 
 An agent connected before Pantry had drafts for agents keeps the access it had and cannot prepare one. Add `invoices:draft` to its access on your Business. Nothing else changes until you do.
 
