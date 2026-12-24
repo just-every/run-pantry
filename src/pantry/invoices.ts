@@ -21,7 +21,7 @@ import { contact } from './contacts'
 import { entryStatements, type Line } from './journal'
 import type { Command, Context } from './context'
 import { documentSelectionStatements, issuedDocumentStatements } from './invoice-documents'
-import { customValues, nextInvoiceNumber, selectedTemplate } from './invoice-templates'
+import { invoiceValues, nextInvoiceNumber, selectedTemplate } from './invoice-templates'
 import { applicableExemption, assertInvoiceExemption, destinationState, exemptionDay, exemptionFence } from './exemptions'
 import { afterTaxShares, applyDiscounts, discountSettings, parseDeposit, type Deposit } from './discounts'
 import { paymentStatements } from './payables'
@@ -82,7 +82,7 @@ export async function parseInvoice(db: D1Database, b: Data, options: { estimate?
   requireThat(customer.active, 'Customer is inactive')
   const issueDate = date(b.issueDate, 'Issue date')
   const documentTemplate = await selectedTemplate(db, customer, b.templateId)
-  const documentValues = customValues(documentTemplate, b.customFields)
+  const documentValues = invoiceValues(documentTemplate, b.customFields)
   const defaultTermsDays = customer.invoice_terms_override ? customer.terms_days : documentTemplate.termsDays
   const dueDate = b.dueDate ? date(b.dueDate, 'Due date') : addDays(issueDate, defaultTermsDays)
   requireThat(dueDate >= issueDate, 'Due date is on or after the issue date')
