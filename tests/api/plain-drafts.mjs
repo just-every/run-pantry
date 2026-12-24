@@ -18,6 +18,7 @@ export async function plainDrafts(t) {
   // Looking somebody up adds nobody, whatever comes back.
   const find = async (name, kind = 'customer') => (await read('contact.find', { kind, name })).matches.map(m => [m.id, m.match, m.hasEmail])
   assert.deepEqual([await find('oisin  HALLORAN'), await find('Kilbarrow School Board'), await find('Copper Kettle Cafe'), await find('Halloran', 'vendor')], [[[oisin, 'exact', true]], [[school, 'partial', true]], [[cafe, 'exact', false]], []])
+  assert.equal((await read('contact.find', { kind: 'customer', name: 'Halloran' })).matches[0].termsDays, undefined, 'the template sets the due day of a customer without terms of their own')
   assert.match((await read('contact.find', { kind: 'customer', name: 'Harbour Inn' })).next, /Nothing was added/)
   assert.equal(await count('pt_contacts'), 3)
   const line = (description, rate, taxCode = standard) => ({ description, rate, accountId: acct['4000'], ...(taxCode ? { taxCode } : {}) })

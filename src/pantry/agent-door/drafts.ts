@@ -150,7 +150,7 @@ export function draftTools(dispatch: Dispatch) {
     writeTool(dispatch, {
       ...common, name: 'invoice.draft', title: 'Prepare a draft invoice for a person to approve',
       description: 'Prepare one invoice for somebody to read before it goes out, such as a finished job. Use this, not a schedule, for work billed once. ' + WAITS + ' The rate is before tax. Prices are in the currency of the books. Returns the draft as saved, with its totals in minor units, and needs: what is missing before it can be approved or sent. Read those to the owner. Correct it with pantry.invoice.draft.correct, take it back with pantry.invoice.draft.discard, and see what became of it with pantry.invoice.draft.inspect.',
-      input: schema({ customerId: { ...id, description: 'A customer ID from pantry.contact.find or pantry.contact.record' }, issueDate: day, dueDate: { ...day, description: 'The customer’s own terms apply when left out' }, reference: orderReference, memo, fields,
+      input: schema({ customerId: { ...id, description: 'A customer ID from pantry.contact.find or pantry.contact.record' }, issueDate: day, dueDate: { ...day, description: 'When left out, the customer’s own terms apply, or else those of the invoice template' }, reference: orderReference, memo, fields,
         lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ description: wording, quantity, rate: amount, accountId: id, taxCode }, ['description', 'rate', 'accountId']) },
         currency: { type: 'string', pattern: '^[A-Z]{3}$', description: 'Only to say that the price is in another currency than the books, which a draft cannot hold' } }, ['customerId', 'issueDate', 'lines']),
       command: saved, receipt,
