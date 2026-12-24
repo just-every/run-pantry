@@ -181,6 +181,7 @@ test('BANK-005 / PAN-07 CSV and OFX statements import against the right bank acc
   assert.deepEqual([reworded.added, reworded.possibleDuplicates, reworded.filedByRule], [3, 1, 2])
   const asked = (await h.view('bank/feeds')).history.duplicates
   assert.deepEqual(asked.map(q => [q.description, q.candidates.map(l => l.description)]), [['MONTHLY FEE SEP', ['MONTHLY SERVICE FEE']]])
+  assert.deepEqual((await h.view('bank/lines')).lines.filter(l => l.may_repeat).map(l => l.description), ['MONTHLY FEE SEP'], 'the list of transactions says which line waits')
   const same = { id: asked[0].id, revision: asked[0].revision, decision: 'duplicate', bankLineId: asked[0].candidates[0].id }
   await h.command('feed.duplicate-decide', { ...same, bankLineId: 'another-line' }, h.owner, 400)
   await h.command('feed.duplicate-decide', same); await h.command('feed.duplicate-decide', same, h.owner, 409)

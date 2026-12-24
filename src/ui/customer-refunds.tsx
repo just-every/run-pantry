@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Action, Chip, Field, Form, Table, today, moneyText, useShared, command, type D } from './kit'
+import { Action, Chip, day, Field, Form, Table, today, moneyText, useShared, command, type D } from './kit'
 
 export function RefundCustomerBalance({ sourceKind, source, data, onDone }: { sourceKind: 'payment' | 'credit'; source: D; data: D; onDone: () => Promise<void> }) {
   const { state } = useShared(), [method,setMethod] = useState('recorded')
@@ -18,8 +18,8 @@ export function RefundCustomerBalance({ sourceKind, source, data, onDone }: { so
       {method === 'stripe' && sourceKind === 'credit' && <Field label="Original Stripe payment" name="paymentId" required options={payments.map((p:D)=>({value:p.id,label:`${p.reference || p.payment_date} · ${moneyText(p.amount_cents)}`}))} />}
       <Field label="Refund reason" name="reason" required />
     </Form>}
-    <Table heads={['Date','Amount','Method','Outcome','Actions']} empty="No refunds for this balance.">
-      {rows.map((r:D)=><tr key={r.id}><td>{r.refund_date}</td><td>{moneyText(r.amount_cents)}</td><td>{r.method}</td><td><Chip>{r.status}</Chip>{r.provider_id && <span className="sub block">{r.provider_id}</span>}{r.status === 'failed' && !r.provider_id && <span className="sub block">Stripe refused it and returned no money. Look at the payment in Stripe, then prepare the refund again.</span>}{r.journal_id && <a href={`/app/reports?record=${encodeURIComponent(`entry:${r.journal_id}`)}`}>View refund entry</a>}</td><td>
+    <Table heads={['Date','Amount','Outcome','Actions']} empty="No refunds for this balance.">
+      {rows.map((r:D)=><tr key={r.id}><td>{day(r.refund_date)}</td><td>{moneyText(r.amount_cents)}<span className="sub block">{r.method === 'stripe' ? 'Stripe' : r.method}</span></td><td><Chip>{r.status}</Chip>{r.provider_id && <span className="sub block">{r.provider_id}</span>}{r.status === 'failed' && !r.provider_id && <span className="sub block">Stripe refused it and returned no money. Look at the payment in Stripe, then prepare the refund again.</span>}{r.journal_id && <a href={`/app/reports?record=${encodeURIComponent(`entry:${r.journal_id}`)}`}>View refund entry</a>}</td><td>
         {['draft','approved'].includes(r.status) && state.actor.can.post && !withinLimit(r) && <span className="hint">Ask the owner to handle this refund.</span>}
         {r.status === 'draft' && state.actor.can.post && withinLimit(r) && <Action run={async()=>{await command('customer-refund.approve',{id:r.id,revision:r.revision,limitRevision:state.settings.issuingLimits.effective?.revision});await onDone()}}>Approve refund</Action>}
         {(r.status === 'pending' || r.status === 'approved' && withinLimit(r)) && state.actor.can.post && <Action run={async()=>{await command('customer-refund.post',{id:r.id});await onDone()}}>{r.status === 'pending' ? 'Check refund outcome' : r.method === 'stripe' ? 'Send Stripe refund' : 'Record refund'}</Action>}
