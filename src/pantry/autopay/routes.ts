@@ -32,6 +32,7 @@ export function registerAutopayRoutes(api: Hono<{ Bindings: Bindings }>, reader:
     must(ctx.actor, 'owner')
     return c.json(await autopayView(ctx.env, ctx.db, c.req.param('customerId')))
   })
+  api.use('/i/:token/autopay/*', async (c, next) => { await next(); c.header('cache-control', 'no-store') })
   api.get('/i/:token/autopay', async c => c.json(await publicAutopay(c.env, c.env.DB, c.req.param('token'))))
   api.post('/i/:token/autopay/setup', async c => c.json(await startAutopaySetup(c.env, c.env.DB, c.req.param('token'), await body(c.req.raw), c.req.raw)))
   for (const op of ['confirm', 'revoke'] as const) api.post(`/i/:token/autopay/${op}`, async c => {
