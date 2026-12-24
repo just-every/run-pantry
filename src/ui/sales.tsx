@@ -58,6 +58,7 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
     </td></tr>)}</Table>}
     <div className="row-actions">
       {['draft','approved'].includes(i.status) && !i.estimate_id && !i.write_off && !i.early_detail?.honoredAfterWindow && state.actor.can.record && <button type="button" className="btn btn-secondary" onClick={onEdit}>Edit</button>}
+      {['draft','approved'].includes(i.status) && !i.estimate_id && !i.write_off && !i.early_detail?.honoredAfterWindow && state.actor.can.record && <Action tone="danger" run={async () => { await command('invoice.discard', { id: i.id, revision: i.revision }); await onChange() }}>Discard draft</Action>}
       {i.status === 'draft' && i.estimate_id && (i.early_terms || i.early_offer) && state.actor.can.record && <Action run={async () => { await command('estimate.refresh-invoice', { id: i.estimate_id, invoiceId: i.id, revision: i.revision }); await onChange() }}>Refresh early-payment treatment</Action>}
       {i.self_approval && <p className="hint">Self-approved within limit · {moneyText(JSON.parse(i.self_approval).limit)} · {JSON.parse(i.self_approval).source}</p>}
       {i.status === 'draft' && selfAllowed && <Action tone="primary" run={async () => { await command('invoice.approve-issue', { id: i.id, revision: i.revision, limitRevision: state.settings.issuingLimits.effective.revision }); await onChange() }}>Approve and issue within limit</Action>}

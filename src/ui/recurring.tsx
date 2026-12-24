@@ -14,7 +14,7 @@ const scheduleKey = (t: D) => Object.entries(SCHEDULES).find(([, s]) => s.every 
 export const scheduleLabel = (t: D) => SCHEDULES[scheduleKey(t) ?? '']?.label ?? `Every ${t.every} ${t.unit}s`
 
 const STATUS: Record<string, [string, 'good' | 'warn' | 'info' | 'neutral']> = { active: ['Active', 'good'], 'awaiting-approval': ['Waiting for approval', 'warn'], paused: ['Paused', 'neutral'], ended: ['Ended', 'neutral'] }
-const RUN: Record<string, [string, 'good' | 'warn' | 'bad' | 'info' | 'neutral']> = { drafted: ['Draft for approval', 'info'], issued: ['Issued', 'info'], sent: ['Issued and sent', 'good'], void: ['Void', 'neutral'], failed: ['Failed', 'bad'] }
+const RUN: Record<string, [string, 'good' | 'warn' | 'bad' | 'info' | 'neutral']> = { drafted: ['Draft for approval', 'info'], issued: ['Issued', 'info'], sent: ['Issued and sent', 'good'], void: ['Void', 'neutral'], discarded: ['Discarded', 'neutral'], failed: ['Failed', 'bad'] }
 const nextPrice = (t: D) => t.prices.filter((p: D) => p.effective_date <= (t.next_date ?? today())).at(-1) ?? t
 
 function Editor({ t, priceOnly = false, onDone, onCancel }: { t?: D; priceOnly?: boolean; onDone: (saved: D) => void; onCancel: () => void }) {

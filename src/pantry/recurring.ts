@@ -236,7 +236,7 @@ export async function recurringView(db: D1Database) {
   const templates = await all(db, 'SELECT r.*, c.name AS customer_name FROM pt_recurring r JOIN pt_contacts c ON c.id = r.customer_id ORDER BY r.number DESC LIMIT 200')
   // A run is recorded as a draft and stays so. What a person did with that draft since is the invoice's own state.
   const runs = await all(db, `SELECT r.recurring_id, r.occurrence, r.invoice_id, r.detail, r.at, i.number AS invoice_number,
-      CASE WHEN r.status <> 'drafted' OR i.journal_id IS NULL THEN r.status WHEN i.void_date IS NOT NULL THEN 'void' WHEN i.sent_at IS NULL THEN 'issued' ELSE 'sent' END AS status
+      CASE WHEN r.status = 'drafted' AND r.invoice_id IS NULL THEN 'discarded' WHEN r.status <> 'drafted' OR i.journal_id IS NULL THEN r.status WHEN i.void_date IS NOT NULL THEN 'void' WHEN i.sent_at IS NULL THEN 'issued' ELSE 'sent' END AS status
     FROM pt_recurring_runs r LEFT JOIN pt_invoices i ON i.id = r.invoice_id ORDER BY r.occurrence DESC`)
   for (const t of templates) { t.lines = JSON.parse(t.lines); t.discounts = JSON.parse(t.discounts ?? '[]'); t.deposit = t.deposit ? JSON.parse(t.deposit) : null; t.early_terms = t.early_terms ? JSON.parse(t.early_terms) : null; t.prices = await pricesFor(db, t.id); t.runs_list = runs.filter(r => r.recurring_id === t.id).slice(0, 24) }
   return templates
