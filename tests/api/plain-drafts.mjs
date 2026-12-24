@@ -1,0 +1,97 @@
+// An invented Irish chimney sweep wants to see three invoices before they go
+// out. The signed agent prepares them, corrects one, takes one back and puts a
+// school's order number on another. A person approves. Nothing is scheduled, and
+// nothing reaches the books before the yes. Every figure is worked out by hand.
+import assert from 'node:assert/strict'
+import { accessToken } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { error } from './close-routine.mjs'
+import { studio } from './vat-quarter.mjs'
+
+const iban = 'IE64 IRCE 9205 0112 3456 78'
+
+export async function plainDrafts(t) {
+  const { h, company, mcp, ask, read, write, refused, acct, contact } = await studio(t, { legalName: 'Emberlea Chimney Care Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'Europe/Dublin' })
+  const count = async (table, where = '1') => (await h.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).first()).n
+  const standard = (await write('tax.code.record', { name: 'VAT 13.5%', country: 'IE', taxName: 'VAT', treatment: 'reduced', rate: '13.5' })).id
+  const oisin = await contact('customer', 'Oisin Halloran'), school = await contact('customer', 'Kilbarrow National School')
+  const cafe = (await write('contact.record', { kind: 'customer', name: 'Copper Kettle Cafe' })).id
+  const line = (description, rate, taxCode = standard) => ({ description, rate, accountId: acct['4000'], ...(taxCode ? { taxCode } : {}) })
+  const job = (customerId, ...lines) => ({ customerId, issueDate: '2026-12-23', lines })
+  const only = scope => accessToken(company, { scope })
+
+  // An agent that may only draft sees nothing else. One from an older version, which may issue, learns what to ask for.
+  const drafter = await only('setup:read invoices:draft'), older = await only('setup:read invoices:issue')
+  const names = async token => (await mcp('tools/list', {}, token)).value.result.tools.map(tool => tool.name).sort()
+  assert.deepEqual(await names(drafter), ['pantry.invoice.draft', 'pantry.invoice.draft.correct', 'pantry.invoice.draft.discard', 'pantry.invoice.draft.inspect', 'pantry.setup.status'])
+  assert.deepEqual(await names(older), ['pantry.invoice.issue', 'pantry.setup.status'])
+  const status = async token => (await ask('setup.status', {}, token)).value.result.structuredContent.invoiceDrafts
+  assert.equal(await status(drafter), undefined)
+  assert.match((await status(older)).next, /invoices:draft/)
+
+  // Three drafts. The company's own address is missing, and the agent hears it while it can still be added.
+  const sweep = await write('invoice.draft', job(oisin, line('Chimney swept, 18 December 2026', '70')))
+  assert.deepEqual([sweep.status, sweep.subtotal, sweep.tax, sweep.total], ['draft', 7000, 945, 7945])
+  assert.match(sweep.needs.join(' '), /address and tax number.*Edit invoice template/)
+  const flues = await write('invoice.draft', job(school, line('Two flues swept, 19 December 2026', '180', null)))
+  assert.match(flues.needs[0], /Line 1 has no tax decision/)
+  const cowl = await write('invoice.draft', job(cafe, line('Cowl fitted, 21 December 2026', '145.50')))
+  assert.deepEqual([sweep, flues, cowl].map(d => d.needs.some(n => /no billing email/.test(n))), [false, false, true])
+  assert.deepEqual([await count('pt_recurring'), await count('pt_journal_entries', "source_kind = 'invoice'"), await count('pt_invoices', "status <> 'draft'"), h.mail.length], [0, 0, 0, 0])
+
+  // The same request again changes nothing. Another currency and a closed month are refused with the way on.
+  const again = await refused('invoice.draft', job(oisin, line('Chimney swept, 18 December 2026', '70')))
+  assert.deepEqual([again.code, again.next.includes(sweep.number), /separate work/.test(again.next)], ['already_recorded', true, true])
+  const dollars = await refused('invoice.draft', { ...job(oisin, line('Survey', '90')), currency: 'USD' })
+  assert.deepEqual([dollars.code, /pantry\.invoice\.issue/.test(dollars.next)], ['other_currency', true])
+  await h.db.prepare("INSERT INTO pt_periods (id, start_date, end_date, status, revision) VALUES ('2026-06','2026-06-01','2026-06-30','locked','fixed') ON CONFLICT(id) DO UPDATE SET status = 'locked'").run()
+  const closed = await refused('invoice.draft', { ...job(oisin, line('Survey', '90')), issueDate: '2026-06-15' })
+  assert.deepEqual([closed.code, /open month/.test(closed.next)], ['period_locked', true])
+  assert.equal(await count('pt_invoices'), 3)
+
+  // The owner fills in what prints, and has the price, the wording, the order number and the note put right.
+  const template = (await h.view('invoice-documents')).templates[0]
+  await h.command('invoice-template.save', { id: template.id, revision: template.revision, name: template.name, layout: 'classic', accentColor: '#333333', textColor: '#111111', termsDays: 14, address: '1 Synthetic Quay\nCork', fields: [{ key: 'vat_number', label: 'VAT number', defaultValue: 'IE0000000X' }],
+    footer: `VAT number: IE0000000X\nPayment within 14 days\nIBAN ${iban}` })
+  const right = await write('invoice.draft.correct', { invoiceId: flues.id, revision: flues.revision, reference: 'KNS-2291', memo: 'Certificate to follow', lines: [{ line: 1, description: 'Two flues swept, 20 December 2026', rate: '160', taxCode: standard }, line('Bird guard', '25')] })
+  // 160.00 at 13.5% is 21.60. 25.00 at 13.5% is 3.375, so 3.38.
+  assert.deepEqual([right.total, right.totalBefore, right.reference, right.memo, right.needs], [18500 + 2160 + 338, 18000, 'KNS-2291', 'Certificate to follow', []])
+  assert.deepEqual(right.lines.map(l => [l.description, l.rate]), [['Two flues swept, 20 December 2026', '160.00'], ['Bird guard', '25.00']])
+  const moved = await write('invoice.draft.correct', { invoiceId: sweep.id, revision: sweep.revision, issueDate: '2026-12-24' })
+  assert.deepEqual([moved.total, moved.dueDate > sweep.dueDate, moved.needs], [7945, true, []])
+
+  // A person changes one meanwhile: the correction is refused and the person's version stands, theirs to be approved by somebody else.
+  const invoice = async id => (await h.view('sales')).invoices.find(i => i.id === id)
+  await h.command('invoice.save-draft', { id: cowl.id, revision: cowl.revision, ...job(cafe, line('Cowl fitted, 21 December 2026', '150')) })
+  assert.equal((await refused('invoice.draft.correct', { invoiceId: cowl.id, revision: cowl.revision, memo: 'Thanks' })).code, 'draft_changed')
+  const theirs = await invoice(cowl.id)
+  const thanked = await write('invoice.draft.correct', { invoiceId: cowl.id, revision: theirs.revision, memo: 'Thanks' })
+  assert.deepEqual([thanked.lines[0].rate, (await invoice(cowl.id)).prepared_by], ['150.00', theirs.prepared_by])
+
+  // One is taken back. A draft that a person made is not the agent's to discard.
+  const gone = await write('invoice.draft.discard', { invoiceId: cowl.id, revision: thanked.revision })
+  assert.deepEqual([gone.status, await count('pt_invoices'), await count('pt_invoice_lines')], ['discarded', 2, 3])
+  assert.equal((await refused('invoice.draft.correct', { invoiceId: cowl.id, revision: thanked.revision, memo: 'Again' })).code, 'draft_gone')
+  const own = await h.command('invoice.save-draft', job(cafe, line('Hand made', '10')))
+  assert.equal((await refused('invoice.draft.discard', { invoiceId: own.id, revision: own.revision })).code, 'persons_draft')
+  await h.command('invoice.discard', { id: own.id, revision: own.revision })
+
+  // The person's yes. No tool gives it, and after it the draft is out of the agent's hands.
+  await h.command('invoice.approve', { id: flues.id, revision: right.revision })
+  assert.equal((await refused('invoice.draft.correct', { invoiceId: flues.id, revision: right.revision, memo: 'Late' })).code, 'draft_approved')
+  await h.command('invoice.issue', { id: flues.id })
+  assert.equal((await refused('invoice.draft.discard', { invoiceId: flues.id, revision: right.revision })).code, 'invoice_issued')
+  const seen = await read('invoice.draft.inspect')
+  assert.deepEqual(seen.waiting.map(i => [i.id, i.status, i.preparedBy]), [[sweep.id, 'draft', 'this agent']])
+  assert.deepEqual(seen.became.map(i => [i.id, i.status, i.total, i.issuedBy ?? i.discardedBy]).sort(), [[flues.id, 'issued', 20998, 'a person'], [cowl.id, 'discarded', thanked.total, 'this agent']].sort())
+  assert.equal(await count('pt_journal_entries', "source_kind = 'invoice'"), 1)
+
+  // What the customer reads: the order number, days as Ireland writes them, each detail on its own line and the account whole.
+  const pdf = (await h.send(`/api/pantry/invoice-documents/${flues.id}/pdf`, undefined, { cookie: h.owner })).value
+  for (const shown of ['(Order or reference)', '(KNS-2291)', '(23 Dec 2026)', '(Payment within 14 days)', `(IBAN ${iban})`, '(Certificate to follow)', '(\\200209.98)'])
+    assert.ok(pdf.includes(shown), `PDF shows ${shown}`)
+
+  // Posting the same work directly while its draft waits is said, so nobody bills it twice unseen.
+  const direct = await write('invoice.issue', job(oisin, line('Chimney swept, 18 December 2026', '70')))
+  assert.equal(direct.alsoADraft.id, sweep.id)
+  assert.equal(error(await ask('invoice.draft.inspect', { invoiceId: 'nothing' })).code, 'record_unavailable')
+}

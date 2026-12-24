@@ -63,9 +63,9 @@ async function closing(db: D1Database, booksStart?: string) {
   return next && next < current ? next : current
 }
 
-/** The name to show for each email that acts in these books: a member's name, else the operator's display name. Agents act as "agent:<name>". */
+/** The name to show for each email that acts in these books: a member's name, else the operator's display name. Agents act as "agent:<name>", and those of the paired Business as "agent:<id>". */
 async function names(db: D1Database) {
-  const rows = await all<{ email: string; name: string }>(db, "SELECT lower(email) AS email, display_name AS name FROM oa_operators UNION ALL SELECT lower(email) AS email, name FROM pt_members UNION ALL SELECT 'agent:' || name AS email, name FROM pt_agents")
+  const rows = await all<{ email: string; name: string }>(db, "SELECT lower('agent:' || id) AS email, name FROM agent_door_agents UNION ALL SELECT lower(email) AS email, display_name AS name FROM oa_operators UNION ALL SELECT lower(email) AS email, name FROM pt_members UNION ALL SELECT 'agent:' || name AS email, name FROM pt_agents")
   const out: Record<string, string> = {}
   for (const r of rows) if (r.name?.trim()) out[r.email] = r.name.trim()
   // Pantry acting by itself, named for the job it did.

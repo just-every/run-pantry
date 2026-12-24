@@ -117,6 +117,34 @@
       "clauses": ["PAN-16"]
     },
     {
+      "name": "pantry.invoice.draft",
+      "scope": "invoices:draft",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.invoice.draft.correct",
+      "scope": "invoices:draft",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.invoice.draft.discard",
+      "scope": "invoices:draft",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["PAN-04"]
+    },
+    {
+      "name": "pantry.invoice.draft.inspect",
+      "scope": "invoices:draft",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["PAN-04"]
+    },
+    {
       "name": "pantry.invoice.issue",
       "scope": "invoices:issue",
       "readOnly": false,
@@ -676,6 +704,49 @@
         ],
         "earlierReturns": "when-paid",
         "evidence": "Invoice 1001"
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "invoice-draft",
+      "tool": "pantry.invoice.draft",
+      "args": {
+        "customerId": {"$fixture": "books", "pointer": "/customer"},
+        "issueDate": "2026-10-02",
+        "lines": [
+          {
+            "description": "Design to read first",
+            "rate": "25",
+            "accountId": {"$fixture": "books", "pointer": "/income"},
+            "taxCode": "exempt"
+          }
+        ]
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "invoice-draft-correct",
+      "tool": "pantry.invoice.draft.correct",
+      "args": {
+        "invoiceId": {"$from": "invoice-draft", "pointer": "/id"},
+        "revision": {"$from": "invoice-draft", "pointer": "/revision"},
+        "reference": "PO-1042",
+        "lines": [{"line": 1, "rate": "30"}]
+      },
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "invoice-draft-inspect",
+      "tool": "pantry.invoice.draft.inspect",
+      "args": {},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "invoice-draft-discard",
+      "tool": "pantry.invoice.draft.discard",
+      "args": {
+        "invoiceId": {"$from": "invoice-draft", "pointer": "/id"},
+        "revision": {"$from": "invoice-draft-correct", "pointer": "/revision"}
       },
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },

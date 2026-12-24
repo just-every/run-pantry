@@ -24,6 +24,9 @@ export function missingGrants(granted: readonly string[], needed: (Kind | Grant)
 
 export const askFor = (missing: Grant[]) => `This agent lacks a grant this needs. Ask the owner for ${missing.map(g => `${g.scope} (${g.for})`).join('; ')}.`
 
+/** For an agent whose access is older than the draft tools, or that was given only the others. */
+export const ASK_TO_DRAFT = 'To leave one invoice for the owner to read before it goes out, this agent needs the grant invoices:draft, which also lets it correct the draft and take it back. Ask the owner to add it to this agent’s access on their Business. Do not make a schedule for work billed once.'
+
 const mentioned = /pantry:\/\/([a-z-]+)\//g
 const idRefusals = ['record_unavailable', 'invalid_record', 'books_conflict']
 

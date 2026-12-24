@@ -77,7 +77,8 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    owner which applies. An issued invoice keeps its document, so read
    \`invoicePrints\` in \`pantry.books.inspect\` first and give each customer’s
    address with the contact. Issuing does not send the invoice.
-   \`pantry.invoice.send\` emails it.
+   \`pantry.invoice.send\` emails it. When the owner wants to see an invoice
+   first, [prepare a draft](#prepare-an-invoice-the-owner-reads-first) instead.
 4. Enter bills with \`pantry.bill.record\`, naming the supplier or giving the
    ID from step 3. Send the document with the bill, attach it later with
    \`pantry.bill.document\`, or give the reason there is none with
@@ -89,7 +90,39 @@ decides each call. Setup sends nothing and connects to no bank or provider.
    already booked with \`pantry.journal.document\`.
 5. Set up an invoice or bill that repeats with \`pantry.recurring.record\`. On
    each date Pantry prepares a draft. A person approves or posts it, so nothing
-   goes out or into the books by itself.
+   goes out or into the books by itself. A single job is not a schedule.
+
+## Prepare an invoice the owner reads first
+
+With the grant \`invoices:draft\` an agent leaves one invoice as a draft in
+**Sales & bills**. The draft is not in the books and nobody has sent it. A
+person approves and issues it there. No tool does either, also for an agent
+that may post invoices of its own with \`pantry.invoice.issue\`.
+
+1. Prepare each job with \`pantry.invoice.draft\`. Put the day of the work in the
+   line's description: a line has no date of its own. The customer's order
+   number goes in \`reference\`, a note at the foot in \`memo\`.
+2. Read \`needs\` in the answer to the owner. It names a line without a tax
+   decision, a month closed since, and an address or tax number that a VAT or
+   GST invoice still lacks.
+3. When the owner wants a change, call \`pantry.invoice.draft.correct\` with the
+   \`revision\` you last read and only what changes. If a person changed or
+   approved the draft meanwhile, nothing is overwritten: the refusal says what
+   happened and what to do.
+4. Take back a draft nobody wants with \`pantry.invoice.draft.discard\`. A person
+   removes one that a person made.
+5. Read \`pantry.invoice.draft.inspect\` to see what waits, and whether earlier
+   drafts were issued, sent, voided or discarded, and by whom.
+
+The same lines for the same customer are refused as \`already_recorded\` while
+the first draft waits. If it is separate work, say so in a line's description.
+A draft is priced in the currency of the books. For a sale agreed in another
+one, show the owner the lines and the rate yourself, then post it with
+\`pantry.invoice.issue\` when they say yes.
+
+An agent granted access before these tools existed does not have them.
+\`pantry.setup.status\` then answers \`invoiceDrafts\`: ask the owner to add
+\`invoices:draft\` to its access on their Business.
 
 ## Keep a company outside the United States
 

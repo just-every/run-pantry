@@ -15,6 +15,23 @@ An issued invoice never changes. To correct one, choose **Issue a credit**, whic
 
 A bookkeeper connected through **/agents** can void an unpaid invoice, return a card payment through Stripe and stop reminders when you grant it those tools. Company policy decides which of these wait for your approval. See [Put an invoice right](/docs/agents#put-an-invoice-right).
 
+### Let an agent prepare invoices for you to read
+
+Ask your agent to get invoices ready and it leaves each one here as a draft. Open it under **Invoices**, read the PDF as your customer will get it, then choose **Approve** and **Issue**, and send it. If something is wrong, tell the agent: it corrects the price, wording, dates, note or order number, or takes the draft back. You can also change it yourself with **Edit** or remove it with **Discard draft**.
+
+What an agent may do alone depends on the grants you gave it:
+
+| Grant | What it lets the agent do | What waits for a person |
+| --- | --- | --- |
+| `invoices:draft` | Prepare, correct and take back drafts. Your company policy can ask you before it does. | Approving and issuing each draft. No tool does either. |
+| `recurring:record` | Set up a schedule that prepares a draft on each date. | Approving and issuing each draft, and ending the schedule. |
+| `invoices:issue` | Post an invoice of its own straight into the books, without a draft. | Only what your company policy holds for you, such as invoices above an amount. |
+| `invoices:send` | Email an invoice that is already issued. | The first mail, and whatever your policy holds. |
+
+To see every invoice before it goes out, leave `invoices:issue` out. An agent that has it can still prepare drafts, and those still wait for you.
+
+An agent connected before Pantry had drafts for agents keeps the access it had and cannot prepare one. Add `invoices:draft` to its access on your Business. Nothing else changes until you do.
+
 ### Charge VAT or GST
 
 A business outside the US adds its rates under **Books › Sales tax › VAT and GST codes**. Add one code for each rate and treatment your accountant confirms: standard, reduced, zero-rated, exempt or reverse charge. Then choose the code on each invoice line. Enter rates before tax. Use a code for zero-rated, exempt and reverse-charge sales too: a sale marked only **Exempt** is left out of the [VAT and GST figures](/docs/reports#vat-and-gst-for-a-period).
