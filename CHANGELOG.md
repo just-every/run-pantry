@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.3.38 — 2026-12-25
+
+**Pausing or stopping agents now also stops Pantry's own AI.** Until now it did not. Pantry went on checking the books every hour, emailing its questions to you and to cardholders, filing under your standing permissions, and sending receipts and answers to your AI provider. This was so from v0.3.1, the first version with **Pause agents**, to v0.3.37. We found it by reading the code and confirmed it with invented data.
+
+### What Pause and Stop do now
+
+They hold for **Pause agents** in Pantry, for a pause in your Business and for **Stop** in your Business. They also hold for work that had already begun.
+
+| Stands still | Goes on |
+|---|---|
+| The hourly check and **Check the books now** | Your bank rules, bank feeds, and transfers that both statements show |
+| New questions, their emails and follow-ups, also those to cardholders | Reminders to customers, and recurring invoices, bills and journals |
+| Filing under your standing permissions | Reports, payroll and webhooks |
+| Reading receipts and answers with your AI key | Everything a person enters, answers or asks in Pantry, and emailed answers by number |
+
+- **Nothing is lost.** Receipts and answers in your own words that arrive meanwhile are kept, and you can deal with them yourself.
+- **After Resume** Pantry takes up what is still open within about half an hour. It reads each one once and checks the books again as they are then. If your AI provider was asked and its answer got lost, Pantry does not ask again. That one waits for you.
+- **After Stop in your Business** nothing there can start Pantry's own AI again. You choose **Let Pantry's own AI go on** under **Questions**. This does not link the Business again. Entries that an agent in another of your tools sends to these books are then taken again too.
+- **Questions, Receipts, Settings › Receipts and Agents** say why it stands still and what starts it again. Buttons for this work say it too.
+
+An agent policy that ran out is not a stop, before or now.
+
+### Who was affected
+
+Everyone who paused or stopped agents. The hourly check, its questions and emails, and filing under standing permissions also ran on RER Managed hosting. Receipts and answers went to an AI provider only where you had saved a key, which Managed hosting does not offer yet.
+
+### Look once after the update
+
+1. **If agents are paused or stopped now,** Pantry's own AI stands still as soon as the update runs. Resume agents, or choose **Let Pantry's own AI go on**, if you want it.
+2. **If you paused or stopped agents before,** open **Activity** and read what Pantry did in that time. Check the entries it filed under your standing permissions, listed under **Questions**, and the receipts that a receipt rule attached. Correct what you did not want.
+3. A receipt or an answer that was already sent to your AI provider, and an email that has gone out, cannot be called back.
+
+A file that you attach to a payment, an entry or another record while AI stands still is kept there. Pantry compares it with your other files only as a file, and does not read it later.
+
+There are no new tools, grants, settings or migrations.
+
+### Before you update or undo
+
+Update from signed v0.3.37. Answer every waiting request on **Agents**, pause agents and jobs, stop writers and [back up the installation](docs/backup.md). Keep rer 0.2.278. If you paused agents only for the update, resume them afterwards, or Pantry's own AI stays off. For earlier updates see [UPGRADING.md](UPGRADING.md). The [23 other known money faults](#money-faults-that-are-left-and-who-each-touches) remain.
+
+To undo, stop agents, jobs and writers, back up again and run v0.3.37 on the same stores. **This brings the fault back.** If Pantry's own AI should stay off there, first choose **Remove key** under **Settings › Receipts**, turn off **Email book questions, receipt requests and bank reminders** under **Questions**, and revoke your standing permissions. The hourly check itself cannot be turned off there. Receipts and answers that wait stay unread in v0.3.37. After you update again, Pantry takes them up once.
+
+We switched from this version to v0.3.37 and back twice on one local store, both built from source. Everything that waited was read once. No hosted store, signed package, real AI provider or mail provider was used.
+
 ## 0.3.37 — 2026-12-24
 
 **A lasting yes that you take back now stays taken back.** In 0.3.31 to 0.3.36 an earlier yes that was still on its way could finish after the take-back and put the permission back. The next invoice or start of reminders then went ahead without asking you. We found this in tests with invented data and know of no live case.

@@ -42,6 +42,8 @@ To read photos, scans and additional fields such as tax, the owner can connect a
 
 Pantry sends the receipt and your expense account names to that provider. What the model reads is only a proposal, and anything written on a receipt is never followed as an instruction.
 
+While agents are [paused or stopped](/docs/questions#when-you-pause-or-stop-agents), Pantry does not use the AI provider. A new receipt is kept unread and shows **Waiting to be read**. Enter its details yourself, or leave it: Pantry reads it once, within about half an hour after you resume. A file that you attach to a payment, an entry or another record meanwhile is kept there. Pantry compares it with your other files only as a file and does not read it later.
+
 ## Review and attach
 
 Each new receipt waits under **To review** with what was read: vendor, date, total, tax, currency and an expense account. Below it are the transactions it may belong to (a bank or card line, a bill, a payment or an entry), found by the same total, a date close to the receipt's and the vendor's name; a receipt in another currency is matched by date and vendor. Correct anything that was misread, choose the transaction and choose **Accept and attach**.

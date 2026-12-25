@@ -190,7 +190,7 @@ export function Questions({ focus }: { focus?: string }) {
   return <>
     <PageHead title={`Questions from ${brandName}`} chip={data.open.length ? <Chip tone="warn">{data.open.length} open</Chip> : data.agent.lastRun ? <Chip tone="good">All answered</Chip> : <Chip tone="info">Not checked yet</Chip>}
  />
-    <AiHeld held={data.agent.held} onGoOn={refresh} waits="Meanwhile Pantry does not check the books, email questions, file under your standing permissions or read answers with AI. Emailed answers are kept and read afterwards. You can answer here as always. Your bank rules, reminders and reports go on." />
+    <AiHeld held={data.agent.held} onGoOn={refresh} waits="Meanwhile Pantry does not check the books, email questions, file under your standing permissions or read answers with AI. Emailed answers are kept and read afterwards. You can answer here as always. Your bank rules, reminders to customers and reports go on." />
     <AgentPermissions/>
     <LearnedRecognition/>
     <div className="split split-wide-left">

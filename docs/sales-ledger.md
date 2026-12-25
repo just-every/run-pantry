@@ -30,7 +30,7 @@ All paths follow `/api/pantry/integration/v1/`. The credential's own idempotency
 ```
 
 - `source` names the sending tool: lower-case letters, digits and hyphens. Never change it.
-- `startedBy` is `agent` or `person`. Work an agent started is refused while Pantry is paused or stopped.
+- `startedBy` is `agent` or `person`. Work an agent started is refused while Pantry is paused or stopped. After a Stop in the Business it is taken again once the owner chooses **Let Pantry's own AI go on** under **Questions**.
 - `accounts` takes IDs from `GET sales-ledger`. Leave one out when the books have only one of that kind; otherwise the entry is refused with `choose_account`. The clearing account of a card processor, such as **Stripe payouts**, is listed under `bankAccounts` with `"clearing": true` and does not count as a second bank. `salesTax` is used only for a US sales tax. `exchange` and `fees` are used only for [another currency](#another-currency).
 - `recordLateOn` is a date in an open month. Entries dated in a closed month are recorded on it instead, with their own date in the memo. Without it they are refused with `month_closed`. The closed month itself never changes. An entry the books already hold is answered `already`, also in a closed month.
 

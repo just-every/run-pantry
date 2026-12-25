@@ -687,6 +687,21 @@ statement lines. Reporting and recording do not initiate a transfer or send.
 Only `pantry.refund.send` moves money.
 Only `pantry.invoice.send` writes to anyone outside the company.
 
+## While agents are paused or stopped
+
+While the owner has paused agents, or the Business has paused or stopped Pantry,
+your calls are refused. Pantry's own AI stands still too: the hourly book check,
+its questions and their emails, filing under standing permissions, and reading
+receipts and answers with a model. The owner's plain rules go on: bank rules, bank feeds,
+reminders to customers, recurring invoices and bills, reports and payroll.
+Receipts and emailed answers that arrive meanwhile are kept and read once afterwards.
+
+Tell the owner what starts it again. After a Pause it is **Resume agents** in
+`/agents`, in the Business, or in both. After a Stop in the Business it is
+**Let Pantry's own AI go on** under **Questions**. That button does not connect
+you again. Do not try to start that work another way. See
+[When you pause or stop agents](/docs/questions#when-you-pause-or-stop-agents).
+
 ## When the owner has to say yes
 
 A call that waits answers `approval_required` with a link to `/agents`. When

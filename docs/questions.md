@@ -61,6 +61,29 @@ Each question keeps its conversation: what Pantry asked, every answer by email o
 
 Pantry checks with built-in rules and says so. With the installation's own AI model key (**Settings › Receipts**, the same key that reads receipts) it also reads answers written in your own words and guesses the category of a payee it has never seen. The model only ever picks one of the answers or one of your categories, and nothing is filed until you say yes. RER Managed hosting has no outbound connection for AI providers yet and says so in one line.
 
+## When you pause or stop agents
+
+**Pause agents** on the **Agents** page also stops Pantry's own AI. So do Pause and Stop in your Business. It does not matter whether you have connected an agent.
+
+| Stands still | Goes on |
+| --- | --- |
+| The hourly check and **Check the books now** | Your bank rules, bank feeds, and transfers that both statements show |
+| New questions, their emails and follow-ups, also those to cardholders | Reminders to customers, and recurring invoices, bills and journals |
+| Filing under your standing permissions | Reports, payroll and webhooks |
+| Reading receipts and answers with your AI model key | Everything a person enters, answers or asks in Pantry, and emailed answers by number |
+
+Work that is under way when you press is not saved. An email the provider already has cannot be called back. The **Questions** and **Receipts** pages say why Pantry's own AI stands still.
+
+Answers in your own words and receipts that arrive meanwhile are kept, and you can deal with them yourself. When you resume, Pantry takes up what is still open within about half an hour. It reads each one once and checks the books again as they are then. If the AI model was asked and its answer got lost, Pantry does not ask it a second time. That receipt or answer waits for you.
+
+To start it again:
+
+- **Paused in Pantry:** the owner chooses **Resume agents** on the **Agents** page.
+- **Paused in your Business:** resume there. If both are paused, resume both.
+- **Stopped in your Business:** a Stop ends the link, so nothing there can start Pantry's own AI again. The owner chooses **Let Pantry's own AI go on** under **Questions**. After that, **Pause agents** in Pantry holds it as before.
+
+An agent policy that ran out does not stop Pantry's own AI, and neither does a missing one.
+
 ## At month end
 
 **Close** shows the month's questions as one thread: the next open one to answer right there, and every other one with its answer or why it is still open (emailed with no answer yet, or waiting for your yes). The check **Pantry's questions answered** must pass before the month locks, and the accountant package carries the thread.

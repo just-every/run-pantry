@@ -424,10 +424,21 @@ async function booksAgentTheAgentAsksTheOwnerWhat(t) {
   await h.email(reply('mallory@example.test', box, asked.subject, '1'), { from: 'mallory@example.test', to: box })
   assert.equal(at((await h.view('questions')).open, x => x.id === stripe.id).status, 'open')
 
-  // With the install's own key, the same words are read into an answer that waits for the owner's yes.
+  // With the install's own key Pantry reads the same words. While agents are paused it starts nothing by itself and keeps them.
   await h.command('reader.save', { provider: 'anthropic', key: 'owner-test-key' })
+  const pause = async paused => assert.equal((await h.send('/agents/api/pause', { paused }, { cookie: h.owner })).status, 200)
+  await pause(true)
+  const mailed = h.mail.length, later = Date.now() + 7_200_000
   await h.email(reply('owner@example.test', box, asked.subject, words), { from: 'owner@example.test', to: box })
-  assert.ok(model.at(-1).includes('Stripe payout for the workshop sales'))
+  await h.cron(later)
+  assert.match((await h.command('books-agent.run', {}, h.owner, 409)).error, /^Agents are paused/)
+  assert.deepEqual([model.length, h.mail.length], [0, mailed])
+  q = at((await h.view('questions')).open, x => x.id === stripe.id)
+  assert.equal(q.status, 'open')
+  // Resume: they are read once, into an answer that waits for the owner's yes.
+  await pause(false)
+  await h.cron(later); await h.cron(later)
+  assert.equal(model.filter(prompt => prompt.includes('Stripe payout for the workshop sales')).length, 1)
   q = at((await h.view('questions')).open, x => x.id === stripe.id)
   assert.equal(q.status, 'confirm')
   assert.equal(q.pending.accountId, s.acct['4000'])
