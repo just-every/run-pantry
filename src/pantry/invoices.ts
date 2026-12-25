@@ -10,6 +10,7 @@ import { depositForIssue } from './customer-deposits/applications'
 // A line without a decided tax treatment stops the invoice at review; Pantry
 // never assumes zero tax.
 import { bankAuthority } from './access-policy/banks'
+import { otherWork } from './billed-before'
 import { invoiceTime } from './time/invoicing'
 import { invoiceExpenseFences, invoiceExpenses } from './billable-expenses'
 import { withinLimit } from './issuing-limits'
@@ -206,14 +207,14 @@ const saveDraft: Command = { need: 'record', async run(c, b) {
       q("UPDATE pt_invoices SET customer_id = ?, destination_state = ?, tax_address = ?, exemption_evidence = ?, issue_date = ?, due_date = ?, status = 'draft', memo = ?, credit_for = ?, subtotal_cents = ?, tax_cents = ?, total_cents = ?, discounts = ?, discount_cents = ?, after_tax_discount_cents = ?, discount_account_id = ?, deposit = ?, early_terms = ?, early_offer = ?, approved_by = NULL, approved_revision = NULL, prepared_by = ?, revision = ? WHERE id = ? AND revision = ? AND status IN ('draft','approved') AND void_date IS NULL",
         p.customer.id, p.destination, taxAddress, p.exemption ? JSON.stringify(p.exemption) : null, p.issueDate, p.dueDate, p.memo, creditFor, p.subtotal, p.tax, p.total, ...discountColumns(p), preparer, uid(), current.id, b.revision), changed(),
       ...documentSelectionStatements(current.id, p), q('DELETE FROM pt_invoice_lines WHERE invoice_id = ?', current.id), ...lineStatements(current.id, p.lines, expenses.ids),
-      audit(who(c.actor), `${kind}.edit`, kind, current.id, { total: p.total, earlyOffer: p.offer, ...expenses.audit })])
+      audit(who(c.actor), `${kind}.edit`, kind, current.id, { total: p.total, earlyOffer: p.offer, ...expenses.audit }), ...otherWork(who(c.actor), current.id, b.separateFrom)])
     return invoice(c.db, current.id)
   }
   const id = uid(), number = b.number ? text(b.number, 'Number', 40) : await nextNumber(c.db, kind)
   await run(c.db, [authority(c.actor, 'record'), ...depositScope, ...certificateGuards, ...expenses.guards, periodOpen(p.issueDate),
     q("INSERT INTO pt_invoices (id, kind, number, customer_id, destination_state, tax_address, exemption_evidence, issue_date, due_date, status, memo, credit_for, subtotal_cents, tax_cents, total_cents, discounts, discount_cents, after_tax_discount_cents, discount_account_id, deposit, early_terms, early_offer, opening, prepared_by, revision, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
       id, kind, number, p.customer.id, p.destination, taxAddress, p.exemption ? JSON.stringify(p.exemption) : null, p.issueDate, p.dueDate, p.memo, creditFor, p.subtotal, p.tax, p.total, ...discountColumns(p), c.actor.email, uid(), now()),
-    ...documentSelectionStatements(id, p), ...lineStatements(id, p.lines, expenses.ids), ...time.claims(id), audit(who(c.actor), `${kind}.draft`, kind, id, { number, total: p.total, earlyOffer: p.offer, ...expenses.audit })])
+    ...documentSelectionStatements(id, p), ...lineStatements(id, p.lines, expenses.ids), ...time.claims(id), audit(who(c.actor), `${kind}.draft`, kind, id, { number, total: p.total, earlyOffer: p.offer, ...expenses.audit }), ...otherWork(who(c.actor), id, b.separateFrom)])
   return invoice(c.db, id)
 } }
 

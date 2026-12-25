@@ -22,6 +22,7 @@ import { Recurring } from './recurring'
 import { ExemptionCitation } from './exemption-certificates'
 import { Items } from './items'
 import { InvoicePipeline } from './invoice-pipeline'
+import { OtherBills } from './other-bills'
 import { Contacts } from './contacts'
 import { Estimates } from './estimates'
 import { CustomerDeposits } from './customer-deposits'
@@ -64,6 +65,7 @@ function InvoicePanel({ i, data, onChange, onEdit, onCredit }: { i: D; data: D; 
     {i.status === 'issued' && !i.opening && <p><a href={`/api/pantry/invoice-documents/${encodeURIComponent(i.id)}/pdf?issued=1`} target="_blank" rel="noreferrer">Read it as issued (PDF)</a></p>}
     {i.estimate_id && <div className="callout"><strong><a href={`/app/sales?tab=estimates&estimate=${encodeURIComponent(i.estimate_id)}`}>View accepted estimate</a></strong><span>Previously billed: {moneyText(i.estimate_billed_before_cents)} · This invoice: {moneyText(i.total_cents)} · Remaining: {moneyText(i.estimate_remaining_cents)}</span><span>This invoice keeps the accepted estimate's pricing.</span></div>}
     <ExemptionCitation invoice={i} />
+    <OtherBills i={i} />
     {i.tax_address && <p className="hint">{i.tax_address.source === 'service' ? 'Service address for tax' : 'Ship-to address for tax'} · {i.tax_address.street}, {i.tax_address.city}, {i.tax_address.state} {i.tax_address.postalCode}</p>}
     {!!i.write_off && <p>Bad-debt write-off · {i.memo}</p>}
     {untaxed > 0 && <div className="callout callout-warn"><strong>Tax treatment needed before approval</strong><span>{untaxed} line{untaxed === 1 ? '' : 's'} without a sales tax code.</span></div>}

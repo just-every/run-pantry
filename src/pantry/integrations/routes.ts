@@ -2,6 +2,7 @@ import { search, searchScopes } from '../search'
 import { Hono, type Context as HonoContext } from 'hono'
 import type { Bindings } from '../../auth.server'
 import { authority, type Integration } from '../access'
+import { answered, otherBills, savedBill } from '../billed-before'
 import type { Context } from '../context'
 import { date, Fault, now, requireThat, uid, type Data } from '../core'
 import { all, one, run } from '../db'
@@ -194,9 +195,13 @@ for (const spec of [
   if (postsPayment) requireThat(body.post !== false, 'Payments record money already moved and cannot be saved as drafts')
   if (postsPayment || postsCredit || body.post === true) requireThat(c.get('integration').scopes.includes('post'), postsPayment ? 'Recording an external payment needs the post grant' : postsCredit ? 'Recording or applying a vendor credit needs the post grant' : 'This credential needs the post grant; omit post or send false to save a draft', 403)
   const operation = c.req.path
-  return c.json(await idempotent(ctx, operation, body, async () => {
+  const record = await idempotent(ctx, operation, body, async () => {
     const p: Prepared = await spec.prepare(ctx, body, c)
     if (postsPayment || postsCredit || body.post === true) p.statements.unshift(authority(ctx.actor, 'post'))
     return p
-  }, async id => nativeRecord(spec.path.split('/')[1], await spec.read(ctx.db, id))))
+  }, async id => nativeRecord(spec.path.split('/')[1], await spec.read(ctx.db, id)))
+  // An invoice posts as it did before. Its answer also names the other bills that may charge the same work.
+  if (spec.path !== '/invoices' || record.kind !== 'invoice') return c.json(record)
+  const [others] = await otherBills(ctx.db, [savedBill(await invoice(ctx.db, record.id))])
+  return c.json({ ...record, ...answered(others) })
 })

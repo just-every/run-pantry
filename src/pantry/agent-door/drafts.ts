@@ -1,6 +1,7 @@
 // One plain invoice that somebody wants to read before it goes out. The agent
 // prepares it with the command behind the screen, corrects it and takes it back.
 // Only a person approves and issues it, so nothing here reaches the books.
+import { answered, otherBills, referenceKey, savedBill, type OtherBills } from '../billed-before'
 import type { Command } from '../context'
 import { addDays, daysBetween, optionalText, requireThat, type Data } from '../core'
 import { bookCurrency, decimal, foreignCurrency } from '../currency/foreign'
@@ -12,15 +13,18 @@ import { invoiceTemplates, invoiceValues, selectedTemplate } from '../invoice-te
 import { invoice, invoiceCommands, parseInvoice } from '../invoices'
 import { invoiceTime } from '../time/invoicing'
 import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
+import { billedFacts, claimed, namedAsOtherWork, separateFrom } from './billed'
 import { missingOnInvoice } from './invoice-prints'
 import { documentLines, plain, sum } from './owner-words'
+import type { Grant } from './read-grants'
 import { amount, day, description, id, readTool, schema, writeTool, type Dispatch, type NextStep } from './tools'
 
 const quantity = { type: 'string', pattern: '^[0-9]{1,9}(\\.[0-9]{1,3})?$' }
 const wording = { ...description, description: 'What the customer reads, with the day the work was done where that matters: a line has no date of its own' }
 const taxCode = { ...id, description: 'A tax code ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. Leave it out only when nobody has decided: the draft then waits for that answer' }
 export const withoutDrafts = 'If you do not have that tool, ask the owner to add the grant invoices:draft to this agent’s access on their Business.'
-export const orderReference = { type: 'string', maxLength: 300, description: 'The customer’s own order or reference number, printed near the top of the invoice as Order or reference' }
+export const orderReference = { type: 'string', maxLength: 300, description: 'The customer’s own order or reference number, or else your job number, printed near the top of the invoice as Order or reference. Give it wherever there is one: by it Pantry sees work that is billed already' }
+const bookIds: Grant = { scope: 'books:inspect', for: 'the account and tax code IDs that lines take, from pantry.books.inspect' }
 const memo = { type: 'string', maxLength: 1000, description: 'The note at the foot of this invoice' }
 const fields = { type: 'object', additionalProperties: { type: 'string', maxLength: 300 }, description: 'Values for the extra fields of the company’s own invoice template, by key. pantry.invoice.draft.inspect lists the keys under templateFields' }
 
@@ -59,12 +63,12 @@ async function needs(db: D1Database, row: Data) {
 
 const state = (row: Data) => row.void_date ? 'void' : row.sent_at ? 'sent' : row.status
 
-async function draftView(db: D1Database, row: Data) {
+async function draftView(db: D1Database, row: Data, others: OtherBills) {
   const values = savedValues(row), own = JSON.parse(row.document_template).fields.map((f: Data) => ({ key: f.key, label: f.label, value: values[f.key] ?? '' }))
   return { id: row.id, number: row.number, status: state(row), revision: row.revision, customer: row.customer_name, issueDate: row.issue_date, dueDate: row.due_date,
     ...(values[ORDER_REFERENCE.key] ? { reference: values[ORDER_REFERENCE.key] } : {}), ...(row.memo ? { memo: row.memo } : {}), ...(own.length ? { templateFields: own } : {}),
     lines: row.lines.map((l: Data) => ({ line: l.line_no, description: l.description, quantity: plainQuantity(l), rate: plainRate(l), beforeTax: l.amount_cents, tax: l.tax_cents, taxCode: l.tax_code })),
-    subtotal: row.subtotal_cents, tax: row.tax_cents, total: row.total_cents, needs: ['draft', 'approved'].includes(row.status) ? await needs(db, row) : [] }
+    subtotal: row.subtotal_cents, tax: row.tax_cents, total: row.total_cents, ...answered(others), needs: ['draft', 'approved'].includes(row.status) ? await needs(db, row) : [] }
 }
 
 /** The equal bill a customer would get twice. A waiting draft counts on any day, an issued invoice on its own. */
@@ -132,7 +136,8 @@ const words = (p: Awaited<ReturnType<typeof parseInvoice>>) => {
 }
 const saved: Command = { need: 'record', async run(c, { before, ...b }) {
   const row = await invoiceCommands['invoice.save-draft'].run(c, b)
-  return { ...await draftView(c.db, row), ...(before === undefined ? {} : { totalBefore: before }), added: b.id ? 0 : row.lines.length - b.lines.length }
+  const [others] = await otherBills(c.db, [savedBill(row)])
+  return { ...await draftView(c.db, row, others), ...(before === undefined ? {} : { totalBefore: before }), added: b.id ? 0 : row.lines.length - b.lines.length }
 } }
 const receipt = ({ added, ...row }: Data) => ({ ...row, ...(added ? { addedHours: `Pantry added ${added} line${added === 1 ? '' : 's'} for hours already recorded for this customer and not billed yet. Tell the owner. If your own lines bill the same hours, remove one of the two with pantry.invoice.draft.correct: the hours stay billed by this draft. To bill them on a later invoice instead, discard this draft, and they wait again.` } : {}), next: WAITS })
 
@@ -149,38 +154,44 @@ export function draftTools(dispatch: Dispatch) {
   return [
     writeTool(dispatch, {
       ...common, name: 'invoice.draft', title: 'Prepare a draft invoice for a person to approve',
-      description: 'Prepare one invoice for somebody to read before it goes out, such as a finished job. Use this, not a schedule, for work billed once. ' + WAITS + ' The rate is before tax. Prices are in the currency of the books. Returns the draft as saved, with its totals in minor units, and needs: what is missing before it can be approved or sent. Read those to the owner. Correct it with pantry.invoice.draft.correct, take it back with pantry.invoice.draft.discard, and see what became of it with pantry.invoice.draft.inspect.',
+      description: 'Prepare one invoice for somebody to read before it goes out, such as a finished job. Use this, not a schedule, for work billed once. ' + WAITS + ' When another bill of this customer carries the same reference, the call is refused and names it: send separateFrom only for other work. Without a reference, sameQuantityAndRate may name a recent bill that charges the same. The rate is before tax. Prices are in the currency of the books. Returns the draft as saved, with its totals in minor units, and needs: what is missing before it can be approved or sent. Read those to the owner. Correct it with pantry.invoice.draft.correct, take it back with pantry.invoice.draft.discard, and see what became of it with pantry.invoice.draft.inspect.',
       input: schema({ customerId: { ...id, description: 'A customer ID from pantry.contact.find or pantry.contact.record' }, issueDate: day, dueDate: { ...day, description: 'When left out, the customer’s own terms apply, or else those of the invoice template' }, reference: orderReference, memo, fields,
         lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ description: wording, quantity, rate: amount, accountId: id, taxCode }, ['description', 'rate', 'accountId']) },
-        currency: { type: 'string', pattern: '^[A-Z]{3}$', description: 'Only to say that the price is in another currency than the books, which a draft cannot hold' } }, ['customerId', 'issueDate', 'lines']),
-      command: saved, receipt,
-      async inspect(db, { currency, reference, fields, ...b }) {
+        currency: { type: 'string', pattern: '^[A-Z]{3}$', description: 'Only to say that the price is in another currency than the books, which a draft cannot hold' }, separateFrom }, ['customerId', 'issueDate', 'lines']),
+      command: saved, receipt, evidence: [bookIds],
+      async inspect(db, { currency, reference, fields, separateFrom: named, ...b }) {
         const book = await onlyBookCurrency(db, currency)
         const body = { ...b, customFields: withValues({}, { reference, fields }) }, p = await parseInvoice(db, (await invoiceTime(db, body)).body)
         const held = await sameWork(db, p.customer.id, p.issueDate, p.lines.slice(0, b.lines.length))
         if (held) throw new ToolRefusal('already_recorded', held.status === 'issued' ? 'An issued invoice of that day already bills these lines to this customer.' : 'A draft with these lines already waits for this customer.',
           { next: `Nothing was added. It is ${held.number}, ID ${held.id}. ${held.status === 'issued' ? '' : 'Read it with pantry.invoice.draft.inspect and correct that one. '}${DISTINCT}` })
-        return { count: p.lines.length, source: [p.customer.revision, p.total], body,
+        const number = p.documentValues[ORDER_REFERENCE.key]
+        const [others] = await otherBills(db, [{ customerId: p.customer.id, date: p.issueDate, reference: number, lines: p.lines }])
+        namedAsOtherWork(others.sameReference, named, number, book)
+        return { count: p.lines.length, source: [p.customer.revision, p.total], body: { ...body, separateFrom: claimed(others.sameReference, named) },
           description: `Prepare a draft invoice dated ${p.issueDate}, due ${p.dueDate}`, party: p.customer.name,
-          facts: ['Total with tax: ' + sum(p.total, book), ...await documentLines(db, b.lines, book), p.lines.length > b.lines.length && `And ${p.lines.length - b.lines.length} of recorded hours not billed yet`, ...words(p),
+          facts: ['Total with tax: ' + sum(p.total, book), ...await documentLines(db, b.lines, book), p.lines.length > b.lines.length && `And ${p.lines.length - b.lines.length} of recorded hours not billed yet`, ...words(p), ...billedFacts(others, named, book),
             'It enters the books and goes out only after a person approves it in Sales & bills'] }
       },
     }),
     writeTool(dispatch, {
       ...common, name: 'invoice.draft.correct', title: 'Correct a draft invoice that waits for a person',
-      description: 'Change a draft before a person approves it: a price or quantity, a line’s wording and the day in it, a tax code, the dates, the note at the foot, or an order or reference number the customer asked for. Give only what changes, with the revision you last read. In lines name each changed line by its number, set remove to drop one, and leave line out to add one. An empty reference or memo clears it. When issueDate moves without a dueDate, the due date moves with it. With only invoiceId and revision the draft takes the company’s current invoice details. For another customer discard it and prepare a new one. Refused, with what happened, when a person approved, issued, changed or discarded it meanwhile. ' + WAITS,
+      description: 'Change a draft before a person approves it: a price or quantity, a line’s wording and the day in it, a tax code, the dates, the note at the foot, or an order or reference number the customer asked for. Give only what changes, with the revision you last read. In lines name each changed line by its number, set remove to drop one, and leave line out to add one. An empty reference or memo clears it. A new reference that other bills of this customer carry is refused until separateFrom names them. When issueDate moves without a dueDate, the due date moves with it. With only invoiceId and revision the draft takes the company’s current invoice details. For another customer discard it and prepare a new one. Refused, with what happened, when a person approved, issued, changed or discarded it meanwhile. ' + WAITS,
       input: schema({ invoiceId: id, revision: id, issueDate: day, dueDate: day, reference: orderReference, memo, fields,
-        lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ line: { type: 'integer', minimum: 1, maximum: 100, description: 'The number of the line to change. Leave it out to add a line' }, description: wording, quantity, rate: amount, accountId: id, taxCode, remove: { const: true } }, []) } }, ['invoiceId', 'revision']),
+        lines: { type: 'array', minItems: 1, maxItems: 100, items: schema({ line: { type: 'integer', minimum: 1, maximum: 100, description: 'The number of the line to change. Leave it out to add a line' }, description: wording, quantity, rate: amount, accountId: id, taxCode, remove: { const: true } }, []) }, separateFrom }, ['invoiceId', 'revision']),
       command: saved, receipt,
       async inspect(db, b) {
         const row = await waitingDraft(db, b.invoiceId, b.revision), now = await asSaved(db, row), book = await bookCurrency(db)
         const issueDate = b.issueDate ?? now.issueDate
         const body: Data = { ...now, issueDate, dueDate: b.dueDate ?? addDays(issueDate, daysBetween(now.issueDate, now.dueDate)), memo: optionalText(b.memo ?? now.memo, 'Memo', 1000),
           customFields: withValues(now.customFields, b), lines: corrected(now.lines, b.lines, now.discounts.length > 0), before: row.total_cents }
-        const p = await parseInvoice(db, { ...body, taxAddress: row.tax_address })
-        return { count: p.lines.length, source: [row.revision, p.customer.revision, p.total], body,
+        const p = await parseInvoice(db, { ...body, taxAddress: row.tax_address }), number = p.documentValues[ORDER_REFERENCE.key]
+        const [others] = await otherBills(db, [{ ...savedBill(row), date: p.issueDate, reference: number, lines: p.lines }])
+        // A reference that stays was answered for when the draft took it.
+        if (referenceKey(number) !== referenceKey(savedValues(row)[ORDER_REFERENCE.key])) namedAsOtherWork(others.sameReference, b.separateFrom, number, book)
+        return { count: p.lines.length, source: [row.revision, p.customer.revision, p.total], body: { ...body, separateFrom: claimed(others.sameReference, b.separateFrom) },
           description: `Correct the draft of invoice ${row.number}, dated ${p.issueDate}, due ${p.dueDate}`, party: p.customer.name,
-          facts: [`Total with tax: ${sum(p.total, book)}, before ${plain(row.total_cents)}`, ...await documentLines(db, body.lines, book), ...words(p), 'It enters the books and goes out only after a person approves it in Sales & bills'] }
+          facts: [`Total with tax: ${sum(p.total, book)}, before ${plain(row.total_cents)}`, ...await documentLines(db, body.lines, book), ...words(p), ...billedFacts(others, b.separateFrom, book), 'It enters the books and goes out only after a person approves it in Sales & bills'] }
       },
     }),
     writeTool(dispatch, {
@@ -204,15 +215,18 @@ export function draftTools(dispatch: Dispatch) {
       const { db } = ctx, me = ofAgent(ctx)
       const by = (email: string | null) => !email ? null : email === me ? 'this agent' : email === 'pantry:recurring' ? 'a schedule' : /^(agent|pantry):/.test(email) ? 'another agent' : 'a person'
       const ids = await all(db, `SELECT id FROM pt_invoices WHERE kind = 'invoice' AND status IN ('draft','approved') AND void_date IS NULL${b.invoiceId ? ' AND id = ?' : ''} ORDER BY issue_date, number LIMIT 100`, ...(b.invoiceId ? [b.invoiceId] : []))
-      const waiting = []
-      for (const row of ids) { const full = await invoice(db, row.id); waiting.push({ ...await draftView(db, full), preparedBy: by(full.prepared_by) }) }
+      const fulls = [], waiting = []
+      for (const row of ids) fulls.push(await invoice(db, row.id))
+      const others = await otherBills(db, fulls.map(savedBill))
+      for (const [n, full] of fulls.entries()) waiting.push({ ...await draftView(db, full, others[n]), preparedBy: by(full.prepared_by) })
       const past = await all(db, `SELECT a.subject_id AS id, coalesce(i.number, json_extract(a.detail, '$.number')) AS number, i.status, i.void_date, i.sent_at, i.total_cents, i.issued_by,
+          json_extract(i.document_values, '$.${ORDER_REFERENCE.key}') AS reference,
           d.actor_email AS discarded_by, d.at AS discarded_at, json_extract(d.detail, '$.total') AS discarded_total,
           (SELECT max(at) FROM pt_audit WHERE subject_id = a.subject_id AND action = 'invoice.issue') AS issued_at
         FROM pt_audit a LEFT JOIN pt_invoices i ON i.id = a.subject_id LEFT JOIN pt_audit d ON d.subject_id = a.subject_id AND d.action = 'invoice.discard'
         WHERE a.action = 'invoice.draft' AND a.actor_email = ? AND coalesce(i.status, '') NOT IN ('draft','approved')${b.invoiceId ? ' AND a.subject_id = ?' : ''} ORDER BY a.rowid DESC LIMIT 50`, me, ...(b.invoiceId ? [b.invoiceId] : []))
       const became = past.map(r => r.status
-        ? { id: r.id, number: r.number, status: state(r), total: r.total_cents, issuedBy: by(r.issued_by), issuedOn: r.issued_at?.slice(0, 10), ...(r.sent_at ? { sentOn: r.sent_at.slice(0, 10) } : {}), ...(r.void_date ? { voidOn: r.void_date } : {}) }
+        ? { id: r.id, number: r.number, status: state(r), total: r.total_cents, ...(r.reference ? { reference: r.reference } : {}), issuedBy: by(r.issued_by), issuedOn: r.issued_at?.slice(0, 10), ...(r.sent_at ? { sentOn: r.sent_at.slice(0, 10) } : {}), ...(r.void_date ? { voidOn: r.void_date } : {}) }
         : { id: r.id, number: r.number, status: 'discarded', total: r.discarded_total, discardedBy: by(r.discarded_by), discardedOn: r.discarded_at?.slice(0, 10) })
       requireThat(!b.invoiceId || waiting.length || became.length, 'Invoice not found', 404)
       const templates = (await invoiceTemplates(db)).map((t: Data) => t.fields.map((f: Data) => ({ template: t.name, key: f.key, label: f.label, value: invoiceValues(t, undefined)[f.key] }))).flat()

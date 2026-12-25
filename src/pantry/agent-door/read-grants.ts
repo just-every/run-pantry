@@ -32,7 +32,7 @@ const mentioned = /pantry:\/\/([a-z-]+)\//g
 const idRefusals = ['record_unavailable', 'invalid_record', 'books_conflict']
 
 /** Adds to a refusal the read grants its next step needs: those behind the IDs the call takes and any record it names. */
-export async function namingGrants<T>(granted: readonly string[], needed: Kind[], work: () => Promise<T>) {
+export async function namingGrants<T>(granted: readonly string[], needed: (Kind | Grant)[], work: () => Promise<T>) {
   try { return await work() } catch (error) {
     if (!(error instanceof ToolRefusal) || typeof error.details.next !== 'string') throw error
     const named = [...error.details.next.matchAll(mentioned)].map(([, kind]) => kind).filter((kind): kind is Kind => Object.hasOwn(reads, kind))

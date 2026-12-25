@@ -181,14 +181,14 @@ type Write = Definition & {
   receipt?(row: Data): Data
   resource?: { scope: string; kind: Kind }
   /** The reads that give the IDs this call takes and what a refusal turns on. A refusal names the ones the grant lacks. */
-  evidence?: Kind[]
+  evidence?: (Kind | Grant)[]
   /** The reads the step after this one needs. The answer names the ones the grant lacks. */
   nextReads?: Kind[]
 }
 
 export function writeTool(dispatch: Dispatch, def: Write): ToolDefinition {
   const { command } = def, valued = def.money ? 'money' : def.financial ? 'commitment' : null
-  const grants = (kinds: Kind[]) => kinds.map(kind => reads[kind].scope).join(', ')
+  const grants = (kinds: (Kind | Grant)[]) => kinds.map(kind => typeof kind === 'string' ? reads[kind].scope : kind.scope).join(', ')
   const prepare = async (b: Data, ctx: ToolContext) => namingGrants(ctx.scopes, def.evidence ?? [], () => checked(async () => {
     const { db } = ctx
     const watermark = (await one(db, 'SELECT coalesce(max(rowid),0) AS n FROM pt_audit'))!.n

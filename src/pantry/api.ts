@@ -57,6 +57,7 @@ import { invoiceDocumentCommands, invoiceDocumentsView, registerInvoiceDocumentR
 import { invoiceListCsv } from './invoice-list-export'
 import { contactListCsv } from './contact-list-export'
 import { invoiceCommands, invoicesView } from './invoices'
+import { withOtherBills } from './billed-before'
 import { billableExpenseCommands, billableExpensesView } from './billable-expenses'
 import { issuingLimitCommands, selfApprovedDocuments } from './issuing-limits'
 import { discountAccounts, discountCommands, discountSettings } from './discounts'
@@ -280,7 +281,7 @@ view('recurring-journals', async ctx => recurringJournalsView(ctx.db))
 view('journal', async ctx => ({ entries: await journalView(ctx.db) }))
 view('review', async ctx => reviewView(ctx.db, ctx.actor.email))
 view('write-offs/candidates', async (ctx, c) => ({ items: await smallBalances(ctx.db, c.req.query('kind') === 'bill' ? 'bill' : 'invoice', cents(c.req.query('ceiling'), 'Write off balances up to')) }))
-view('sales', async ctx => ({ refunds: await refundsView(ctx.db), invoiceRefunds: await invoiceRefundsView(ctx.db), paymentNotices: await paymentNoticesView(ctx.db), capturedBills: await capturedBillInbox(ctx.db), recurringBills: await recurringBillsView(ctx.db), approvalRules: await all(ctx.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY minimum_cents'), vendorCredits: await vendorCreditsView(ctx.db), invoices: await invoicesView(ctx.db), bills: await billsView(ctx.db), payments: await paymentsView(ctx.db), deliveries: await deliveriesView(ctx.db), reminders: await remindersView(ctx.db), recurring: await recurringView(ctx.db), onlinePayments: await all(ctx.db, 'SELECT id, invoice_id, method, amount_cents, status, fee_cents, created_at, updated_at, refunded_cents, disputed_cents, evidence_due_by, return_entry_id, return_code, return_reason FROM pt_stripe_payments ORDER BY created_at DESC LIMIT 500') }))
+view('sales', async ctx => ({ refunds: await refundsView(ctx.db), invoiceRefunds: await invoiceRefundsView(ctx.db), paymentNotices: await paymentNoticesView(ctx.db), capturedBills: await capturedBillInbox(ctx.db), recurringBills: await recurringBillsView(ctx.db), approvalRules: await all(ctx.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY minimum_cents'), vendorCredits: await vendorCreditsView(ctx.db), invoices: await withOtherBills(ctx.db, await invoicesView(ctx.db)), bills: await billsView(ctx.db), payments: await paymentsView(ctx.db), deliveries: await deliveriesView(ctx.db), reminders: await remindersView(ctx.db), recurring: await recurringView(ctx.db), onlinePayments: await all(ctx.db, 'SELECT id, invoice_id, method, amount_cents, status, fee_cents, created_at, updated_at, refunded_cents, disputed_cents, evidence_due_by, return_entry_id, return_code, return_reason FROM pt_stripe_payments ORDER BY created_at DESC LIMIT 500') }))
 view('sales-receipts', salesReceiptsView)
 view('sales-receipts/deposits/:id/lines', (ctx, c) => salesDepositCandidates(ctx, c.req.param('id')!))
 api.get('/api/pantry/sales-receipts/:id/pdf', async c => salesReceiptPdf(await reader(c), c.req.param('id')))

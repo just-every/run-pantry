@@ -1,6 +1,7 @@
 // Sales the company already agreed. Issuing records the sale in the books and
 // sending emails it to the customer. Neither collects money.
 import { authority, who } from '../access'
+import { answered, otherBills, otherWork, savedBill } from '../billed-before'
 import type { Command } from '../context'
 import { bookCurrency, convertDocument, creditTerms, currencyDocument, decimal, documentCurrency, foreignCurrency, foreignResult, noteFor, settlementEvent, settlementFence, taxRounding, withNote, type Rate } from '../currency/foreign'
 import { showsWrongCurrency, writtenSale } from '../currency/own-invoice'
@@ -15,6 +16,7 @@ import { limitNext, mailRefusal, NEVER_AGAIN } from '../mail-refusals'
 import { deliveredAt, invoiceDelivered, remindersOf } from '../outside-delivery'
 import { billedHours, waitingHours, type WaitingHours } from '../time/invoicing'
 import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
+import { billedFacts, claimed, namedAsOtherWork, separateFrom } from './billed'
 import { countedAs, currencyCode, firstOfCurrency, rateInput } from './currency'
 import { orderReference, sameWork, withoutDrafts } from './drafts'
 import { documentLines, sum } from './owner-words'
@@ -25,9 +27,9 @@ const saleLines = { type: 'array', minItems: 1, maxItems: 100, items: schema({
 }, ['description', 'rate', 'accountId', 'taxCode']) }
 const taxWords = 'Each line needs an income account and a tax decision: a taxCode ID from pantry.books.inspect, or exempt where the owner says no sales tax applies. With VAT or GST use a code for zero-rated, exempt and reverse-charge sales too, so the period report counts them.'
 
-const issueSale: Command = { need: 'post', async run(c, { foreign, taxes, rounding, terms, written, hours, ...b }) {
+const issueSale: Command = { need: 'post', async run(c, { foreign, taxes, rounding, terms, written, hours, separateFrom: named, ...b }) {
   const prepared = await prepareInvoice(c, { ...b, post: true }, { charged: taxes, rounding, written, claims: billedHours(hours ?? []) }), by = who(c.actor)
-  await run(c.db, [authority(c.actor, 'post'), ...(terms ? await settlementFence(c.db, [b.creditFor]) : []), ...prepared.statements,
+  await run(c.db, [authority(c.actor, 'post'), ...(terms ? await settlementFence(c.db, [b.creditFor]) : []), ...prepared.statements, ...otherWork(by, prepared.id, named),
     ...(foreign ? documentCurrency(by, 'invoice', prepared.id, b.customerId, foreign.home, foreign.of) : []),
     ...(terms?.applied ? [settlementEvent(by, { target: b.creditFor, sourceKind: 'credit', source: prepared.id, day: b.issueDate, currency: foreign.of.currency, foreign: terms.applied, home: terms.appliedHome, rate: terms.rate })] : [])])
   return { ...await invoice(c.db, prepared.id), foreign: foreign?.of }
@@ -81,17 +83,18 @@ export function salesTools(dispatch: Dispatch) {
   return [
     writeTool(dispatch, {
       ...sale, name: 'invoice.issue',
-      receipt: row => ({ ...receipt(row), reminders: row.reminders,
+      receipt: row => ({ ...receipt(row), reminders: row.reminders, ...answered(row.others),
         ...(row.waiting ? { alsoADraft: { id: row.waiting.id, number: row.waiting.number, next: 'A draft with these same lines still waits for this customer. If it is the same work, take it back with pantry.invoice.draft.discard or ask the owner to discard it, so that the customer is not billed twice.' } } : {}) }),
       command: { need: 'post', async run(c, b) {
         const row = await issueSale.run(c, b), waiting = await sameWork(c.db, row.customer_id, row.issue_date, row.lines.map((l: Data) => ({ description: l.description, qty: l.quantity_milli, unit: l.unit_cents })), true)
-        return { ...row, reminders: await remindersOf(c.db, row), waiting }
+        const [others] = await otherBills(c.db, [savedBill(row)])
+        return { ...row, reminders: await remindersOf(c.db, row), waiting, others }
       } }, scope: 'invoices:issue', clause: 'PAN-04', title: 'Issue an invoice in the books',
-      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. It is in the books at once, as far as company policy lets this agent act alone, and nobody can edit it afterwards. When somebody wants to see the invoice before it goes out, do not use this: prepare it with pantry.invoice.draft, and a person approves and issues that draft in Sales & bills. ' + withoutDrafts + ' The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way. For a sale agreed in another currency give currency and the rate of the issue date, with line rates in that currency: total is then the book amount, and the invoice its customer gets shows the other currency. Pantry sends no payment reminders for such an invoice: the company chases it itself. Hours waiting on Pantry’s Time page never join by themselves: name the ones your lines bill in hoursBilled.',
+      description: 'Post an agreed sale to receivables, income and sales tax, VAT or GST. It is in the books at once, as far as company policy lets this agent act alone, and nobody can edit it afterwards. When somebody wants to see the invoice before it goes out, do not use this: prepare it with pantry.invoice.draft, and a person approves and issues that draft in Sales & bills. ' + withoutDrafts + ' The rate is before tax. ' + taxWords + ' Returns the number, the total in minor units and whether payment reminders will go out. Does not send the invoice, and no reminder goes out until it is sent: use pantry.invoice.send, or pantry.invoice.delivered when the customer gets it another way. For a sale agreed in another currency give currency and the rate of the issue date, with line rates in that currency: total is then the book amount, and the invoice its customer gets shows the other currency. Pantry sends no payment reminders for such an invoice: the company chases it itself. Hours waiting on Pantry’s Time page never join by themselves: name the ones your lines bill in hoursBilled. Put the job or order number in reference: when another bill of this customer carries it, the call is refused and names that bill, and separateFrom lets it through for other work.',
       input: schema({ customerId: id, issueDate: day, dueDate: day, reference: orderReference, memo: { type: 'string', maxLength: 1000 }, lines: saleLines,
         hoursBilled: { type: 'array', maxItems: 500, uniqueItems: true, items: id, description: 'Hours waiting on Pantry’s Time page that these lines already bill, by ID. [] when the lines bill none of them. Only needed when the customer has hours waiting: the refusal lists them' },
-        currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' + firstOfCurrency }, rate: rateInput }, ['customerId', 'issueDate', 'lines']),
-      async inspect(db, { currency, rate, reference, hoursBilled: ids, ...args }, ctx) {
+        currency: { ...currencyCode, description: 'The currency the sale is in, when it is not the book currency' + firstOfCurrency }, rate: rateInput, separateFrom }, ['customerId', 'issueDate', 'lines']),
+      async inspect(db, { currency, rate, reference, hoursBilled: ids, separateFrom: named, ...args }, ctx) {
         const sent: Data = reference ? { ...args, customFields: { [ORDER_REFERENCE.key]: reference } } : args
         const book = await bookCurrency(db), other = foreignCurrency(currency, book), written = await parseInvoice(db, sent)
         requireThat(other || !rate, 'Give the three-letter code of the other currency with its rate, a two-decimal currency')
@@ -102,9 +105,12 @@ export function salesTools(dispatch: Dispatch) {
         const hours = await hoursBilled(db, sent.customerId, ids, book)
         requireThat(!books || p.total === books.foreign.home, 'The converted lines do not add up to the total', 409)
         const counted = books && await countedAs(ctx, books.foreign.of), waiting = await sameWork(db, p.customer.id, p.issueDate, p.lines, true)
-        return { count: p.lines.length, value: p.total, limit: counted?.limit, source: [p.customer.revision, p.tax, ...hours.billed.map(t => t.revision)], body: { ...b, hours: hours.billed },
+        const number = p.documentValues[ORDER_REFERENCE.key]
+        const [others] = await otherBills(db, [{ customerId: p.customer.id, date: p.issueDate, reference: number, lines: p.lines }])
+        namedAsOtherWork(others.sameReference, named, number, book)
+        return { count: p.lines.length, value: p.total, limit: counted?.limit, source: [p.customer.revision, p.tax, ...hours.billed.map(t => t.revision)], body: { ...b, hours: hours.billed, separateFrom: claimed(others.sameReference, named) },
           description: 'Issue an invoice dated ' + p.issueDate + ', due ' + p.dueDate, party: p.customer.name, sumLabel: 'Total with tax',
-          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), counted?.unconfirmed, waiting && `A draft with the same lines already waits in Sales & bills: ${waiting.number}`, ...await documentLines(db, sent.lines, other ?? book), hours.billed.length && 'Bills these hours from the Time page: ' + hours.billed.map(t => `${t.hours} h of ${t.date}, ${t.project}`).join('; '), hours.left && `${hours.left} other time entries of this customer stay unbilled`, reference && 'Order or reference: ' + reference, sent.memo && 'Memo: ' + sent.memo, 'Nothing is sent to the customer'] }
+          facts: [p.tax && 'Tax in it: ' + sum(p.tax, book), books && 'Sold in another currency: ' + noteFor(books.foreign.of), counted?.unconfirmed, waiting && `A draft with the same lines already waits in Sales & bills: ${waiting.number}`, ...await documentLines(db, sent.lines, other ?? book), hours.billed.length && 'Bills these hours from the Time page: ' + hours.billed.map(t => `${t.hours} h of ${t.date}, ${t.project}`).join('; '), hours.left && `${hours.left} other time entries of this customer stay unbilled`, reference && 'Order or reference: ' + reference, sent.memo && 'Memo: ' + sent.memo, ...billedFacts(others, named, book), 'Nothing is sent to the customer'] }
       },
     }),
     writeTool(dispatch, {
