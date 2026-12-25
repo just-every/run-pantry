@@ -20,7 +20,7 @@ const daysAgo = n => new Date(Date.parse(today()) - n * 86400000).toISOString().
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 
 export async function billFiles(t) {
-  const { h, company, adopt, mcp, ask, read, write, refused, acct, contact, paidBy } = await studio(t, { legalName: 'Boyne Joinery Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'UTC' })
+  const { h, company, pair, adopt, mcp, ask, read, write, refused, acct, contact, paidBy } = await studio(t, { legalName: 'Boyne Joinery Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'UTC' })
   const folder = await mkdtemp(join(tmpdir(), 'pantry-bills-'))
   t.after(() => rm(folder, { recursive: true, force: true }))
   const customer = await contact('customer', 'Slane House'), keys = []
@@ -175,6 +175,16 @@ export async function billFiles(t) {
   await adopt(holding('sensitive'))
   assert.match(error(await ask('document.file', { documents: [plain.id] }, await narrow('invoices:read'))).next, /Ask the owner for that grant/)
   assert.equal((await files([plain.id])).files.length, 1)
+
+  // The owner withdraws the agent's access, gives it anew, and then stops agents.
+  const withdrawn = await fresh()
+  assert.equal(await status(withdrawn), 200)
+  await adopt(holding('sensitive'), { revision: company.revision, revoked: { agents: [], consents: [company.consent] } })
+  assert.equal(await status(withdrawn), 401)
+  const renewed = await fresh(await accessToken(company, { consent: 'renewed-consent' }))
+  assert.equal(await status(renewed), 200)
+  await pair(true)
+  assert.equal(await status(renewed), 401)
 
   // No key stands in any table, in full or in part.
   const { results: tables } = await h.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'pt_%' OR name LIKE 'agent_door%')").all()

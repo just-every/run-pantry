@@ -53,7 +53,7 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
     {(i.open_cents > 0 || !i.opening) && !i.sent_at && state.actor.can.record && <details><summary>The customer already has it</summary>
       <Form label="Record the day" submit={b => command('invoice.delivered', { id: i.id, date: b.date, how: b.how })} onDone={onChange}>
         <Field label="Day the customer got it" name="date" type="date" min={i.issue_date} required />
-        <Field label="How" name="how" maxLength={200} required hint="Pantry sends nothing now. Its payment reminders then follow your schedule, and an overdue invoice can get its latest one today. A reminder whose day passed more than 30 days ago is not sent." />
+        <Field label="How" name="how" maxLength={200} required hint={i.open_cents > 0 ? 'Pantry sends nothing now. Its payment reminders then follow your schedule, and an overdue invoice can get its latest one today. A reminder whose day passed more than 30 days ago is not sent.' : 'Pantry sends nothing. The invoice then counts as sent, and no reminder goes because nothing is left to pay.'} />
       </Form>
     </details>}
     {i.open_cents > 0 && state.actor.can.record && <Action run={async () => { await command('invoice.reminders', { id: i.id, paused: !i.reminders_paused }); await onChange() }}>{i.reminders_paused ? 'Resume reminders' : 'Pause reminders'}</Action>}

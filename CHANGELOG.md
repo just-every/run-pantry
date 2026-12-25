@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.3.40 — 2026-12-25
+
+**Your agent can now save a bill as the PDF your customer would get, so it can go out from your own mailbox.** There are two new tools and one new grant, which only estimates need. There is no migration and no new setting. Ask each client to list tools again.
+
+### What an agent can now do
+
+- **Save bills as files.** `pantry.document.file` takes up to 20 IDs or numbers of issued invoices, credits and sales receipts. For each it answers with the file name, size, SHA-256 and one `curl` command that saves exactly those bytes. Read twice, the same document gives the same bytes.
+- **Choose the version.** While part of an invoice is paid or credited, it gets the copy with what is left to pay, as your customer's page shows it. It can ask for the invoice as issued instead. The answer says which one it is.
+- **Save an estimate you sent**, or the one your customer accepted, with `pantry.estimate.file`.
+- **Hear why there is no file.** A draft, a voided invoice and an unknown number are refused by name, with the next step. The other files of the call still come.
+
+[The agent guide](docs/agents.md#send-a-bill-from-the-owners-own-mailbox) has the steps: issue, save into the folder you name, check, attach, and record the invoice as delivered. It no longer sends you to **Read it as issued (PDF)** for a credit.
+
+### What keeps it safe
+
+- The command works for five minutes and for one version of one document. It stops when you pause or stop agents, change their rules or take the agent's access away. If you resume within the five minutes and changed no rule, it works again.
+- Its key stands in a header, not in the address. Pantry stores it nowhere and shows it in no activity.
+- Saving a file sends nothing. Pantry does not count the invoice as sent and starts no reminder until somebody records that it went out.
+
+### Pause and Resume in the Business
+
+**Pause agents** in the Business now reaches Pantry, and **Resume** there frees it with the same access.
+
+### The fault this version mends, and who had it
+
+**An invoice paid before anybody recorded its mail could not be recorded as delivered.** From v0.3.25 to v0.3.39 Pantry answered that it is paid and that there is nothing to remind about, so it stayed unsent. From v0.3.39 `pantry.invoice.send` could then email it to a customer who already had it. This touches companies that give invoices to customers outside Pantry. It can now be recorded, on the invoice under **The customer already has it** or with `pantry.invoice.delivered`. No reminder follows, and Pantry does not email it again. An invoice settled by a credit is still refused.
+
+### What to do by hand
+
+1. **Tell your agent which folder on your computer is for files to send.** It asks once.
+2. **Check two grants.** Saving invoices and credits needs `invoices:read`, and sales receipts `payments:read` beside it. If your rules hold customer records for a person, the agent also needs `investigations:read`. Recording the mail needs `invoices:delivered`. All of these exist already.
+3. **Give `estimates:read` only if the agent should save estimates.** This grant is new.
+4. **Look once at paid invoices that still count as unsent.** If the customer has one, record the day.
+
+### Known limits
+
+- A customer statement has no PDF in Pantry, so no tool gives one.
+- The agent needs `curl` on the computer where the folder is, and that computer must reach Pantry.
+- A copy with what is left to pay names its day. Save it on the day you send it.
+- Pantry cannot see your mailbox. If nobody records the mail, the invoice stays unsent and gets no reminder.
+- The [23 other known money faults](#money-faults-that-are-left-and-who-each-touches) remain.
+
+### Before you update or undo
+
+Update from signed v0.3.39. Answer every waiting request on **Agents**, pause agents and jobs, stop writers and [back up the installation](docs/backup.md). Keep rer 0.2.278. Resume agents afterwards. For earlier updates see [UPGRADING.md](UPGRADING.md).
+
+To undo, answer waiting requests, stop agents, jobs and writers, back up again and run v0.3.39 on the same stores. The books stay as they are, and invoices recorded as delivered stay recorded. The two tools are gone there and commands already given stop working, so save PDFs from **Sales & bills** yourself. Do not let an agent email an invoice that was paid after you mailed it. Agents have to list tools again.
+
+We switched from v0.3.39 to this version, back, and here again on one local store, both built from source. It held a saved bill and one recorded as delivered from outside. Each switch left every record of the books as it was, and that customer got one reminder. No hosted store, signed package or real mail was used.
+
 ## 0.3.39 — 2026-12-25
 
 **An agent that runs your books can now say what money came in, bills hours once, and knows what to check before a reminder goes out.** There are no new tools, grants, settings or migrations. Ask each client to list tools again: two tools take a new argument, and descriptions and answers changed.
