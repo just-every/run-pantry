@@ -1,5 +1,63 @@
 # Changelog
 
+## 0.3.39 — 2026-12-25
+
+**An agent that runs your books can now say what money came in, bills hours once, and knows what to check before a reminder goes out.** There are no new tools, grants, settings or migrations. Ask each client to list tools again: two tools take a new argument, and descriptions and answers changed.
+
+### What an agent can now do
+
+- **Say what customers paid between two days.** `pantry.receivables.aging` takes `receivedFrom` and answers with `moneyReceived`. Payments, deposits and sales without an invoice have a figure each, by the day the money came. Refunds, fees and each currency stand beside them. It names money the bank shows and the books do not hold, and days without a statement, so the agent can say what may be missing.
+- **Bill each hour once.** The same report lists the hours that wait on the **Time** page and those a draft has taken. If hours wait for a customer, `pantry.invoice.issue` first lists them. The agent says in `hoursBilled` which ones its lines bill, and the others go on waiting.
+- **Check before a reminder.** The report names each reminder of the next seven days, the day the customer last got one, how far each bank account's statements reach, and payments the bank shows that nobody has booked. It also names invoices that get no reminder because the schedule has no day, the customer has no billing address, or the invoice is being paid or disputed.
+- **Say what the cash forecast leaves out.** Money you take out, loans, card payments and taxes are not in it unless a bill holds them. The agent is told to ask you.
+- **Send an invoice that was paid ahead.** It goes out once and says that it is paid.
+- **Read why something was refused:** a refund dated before its credit or above it, a bill in a locked month, a bad debt booked as a returned sale, and a card file that writes purchases without a minus.
+
+The step-by-step advice for an invoice with an issued credit, new in 0.3.36, is still in [the agent guide](docs/agents.md).
+
+### Faults this version mends, and who had them
+
+1. **Generate due bills refused the owner's own date.** From v0.2.2 to v0.3.38 the button under **Sales & bills → Bills** sent the date of your computer. If that date was ahead of the one Pantry allows, it answered "Generate only occurrences due by today" and made no draft. Up to v0.3.21 this could happen to everyone east of UTC, each morning until UTC reached the same date. From v0.3.23 it happened only where the computer was also ahead of the company's time zone, such as on a trip or when the zone was never set. The scheduled run still made the drafts, on the company's day. The button now uses the company's day.
+2. **An agent's invoice could bill the same hours twice.** From v0.3.21 to v0.3.38 an invoice that an agent issued could also take all hours that waited for that customer on the **Time** page, as lines of their own. If the agent had written a line for the same work, the customer was charged twice. In our invented example 1,045.00 became 2,090.00. This touches companies that type hours under **Time** and let an agent issue invoices.
+3. **A void kept hours and expenses.** From v0.3.0 to v0.3.38 hours and rebilled expenses on a voided invoice stayed on it and could not be billed again from the list. A void now gives them back once.
+4. **A reminder could come twice** when somebody changed the reminder days after one had gone out late. Now no customer gets the same one again.
+5. **A card file that writes purchases without a minus** was taken as it stood, so every line counted the wrong way and the statement did not reconcile. It is now refused when the balances show it. [The guide](docs/reconcile.md) says how a person leaves out lines that came in that way.
+
+### What you see
+
+- **Time** says **In a draft, not issued** beside hours that a draft holds.
+- An invoice says why no reminder comes, and when the bank shows money nobody has booked.
+- The customer's page shows **Left to pay** once something was paid or credited. A credit no longer shows a due date or how to pay. For Canada, a rate above 5% is printed as HST.
+- An invoice settled by a write-off says **Written off**, not Paid. An invoice in another currency shows that currency in the list too.
+- **Close** links each draft that waits and says what the lock still needs. A completed reconciliation counts as agreement with the bank.
+
+### What to do by hand
+
+1. **Look once at invoices an agent issued** for customers whose hours you type under **Time**. Pantry's own lines read "service · project · date". If the same work is also on a line of the agent's, void the invoice and issue it again, or credit the extra part if it has a payment or credit.
+2. **Look once at invoices voided before this update** that held hours or a rebilled expense. The update leaves them as they are, and **Time** goes on saying **On invoice**. If no later invoice billed them, add them to the next one as lines of your own.
+3. **Set the company's time zone** under **Settings → Business details**. Books that never set one use US Eastern time.
+4. **Let agents see single receipts if you want that.** The totals need no new grant. The list of payments needs `payments:read`, and that of money given back also `refunds:read`. Both grants exist already.
+
+### Known limits
+
+- Pantry cannot know who sent money that nobody has booked. A reminder does not wait for it.
+- Money booked straight from the bank to income is named beside the total, because the books do not say whether it was a sale or interest.
+- A list ends after 200 rows and says how many are left.
+- If your computer is a day ahead of the company, today's bill is made when the company's day begins.
+- The [23 other known money faults](#money-faults-that-are-left-and-who-each-touches) remain.
+
+### Before you update or undo
+
+Update from signed v0.3.38. Answer every waiting request on **Agents**, pause agents and jobs, stop writers and [back up the installation](docs/backup.md). Keep rer 0.2.278. Resume agents afterwards: since v0.3.38 a Pause also holds Pantry's own AI, and that has not changed. For earlier updates see [UPGRADING.md](UPGRADING.md).
+
+To undo, answer waiting requests, stop agents, jobs and writers, back up again and run v0.3.38 on the same stores. The books stay as they are. The five faults come back, so while it runs:
+
+- let agents only prepare invoices with `pantry.invoice.draft` for customers with waiting hours, and read each draft for work that is on it twice;
+- after a void, add its hours and expenses to the next invoice yourself;
+- do not change the reminder days, and leave the due bills to the scheduled run if the button refuses your date.
+
+Agents have to list tools again there too. We switched from v0.3.38 to this version, back, and here again on one local store, both built from source. Balances, invoices, drafts and bills were the same after each switch, and a payment taken on v0.3.38 counted once afterwards. No hosted store, signed package, real bank or real mail was used.
+
 ## 0.3.38 — 2026-12-25
 
 **Pausing or stopping agents now also stops Pantry's own AI.** Until now it did not. Pantry went on checking the books every hour, emailing its questions to you and to cardholders, filing under your standing permissions, and sending receipts and answers to your AI provider. This was so from v0.3.1, the first version with **Pause agents**, to v0.3.37. We found it by reading the code and confirmed it with invented data.
