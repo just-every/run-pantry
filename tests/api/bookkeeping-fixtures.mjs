@@ -93,6 +93,10 @@ export default async function prepare({ request, cookie, origin }) {
   const credit = await pay(bank.id), cardCredit = await pay(stripe.id, invoice => 'pi_fixture_1000_' + invoice)
   // Reminders for the mistake are still to come on any day this runs, so recording its delivery asks the owner.
   const sale = await issue(), mistake = await issue(undefined, '2099-12-31'), spare = { credit: (await pay(bank.id)).id, sale: (await issue()).id }
+  // An estimate has a PDF for its customer once a person sent it.
+  const asked = await command('contact.save', { name: 'Estimate customer ' + index, kind: 'customer', email: 'estimate-' + index + '@example.test' })
+  const planned = await command('estimate.save-draft', { customerId: asked.id, issueDate: '2026-10-01', dueDate: '2026-10-31', lines: [{ description: 'Course', quantity: '1', rate: '10', accountId: acct['4000'], taxCode: 'exempt' }] })
+  const estimate = await command('estimate.send', { id: planned.id, revision: planned.revision })
   // A payment link sale no invoice started, and the journal somebody typed for it.
   const seen = async () => (await api('connected')).payouts.waiting?.items.map(i => i.id) ?? []
   const before = await seen()
@@ -109,5 +113,5 @@ export default async function prepare({ request, cookie, origin }) {
   return { values: { books: { move: { files, banks, fingerprint: jobs.find(j => j.state === 'completed').fingerprint, undone: jobs.find(j => j.state === 'undone').id, open: open.id }, bank: bank.id, fee: acct['6400'], expense: acct['6200'], income: acct['4000'], deposits: acct['2300'], customer: customer.id,
     newCode: String(1500 + index), newBank: 'Agent savings ' + index, billReference: 'FIX-' + index,
     order: 'ORDER-' + index, orderPayment: 'pi_fixture' + index, payout: 'po_' + index, payoutSale: 'po_' + index + '_sale', payoutOther: 'po_' + index + '_rent',
-    billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), receiptFile: Buffer.from('Synthetic parking receipt ' + index + ', 1.00').toString('base64'), sale: sale.id, credit: credit.id, cardCredit: cardCredit.id, cardSale, mistake: mistake.id, spare, period, routinePeriod, packetId: packet.id } } }
+    billFile: Buffer.from('Synthetic hosting bill ' + index + ', 8.00').toString('base64'), receiptFile: Buffer.from('Synthetic parking receipt ' + index + ', 1.00').toString('base64'), sale: sale.id, credit: credit.id, cardCredit: cardCredit.id, cardSale, mistake: mistake.id, estimate: estimate.id, spare, period, routinePeriod, packetId: packet.id } } }
 }

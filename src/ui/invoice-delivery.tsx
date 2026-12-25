@@ -50,7 +50,7 @@ export function SendPanel({ i, data, onChange }: { i: D; data: D; onChange: () =
     {(i.open_cents > 0 || !i.sent_at && !i.opening) && state.actor.can.record && <Form label={i.sent_at ? 'Send again' : 'Send invoice'} submit={b => command('invoice.send', { id: i.id, ...(b.to === defaultTo ? {} : { to: b.to }) })} onDone={onChange}>
       <Field label="Send to" name="to" type="email" multiple defaultValue={defaultTo} required hint="The PDF is attached and the email links to the customer page. Separate several addresses with commas." />
     </Form>}
-    {i.open_cents > 0 && !i.sent_at && state.actor.can.record && <details><summary>The customer already has it</summary>
+    {(i.open_cents > 0 || !i.opening) && !i.sent_at && state.actor.can.record && <details><summary>The customer already has it</summary>
       <Form label="Record the day" submit={b => command('invoice.delivered', { id: i.id, date: b.date, how: b.how })} onDone={onChange}>
         <Field label="Day the customer got it" name="date" type="date" min={i.issue_date} required />
         <Field label="How" name="how" maxLength={200} required hint="Pantry sends nothing now. Its payment reminders then follow your schedule, and an overdue invoice can get its latest one today. A reminder whose day passed more than 30 days ago is not sent." />

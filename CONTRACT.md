@@ -1889,7 +1889,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.invoice.branded_invoice_documents_001` | Branded invoice documents | INVOICE-001 | standard or external or money or commitment | No MCP tool |
 
-| `pantry.invoice.invoices_sent_by_email_002` | Invoices sent by email | INVOICE-002 | standard or external or money or commitment or live | No MCP tool |
+| `pantry.invoice.invoices_sent_by_email_002` | Invoices sent by email | INVOICE-002 | standard or external or money or commitment or live | `pantry.invoice.send`, `pantry.invoice.delivered`, `pantry.document.file` |
 
 | `pantry.invoice.hosted_invoice_page_and_003` | Hosted invoice page and viewed status | INVOICE-003 | standard or external or money or commitment | No MCP tool |
 
@@ -1907,7 +1907,7 @@ The tool column names the target catalogue. The Today column identifies availabl
 
 | `pantry.invoice.recurring_invoices_005` | Recurring invoices | INVOICE-005 | standard or external or money or commitment or live | No MCP tool |
 
-| `pantry.invoice.estimates_deposits_and_progress_006` | Estimates, deposits and progress invoicing | INVOICE-006 | standard or external or money or commitment | `pantry.deposit.record`, `pantry.deposit.apply` |
+| `pantry.invoice.estimates_deposits_and_progress_006` | Estimates, deposits and progress invoicing | INVOICE-006 | standard or external or money or commitment | `pantry.deposit.record`, `pantry.deposit.apply`, `pantry.estimate.file` |
 
 | `pantry.invoice.billable_time_and_expenses_007` | Billable time and expenses on invoices | INVOICE-007 | standard or external or money or commitment | No MCP tool |
 

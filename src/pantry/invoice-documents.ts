@@ -122,11 +122,11 @@ export const statesOpen = (doc: InvoiceDocument, open: string) => digits(doc.tot
  * invoice also gets a copy, marked as one and made when it is asked for. Null when the issued document already
  * says what is left, when nothing is left, and when what is left in its own currency is not known.
  */
-export async function currentCopy(db: D1Database, inv: Data, issued: { document: InvoiceDocument; basis: string }): Promise<InvoiceDocument | null> {
+export async function currentCopy(db: D1Database, inv: Data, issued: { document: InvoiceDocument; basis: string }, day?: string): Promise<InvoiceDocument | null> {
   if (inv.kind !== 'invoice' || inv.open_cents <= 0) return null
   const doc = issued.document, money = await customerMoney(db, inv, doc)
   if (money.open === null || statesOpen(doc, money.text(money.open))) return null
-  const today = businessDay(await savedZone(db)), credited = await creditedMoney(db, inv, money.foreign), paid = money.total - money.open - credited
+  const today = day ?? businessDay(await savedZone(db)), credited = await creditedMoney(db, inv, money.foreign), paid = money.total - money.open - credited
   // The offer as printed asks for the whole early amount. The copy asks for the rest of it, or drops an offer that has ended.
   // Invoices issued before days followed the books' currency carry the month first.
   const early = await offerState(db, inv, today), printed: string[] = early ? [...offerText(early.offer), ...offerText(early.offer, true)] : []

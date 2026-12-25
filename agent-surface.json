@@ -180,6 +180,20 @@
       "clauses": ["INVOICE-004"]
     },
     {
+      "name": "pantry.document.file",
+      "scope": "invoices:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["INVOICE-002"]
+    },
+    {
+      "name": "pantry.estimate.file",
+      "scope": "estimates:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["INVOICE-006"]
+    },
+    {
       "name": "pantry.tax.code.record",
       "scope": "tax-codes:record",
       "readOnly": false,
@@ -976,6 +990,18 @@
       "id": "reminders-stop",
       "tool": "pantry.reminders.stop",
       "args": {"invoiceId": {"$fixture": "books", "pointer": "/mistake"}, "reason": "Asked for no reminders"},
+      "expect": [{"class": "standard", "facts": {"measure": 1}}]
+    },
+    {
+      "id": "document-file",
+      "tool": "pantry.document.file",
+      "args": {"documents": [{"$fixture": "books", "pointer": "/sale"}, {"$fixture": "books", "pointer": "/credit"}]},
+      "expect": [{"class": "standard", "facts": {"measure": 2}}]
+    },
+    {
+      "id": "estimate-file",
+      "tool": "pantry.estimate.file",
+      "args": {"documents": [{"$fixture": "books", "pointer": "/estimate"}]},
       "expect": [{"class": "standard", "facts": {"measure": 1}}]
     },
     {

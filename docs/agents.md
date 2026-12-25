@@ -68,6 +68,8 @@ the steps after it again: nothing is booked twice.
 | `pantry.invoice.send` | `invoices:send` | Write | standard + external | PAN-04 |
 | `pantry.invoice.delivered` | `invoices:delivered` | Write | standard + external | INVOICE-004 |
 | `pantry.deliveries.inspect` | `deliveries:read` | Read only | standard | INVOICE-004 |
+| `pantry.document.file` | `invoices:read` | Read only | standard | INVOICE-002 |
+| `pantry.estimate.file` | `estimates:read` | Read only | standard | INVOICE-006 |
 | `pantry.tax.code.record` | `tax-codes:record` | Write | standard | PAN-04 |
 | `pantry.tax.inspect` | `tax:read` | Read only | standard | PAN-12 |
 | `pantry.currency.inspect` | `currency:read` | Read only | standard | CURRENCY-001 |
@@ -368,7 +370,8 @@ own grant, so a company that keeps that list itself leaves it out.
 
 ## Send an invoice
 
-Call `pantry.invoice.send` with the ID of an issued, unpaid invoice. Pantry
+Call `pantry.invoice.send` with the ID of an issued invoice, unless the owner
+mails bills [from their own mailbox](#send-a-bill-from-the-owners-own-mailbox). Pantry
 picks the customer's billing contacts and never shows you an address. It
 refuses an invoice that is void, paid, being paid or disputed, or whose own
 reminders someone stopped. Ask the owner about those.
@@ -385,7 +388,8 @@ Payment reminders start only once Pantry knows the customer has the invoice.
 The answer to `pantry.invoice.issue`, `pantry://invoice/ID` and
 `pantry.receivables.aging` each say when an open invoice gets none. Email it
 with `pantry.invoice.send`. If the customer already got it by hand, by post or
-from another mailbox, call `pantry.invoice.delivered` with the day and how.
+from another mailbox, call `pantry.invoice.delivered` with the day and how,
+also when it is already paid.
 That sends nothing itself. Reminders then follow the company's schedule as for
 an emailed invoice, so one already overdue can get its latest reminder the same
 day. Record only a day you have evidence for. A bill Nectar or Glove made is
@@ -407,6 +411,46 @@ who sent a payment that nobody has recorded, nor see one the bank has not shown.
 
 An invoice under `noDays`, `noContact` or `held` gets no reminder at all.
 That is no sign that the customer was reminded. `next` says who can change it.
+
+## Send a bill from the owner's own mailbox
+
+Some owners mail their bills themselves, and some customers take a bill only as
+a PDF. `pantry.document.file` gives issued invoices, credits and sales receipts
+as the PDF the customer would get, one or up to 20 in a call.
+
+1. Issue the invoice with `pantry.invoice.issue`, or have the owner issue the
+   draft. A draft and a void invoice have no file to send.
+2. Ask the owner once which folder on their computer is for files to send, and
+   remember it. Do not use a folder of your own: the owner has to find the file.
+3. Call `pantry.document.file` with the IDs or numbers. Run the `curl` of each
+   file in that folder. It saves the file under `fileName`. The command works
+   for five minutes. If it fails, read the document again for a new one. It
+   holds a key, so keep it out of mails, notes and files.
+4. Check that the saved file has the `size` and `sha256` of the answer. A mail
+   tool that takes attachments may ask for these two values first.
+5. Attach the file to the mail. Who may send that mail is for the owner and the
+   mail tool to decide.
+6. Once the mail is out, record each invoice with `pantry.invoice.delivered`,
+   one time, with the day and how. Its reminders follow from that, and
+   `pantry.invoice.send` then refuses to email it a second time. Do not record
+   a mail that is still a draft. A credit or a sales receipt needs no record.
+
+Reading the file is not sending: Pantry does not count the invoice as sent and
+starts no reminder. Until you record it, the invoice stays under `notSent`.
+
+`shows` says which version you have. `as-issued` is the invoice as it was
+issued. `left-to-pay` is a copy that says what is open today. It exists only
+while part of the invoice is paid or credited, and then it is what you get. Ask
+for the other one with `show`. The copy names its day, so read it on the day
+you send it. Read `note` before you write the mail: a paid invoice still asks
+for its amount in the PDF.
+
+The grant is `invoices:read`, and `payments:read` beside it for a sales
+receipt. Where the company's rules hold customer records for a person, the
+agent also needs `investigations:read`, as for reading `pantry://invoice/ID`
+without asking. An estimate that a person sent comes from
+`pantry.estimate.file`, with the grant `estimates:read`. A customer
+statement has no PDF in Pantry.
 
 ## Put an invoice right
 
@@ -452,8 +496,8 @@ failures: send nothing more and read `pantry://refund/ID`, which Pantry
 updates when Stripe answers. A lost reply is safe to repeat with the same
 `idempotency_key` and arguments, and only with those. None of these tools
 writes to the customer, and Pantry emails no credits. When a customer needs the
-credit for their own books, ask the owner to open it under Sales, choose **Read
-it as issued (PDF)** and send that file.
+credit for their own books, get its PDF with `pantry.document.file` and [send it
+from the owner's own mailbox](#send-a-bill-from-the-owners-own-mailbox).
 
 ## Get card sales into the books
 

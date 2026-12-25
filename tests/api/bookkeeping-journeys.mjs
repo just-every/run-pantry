@@ -24,6 +24,7 @@ import { hoursOnce } from './hours-once.mjs'
 import { canadianNames } from './canadian-names.mjs'
 import { australianQuarter, invoiceSending, irishQuarter, newZealandQuarter } from './vat-quarter.mjs'
 import { claimedByJournal, filedWithJournal, takingsByJournal } from './journal-tax.mjs'
+import { billFiles } from './bill-files.mjs'
 import { givenByHand } from './given-by-hand.mjs'
 import { plainDrafts } from './plain-drafts.mjs'
 import { repeatingDrafts } from './repeating-drafts.mjs'
@@ -93,7 +94,7 @@ async function reviewed(t) {
   const { h, call, audit, mcp, company, today } = await connect(t, heldPolicy())
   const { tools } = (await mcp('tools/list', {})).value.result
   assert.deepEqual(tools.map(t => t.name).sort(), surface.tools.map(t => t.name).sort())
-  const { values: fixtures } = await prepare({ origin: h.origin, cookie: h.owner, request: fetch })
+  const { values: fixtures } = await prepare({ origin: h.origin, cookie: h.owner, request: fetch }), byPeople = h.mail.length
   const outputs = new Map()
   for (const step of surface.journey) {
     const def = surface.tools.find(tool => tool.name === step.tool), listed = tools.find(tool => tool.name === step.tool)
@@ -143,8 +144,8 @@ async function reviewed(t) {
   assert.equal(JSON.parse(resource.value.result.contents[0].text).record.reverses_id, outputs.get('journal-record').id)
   assert.equal(await h.db.prepare('SELECT count(*) FROM pt_notifications').first('count(*)'), 0)
   // The approved send is the only email, to the one contact on file, however often it was asked for.
-  assert.deepEqual(h.mail.map(m => m.to), [['customer-1@example.test']])
-  assert.ok(h.mail[0].subject.includes(outputs.get('invoice-send').number))
+  assert.deepEqual(h.mail.slice(byPeople).map(m => m.to), [['customer-1@example.test']])
+  assert.ok(h.mail[byPeople].subject.includes(outputs.get('invoice-send').number))
 }
 
 async function autonomous(t) {
@@ -530,6 +531,7 @@ export const bookkeepingJourneys = [
   ['PAN-08 / CURRENCY-001 a receipt typed in and matched to a line that does not name it is asked about when the billing tool sends the money, and a second payment the bank shows is booked', typedThenSent],
   ['PAN-08 / API-001 Pantry’s own Stripe connection, a billing tool and a payout book a payment, its fee and its refund once', ownConnectionOnce],
   ['INVOICE-004 / PAN-04 an unsent invoice says it gets no reminders, and a recorded hand-over starts them', givenByHand],
+  ['INVOICE-002 / INVOICE-004 / INVOICE-006 a signed bookkeeper saves bills as files with curl, and one sent from another mailbox is recorded once and never emailed again', billFiles],
   ['PAN-04 / INVOICE-001 a signed bookkeeper prepares invoices the owner reads first, corrects one, takes one back and issues none', plainDrafts],
   ['INVOICE-005 / PAN-10 / INVOICE-004 a signed bookkeeper sets up what repeats as drafts, files a late receipt and hears of a reminder first', repeatingDrafts],
   ['PAN-18 / PAN-10 weekly equal payments raise no question, a possible double payment does, and two equal purchases both record once', everydayRepeats],

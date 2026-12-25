@@ -256,20 +256,25 @@ export async function salesDepositCandidates(c: Context, id: string) {
 
 export async function salesReceiptPdf(c: Context, id: string) {
   salesAccess(c)
-  const receipt = await one(c.db, `SELECT r.*, p.name AS customer_name, j.reversed_by_id, j.document_id,
+  const { number, bytes } = await salesReceiptFile(c.db, c.env.PANTRY_DOCUMENTS, id)
+  return new Response(bytes, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${number}.pdf"`, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" } })
+}
+
+/** The receipt's PDF for a caller whose access was already checked. */
+export async function salesReceiptFile(db: D1Database, bucket: R2Bucket | undefined, id: string) {
+  const receipt = await one(db, `SELECT r.*, p.name AS customer_name, j.reversed_by_id, j.document_id,
     (SELECT book_currency FROM pt_entity WHERE id = 1) AS book_currency
     FROM pt_sales_receipts r JOIN pt_journal_entries j ON j.id = r.journal_id LEFT JOIN pt_contacts p ON p.id = r.customer_id
     WHERE r.id = ?`, id)
   requireThat(receipt, 'Sales receipt not found', 404)
   const number = receiptNumber(receipt.number)
-  const headers = { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${number}.pdf"`, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" }
   if (receipt.document_id) {
-    const file = await documentFile(c.db, receipt.document_id, c.env.PANTRY_DOCUMENTS)
+    const file = await documentFile(db, receipt.document_id, bucket)
     requireThat(file, 'The retained sales receipt PDF is unavailable', 500)
-    return new Response(file.bytes, { headers })
+    return { receipt, number, bytes: file.bytes }
   }
   // Receipts posted before retained PDFs were introduced have only their original sale data.
-  const lines = await all(c.db, 'SELECT * FROM pt_sales_receipt_lines WHERE receipt_id = ? ORDER BY line_no', id)
+  const lines = await all(db, 'SELECT * FROM pt_sales_receipt_lines WHERE receipt_id = ? ORDER BY line_no', id)
   const money = pdfAmountFormatter(receipt.book_currency)
   const bytes = reportPdf({
     business: receipt.business_name, title: `Sales receipt ${number}`,
@@ -279,5 +284,5 @@ export async function salesReceiptPdf(c: Context, id: string) {
       { description: receipt.reversed_by_id ? 'Original total (reversed)' : 'Total paid', amount: receipt.total_cents }],
     notes: ['Reconstructed from the recorded sale.', `Payment method: ${receipt.method === 'cash' ? 'Cash' : 'Check'}${receipt.reference ? ` · ${receipt.reference}` : ''}`],
   })
-  return new Response(bytes, { headers })
+  return { receipt, number, bytes }
 }

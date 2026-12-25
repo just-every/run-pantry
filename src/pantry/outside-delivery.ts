@@ -11,10 +11,12 @@ import { businessDay, reminderPlans, sendingSettings, type NoReminder } from './
 import { linkInvoice } from './invoice-links'
 import { invoice } from './invoices'
 import { moneyInEvidence } from './missing-costs'
+import { PAID_AHEAD } from './reminder-claims'
 import { toolInvoices } from './sales-ledger/links'
 
 const UNSENT = 'No payment reminder goes out until this invoice is sent. Email it with pantry.invoice.send. If the customer already has it another way, record the day with pantry.invoice.delivered.'
 const STATES = {
+  paid: 'Nothing is left to pay on this invoice, so no reminder goes.',
   not_sent: UNSENT,
   on: 'Reminders follow the company’s schedule until the invoice is paid in the books. A customer whose payment is not in Pantry yet is still reminded, and one who paid a part is asked for what the books show as open. So load the bank’s file or record the money before a reminder day.',
   ended: 'No reminder is left for this invoice, and none will go: each one of the schedule has gone out, or its day passed more than 30 days ago, and one that old is not sent. The money is still owed, so tell the owner to ring or write to the customer.',
@@ -35,7 +37,7 @@ const quietFor = async (db: D1Database, inv: Data) => inv.reminders_paused ? 'in
 export async function remindersOf(db: D1Database, inv: Data) {
   const quiet = await quietFor(db, inv)
   const planned = async (): Promise<keyof typeof STATES> => { const p = await reminderPlans(db, { id: inv.id, sent_at: inv.sent_at }); return p.none[inv.id] ?? (p.ended.length ? 'ended' : 'on') }
-  const state: keyof typeof STATES = (await abroad(db, [inv.id])).size ? 'other_currency' : !(await sendingSettings(db)).reminders_on ? 'off' : quiet ? 'stopped' : inv.sent_at ? await planned() : (await toolInvoices(db, [inv.id])).size ? 'billing_tool' : 'not_sent'
+  const state: keyof typeof STATES = inv.sent_at && inv.open_cents === 0 ? 'paid' : (await abroad(db, [inv.id])).size ? 'other_currency' : !(await sendingSettings(db)).reminders_on ? 'off' : quiet ? 'stopped' : inv.sent_at ? await planned() : (await toolInvoices(db, [inv.id])).size ? 'billing_tool' : 'not_sent'
   // The day the customer last got one tells "all sent" from "too old to send any".
   const last = (await one(db, "SELECT max(coalesce(reminder_day, substr(at, 1, 10))) AS day FROM pt_deliveries WHERE invoice_id = ? AND kind = 'reminder' AND status = 'accepted'", inv.id))?.day ?? null
   return { state, ...(last || state === 'ended' ? { lastReminder: last } : {}), next: STATES[state] }
@@ -113,7 +115,8 @@ export const deliveredAt = (day: unknown) => date(day, 'The day the customer got
 export const invoiceDelivered: Command = { need: 'record', async run(c, b) {
   const inv = await invoice(c.db, text(b.id, 'Invoice')), at = deliveredAt(b.date), day = at.slice(0, 10), how = text(b.how, 'How the customer got it', 200)
   requireThat(inv.kind === 'invoice' && inv.status === 'issued' && !inv.void_date, 'Issue the invoice before recording that the customer has it', 409)
-  requireThat(inv.open_cents > 0, 'This invoice is paid; there is nothing to remind about', 409)
+  // One paid ahead or before anybody recorded the mail it went out in is kept as sent too, or Pantry would email it once more.
+  requireThat(inv.open_cents > 0 || await one(c.db, `SELECT 1 FROM pt_invoices i WHERE i.id = ? AND ${PAID_AHEAD}`, inv.id), 'This invoice is settled by a credit; there is nothing to remind about', 409)
   requireThat(!inv.sent_at, `This invoice already counts as sent on ${String(inv.sent_at).slice(0, 10)}`, 409)
   requireThat(day >= inv.issue_date && day <= businessDay((await sendingSettings(c.db)).time_zone), 'Give a day from the invoice date to today')
   // Whom a yes to this lets Pantry remind stays in the record.
