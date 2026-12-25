@@ -178,7 +178,8 @@ on a hosted backup. A database-only dump leaves object storage behind.
 - For recurring updates, monitoring and backups, follow [Manage on schedule](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/manage-on-schedule/SKILL.md).
   Use [Operate](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/operate/SKILL.md) to check the paired Business's access through `app.access`.
 - `CONTRACT.md` owns acceptance wording and evidence. Update it with
-  `pnpm contract:write` and check it with `pnpm contract:check`. Stage intended
+  `pnpm contract:write` and check it with `pnpm contract:check`, which also checks
+  that `docs/agents.md` is what `node scripts/agent-docs.mjs` writes. Stage intended
   files before running `node scripts/edition-authoring/cli.mjs lock`.
 
 Lander-Regenerate: node src/base/contract-docs.mjs write
