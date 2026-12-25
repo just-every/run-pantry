@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.3.41 — 2026-12-25
+
+**Pantry now says when the work on an invoice may already be on another bill of the same customer.** There is no migration, no new grant and no new setting. Ask each client to list tools again.
+
+### The fault this version mends, and who had it
+
+**The same job could be billed twice without a word.** Up to v0.3.40 Pantry noticed a second invoice only when its lines were the same. An agent that wrote the job in other words, or billed it again on another day after the first was issued, made a second invoice, and nobody was told. In our invented example a job of 150.00 left the customer owing 300.00. This touches companies whose agents or connected tools make invoices. No live case is known.
+
+### What changes
+
+- **An agent is stopped once.** When `pantry.invoice.draft`, `pantry.invoice.issue` or `pantry.invoice.draft.correct` gives an order or reference that another bill of the customer carries, the call is refused as `reference_billed`. The refusal names each bill with its number, ID, date, total and status.
+- **One purchase order can still cover several invoices.** For the rest after a deposit, or the next month, the agent sends the call again with `separateFrom` set to those IDs. You read that it called this other work.
+- **You see it before you decide.** The same bills stand in the agent's request, and on the invoice beside **Approve** and **Issue**. They also stand on an issued invoice that is neither sent nor paid, while you can still void one of the two.
+- **A connected tool posts as before.** The answer to `POST /invoices` adds `sameReference`. [The integration guide](docs/integrations.md) says what to do with it.
+- **Without a reference you get a hint.** Pantry points at a bill of the last four weeks with the same quantities and rates. It refuses nothing for that.
+- `pantry.invoice.draft.inspect` gives the reference of an issued invoice, and a refused draft tells an agent without `books:inspect` to ask for that grant.
+
+### What to do by hand
+
+1. **Tell your agent to put your job number or the customer's order number in the reference of every invoice.** Pantry can only be sure by that number.
+2. **Look once at open invoices** of customers for whom an agent or a connected tool bills single jobs. If two charge the same work, void one, or credit it if a payment or credit is on it. The update changes no invoice by itself.
+
+### Known limits
+
+- Only the reference is compared, whatever its capitals and the spaces around it. `JOB 114` and `JOB-114` are two references. A number in a line, a memo or a field of your own template is not seen.
+- Without a reference, a different quantity or rate, more than 27 days, or a second customer record for the same person gets no hint. Weekly work at one price gets it each week.
+- A connected tool that ignores the answer still bills twice. Billing sent in the shared sales-ledger format carries no reference and gets no such answer.
+- Two calls in the same instant with different keys can both pass.
+- The [23 other known money faults](#money-faults-that-are-left-and-who-each-touches) remain.
+
+### Before you update or undo
+
+Update from signed v0.3.40. Answer every waiting request on **Agents**, pause agents and jobs, stop writers and [back up the installation](docs/backup.md). Keep rer 0.2.278. Resume agents afterwards. For earlier updates see [UPGRADING.md](UPGRADING.md).
+
+To undo, answer waiting requests, stop agents, jobs and writers, back up again and run v0.3.40 on the same stores. The books stay as they are. That version says nothing about a job billed before, and shows the new entries under **Activity** without a plain name. Agents have to list tools again.
+
+We tested on the built app with invented data. We did not switch between the two versions, and used no hosted store, signed package or real connected tool.
+
 ## 0.3.40 — 2026-12-25
 
 **Your agent can now save a bill as the PDF your customer would get, so it can go out from your own mailbox.** There are two new tools and one new grant, which only estimates need. There is no migration and no new setting. Ask each client to list tools again.
