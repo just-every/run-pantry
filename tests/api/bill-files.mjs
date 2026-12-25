@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { accessToken, autonomousPolicy, seconds, signJws } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { attachmentName } from '../../src/pantry/agent-door/attachment-name.ts'
 import { mailPolicy } from './business-installation.mjs'
 import { error } from './mcp-receivables.mjs'
 import { studio } from './vat-quarter.mjs'
@@ -30,7 +31,9 @@ export async function billFiles(t) {
   /** Runs the command as an agent does and compares what it saved with what the answer promised. */
   const save = async file => {
     await shell('bash', ['-c', file.curl], { cwd: folder })
-    const bytes = await readFile(join(folder, file.fileName))
+    const bytes = await readFile(join(folder, file.filename))
+    assert.match(file.filename, /^[A-Za-z0-9][\w.-]{0,115}\.pdf$/)
+    assert.match(file.sha256, /^[0-9a-f]{64}$/)
     assert.deepEqual([bytes.length, digest(bytes), bytes.subarray(0, 5).toString()], [file.size, file.sha256, '%PDF-'])
     return bytes
   }
@@ -46,7 +49,7 @@ export async function billFiles(t) {
   const sale = await h.command('sales-receipt.record', { requestId: randomUUID(), date: daysAgo(2), method: 'cash', lines: [{ itemId: item.id, quantity: '1' }] })
   const untouchedWaiting = await issue('Door', '120')
   const got = await files([untouchedWaiting.number, partly.id, credit.number, sale.number])
-  assert.deepEqual(got.files.map(f => [f.kind, f.number, f.shows, f.alsoAs, f.fileName, f.mediaType]), [
+  assert.deepEqual(got.files.map(f => [f.kind, f.number, f.shows, f.alsoAs, f.filename, f.mediaType]), [
     ['invoice', untouchedWaiting.number, 'as-issued', undefined, `${untouchedWaiting.number}.pdf`, 'application/pdf'],
     ['invoice', partly.number, 'left-to-pay', 'as-issued', `${partly.number}-copy.pdf`, 'application/pdf'],
     ['credit', credit.number, undefined, undefined, `${credit.number}.pdf`, 'application/pdf'],
@@ -60,9 +63,23 @@ export async function billFiles(t) {
   assert.deepEqual([copy, receipt], [await staff(`invoice-documents/${partly.id}/pdf`), await staff(`sales-receipts/${sale.id}/pdf`)])
   assert.deepEqual((await files([untouchedWaiting.id, partly.id, credit.id, sale.id])).files.map(f => f.sha256), got.files.map(f => f.sha256))
   const [original] = (await files([partly.id], { show: 'as-issued' })).files
-  assert.deepEqual([original.shows, original.alsoAs, original.fileName], ['as-issued', 'left-to-pay', `${partly.number}.pdf`])
+  assert.deepEqual([original.shows, original.alsoAs, original.filename], ['as-issued', 'left-to-pay', `${partly.number}.pdf`])
   assert.match(original.note, /still asks for the amount as issued/)
   assert.deepEqual(await save(original), await staff(`invoice-documents/${partly.id}/pdf?issued=1`))
+
+  // Whatever stands in a number, the file gets a plain name of its own that a mail tool takes.
+  const numbered = async number => {
+    const { id, revision } = await h.command('invoice.save-draft', { number, customerId: customer, issueDate: daysAgo(20), lines: [{ description: 'Stool', quantity: '1', rate: '30', accountId: acct['4000'], taxCode: 'exempt' }] })
+    await h.command('invoice.approve', { id, revision })
+    return (await h.command('invoice.issue', { id })).id
+  }
+  const odd = []
+  for (const number of ['../Müller "$(id)" 7', '.._M ller$id 7', '請求書', '\u202Efdp.7']) odd.push(await numbered(number))
+  const plainly = (await files(odd)).files
+  assert.deepEqual(plainly.map(f => f.filename), ['M_ller_id_7.pdf', 'M_ller_id_7-2.pdf', 'invoice.pdf', 'fdp.7.pdf'])
+  await Promise.all(plainly.map(save))
+  const taken = new Set(), long = [1, 2].map(() => attachmentName('9'.repeat(200) + '-copy.pdf', 'invoice', taken))
+  assert.deepEqual(long.map(n => [n.length, n.slice(-11)]), [[120, '99-copy.pdf'], [120, '-copy-2.pdf']])
 
   // What cannot go out is refused by name, and does not keep the others back.
   const draft = await write('invoice.draft', { customerId: customer, issueDate: today(), lines: [{ description: 'Bench', rate: '80', taxCode: 'exempt', accountId: acct['4000'] }] })
@@ -81,7 +98,7 @@ export async function billFiles(t) {
   // A payment between the read and the command changes the copy, so the old command gives nothing.
   const [stale] = (await files([partly.id])).files
   await paidBy(partly, daysAgo(4), '100')
-  await assert.rejects(shell('bash', ['-c', stale.curl.replace(stale.fileName, 'stale.pdf')], { cwd: folder }), /409/)
+  await assert.rejects(shell('bash', ['-c', stale.curl.replace(stale.filename, 'stale.pdf')], { cwd: folder }), /409/)
   assert.ok(!(await readdir(folder)).includes('stale.pdf'))
 
   // Reading is not sending: nothing is marked, nobody is mailed or reminded.

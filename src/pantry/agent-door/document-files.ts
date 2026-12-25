@@ -8,6 +8,7 @@ import { one } from '../db'
 import { findBill, findEstimate, issuedFile, NoFile, type FileKind, type Shows } from '../issued-files'
 import { savedZone } from '../settings'
 import { businessDay } from '../time-zone'
+import { attachmentName } from './attachment-name'
 import { addresses } from './file-address'
 import { askFor, missingGrants } from './read-grants'
 import { id, readTool, schema, type Dispatch } from './tools'
@@ -40,12 +41,9 @@ async function read(find: Find, unknown: string, after: string, { env, request }
       const lacking = found.kind === 'sales-receipt' ? missingGrants(ctx.scopes, ['payment']) : {}
       if (lacking.missingGrants) { refused.push({ document, reason: 'This agent may not read sales receipts.', next: askFor(lacking.missingGrants), ...lacking }); continue }
       const file = await issuedFile(db, env.PANTRY_DOCUMENTS, { ...found, shows: (b.show ?? 'left-to-pay') as Shows }, day)
-      // Two numbers can give one file name, and the second must not replace the first on disk.
-      let fileName = file.fileName
-      for (let n = 2; names.has(fileName.toLowerCase()); n++) fileName = file.fileName.replace(/\.pdf$/, `-${n}.pdf`)
-      names.add(fileName.toLowerCase())
+      const filename = attachmentName(file.fileName, file.kind, names)
       files.push({ document, id: file.id, kind: file.kind, number: file.number, customer: file.customer, date: file.date, ...(file.kind === 'invoice' ? { shows: file.shows, ...(file.also ? { alsoAs: file.also } : {}) } : {}),
-        ...(file.notes.length ? { note: file.notes.join(' ') } : {}), fileName, mediaType: 'application/pdf', size: file.bytes.length, sha256: file.sha256, ...(give ? { curl: await give.curl(file, fileName) } : {}) })
+        ...(file.notes.length ? { note: file.notes.join(' ') } : {}), filename, mediaType: 'application/pdf', size: file.bytes.length, sha256: file.sha256, ...(give ? { curl: await give.curl(file, filename) } : {}) })
     } catch (error) {
       if (!(error instanceof Fault)) throw error
       refused.push({ document, reason: error.message, next: error instanceof NoFile ? error.next : 'Tell the owner what this says. There is no file to send.' })
@@ -60,7 +58,7 @@ export function documentFileTools(dispatch: Dispatch) {
   return [
     readTool({
       name: 'document.file', scope: 'invoices:read', clause: 'INVOICE-002', title: 'Get an issued bill as a PDF file',
-      description: 'Get issued invoices, credits and sales receipts as the PDF the customer would get, for a mail from the owner’s own mailbox. For each it returns fileName, mediaType, size in bytes, sha256 and curl, one command that saves exactly those bytes. A command works for five minutes and only while this agent has access; after that read again. shows is as-issued for the invoice as it was issued, or left-to-pay for a copy that says what is open today, made only once part of it was paid or credited; alsoAs names the other one if there is one. note says what the mail should say or what to ask first. Drafts, void invoices and unknown numbers come back under refused. A sales receipt also needs payments:read. Sends nothing, does not count the bill as sent and starts no reminders: once the mail is out, record an invoice with pantry.invoice.delivered.',
+      description: 'Get issued invoices, credits and sales receipts as the PDF the customer would get, for a mail from the owner’s own mailbox. For each it returns filename, mediaType, size in bytes, sha256 and curl, one command that saves exactly those bytes. A command works for five minutes and only while this agent has access; after that read again. shows is as-issued for the invoice as it was issued, or left-to-pay for a copy that says what is open today, made only once part of it was paid or credited; alsoAs names the other one if there is one. note says what the mail should say or what to ask first. Drafts, void invoices and unknown numbers come back under refused. A sales receipt also needs payments:read. Sends nothing, does not count the bill as sent and starts no reminders: once the mail is out, record an invoice with pantry.invoice.delivered.',
       input: schema({ documents: documents('ID or number of an issued invoice or credit, or of a sales receipt such as SR-00001'),
         show: { enum: ['left-to-pay', 'as-issued'], description: 'Which invoice to give once part of it was paid or credited. left-to-pay, also when left out, gives the copy with what is open; as-issued the unchanged original. An invoice nobody paid is the same either way' } }, ['documents']),
       async asked(b) { return { description: `Read ${b.documents.length === 1 ? 'one bill' : `${b.documents.length} bills`} as PDF, to save on the owner’s computer: ${b.documents.join(', ')}` } },
@@ -68,7 +66,7 @@ export function documentFileTools(dispatch: Dispatch) {
       'Once the mail with an invoice is out, record it one time with pantry.invoice.delivered, and do not email it with pantry.invoice.send as well. A credit or a sales receipt needs no record.', dispatch, b, ctx) }),
     readTool({
       name: 'estimate.file', scope: 'estimates:read', clause: 'INVOICE-006', title: 'Get a sent estimate as a PDF file',
-      description: 'Get estimates that a person already sent as the PDF the customer got, or the accepted PDF once the customer accepted. For each it returns fileName, mediaType, size in bytes, sha256 and curl, one command that saves exactly those bytes. A command works for five minutes and only while this agent has access; after that read again. Drafts and unknown numbers come back under refused. Sends nothing.',
+      description: 'Get estimates that a person already sent as the PDF the customer got, or the accepted PDF once the customer accepted. For each it returns filename, mediaType, size in bytes, sha256 and curl, one command that saves exactly those bytes. A command works for five minutes and only while this agent has access; after that read again. Drafts and unknown numbers come back under refused. Sends nothing.',
       input: schema({ documents: documents('Estimate ID or number') }),
       async asked(b) { return { description: `Read ${b.documents.length === 1 ? 'one estimate' : `${b.documents.length} estimates`} as PDF, to save on the owner’s computer: ${b.documents.join(', ')}` } },
     }, (b, ctx) => read(findEstimate, 'No estimate here has this ID or number.', '', dispatch, b, ctx)),

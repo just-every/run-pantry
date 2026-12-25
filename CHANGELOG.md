@@ -6,7 +6,7 @@
 
 ### What an agent can now do
 
-- **Save bills as files.** `pantry.document.file` takes up to 20 IDs or numbers of issued invoices, credits and sales receipts. For each it answers with the file name, size, SHA-256 and one `curl` command that saves exactly those bytes. Read twice, the same document gives the same bytes.
+- **Save bills as files.** `pantry.document.file` takes up to 20 IDs or numbers of issued invoices, credits and sales receipts. For each it answers with the file name, size, SHA-256 and one `curl` command that saves exactly those bytes. Read twice, the same document gives the same bytes. File names hold only plain letters, digits, dots, dashes and underscores, whatever stands in the bill's number, so a mail tool that takes files can use them as they are.
 - **Choose the version.** While part of an invoice is paid or credited, it gets the copy with what is left to pay, as your customer's page shows it. It can ask for the invoice as issued instead. The answer says which one it is.
 - **Save an estimate you sent**, or the one your customer accepted, with `pantry.estimate.file`.
 - **Hear why there is no file.** A draft, a voided invoice and an unknown number are refused by name, with the next step. The other files of the call still come.

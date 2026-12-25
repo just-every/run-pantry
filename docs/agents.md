@@ -423,11 +423,12 @@ as the PDF the customer would get, one or up to 20 in a call.
 2. Ask the owner once which folder on their computer is for files to send, and
    remember it. Do not use a folder of your own: the owner has to find the file.
 3. Call `pantry.document.file` with the IDs or numbers. Run the `curl` of each
-   file in that folder. It saves the file under `fileName`. The command works
+   file in that folder. It saves the file under `filename`. The command works
    for five minutes. If it fails, read the document again for a new one. It
    holds a key, so keep it out of mails, notes and files.
 4. Check that the saved file has the `size` and `sha256` of the answer. A mail
-   tool that takes attachments may ask for these two values first.
+   tool that takes files may ask for `filename`, `size` and `sha256` first. Pass
+   them on as they stand.
 5. Attach the file to the mail. Who may send that mail is for the owner and the
    mail tool to decide.
 6. Once the mail is out, record each invoice with `pantry.invoice.delivered`,
