@@ -55,6 +55,8 @@ A replacement credential starts with no keys. If you send earlier work again und
 - An unreversed payment has the same direction, contact, bank account, date, amount and `reference`, whatever its capitals. Equal parts of one transfer can still be recorded against different invoices or bills.
 - An unreversed manual journal has the same date, `memo` and lines.
 
+One purchase order often covers several invoices, so an invoice is not refused for its reference. It posts, and when another invoice of that customer that is not void carries the same `customFields.order_reference`, whatever its capitals, the answer names each in `sameReference` with its `id`, `number`, `date`, `total` in minor units and `status`. `sameQuantityAndRate` may name a recent invoice with the same quantities and rates. A person reads the same in **Sales & bills**. If the work is already billed there, do not send it on as a second invoice. Send your order or job number in `customFields.order_reference`.
+
 Read the named record, compare it and keep its ID. Pantry cannot recognize a payment without a reference or an invoice or credit without a number, so always send them. Give a genuinely separate payment its own reference. For a second journal that is equal but separate, such as another postage label the same day, send it again with a new `Idempotency-Key` and `separateFrom` set to the journal ID the answer named. The memo can stay the same. A repeat of that call is refused again.
 
 ## Read the books

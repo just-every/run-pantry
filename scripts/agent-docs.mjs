@@ -113,8 +113,9 @@ that may post invoices of its own with \`pantry.invoice.issue\`.
 
 1. Look up each customer with \`pantry.contact.find\` (grant \`contacts:read\`)
    and prepare each job with \`pantry.invoice.draft\`. Put the day of the work in
-   the line's description: a line has no date of its own. The customer's order
-   number goes in \`reference\`, a note at the foot in \`memo\`.
+   the line's description: a line has no date of its own. Put the customer's
+   order number, or else your job number, in \`reference\` wherever there is
+   one, and a note at the foot in \`memo\`.
 2. Read \`needs\` in the answer to the owner. It names a line without a tax
    decision, a month closed since, and an address or tax number that a VAT or
    GST invoice still lacks.
@@ -129,6 +130,7 @@ that may post invoices of its own with \`pantry.invoice.issue\`.
 
 The same lines for the same customer are refused as \`already_recorded\` while
 the first draft waits. If it is separate work, say so in a line's description.
+
 A draft is priced in the currency of the books. For a sale agreed in another
 one, show the owner the lines and the rate yourself, then post it with
 \`pantry.invoice.issue\` when they say yes.
@@ -136,6 +138,26 @@ one, show the owner the lines and the rate yourself, then post it with
 An agent granted access before these tools existed does not have them.
 \`pantry.setup.status\` then answers \`invoiceDrafts\`: ask the owner to add
 \`invoices:draft\` to its access on their Business.
+
+### When Pantry names another bill
+
+A job drafted again in other words, or with another day, is found by its
+\`reference\`. When another bill of the customer that is not void carries it,
+whatever its capitals, \`pantry.invoice.draft\`, \`pantry.invoice.issue\` and a
+correction that gives a new reference are refused as \`reference_billed\`. The
+refusal names each bill with its number, ID, date, total and status.
+
+1. Read them. If this work is already billed there, do not bill it again: tell
+   the owner, and correct the waiting draft if that is what has to change.
+2. If it is other work, such as the rest after a deposit or the next month under
+   one purchase order, send the same call with a new idempotency key and
+   \`separateFrom\` set to every ID the refusal named. The owner reads in the
+   request and beside Approve and Issue that you called it other work.
+
+Without a reference, other words cannot be recognised for certain. An answer may
+then name, in \`sameQuantityAndRate\`, a bill of the last four weeks with the
+same quantities and rates. Nothing is refused for it. If it is the same work,
+take your draft back and tell the owner.
 
 ## Keep a company outside the United States
 

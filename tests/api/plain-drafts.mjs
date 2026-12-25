@@ -4,13 +4,13 @@
 // nothing reaches the books before the yes. Every figure is worked out by hand.
 import assert from 'node:assert/strict'
 import { accessToken } from '../../src/modules/agent-door/conformance/crypto.mjs'
-import { error } from './close-routine.mjs'
+import { approvalPolicy, error } from './close-routine.mjs'
 import { studio } from './vat-quarter.mjs'
 
 const iban = 'IE64 IRCE 9205 0112 3456 78'
 
 export async function plainDrafts(t) {
-  const { h, company, mcp, ask, read, write, refused, acct, contact } = await studio(t, { legalName: 'Emberlea Chimney Care Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'Europe/Dublin' })
+  const { h, company, mcp, adopt, ask, read, write, refused, acct, contact } = await studio(t, { legalName: 'Emberlea Chimney Care Ltd', currency: 'EUR', taxMethod: 'accrual', timeZone: 'Europe/Dublin' })
   const count = async (table, where = '1') => (await h.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).first()).n
   const standard = (await write('tax.code.record', { name: 'VAT 13.5%', country: 'IE', taxName: 'VAT', treatment: 'reduced', rate: '13.5' })).id
   const oisin = await contact('customer', 'Oisín Halloran'), school = await contact('customer', 'Kilbarrow National School')
@@ -117,4 +117,34 @@ export async function plainDrafts(t) {
   const direct = await write('invoice.issue', job(oisin, line('Chimney swept, 18 December 2026', '70')))
   assert.equal(direct.alsoADraft.id, sweep.id)
   assert.equal(error(await ask('invoice.draft.inspect', { invoiceId: 'nothing' })).code, 'record_unavailable')
+
+  // The school's order number again, in other words. The agent reads which bill carries it and gets through only by naming it as other work.
+  const certificate = { ...job(school, line('Flue certificate', '40')), reference: ' kns-2291 ' }
+  const stopped = await refused('invoice.draft', certificate)
+  assert.equal(stopped.code, 'reference_billed')
+  for (const said of [flues.number, flues.id, '2026-12-23', 'EUR 209.98', 'issued']) assert.ok(stopped.next.includes(said), said)
+  assert.equal((await refused('invoice.issue', certificate)).code, 'reference_billed')
+  const more = await write('invoice.draft', { ...certificate, separateFrom: [flues.id] })
+  assert.deepEqual(more.sameReference.map(b => [b.id, b.number, b.date, b.total, b.status]), [[flues.id, flues.number, '2026-12-23', 20998, 'issued']])
+  const onPage = (await invoice(more.id)).other_bills
+  assert.deepEqual([onPage.sameReference.map(b => b.id), onPage.otherWork], [[flues.id], [flues.id]])
+  assert.equal((await read('invoice.draft.inspect', { invoiceId: flues.id })).became[0].reference, 'KNS-2291')
+  // A draft that takes the number later is stopped the same way, and every bill that carries it by then is to be named.
+  const rest = await write('invoice.draft', { ...job(school, line('Rest of the certificate', '15')) })
+  const stale = await refused('invoice.draft.correct', { invoiceId: rest.id, revision: rest.revision, reference: 'KNS-2291', separateFrom: [flues.id] })
+  assert.deepEqual([stale.code, stale.next.includes(more.id)], ['reference_billed', true])
+  const named = await write('invoice.draft.correct', { invoiceId: rest.id, revision: rest.revision, reference: 'KNS-2291', separateFrom: [flues.id, more.id] })
+  assert.equal((await write('invoice.draft.correct', { invoiceId: rest.id, revision: named.revision, memo: 'Thanks' })).sameReference.length, 2, 'a reference that stays is not asked about again')
+  // Without a number, the same quantity and rate within four weeks is pointed at. A month on it is left alone.
+  const alike = async (issueDate, words) => (await write('invoice.draft', { ...job(oisin, line(words, '70')), issueDate })).sameQuantityAndRate?.map(b => b.id).sort()
+  assert.deepEqual(await alike('2026-12-29', 'Swept the chimney'), [direct.id, sweep.id].sort())
+  assert.equal(await alike('2027-02-01', 'Chimney again'), undefined)
+  // An agent that cannot read the accounts learns where their IDs come from.
+  const lost = error(await ask('invoice.draft', { ...job(oisin, { description: 'Survey', rate: '90', accountId: '4000' }), idempotency_key: 'no-books' }, drafter))
+  assert.match(lost.next, /books:inspect/)
+  // Where the owner is asked first, the request says which bills carry the number and that the agent calls this other work.
+  await adopt(approvalPolicy())
+  const held = JSON.stringify((await ask('invoice.draft', { ...job(school, line('Ladder hire', '20')), reference: 'KNS-2291', separateFrom: [flues.id, more.id, rest.id], idempotency_key: 'held' })).value)
+  const request = (await h.send(held.match(/\/agents\/approvals\/[\w-]+/)[0], undefined, { cookie: h.owner })).value
+  for (const shown of ['other work', flues.number, more.number, rest.number, 'EUR 209.98', flues.id]) assert.ok(request.includes(shown), 'request shows ' + shown)
 }

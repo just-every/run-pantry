@@ -117,6 +117,11 @@ test('REPORT-002 / API-001 a scoped sibling posts once, readies its bill, reads 
   const locked = await call('bills', { ...body, billDate: '2026-11-01' }, 'locked', 409)
   assert.match(locked.error, /locked/i)
   await call('payments', { ...receiptBody, date: '2026-11-01' }, 'locked-payment', 409)
+  // A tool that sends one purchase order twice still posts. Its answer names the bill that already carries it.
+  const order = { customerId: customer.id, issueDate: '2026-10-17', customFields: { order_reference: 'PO-88' }, post: true, lines: invoiceBody.lines }
+  const firstPart = await call('invoices', order, 'po-first'), secondPart = await call('invoices', { ...order, issueDate: '2026-10-19', customFields: { order_reference: 'po-88 ' } }, 'po-second')
+  assert.equal(firstPart.sameReference, undefined)
+  assert.deepEqual([secondPart.status, secondPart.sameReference.map(b => [b.id, b.number, b.date, b.total, b.status])], ['issued', [[firstPart.id, firstPart.number, '2026-10-17', 4000, 'issued']]])
   // The bearer remains useful when the same owner's ordinary session has expired.
   await h.db.prepare('UPDATE oa_sessions SET expires_at = 0').run()
   await h.view('state', h.owner, 401)

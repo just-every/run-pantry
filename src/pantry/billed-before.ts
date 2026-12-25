@@ -56,7 +56,7 @@ export const otherWork = (actor: AuditActor, invoiceId: string, named: unknown):
 export async function withOtherBills(db: D1Database, rows: Data[]) {
   const said = new Map<string, string[]>()
   for (const r of await all(db, "SELECT subject_id, detail FROM pt_audit WHERE action = 'invoice.other-work' AND actor_kind = 'agent'"))
-    said.set(r.subject_id, [...said.get(r.subject_id) ?? [], ...JSON.parse(r.detail).separateFrom])
+    said.set(r.subject_id, [...said.get(r.subject_id) ?? [], ...JSON.parse(r.detail).separateFrom ?? []])
   const open = (r: Data) => r.status !== 'issued' || !r.opening && !r.sent_at && r.open_cents > 0
   const shown = rows.filter(r => r.kind === 'invoice' && r.status !== 'void' && (open(r) || said.has(r.id)))
   const found = await otherBills(db, shown.map(savedBill))
