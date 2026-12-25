@@ -8,7 +8,7 @@ import { ORDER_REFERENCE } from './invoice-fields'
 export type OtherBill = { id: string; number: string; date: string; total: number; status: string; credited?: number }
 export type OtherBills = { sameReference: OtherBill[]; sameQuantityAndRate: OtherBill[] }
 /** The bill that is compared. `qty` is in thousandths and `unit` in cents. */
-export type Billed = { id?: string; customerId: string; date: string; reference?: string; recurringId?: string | null; lines: { qty: number; unit: number }[] }
+export type Billed = { id?: string; customerId: string; date: string; reference?: string; recurringId?: string | null; estimateId?: string | null; lines: { qty: number; unit: number }[] }
 
 /** A monthly bill comes round after 28 days or more, so the hint never names last month's. */
 const RECENT_DAYS = 27
@@ -19,19 +19,20 @@ export const referenceKey = (reference: unknown) => String(reference ?? '').trim
 const shape = (lines: Billed['lines']) => JSON.stringify(lines.map(l => `${l.qty} at ${l.unit}`).sort())
 const named = (r: Data): OtherBill => ({ id: r.id, number: r.number, date: r.issue_date, total: r.total_cents, status: r.sent_at ? 'sent' : r.status, ...(r.credited ? { credited: r.credited } : {}) })
 
-export const savedBill = (row: Data): Billed => ({ id: row.id, customerId: row.customer_id, date: row.issue_date, recurringId: row.recurring_id,
+export const savedBill = (row: Data): Billed => ({ id: row.id, customerId: row.customer_id, date: row.issue_date, recurringId: row.recurring_id, estimateId: row.estimate_id,
   reference: JSON.parse(row.document_values ?? '{}')[ORDER_REFERENCE.key], lines: row.lines.map((l: Data) => ({ qty: l.quantity_milli, unit: l.unit_cents })) })
 
 /** For each bill, in the order given. */
 export async function otherBills(db: D1Database, bills: Billed[]): Promise<OtherBills[]> {
-  const held = await all(db, `SELECT i.id, i.number, i.customer_id, i.issue_date, i.total_cents, i.status, i.sent_at, i.recurring_id, json_extract(i.document_values, ?) AS reference,
+  const held = await all(db, `SELECT i.id, i.number, i.customer_id, i.issue_date, i.total_cents, i.status, i.sent_at, i.recurring_id, i.estimate_id, json_extract(i.document_values, ?) AS reference,
       (SELECT sum(c.total_cents) FROM pt_invoices c WHERE c.kind = 'credit' AND c.credit_for = i.id AND c.status = 'issued' AND c.void_date IS NULL) AS credited
     FROM pt_invoices i WHERE i.kind = 'invoice' AND i.void_date IS NULL AND i.customer_id IN (SELECT value FROM json_each(?)) ORDER BY i.issue_date, i.created_at, i.rowid`,
     '$.' + ORDER_REFERENCE.key, JSON.stringify([...new Set(bills.map(b => b.customerId))]))
   const compared = bills.map(bill => {
     const reference = referenceKey(bill.reference), others = held.filter(r => r.customer_id === bill.customerId && r.id !== bill.id)
-    // Two references that differ are two jobs. A schedule's own earlier bills are meant to be alike.
-    const recent = others.filter(r => !(reference && referenceKey(r.reference)) && Math.abs(daysBetween(bill.date, r.issue_date)) <= RECENT_DAYS && !(bill.recurringId && r.recurring_id === bill.recurringId))
+    // Two references that differ are two jobs. A schedule's bills are meant to be alike, and an estimate holds its own parts apart.
+    const apart = (r: Data) => reference && referenceKey(r.reference) || bill.recurringId && r.recurring_id === bill.recurringId || bill.estimateId && r.estimate_id === bill.estimateId
+    const recent = others.filter(r => !apart(r) && Math.abs(daysBetween(bill.date, r.issue_date)) <= RECENT_DAYS)
     return { bill, same: reference ? others.filter(r => referenceKey(r.reference) === reference) : [], recent }
   })
   const ids = [...new Set(compared.flatMap(c => c.recent.map(r => r.id)))]
