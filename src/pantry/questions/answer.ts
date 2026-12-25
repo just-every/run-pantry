@@ -8,6 +8,7 @@
 // filed without the owner's answer.
 import type { Bindings } from '../../auth.server'
 import { authority, allowed, who, type Person } from '../access'
+import { aiFence, AiHeld, heldBy, heldWords, orHeld, type HeldBy } from '../ai-hold'
 import { date, now, optionalText, requireThat, text, uid, moneyText, type Data } from '../core'
 import { all, audit, changed, guard, one, periodOpen, q, run, type AuditActor, type Sql } from '../db'
 import { documentInsert } from '../contacts'
@@ -174,11 +175,14 @@ async function answerKept(db: D1Database, qn: Question, words: string, by: Answe
   return question(db, qn.id)
 }
 
+/** How words that a model read land: with the fence that no Pause or Stop came, and whether the thread already has them. */
+export type Landing = { fence?: Sql[]; inThread?: boolean }
+
 /** Keep an answer on the question until someone signed in says yes. An emailed one names the address it came from. */
-const hold = (qn: Question, said: string, pending: Data, message: string, by: Answerer): Sql[] => [
-  by.authority('record'),
+const hold = (qn: Question, said: string, pending: Data, message: string, by: Answerer, { fence = [], inThread = false }: Landing = {}): Sql[] => [
+  by.authority('record'), ...fence,
   q("UPDATE pt_questions SET status = 'confirm', pending = ?, revision = ? WHERE id = ? AND revision = ?", JSON.stringify(pending), uid(), qn.id, qn.revision), changed(),
-  say(qn.id, by.audit.email, by.via, said), say(qn.id, AGENT.email, 'agent', message), audit(AGENT, 'question.read', 'question', qn.id, { via: by.via, read: pending.label }),
+  ...(inThread ? [] : [say(qn.id, by.audit.email, by.via, said)]), say(qn.id, AGENT.email, 'agent', message), audit(AGENT, 'question.read', 'question', qn.id, { via: by.via, read: pending.label }),
 ]
 
 /** Apply a definite answer. Returns the question as it now stands. */
@@ -243,9 +247,11 @@ export type Heard = { result: 'filed' | 'answered' | 'confirm' | 'unclear'; ques
  * Words the owner wrote, in the app or in a reply. The install's model reads
  * them into one of the question's answers, which then waits for the owner's
  * yes. Without a model the words are kept in the thread and the question stays
- * open for the owner to choose.
+ * open for the owner to choose. While Pantry's own AI is held they are kept too:
+ * emailed ones wait and are read once when it goes on (`takeUpReplies`, which
+ * passes `inThread`); a person in the app is told and chooses an answer.
  */
-export async function hear(env: Bindings, db: D1Database, id: string, words: string, by: Answerer): Promise<Heard> {
+export async function hear(env: Bindings, db: D1Database, id: string, words: string, by: Answerer, inThread = false): Promise<Heard> {
   questionScope(by)
   const qn = await question(db, id), said = text(words, 'Your answer', 4000)
   requireThat(OPEN.includes(qn.status), 'This question is already answered', 409)
@@ -256,28 +262,45 @@ export async function hear(env: Bindings, db: D1Database, id: string, words: str
     return { result: 'confirm', question: await question(db, id), message }
   }
   const model = await modelState(db, env)
-  const unclear = async (message: string) => {
+  const unclear = async (message: string, fence: Sql[] = []) => {
     // An emailed reply Pantry cannot read leaves the answer that already waits as it is.
     const waits = by.via === 'email' && qn.status === 'confirm'
-    await run(db, [by.authority('record'), ...(waits ? [] : [q("UPDATE pt_questions SET status = 'open', pending = NULL, revision = ? WHERE id = ? AND revision = ?", uid(), qn.id, qn.revision), changed()]),
-      say(qn.id, by.audit.email, by.via, said), say(qn.id, AGENT.email, 'agent', message)])
+    await run(db, [by.authority('record'), ...fence, ...(waits ? [] : [q("UPDATE pt_questions SET status = 'open', pending = ?, revision = ? WHERE id = ? AND revision = ?", qn.pending?.waits ? JSON.stringify({ waits: qn.pending.waits }) : null, uid(), qn.id, qn.revision), changed()]),
+      ...(inThread ? [] : [say(qn.id, by.audit.email, by.via, said)]), say(qn.id, AGENT.email, 'agent', message)])
     return { result: 'unclear' as const, question: await question(db, id), message }
   }
   if (!('config' in model)) return unclear(`Pantry keeps your words, but reads answers in your own words only with an AI model (${'unavailable' in model ? model.unavailable : model.missing}) Choose one of the answers, or a category.`)
-  const accounts = await all(db, 'SELECT * FROM pt_accounts ORDER BY code')
+  const held = async (holder: HeldBy): Promise<Heard> => {
+    if (by.via === 'app') return unclear(`${heldWords[holder]} Your words are kept here. Choose one of the answers, or a category.`)
+    const message = 'This answer is kept and not read yet: Pantry’s own AI stands still. It is read once when the AI goes on. Someone signed in can also choose an answer now.'
+    const waits = { words: [qn.pending?.waits?.words, said].filter(Boolean).join('\n\n').slice(0, 4000), from: by.audit.email }
+    await run(db, [by.authority('record'), q("UPDATE pt_questions SET pending = json_set(COALESCE(pending, '{}'), '$.waits', json(?)), revision = ? WHERE id = ? AND revision = ?", JSON.stringify(waits), uid(), qn.id, qn.revision), changed(),
+      ...(inThread ? [] : [say(qn.id, by.audit.email, by.via, said)]), say(qn.id, AGENT.email, 'agent', message)])
+    return { result: 'unclear', question: await question(db, id), message }
+  }
+  const stopped = await heldBy(env)
+  if (stopped) return held(stopped)
+  const accounts = await all(db, 'SELECT * FROM pt_accounts ORDER BY code'), fence = [await aiFence(env)]
   let read
   try { read = await readAnswer(model.config, qn, qn.choices, accounts, said) }
   catch (e) { return unclear(`Pantry could not read your answer: ${e instanceof ModelError ? e.message : 'the AI model failed.'} Choose one of the answers instead.`) }
-  if (!read.understood) return unclear(`Pantry could not tell what it was${read.note ? ` (${read.note})` : ''}. Choose one of the answers, or say what the money was for.`)
-  return awaitYes(db, qn, said, read, by)
+  try {
+    if (!read.understood) return await unclear(`Pantry could not tell what it was${read.note ? ` (${read.note})` : ''}. Choose one of the answers, or say what the money was for.`, fence)
+    return await awaitYes(db, qn, said, read, by, { fence, inThread })
+  } catch (error) {
+    // A Pause or Stop came while the model read: its answer is not used.
+    const holder = await orHeld(env, error) instanceof AiHeld && await heldBy(env)
+    if (holder) return held(holder)
+    throw error
+  }
 }
 
 /** The owner's words, read into one answer that waits for their yes. */
-export async function awaitYes(db: D1Database, qn: Question, said: string, read: Omit<Reading, 'understood'>, by: Answerer): Promise<Heard> {
+export async function awaitYes(db: D1Database, qn: Question, said: string, read: Omit<Reading, 'understood'>, by: Answerer, landing: Landing = {}): Promise<Heard> {
   const c = await chosen(db, qn, { choice: read.choice, accountId: read.accountId })
   const pending: Data = { choice: read.choice, accountId: read.accountId, remember: read.remember && !!c.learn, note: read.note, read: said, label: c.label, effect: c.effect, ...(by.via === 'email' ? { from: by.audit.email } : {}) }
   let message = `I read that as: ${c.label}. ${c.effect}${pending.remember ? ' And from now on, the same for this payee.' : ''} Nothing changes until you say yes.`
-  await run(db, hold(qn, said, pending, message, by))
+  await run(db, hold(qn, said, pending, message, by, landing))
   if (filesBooks(c)) {
     pending.effects = await questionEffects(db, qn.id, pending, by)
     pending.date = pending.effects.date; pending.previewToken = pending.effects.token

@@ -5,6 +5,8 @@ import { all,audit,changed,guard,one,q,run } from '../db'
 import { fileStatements,rules,ruleMatches } from '../rules'
 import { depositProposals } from '../automatch'
 import { recordedPaymentCandidates } from '../recorded-payments'
+import { aiRuns,demandAi,heldBy } from '../ai-hold'
+import type { Bindings } from '../../auth.server'
 const normalize=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const system={email:'agent:pantry',kind:'agent' as const}
 const owner=(c:Context)=>{must(c.actor,'owner');requireThat(c.actor.kind==='person','A native owner approves standing permissions',403)}
@@ -18,10 +20,12 @@ const grant:Command={need:'owner',async run(c,b){owner(c);requireThat(b.confirm=
 const revoke:Command={need:'owner',async run(c,b){owner(c);await run(c.db,[authority(c.actor,'owner'),q('UPDATE pt_agent_permissions SET active=0,revision=? WHERE id=? AND revision=? AND active=1',uid(),b.id,b.revision),changed(),audit(who(c.actor),'agent-permission.revoke','agent-permission',b.id,{futureActions:'Stopped; historical actions retained'})]);return standingView(c)}}
 const review:Command={need:'owner',async run(c,b){owner(c);requireThat(['correct','changed'].includes(b.review),'Choose correct or needs correction');await run(c.db,[authority(c.actor,'owner'),q('UPDATE pt_agent_actions SET review=?,reviewed_by=?,reviewed_at=? WHERE id=? AND review IS NULL',b.review,c.actor.email,now(),b.id),changed(),audit(who(c.actor),'agent-action.review','agent-action',b.id,{review:b.review})]);return standingView(c)}}
 
-/** A read-only candidate pass; every actual filing rechecks consent in its batch. */
-export async function runStanding(db:D1Database,lineIds?:string[]){
+/** A read-only candidate pass; every actual filing rechecks consent, and that no Pause or Stop came, in its batch.
+ * What a hold leaves unfiled is filed by the first hourly pass after it. */
+export async function runStanding(db:D1Database,env:Bindings,lineIds?:string[]){
  const permissions=await all(db,"SELECT p.* FROM pt_agent_permissions p JOIN oa_operators o ON o.id=p.owner_id AND o.role='owner' AND o.status='active' WHERE p.active=1 ORDER BY p.created_at,p.id")
- if(!permissions.length)return {filed:0}
+ if(!permissions.length||await heldBy(env))return {filed:0}
+ const runs=await aiRuns(env)
  const active=await rules(db),lines=await all(db,`SELECT l.* FROM pt_bank_lines l WHERE l.removed_at IS NULL AND l.excluded_at IS NULL AND l.rules_off=0 AND NOT EXISTS(SELECT 1 FROM pt_match_bank_lines m WHERE m.bank_line_id=l.id AND m.active=1) AND NOT EXISTS(SELECT 1 FROM pt_agent_actions a WHERE a.bank_line_id=l.id) ${lineIds?'AND l.id IN(SELECT value FROM json_each(?))':''} ORDER BY l.posted_date,l.id`,...(lineIds?[JSON.stringify(lineIds)]:[]))
  const deposits=await depositProposals(db,lines),recorded=await recordedPaymentCandidates(db,lines);let filed=0
  for(const line of lines){
@@ -31,12 +35,12 @@ export async function runStanding(db:D1Database,lineIds?:string[]){
   if(!permission)continue
   try{await run(db,await fileStatements(db,rule,line,{actor:system,authority:guard(`EXISTS(SELECT 1 FROM pt_agent_permissions p
     JOIN oa_operators o ON o.id=p.owner_id AND o.role='owner' AND o.status='active'
-    WHERE p.id=? AND p.revision=? AND p.active=1)`,permission.id,permission.revision),permission}));filed++}
-  catch(e){if(!(e instanceof Fault&&e.status===409))throw e}
+    WHERE p.id=? AND p.revision=? AND p.active=1) AND ${runs.sql}`,permission.id,permission.revision,...runs.params),permission}));filed++}
+  catch(e){if(!(e instanceof Fault&&e.status===409))throw e;if(await heldBy(env))break}
  }
  return {filed}
 }
-const execute:Command={need:'owner',async run(c){owner(c);await run(c.db,[authority(c.actor,'owner')]);return runStanding(c.db)}}
+const execute:Command={need:'owner',async run(c){owner(c);await run(c.db,[authority(c.actor,'owner')]);await demandAi(c.env);return runStanding(c.db,c.env)}}
 export async function standingView(c:Context){owner(c)
  const permissions=await all(c.db,'SELECT * FROM pt_agent_permissions ORDER BY created_at,id'),today=new Date(),monday=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()));monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7)
  const week=monday.toISOString().slice(0,10)

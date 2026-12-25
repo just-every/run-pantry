@@ -10,6 +10,7 @@ import { Link } from '@tanstack/react-router'
 import { Action, Card, Chip, command, day, Field, FileInput, FileLink, Loading, PageHead, readFileBase64, useShared, useView, useWho, type D } from './kit'
 import { Icon } from './icons'
 import { AssignAccountant } from './ask-accountant'
+import { AiHeld } from './ai-held'
 import { QuestionApproval } from './proposals'
 
 const STATUS: Record<string, [string, 'warn' | 'agent' | 'good' | 'neutral']> = {
@@ -189,6 +190,7 @@ export function Questions({ focus }: { focus?: string }) {
   return <>
     <PageHead title={`Questions from ${brandName}`} chip={data.open.length ? <Chip tone="warn">{data.open.length} open</Chip> : data.agent.lastRun ? <Chip tone="good">All answered</Chip> : <Chip tone="info">Not checked yet</Chip>}
  />
+    <AiHeld held={data.agent.held} onGoOn={refresh} waits="Meanwhile Pantry does not check the books, email questions, file under your standing permissions or read answers with AI. Emailed answers are kept and read afterwards. You can answer here as always. Your bank rules, reminders and reports go on." />
     <AgentPermissions/>
     <LearnedRecognition/>
     <div className="split split-wide-left">

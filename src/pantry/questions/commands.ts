@@ -4,6 +4,7 @@ import { requireThat, text, now, uid, optionalText, cents, moneyText } from '../
 import { authority, ownerEmail, who } from '../access'
 import { all, audit, changed, q, run } from '../db'
 import type { Command, Context } from '../context'
+import { goOn, heldNotice } from '../ai-hold'
 import { answer, confirm, hear, personAnswerer, questionEffects } from './answer'
 import { hosting, pantryAddress } from '../receipts/mail'
 import { mailState } from './mail'
@@ -18,6 +19,7 @@ import { cardholderAssignments, saveCardholder } from './cardholders'
 export async function agentView(c: Context) {
   const s = await agentSettings(c.db), model = await modelState(c.db, c.env)
   return {
+    held: await heldNotice(c.env),
     settings: {
       emailOn: !!s.email_on, perDay: s.per_day, depositDays: s.deposit_days, fileDays: s.file_days, receiptAmount: (s.receipt_cents / 100).toFixed(2),
       receiptReminderDays: s.receipt_reminder_days, followUpOn: !!s.follow_up_on, followUpDays: s.follow_up_days, escalateDays: s.escalate_days,
@@ -91,6 +93,7 @@ export const questionCommands: Record<string, Command> = {
   'question.confirm': confirmCommand,
   'question.receipt': receiptCommand,
   'books-agent.run': runCommand,
+  'books-agent.go-on': goOn,
   'books-agent.save': saveSettings,
   'receipt.cardholder-save': saveCardholder,
 }

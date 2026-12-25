@@ -5,20 +5,29 @@ import { optionalText, requireThat, text } from '../core'
 import { all, audit, changed, guard, one, q, run, type Sql } from '../db'
 import type { Command, Context } from '../context'
 import type { NewDocument } from '../documents'
+import { aiRuns } from '../ai-hold'
 import { documentMatch, type Fingerprint } from './fingerprints'
 import { duplicateDetails } from './duplicates'
-import { readable, readWith } from './intake'
+import { readable, readByModel, readWith } from './intake'
 
 /** `known` holds the facts of a record filed in this same batch, so its document needs no lookup or reading. */
 export async function documentCaptureStatements(c: Context, id: string, input: NewDocument, known?: Fingerprint): Promise<Sql[]> {
   const bill = !known && input.linkedKind === 'bill' ? await one(c.db, 'SELECT c.name, b.reference, b.bill_date, b.total_cents FROM pt_bills b JOIN pt_contacts c ON c.id = b.vendor_id WHERE b.id = ?', input.linkedId) : null
-  const reading = known || bill ? null : (await readWith(c.db, c.env, readable(input))).reading
+  const outcome = known || bill ? null : await readWith(c.db, c.env, readable(input)), reading = outcome?.reading
   const f: Fingerprint = known ?? { vendor: bill?.name ?? reading?.vendor ?? null, invoiceNumber: bill?.reference ?? reading?.invoiceNumber ?? null, date: bill?.bill_date ?? reading?.date ?? null, total: bill?.total_cents ?? reading?.total ?? null }
+  if (!outcome || !readByModel(outcome)) return captured(id, f)
+  // What the model read counts only if no Pause or Stop came meanwhile; else the file itself is compared.
+  const runs = await aiRuns(c.env), none: Fingerprint = { vendor: null, invoiceNumber: null, date: null, total: null }
+  return [...captured(id, f, runs.sql, runs.params), ...captured(id, none, `NOT (${runs.sql})`, runs.params)]
+}
+
+/** The facts kept with a document and the duplicate they find. */
+function captured(id: string, f: Fingerprint, when = '1', whenParams: unknown[] = []): Sql[] {
   const match = documentMatch([id], f)
   return [
-    q('UPDATE pt_documents SET capture_vendor = ?, capture_invoice_number = ?, capture_date = ?, capture_total_cents = ?, requested_linked_kind = linked_kind, requested_linked_id = linked_id WHERE id = ?', f.vendor, f.invoiceNumber ?? null, f.date, f.total, id),
-    q(`UPDATE pt_documents SET duplicate_of = (SELECT document_id FROM (${match.sql})), duplicate_basis = (SELECT basis FROM (${match.sql})) WHERE id = ?`, ...match.params, ...match.params, id),
-    q('UPDATE pt_documents SET linked_kind = NULL, linked_id = NULL WHERE id = ? AND duplicate_of IS NOT NULL', id),
+    q('UPDATE pt_documents SET capture_vendor = ?, capture_invoice_number = ?, capture_date = ?, capture_total_cents = ?, requested_linked_kind = linked_kind, requested_linked_id = linked_id WHERE id = ? AND ' + when, f.vendor, f.invoiceNumber ?? null, f.date, f.total, id, ...whenParams),
+    q(`UPDATE pt_documents SET duplicate_of = (SELECT document_id FROM (${match.sql})), duplicate_basis = (SELECT basis FROM (${match.sql})) WHERE id = ? AND ${when}`, ...match.params, ...match.params, id, ...whenParams),
+    q('UPDATE pt_documents SET linked_kind = NULL, linked_id = NULL WHERE id = ? AND duplicate_of IS NOT NULL AND ' + when, id, ...whenParams),
   ]
 }
 

@@ -5,6 +5,7 @@ import type { Bindings } from '../../auth.server'
 import { authority, who } from '../access'
 import { now, optionalText, requireThat, text, uid, type Data } from '../core'
 import { audit, one, q, run } from '../db'
+import { heldNotice } from '../ai-hold'
 import type { Command, Context } from '../context'
 import { seal, unseal } from '../seal'
 import { DEFAULTS, readReceipt, ReaderError, type Provider, type ReaderConfig } from './reader'
@@ -29,7 +30,7 @@ export async function readerState(db: D1Database, env: Bindings): Promise<Reader
 export async function readerView(c: Context): Promise<Data> {
   const row = await one(c.db, 'SELECT provider, endpoint, model, workspace, key_hint, updated_by, updated_at, revision FROM pt_reader WHERE id = 1')
   const state = await readerState(c.db, c.env)
-  return { saved: row, unavailable: 'unavailable' in state ? state.unavailable : null, missing: 'missing' in state ? state.missing : null, defaults: DEFAULTS }
+  return { saved: row, unavailable: 'unavailable' in state ? state.unavailable : null, missing: 'missing' in state ? state.missing : null, defaults: DEFAULTS, held: 'config' in state ? await heldNotice(c.env) : null }
 }
 
 const saveReader: Command = { need: 'owner', async run(c, b) {
@@ -66,6 +67,8 @@ const SAMPLE = 'From: orders@example-hardware.test\nSubject: Your receipt\n\nExa
 const testReader: Command = { need: 'owner', async run(c) {
   const state = await readerState(c.db, c.env)
   if (!('config' in state)) return { ok: false, message: 'unavailable' in state ? state.unavailable : state.missing }
+  const held = await heldNotice(c.env)
+  if (held) return { ok: false, message: held.words }
   try {
     const r = await readReceipt(state.config, { kind: 'text', text: SAMPLE, name: 'sample receipt' }, [{ code: '6300', name: 'Office supplies' }])
     const ok = r.total === 1949 && r.date === '2026-03-03'

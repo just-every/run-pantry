@@ -3,6 +3,7 @@ import type { Context } from '../context'
 import { WORKSPACE_CURRENCIES } from '../../money'
 import { CurrencyRefusal } from '../currency/foreign'
 import { date, Fault, requireThat, type Data } from '../core'
+import { aiFence, heldBy } from '../ai-hold'
 import { assertOpen, guard, one, periodOpen, run, type Sql } from '../db'
 import { followBooked } from '../stripe-clearing/recorded'
 import { books, type Books } from './books'
@@ -14,16 +15,13 @@ import { facts, follows, MAX_RECORD, parseEntry, Refusal, source as sourceOf, ty
 type C = Context & { actor: Integration }
 type Result = { id: string | null; status: 'recorded' | 'already' | 'waiting' | 'refused'; recordedOn?: string; code?: string; message?: string; next?: string }
 
-const RUNNING = `NOT EXISTS (SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1)
-  AND NOT EXISTS (SELECT 1 FROM agent_door_state WHERE id=1 AND (local_paused=1 OR json_extract(envelope,'$.paused')=1))`
-
 /** Record each entry in its own batch. One that does not fit is answered with its reason, and the rest still run. */
 export async function recordEntries(c: C, b: Data) {
   const source = sourceOf(b)
   requireThat(b.startedBy === 'agent' || b.startedBy === 'person', 'startedBy is agent or person')
   requireThat(Array.isArray(b.entries) && b.entries.length > 0 && b.entries.length <= MAX_RECORD, `Send 1–${MAX_RECORD} entries`)
-  const fence: Sql[] = b.startedBy === 'agent' ? [guard(RUNNING)] : []
-  const running = async () => requireThat(!fence.length || await one(c.db, `SELECT 1 WHERE ${RUNNING}`), 'Pantry is paused or stopped. Nothing an agent started is recorded until a person resumes it.', 409)
+  const fence: Sql[] = b.startedBy === 'agent' ? [await aiFence(c.env)] : []
+  const running = async () => requireThat(!fence.length || !await heldBy(c.env), 'Pantry is paused or stopped. Nothing an agent started is recorded until a person resumes it.', 409)
   await running()
   const lateOn = b.recordLateOn ? date(b.recordLateOn, 'recordLateOn') : null
   if (lateOn) await assertOpen(c.db, lateOn)

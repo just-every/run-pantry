@@ -65,7 +65,7 @@ export async function fileArrived(c: Context, lineIds: string[]) {
   const available = await transferAvailableLines(c.db, lineIds)
   const automatic = await matchDeposits(c.db, available), recorded = await matchRecorded(c.db, available)
   const filed = await applyRulesAs(c, lineIds)
-  await runStanding(c.db, lineIds)
+  await runStanding(c.db, c.env, lineIds)
   await matchWaitingReceipts(c.db)
   return { automatic, recorded, filed }
 }

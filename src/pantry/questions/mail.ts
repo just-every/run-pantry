@@ -12,7 +12,8 @@ import { parseMime as parseBaseMime } from '../../modules/mail/src/inbound/mime.
 // @ts-expect-error The same parser's reading of one message's headers.
 import { entity } from '../../modules/mail/src/inbound/multipart.mjs'
 import { ownerEmail } from '../access'
-import { now, uid, type Data } from '../core'
+import { aiRuns, heldBy } from '../ai-hold'
+import { Fault, now, uid, type Data } from '../core'
 import { all, changed, guard, one, q, run } from '../db'
 import { questionRecipients } from './recipients'
 import { pantryAddress } from '../receipts/mail'
@@ -23,7 +24,8 @@ import { attachCardholderReceipt, cardholderReplyKey, cardholderStillAssigned, c
 
 type MailResult = { status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }
 type Mailer = { send(message: Data): Promise<MailResult> }
-type Budget = { settings: AgentSettings; at: string }
+/** What an automatic email keeps to: the owner's settings, and that no Pause or Stop came (`runs`). */
+type Budget = { settings: AgentSettings; at: string; runs: { sql: string; params: unknown[] } }
 type CardholderEnvelope = { from: string; replyTo: string | null }
 
 const mailRoom = `EXISTS (SELECT 1 FROM pt_books_agent WHERE id = 1 AND email_on = 1 AND revision = ?
@@ -99,16 +101,18 @@ export async function emailQuestion(env: Bindings, db: D1Database, qn: Question,
     await run(db, [q("UPDATE pt_questions SET email_status = 'failed', email_detail = ? WHERE id = ?", 'The mentioned person no longer has full, unmasked access to these books.', qn.id)])
     return 'failed'
   }
-  const { text, html } = questionBody(qn, questionLink(env, qn.id), !!await pantryAddress(db, env), s.business)
-  if (budget && mailState(env) === 'ready') {
-    const { at, settings } = budget, day = at.slice(0, 10)
+  const { text, html } = questionBody(qn, questionLink(env, qn.id), !!await pantryAddress(db, env), s.business), id = uid()
+  // An automatic email claims its one attempt just before it goes out.
+  const authorized = async () => {
+    if (!budget || mailState(env) !== 'ready') return true
+    const { at, settings, runs } = budget, day = at.slice(0, 10)
     const claim = await db.prepare(`INSERT INTO pt_question_mail_attempts (id, question_id, attempted_at)
       SELECT ?, p.id, ? FROM pt_questions p WHERE p.id = ? AND p.revision = ? AND p.status = 'open' AND p.email_status IN ('', 'failed')
-      AND ${ordinaryRecipient} AND ${noAttemptToday} AND ${mailRoom}`).bind(uid(), at, qn.id, qn.revision, day, settings.revision, day).run()
-    if (claim.meta.changes !== 1) return null
+      AND ${ordinaryRecipient} AND ${noAttemptToday} AND ${mailRoom} AND ${runs.sql}`).bind(id, at, qn.id, qn.revision, day, settings.revision, day, ...runs.params).run()
+    return claim.meta.changes === 1
   }
-  const sent = to ? await deliver(env, db, to, questionSubject(qn), text, html) : { status: 'no-mail' as const, detail: 'The owner has no email address.' }
-  if (!sent) return 'failed'
+  const sent = to ? await deliver(env, db, to, questionSubject(qn), text, html, undefined, { id, authorized }) : { status: 'no-mail' as const, detail: 'The owner has no email address.' }
+  if (!sent) return null
   await run(db, [q('UPDATE pt_questions SET email_status = ?, emailed_at = ?, emailed_to = ?, email_detail = ? WHERE id = ?', sent.status, sent.status === 'sent' ? now() : null, to || null, sent.detail, qn.id),
     ...(sent.status === 'sent' ? [say(qn.id, AGENT.email, 'agent', `Emailed this question to ${to}.`)] : [])])
   return sent.status
@@ -129,7 +133,7 @@ export async function waitingForCardholders(db: D1Database, due: string) {
   } }))
 }
 
-export async function emailCardholder(env: Bindings, qn: CardholderRequest, { settings, at }: Budget) {
+export async function emailCardholder(env: Bindings, qn: CardholderRequest, { settings, at, runs }: Budget) {
   const db = env.DB, { card } = qn
   const same = qn.receipt_card_revision === card.assignment_revision
   const reminder = same && !!qn.emailed_at
@@ -145,10 +149,10 @@ export async function emailCardholder(env: Bindings, qn: CardholderRequest, { se
     db.prepare(`UPDATE pt_questions SET receipt_card_revision = ?, receipt_card_attempted_at = ?,
         receipt_card_replied_at = ?, emailed_to = ?, emailed_at = ?, email_status = 'held', email_detail = ?
       WHERE id = ? AND revision = ? AND status = 'open' AND receipt_card_revision IS ?
-        AND receipt_card_attempted_at IS ? AND receipt_card_replied_at IS ? AND ${mailRoom} AND ${cardholderStillAssigned}`)
+        AND receipt_card_attempted_at IS ? AND receipt_card_replied_at IS ? AND ${mailRoom} AND ${cardholderStillAssigned} AND ${runs.sql}`)
       .bind(card.assignment_revision, at, same ? qn.receipt_card_replied_at : null, card.email, reminder ? qn.emailed_at : null,
         'Awaiting confirmation from the mail provider.', qn.id, qn.revision, qn.receipt_card_revision, qn.receipt_card_attempted_at,
-        qn.receipt_card_replied_at, settings.revision, at.slice(0, 10), qn.subject_id, card.assignment_revision, card.email),
+        qn.receipt_card_replied_at, settings.revision, at.slice(0, 10), qn.subject_id, card.assignment_revision, card.email, ...runs.params),
     db.prepare(`INSERT INTO pt_question_mail_attempts (id, question_id, attempted_at) SELECT ?, ?, ? WHERE changes() = 1`).bind(uid(), qn.id, at),
   ])
   if (claim.meta.changes !== 1) return null
@@ -174,10 +178,11 @@ export async function emailQuestionReminder(env: Bindings, qn: Question, to: str
 }
 
 /** After a reply Pantry read from the recipient's words: what waits for confirmation in Pantry. */
-async function emailConfirmation(env: Bindings, db: D1Database, qn: Question, message: string) {
+async function emailConfirmation(env: Bindings, db: D1Database, qn: Question, message: string, readByAi = false) {
   const to = qn.assignee || await ownerEmail(db, env), link = questionLink(env, qn.id)
   const text = `${message}\n\nEmail replies cannot apply this change. Open it in Pantry to confirm: ${link}\n`
-  await deliver(env, db, to, `Re: ${questionSubject(qn)}`, text, `<p>${escapeHtml(message)}</p><p>Email replies cannot apply this change.</p><p><a href="${escapeHtml(link)}">Open it in Pantry to confirm</a></p>`)
+  await deliver(env, db, to, `Re: ${questionSubject(qn)}`, text, `<p>${escapeHtml(message)}</p><p>Email replies cannot apply this change.</p><p><a href="${escapeHtml(link)}">Open it in Pantry to confirm</a></p>`,
+    undefined, { id: uid(), authorized: async () => !readByAi || !await heldBy(env) })
 }
 
 type Parsed = { from: string | null; subject: string; text: string | null; html: string | null; attachments: { filename: string; contentType: string; content: Uint8Array }[] }
@@ -254,8 +259,8 @@ export async function receiveReply(env: Bindings, raw: Uint8Array, envelopeFrom?
   const by = from === owner ? ownerByEmail(owner) : await memberByEmail(db, from), words = replyText(m)
   if (!by || !financialQuestionAllowed(by)) return { result: 'refused', reason: 'The recipient no longer has full, unmasked access to these books' }
   // The person hears once that an answer from their address waits for their yes; a later reply only changes what waits.
-  const waits = async (question: Question, message: string): Promise<ReplyOutcome> => {
-    if (qn.status === 'open') await emailConfirmation(env, db, question, message)
+  const waits = async (question: Question, message: string, readByAi = false): Promise<ReplyOutcome> => {
+    if (qn.status === 'open') await emailConfirmation(env, db, question, message, readByAi)
     return { result: 'confirm', question: qn.id }
   }
   if (!OPEN.includes(qn.status)) {
@@ -285,7 +290,28 @@ export async function receiveReply(env: Bindings, raw: Uint8Array, envelopeFrom?
     return { result: 'unclear', question: qn.id }
   }
   const heard = await hear(env, db, qn.id, words, by)
-  return heard.result === 'confirm' ? waits(heard.question, heard.message) : { result: heard.result, question: qn.id }
+  return heard.result === 'confirm' ? waits(heard.question, heard.message, true) : { result: heard.result, question: qn.id }
+}
+
+/** Replies in someone's own words that came while the AI was held (`hear` marks them): each is claimed and read once, if its
+ * sender still answers the question. A claimed one whose reading is lost stays in the thread for a person. */
+export async function takeUpReplies(env: Bindings) {
+  const db = env.DB, rows = await all(db, "SELECT * FROM pt_questions WHERE status IN ('open', 'confirm') AND json_extract(pending, '$.waits.words') IS NOT NULL ORDER BY asked_at LIMIT 5")
+  for (const qn of rows.map(parse)) {
+    const { waits: { words, from }, ...pending } = qn.pending!, owner = await ownerEmail(db, env), runs = await aiRuns(env)
+    const by = from === owner ? ownerByEmail(owner) : await memberByEmail(db, from)
+    const mayAnswer = by && from === (qn.assignee || owner) && (!qn.emailed_to || from === qn.emailed_to) && financialQuestionAllowed(by) && !await currentCardholder(db, qn)
+    const [claimed] = await run(db, [
+      q(`UPDATE pt_questions SET pending = ?, revision = ? WHERE id = ? AND revision = ? AND status = ? AND ${runs.sql}`,
+        Object.keys(pending).length ? JSON.stringify(pending) : null, uid(), qn.id, qn.revision, qn.status, ...runs.params),
+      q(`INSERT INTO pt_question_messages (id, question_id, at, author, via, body) SELECT ?, ?, ?, ?, 'agent', ? WHERE changes() = 1`, uid(), qn.id, now(), AGENT.email,
+        mayAnswer ? 'Pantry’s own AI goes on and reads the answer that came by email meanwhile.' : 'The answer that came by email meanwhile was not read: its sender no longer answers this question.')])
+    if (claimed.meta.changes !== 1 || !mayAnswer) continue
+    try {
+      const heard = await hear(env, db, qn.id, words, by, true)
+      if (heard.result === 'confirm' && qn.status === 'open') await emailConfirmation(env, db, heard.question, heard.message, true)
+    } catch (error) { if (!(error instanceof Fault)) console.error(error) }
+  }
 }
 
 /** Count the actual automatic attempts, including a provider refusal or timeout. */

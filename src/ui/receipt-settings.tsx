@@ -3,11 +3,13 @@
 import { useState } from 'react'
 import { Action, Card, Chip, command, day, Field, Form, Loading, useView, type D } from './kit'
 import { Icon } from './icons'
+import { AiHeld } from './ai-held'
 
 function ReadingCard({ reader, onChange }: { reader: D; onChange: () => Promise<void> }) {
   const saved = reader.saved, [provider, setProvider] = useState<string>(saved?.provider ?? 'anthropic'), [check, setCheck] = useState<D | null>(null)
-  const chip = reader.unavailable ? <Chip>Not available here</Chip> : reader.missing ? <Chip tone="warn">No key</Chip> : <Chip tone="good">Reading receipts</Chip>
+  const chip = reader.unavailable ? <Chip>Not available here</Chip> : reader.missing ? <Chip tone="warn">No key</Chip> : reader.held ? <Chip tone="warn">Standing still</Chip> : <Chip tone="good">Reading receipts</Chip>
   return <section id="ai-reading"><Card title={<><Icon name="agent" /> AI reading</>} actions={chip}>
+    <AiHeld held={reader.held} waits="New receipts are kept unread and read once afterwards." />
     {(reader.unavailable || reader.missing) && <p>Pantry can suggest a vendor, date and total from PDFs with selectable text without an AI key.</p>}
     {reader.unavailable ? <p>{reader.unavailable}</p> : <>
       <p>Connect your own AI provider to read photos, scans and additional receipt fields such as tax.</p>

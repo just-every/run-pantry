@@ -14,6 +14,7 @@ import { categories, pdfEvidence, readable, receive, receipt } from './intake'
 import { duplicateDetails, duplicateOf, readFingerprint } from './duplicates'
 import { emailReadable, inboxView, mailCommands, MAX_EMAIL_BYTES, tryLocally } from './mail'
 import { applyRules, attachChosen, reviewCommands } from './review'
+import { readAgain } from './read-again'
 import { readerCommands, readerView } from './settings'
 import { cashReceiptCommands } from './cash'
 import { captureDraftCommands } from './drafts'
@@ -25,7 +26,7 @@ import { bytesOf, MEDIA } from './upload'
 import { captureRoutes, captureProvenance } from './captures'
 import { homeCurrency } from '../../money'
 
-export const receiptCommands: Record<string, Command> = { ...cashReceiptCommands, ...readerCommands, ...mailCommands, ...reviewCommands, ...receiptVendorCommands, ...captureDraftCommands }
+export const receiptCommands: Record<string, Command> = { ...cashReceiptCommands, ...readerCommands, ...mailCommands, ...reviewCommands, 'receipt.read': readAgain, ...receiptVendorCommands, ...captureDraftCommands }
 
 const TARGETS = ['bankline', 'bill', 'payment', 'journal']
 
@@ -85,7 +86,7 @@ export async function receiptsView(c: Context): Promise<Data> {
   await captureProvenance(c.db, [...review, ...attached, ...skipped])
   const rules = await all(c.db, 'SELECT r.*, a.code, a.name AS account_name FROM pt_receipt_rules r JOIN pt_accounts a ON a.id = r.account_id WHERE r.active = 1 ORDER BY r.created_at')
   const reader = await readerView(c)
-  return { approvalRules: await all(c.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY minimum_cents'), review, attached, skipped, duplicateDocuments: await documentDuplicates(c.db), rules, accounts: await categories(c.db), reader: { unavailable: reader.unavailable, missing: reader.missing, model: reader.saved?.model ?? null }, inbox: await inboxView(c) }
+  return { approvalRules: await all(c.db, 'SELECT * FROM pt_capture_approval_rules ORDER BY minimum_cents'), review, attached, skipped, duplicateDocuments: await documentDuplicates(c.db), rules, accounts: await categories(c.db), reader: { unavailable: reader.unavailable, missing: reader.missing, held: reader.held, model: reader.saved?.model ?? null }, inbox: await inboxView(c) }
 }
 
 export function receiptRoutes(api: Hono<{ Bindings: Bindings }>) {

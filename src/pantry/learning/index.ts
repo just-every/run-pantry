@@ -26,7 +26,8 @@ async function proposal(db:D1Database,id:string){const p=await one(db,'SELECT * 
 const month=(day:string)=>Number(day.slice(0,4))*12+Number(day.slice(5,7))
 function monthEnd(day:string,n:number){const [y,m]=day.split('-').map(Number);return new Date(Date.UTC(y,m+n,0)).toISOString().slice(0,10)}
 
-export async function discoverLearning(db:D1Database){
+/** `fence`: what must still hold when the books agent looks on its own. */
+export async function discoverLearning(db:D1Database,fence:Sql[]=[]){
  const rows=await history(db),groups=new Map<string,Data[]>()
  for(const r of rows){const key=r.vendor_id+':'+r.balance_account_id;const group=groups.get(key)??[];if(!group.some(x=>x.question_id===r.question_id))group.push(r);groups.set(key,group)}
  const writes:Sql[]=[]
@@ -37,7 +38,7 @@ export async function discoverLearning(db:D1Database){
   const first=last[0],id=uid(),evidence=last.map(r=>({questionId:r.question_id,revision:r.question_revision,answer:r.answer,sourceJournalId:r.source_journal_id,date:r.posted_date,amount:r.funded_cents}))
   writes.push(q("INSERT OR IGNORE INTO pt_learned_recognition(id,vendor_id,balance_account_id,months,evidence,status,created_at,revision)VALUES(?,?,?,?,?,'proposed',?,?)",id,first.vendor_id,first.balance_account_id,intervals[0],JSON.stringify(evidence),now(),uid()))
  }
- if(writes.length)await run(db,writes)
+ if(writes.length)await run(db,[...fence,...writes])
 }
 async function backtest(db:D1Database,p:Data,recognition:string,asOf:string){
  const start=new Date(asOf+'T12:00:00Z');start.setUTCFullYear(start.getUTCFullYear()-1);const from=start.toISOString().slice(0,10)

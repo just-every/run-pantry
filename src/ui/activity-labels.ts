@@ -8,7 +8,7 @@ const ACTIONS: Record<string, string> = {
   'bank-account.create': 'Added a bank account', 'bank-account.correct-opening': 'Corrected a bank opening balance',
   'bank-rule.create': 'Made a bank rule', 'bank-rule.edit': 'Changed a bank rule', 'bank-rule.retire': 'Retired a bank rule', 'bank-rule.file': 'Filed by bank rule', 'bank-rule.undo': 'Undid a line filed by rule',
   'bill.draft': 'Drafted a bill', 'bill.edit': 'Changed a bill draft', 'bill.approve': 'Approved a bill', 'bill.record': 'Recorded a bill', 'bill.evidence-waived': "Waived a bill's receipt",
-  'books-agent.run': 'Pantry checked the books', 'books-agent.settings': "Changed Pantry's questions and emails",
+  'books-agent.run': 'Pantry checked the books', 'books-agent.go-on': 'Let Pantry’s own AI go on', 'books-agent.settings': "Changed Pantry's questions and emails",
   'chart.start': 'Started the chart of accounts',
   'close.tasks': 'Added review tasks', 'close.task-done': 'Finished a review task', 'close.task-reopened': 'Reopened a review task',
   'contact.create': 'Added a customer or vendor', 'contact.update': 'Changed a customer or vendor',

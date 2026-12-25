@@ -6,7 +6,7 @@ import { upgradeTins } from './contractor-tin'
 import type { Bindings } from '../auth.server'
 import { runDue } from './feeds/sync'
 import { runDueWork } from './due'
-import { runAgent } from './questions/run'
+import { runAgent, takeUpWaiting } from './questions/run'
 import { runWebhooks } from './webhooks/deliver'
 import { loadHomeCurrency } from './settings'
 
@@ -20,5 +20,5 @@ export async function runScheduled(controller:{cron:string;scheduledTime:number}
   await expireBusinessApprovals(env.DB)
   await expireReplayCalls({ options: { db: env.DB }, now: Date.now })
   await runDue(env,10)
-  await Promise.all([runHostedBackup(env,controller.scheduledTime),deliveries,runDueWork(env,{scheduled:true,reportAt:new Date(controller.scheduledTime)}),runAgent(env,{scheduled:true})])
+  await Promise.all([runHostedBackup(env,controller.scheduledTime),deliveries,runDueWork(env,{scheduled:true,reportAt:new Date(controller.scheduledTime)}),takeUpWaiting(env).then(()=>runAgent(env,{scheduled:true}))])
 }

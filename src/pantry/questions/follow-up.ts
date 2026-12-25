@@ -1,5 +1,6 @@
 import type { Bindings } from '../../auth.server'
 import { ownerEmail } from '../access'
+import { aiRuns, heldBy } from '../ai-hold'
 import { uid } from '../core'
 import { all, audit, one, q, run } from '../db'
 import { emailQuestionReminder } from './mail'
@@ -18,13 +19,13 @@ const UNANSWERED_BANK_QUESTION = `status = 'open' AND subject_kind = 'bank-line'
     AND (pt_questions.kind = 'unmatched-deposit' OR (pt_questions.kind = 'unfiled'
       AND EXISTS (SELECT 1 FROM pt_transfer_halves h WHERE h.bank_line_id = l.id AND h.status IN ('pending', 'exception')))))`
 
-async function claim(db: D1Database, qn: Question, settings: AgentSettings, at: string, column: 'followed_up_at' | 'escalated_at', body: string) {
-  const messageId = uid()
+async function claim(env: Bindings, qn: Question, settings: AgentSettings, at: string, column: 'followed_up_at' | 'escalated_at', body: string) {
+  const db = env.DB, messageId = uid(), runs = await aiRuns(env)
   const [write] = await run(db, [
     q(`UPDATE pt_questions SET ${column} = ? WHERE id = ? AND revision = ? AND ${column} IS NULL
       AND ${UNANSWERED_BANK_QUESTION}
-      AND EXISTS (SELECT 1 FROM pt_books_agent WHERE id = 1 AND revision = ? AND follow_up_on = 1)`,
-    at, qn.id, qn.revision, settings.revision),
+      AND EXISTS (SELECT 1 FROM pt_books_agent WHERE id = 1 AND revision = ? AND follow_up_on = 1) AND ${runs.sql}`,
+    at, qn.id, qn.revision, settings.revision, ...runs.params),
     q(`INSERT INTO pt_question_messages (id, question_id, at, author, via, body)
       SELECT ?, ?, ?, ?, 'agent', ? WHERE changes() = 1`, messageId, qn.id, at, AGENT.email, body),
   ])
@@ -33,9 +34,9 @@ async function claim(db: D1Database, qn: Question, settings: AgentSettings, at: 
 
 async function remind(env: Bindings, qn: Question, settings: AgentSettings, at: string, to: string) {
   const db = env.DB, body = to ? `Follow-up for ${to} in Pantry.` : 'Follow-up for the owner in Pantry.'
-  const messageId = await claim(db, qn, settings, at, 'followed_up_at', body)
+  const messageId = await claim(env, qn, settings, at, 'followed_up_at', body)
   if (!messageId || !settings.email_on || !settings.follow_up_mail_owner_id || !to) return
-  const authorized = async () => !!await one(db, `SELECT 1 FROM pt_questions WHERE id = ? AND revision = ? AND ${UNANSWERED_BANK_QUESTION}
+  const authorized = async () => !await heldBy(env) && !!await one(db, `SELECT 1 FROM pt_questions WHERE id = ? AND revision = ? AND ${UNANSWERED_BANK_QUESTION}
     AND ${eligibleRecipient}
     AND COALESCE(assignee, (SELECT lower(email) FROM oa_operators WHERE role = 'owner' AND status = 'active' ORDER BY created_at LIMIT 1)) = ?
     AND EXISTS (SELECT 1 FROM pt_books_agent s JOIN oa_operators o ON o.id = s.follow_up_mail_owner_id
@@ -44,7 +45,11 @@ async function remind(env: Bindings, qn: Question, settings: AgentSettings, at: 
   // The durable reminder claims the only delivery attempt, including when the
   // provider outcome is unknown.
   const sent = await emailQuestionReminder(env, qn, to, { id: messageId, authorized })
-  if (!sent) return
+  if (!sent) {
+    // A Pause or Stop came before the email went out: the reminder is made again after Resume.
+    if (await heldBy(env)) await run(db, [q('UPDATE pt_questions SET followed_up_at = NULL WHERE id = ? AND followed_up_at = ?', qn.id, at), q('DELETE FROM pt_question_messages WHERE id = ?', messageId)])
+    return
+  }
   const outcome = sent.uncertain ? 'uncertain' : sent.status === 'sent' ? 'accepted' : sent.status
   const detail = outcome === 'accepted' ? 'The mail provider accepted the reminder.' : outcome === 'uncertain' ? 'The mail provider could not confirm acceptance.' : sent.detail
   await run(db, [q('UPDATE pt_question_messages SET body = ? WHERE id = ? AND body = ?', `${body} ${detail}`, messageId, body),
@@ -65,6 +70,6 @@ export async function followUpOnBankQuestions(env: Bindings, settings: AgentSett
     if (!qn.followed_up_at && age >= settings.follow_up_days * DAY)
       await remind(env, qn, settings, at, qn.assignee || owner)
     if (!qn.escalated_at && age >= settings.escalate_days * DAY)
-      await claim(db, qn, settings, at, 'escalated_at', 'Escalated to the owner in Overview.')
+      await claim(env, qn, settings, at, 'escalated_at', 'Escalated to the owner in Overview.')
   }
 }

@@ -10,6 +10,7 @@ import { Link, useSearch } from '@tanstack/react-router'
 import { Action, amountText, api, Card, Chip, command, day, Field, FileLink, Form, IMAGE_TYPE as IMAGE, Loading, PageHead, Table, moneyText, sourceMoneyText, useShared, useView, useWho, type D } from './kit'
 import { CaptureButtons } from './receipt-capture'
 import { Icon } from './icons'
+import { AiHeld } from './ai-held'
 import { currencyKnown, homeCurrency } from '../money'
 
 const KIND: Record<string, string> = { bankline: 'Bank or card line', bill: 'Bill', payment: 'Payment', journal: 'Entry' }
@@ -27,6 +28,7 @@ function Preview({ r }: { r: D }) {
 
 function ReadLine({ r, reader }: { r: D; reader: D }) {
   if (r.pdfEvidence) return <p className="read-line"><Chip tone="info">Read from PDF text</Chip></p>
+  if (!reader.held && r.read_match_fields && JSON.parse(r.read_match_fields).waits) return <p className="read-line"><Chip tone="info">Waiting to be read</Chip> <span>This came in while Pantry’s own AI stood still. Pantry reads it within about half an hour, or enter the details yourself.</span></p>
   if (r.read_status === 'read') return <p className="read-line"><Chip tone="info">Read with AI</Chip>{r.read_note && <span className="hint"> {r.read_note}</span>}</p>
   if (r.read_status === 'no-key') return <p className="read-line"><Chip tone="warn">Not read</Chip> <span>{r.read_note || 'Add a key to read receipts.'} {reader.canSet && <Link to="/app/settings/receipts">Add a key</Link>}</span></p>
   return <p className="read-line"><Chip tone="warn">Not read</Chip> <span>{r.read_note}</span></p>
@@ -138,6 +140,7 @@ export function Receipts() {
     <PageHead title="Receipts" lead="Take a photo, upload a file or forward the email. Review the receipt details before attaching them to a transaction."
       actions={record && <Link to="/app/receipts" className="btn btn-secondary">All receipts</Link>} />
     {!data ? <Loading error={error} what="receipts" /> : <>
+      <AiHeld held={data.reader.held} waits="New receipts are kept unread and read once afterwards. You can enter their details yourself." />
       <Card title="Add a receipt">
         {state.actor.can.record ? <CaptureButtons onDone={refresh} /> : <p className="hint">Viewers see receipts; a bookkeeper, accountant or the owner adds them.</p>}
         {data.reader.unavailable || data.reader.missing ? <p className="hint">Pantry can read PDFs with selectable text without an AI key. {data.reader.missing && state.actor.can.owner && <Link to="/app/settings/receipts">Set up AI reading for photos and scans</Link>}</p> : <p className="hint">Read with your connected AI. The original is kept exactly as received.</p>}
