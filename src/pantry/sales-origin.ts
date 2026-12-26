@@ -29,30 +29,36 @@ export function recordOrigin(c: Context, key: string, id: string, origin: Origin
   return event
 }
 
-// A legacy memo with a payment or reason separator could instead be one
-// long ID. Only the original page can disambiguate those fields. Verify it
-// against the issuing call's saved request digest while that is retained.
-// A missing or expired receipt never authorizes a guess or a backfill.
-async function legacyOrigin(row: Data, b: Data, records: Data[], pages: Map<string, Promise<string>>): Promise<Origin | null> {
-  if (row.tool !== 'pantry.sales.record') return null
+// The old memo lost outer whitespace and did not escape separators. Even
+// "North sale A" cannot prove the seller or ID. Only a matching issuing
+// request with one possible record for that number proves the original.
+async function onOriginalPage(row: Data, b: Data, records: Data[], pages: Map<string, Promise<string>>) {
+  if (row.tool !== 'pantry.sales.record' || !row.digest) return null
   const kind = row.kind === 'invoice' ? 'sale' : 'refund'
   const matching = records.filter(r => r.number.trim() === row.number && r.kind === kind)
-  if (row.digest && matching.length === 1) {
-    if (!pages.has(row.operation)) pages.set(row.operation, digest({
-      name: row.tool, arguments: { ...b, idempotency_key: row.request_id },
-      ...(row.client_id === null ? {} : { client_id: row.client_id }),
-    }))
-    if (await pages.get(row.operation) === row.digest) return originOf(b.sales.seller, matching[0])
-  }
+  if (matching.length !== 1) return null
+  if (!pages.has(row.operation)) pages.set(row.operation, digest({
+    name: row.tool, arguments: { ...b, idempotency_key: row.request_id },
+    ...(row.client_id === null ? {} : { client_id: row.client_id }),
+  }))
+  return await pages.get(row.operation) === row.digest ? originOf(b.sales.seller, matching[0]) : null
+}
 
-  // A bare, uniquely delimited ID is still readable on a different page.
-  // “shop” was also the placeholder for an unnamed seller.
-  const marker = ' ' + kind + ' ', memo: string = row.memo
-  const at = memo.indexOf(marker)
-  if (at <= 0 || at !== memo.lastIndexOf(marker) || memo.includes(' · ')) return null
-  const seller = memo.slice(0, at), sourceId = memo.slice(at + marker.length)
-  if (seller === 'shop' || seller !== seller.trim() || !sourceId || sourceId !== sourceId.trim()) return null
-  return { seller, kind, sourceId, paymentReference: null }
+// A later page can use a successful verification while both receipts live.
+// Only direct digest matches carry this mark. Never extend the proof by
+// replaying a replay, trust pre-fix "existing" rows, or backfill the books.
+async function verifiedRepeats(db: D1Database, ids: string[]) {
+  if (!ids.length) return new Map<string, Origin>()
+  const proofs = await all(db, `SELECT DISTINCT e.value AS proof
+    FROM agent_door_calls c JOIN agent_door_audit d ON d.id=c.decision_id AND d.agent=c.agent
+    JOIN json_each(c.outcome, '$.result.existing') e
+    WHERE c.state='done' AND c.expires_at > unixepoch()*1000 AND json_extract(d.row,'$.tool')='pantry.sales.record'
+      AND json_extract(e.value,'$.verifiedFrom')='originalPage'
+      AND json_extract(e.value,'$.id') IN (SELECT value FROM json_each(?))`, JSON.stringify(ids))
+  return new Map<string, Origin>(proofs.map(({ proof }) => {
+    const item = JSON.parse(proof)
+    return [item.id, item]
+  }))
 }
 
 export async function shopInvoices(db: D1Database, b: Data, records: Data[]) {
@@ -65,14 +71,59 @@ export async function shopInvoices(db: D1Database, b: Data, records: Data[]) {
     LEFT JOIN pt_audit a ON a.id=v.revision
     LEFT JOIN pt_audit issued ON v.revision IS NULL AND issued.actor_email=i.issued_by AND issued.subject_kind=i.kind AND issued.subject_id=i.id AND issued.action=i.kind || '.issue'
     LEFT JOIN agent_door_audit d ON d.id=json_extract(issued.detail,'$.business.operation')
-    LEFT JOIN agent_door_calls c ON c.agent=d.agent AND c.key=json_extract(d.row,'$.idempotency_key') AND c.decision_id=d.id AND c.expires_at > unixepoch()*1000
+    LEFT JOIN agent_door_calls c ON c.agent=d.agent AND c.key=json_extract(d.row,'$.idempotency_key') AND c.decision_id=d.id AND c.state='done' AND c.expires_at > unixepoch()*1000
     WHERE i.number IN (SELECT value FROM json_each(?))`, JSON.stringify(numbers))
   const pages = new Map<string, Promise<string>>()
-  return Promise.all(rows.map(async record => {
+  const originals = await Promise.all(rows.map(record => onOriginalPage(record, b, records, pages)))
+  const verified = await verifiedRepeats(db, rows.filter((r, i) => r.tool === 'pantry.sales.record' && r.digest && !originals[i]).map(r => r.id))
+  return Promise.all(rows.map(async (record, i) => {
     const { shop_detail, operation, tool, client_id, request_id, digest, ...row } = record
-    const origin: Origin | null = shop_detail ? JSON.parse(shop_detail).origin : await legacyOrigin(record, b, records, pages)
-    return { row, origin }
+    const origin: Origin | null = shop_detail ? JSON.parse(shop_detail).origin : originals[i] ?? verified.get(row.id) ?? null
+    return { row, origin, originalPage: !!originals[i], key: origin && await originKey(origin) }
   }))
+}
+
+// A memo can rule out another issuance even when it cannot prove a repeat.
+// Match the whole possible ID boundary, including a trimmed final field.
+// Scope this to actual shop issues, never a manually written lookalike.
+export async function shopClaims(db: D1Database, page: { key: string; origin: Origin }[], rows: Awaited<ReturnType<typeof shopInvoices>>) {
+  const wanted = new Map(page.map(r => [r.key, r.origin]))
+  const known = new Set<string>()
+  for (const { row, key, origin } of rows) {
+    if (key && origin) {
+      known.add(row.id)
+      wanted.set(key, origin)
+    }
+  }
+  const claims = await all(db, 'SELECT id, subject_id FROM pt_audit WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify([...wanted.keys()]))
+  const claimed = new Map<string, string | null>(claims.map(r => [r.id, r.subject_id]))
+  // Two possible documents leave no unique parent, even for an exact page.
+  function claim(key: string, id: string | null) {
+    claimed.set(key, claimed.has(key) && claimed.get(key) !== id ? null : id)
+  }
+  for (const { row, key } of rows) if (key) claim(key, row.id)
+  const candidates = Array.from(wanted, ([key, o]) => {
+    const prefix = shopMemo({ ...o, paymentReference: null }).trimStart()
+    return { key, kind: o.kind === 'sale' ? 'invoice' : 'credit', bare: prefix.trimEnd(), suffix: prefix + ' ·' }
+  })
+  // Scan invoices once. Consult the indexed issue history only for possible
+  // matches without a structured origin. Return at most one row per key.
+  const legacy = await all(db, `SELECT w.key AS position, CASE WHEN count(*)=1 THEN min(i.id) END AS id
+    FROM pt_invoices i
+    LEFT JOIN pt_record_revisions v ON v.subject_kind='shop-record' AND v.subject_id=i.id
+    CROSS JOIN json_each(?) w
+    CROSS JOIN pt_audit issued
+    CROSS JOIN agent_door_audit d
+    WHERE i.issued_by IS NOT NULL AND v.revision IS NULL AND i.id NOT IN (SELECT value FROM json_each(?))
+      AND i.kind=json_extract(w.value,'$.kind')
+      AND (i.memo=json_extract(w.value,'$.bare') OR i.memo=json_extract(w.value,'$.suffix')
+        OR instr(i.memo,json_extract(w.value,'$.suffix') || ' ')=1)
+      AND issued.actor_email=i.issued_by AND issued.subject_kind=i.kind AND issued.subject_id=i.id
+      AND issued.action=i.kind || '.issue' AND d.id=json_extract(issued.detail,'$.business.operation')
+      AND json_extract(d.row,'$.tool')='pantry.sales.record'
+    GROUP BY w.key`, JSON.stringify(candidates), JSON.stringify([...known]))
+  for (const { position, id } of legacy) claim(candidates[position].key, id)
+  return claimed
 }
 
 export function checkOrigin(number: string, saved: Origin | null, expected: Origin) {
