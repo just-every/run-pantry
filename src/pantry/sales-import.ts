@@ -10,6 +10,7 @@ import { all, run, type Sql } from './db'
 import { prepareInvoice } from './integrations/postings'
 import { planningReads } from './planning-reads'
 import { plain, sum } from './processor-payouts/shape'
+import { checkOrigin, originKey, originOf, recordOrigin, shopInvoices, shopMemo, type Origin } from './sales-origin'
 import { requireEntity } from './settings'
 import { followBooked, FOLLOWS } from './stripe-clearing/recorded'
 import { rateMilli } from './vat'
@@ -46,61 +47,77 @@ function lineTax(l: Data, codes: Codes): { taxCode: string; tax: number } {
   return { taxCode: codes.other.id, tax: rate ? Number((BigInt(l.gross) * BigInt(rate) * 2n + BigInt(100000 + rate)) / (2n * BigInt(100000 + rate))) : 0 }
 }
 
-type Saved = { id: string; number: string; kind: string; total: number; date: string; customerId: string; target: Data }
+type Saved = { id: string; number: string; kind: string; total: number; date: string; customerId: string; target: Data; origin: Origin | null }
 const EXPORT_KINDS = { sale: 'invoice', refund: 'credit' } as const
 
 async function planSales(c: Context, b: Data) {
   const sent = b.sales as Data, entity = await requireEntity(c.db), codes = await taxCodes(c.db, b)
   requireThat(sent.format === SALES_FORMAT && sent.unit === 'minor', `Sales come in the shape ${SALES_FORMAT}, in minor units`)
-  const records = [...(sent.sales ?? []).map((r: Data) => ({ ...r, kind: 'sale' as const })), ...(sent.refunds ?? []).map((r: Data) => ({ ...r, kind: 'refund' as const }))]
+  const records: Data[] = [...(sent.sales ?? []).map((r: Data) => ({ ...r, kind: 'sale' as const })), ...(sent.refunds ?? []).map((r: Data) => ({ ...r, kind: 'refund' as const }))]
   requireThat(records.length > 0 && records.length <= RECORDS_PER_CALL, `Send 1 to ${RECORDS_PER_CALL} sales and refunds at a time`)
-  const numbers = [...new Set(records.flatMap(r => [r.number, r.saleNumber]).filter(Boolean))]
-  const rows = await all(c.db, `SELECT i.*, (SELECT COALESCE(SUM(total_cents), 0) FROM pt_invoices x WHERE x.kind = 'credit' AND x.credit_for = i.id AND x.status = 'issued' AND x.void_date IS NULL) AS credited FROM pt_invoices i WHERE i.number IN (SELECT value FROM json_each(?))`, JSON.stringify(numbers))
-  const books = new Map<string, Saved>(rows.map(r => [r.number, { id: r.id, number: r.number, kind: r.void_date ? 'void' : r.status === 'issued' ? r.kind : r.status, total: r.total_cents, date: r.issue_date, customerId: r.customer_id, target: r }]))
-  const left = new Map<string, number>(rows.map(r => [r.number, r.total_cents - r.credited]))
+  const rows = await shopInvoices(c.db, b, records)
+  const books = new Map<string, Saved>(rows.map(({ row: r, origin }) => [r.number, { id: r.id, number: r.number, kind: r.void_date ? 'void' : r.status === 'issued' ? r.kind : r.status, total: r.total_cents, date: r.issue_date, customerId: r.customer_id, target: r, origin }]))
+  const left = new Map<string, number>(rows.map(({ row: r }) => [r.number, r.total_cents - r.credited]))
+  const page = await Promise.all(records.map(async r => {
+    const origin = originOf(sent.seller, r)
+    return { r, origin, key: await originKey(origin) }
+  }))
+  const claims = await all(c.db, 'SELECT id, subject_id FROM pt_audit WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(page.map(item => item.key)))
+  const claimed = new Map(claims.map(r => [r.id, r.subject_id]))
   const recorded: Data[] = [], existing: Data[] = [], refused: Data[] = [], statements: Sql[] = []
-  const one = async (r: Data) => {
-    const kind = EXPORT_KINDS[r.kind as 'sale' | 'refund'], held = books.get(r.number)
+  const one = async ({ r, key, origin }: typeof page[number]) => {
+    const kind = EXPORT_KINDS[origin.kind], held = books.get(r.number)
     if (r.currency !== entity.book_currency) throw new Fault(409, `It is in ${r.currency} and the books are kept in ${entity.book_currency}. Pantry never adds one currency to another.`)
     const lines = r.lines.filter((l: Data) => l.gross !== 0)
     requireThat(sum(r.lines as Data[], l => l.gross) === r.total, `Its lines come to ${plain(sum(r.lines as Data[], l => l.gross))} and its total is ${plain(r.total)}`)
-    const from = `${sent.seller ?? 'shop'} ${r.kind} `, imported = /^.{1,40}? (sale|refund) \S+/.exec(held?.target.memo ?? '')?.[0]
-    if (held) {
-      requireThat(!imported || imported === from + r.id, `${r.number} is already in the books from another sale: ${imported}. Two shops need different numbers.`, 409)
-      requireThat(held.kind === kind && held.total === r.total && held.customerId === b.customerId, `${r.number} is already in the books as another record: ${held.kind} of ${plain(held.total)}. Compare them before deciding.`, 409)
-      existing.push({ kind: r.kind, number: r.number, id: held.id })
-      return
-    }
+    requireThat(!claimed.has(key) || claimed.get(key) === held?.id, 'This shop ID is already recorded under another number. Compare the shop records before continuing.', 409)
     const sale = r.kind === 'refund' ? books.get(r.saleNumber) : null
     if (r.kind === 'refund') {
       requireThat(sale, `Its sale ${r.saleNumber} is not in the books. Send the sale first.`, 409)
       requireThat(sale.kind === 'invoice', `Its sale ${r.saleNumber} is ${sale.kind} in the books, so there is nothing to credit.`, 409)
       requireThat(sale.customerId === b.customerId, `Its sale ${r.saleNumber} belongs to another customer`, 409)
+      requireThat(!sale.origin || sale.origin.seller === origin.seller, 'The sale belongs to a different shop. Check the seller and saleNumber.', 409)
+      if (r.saleId !== undefined) {
+        requireThat(sale.origin?.kind === 'sale' && sale.origin.sourceId === r.saleId,
+          `Cannot verify saleId against the shop sale for ${r.saleNumber}. Check the seller, saleId and saleNumber.`, 409)
+      }
+      if (held) requireThat(held.target.credit_for === sale.id, `${r.number} does not credit ${r.saleNumber}. Compare the original credit and sale.`, 409)
+    }
+    if (held) {
+      requireThat(held.kind === kind && held.total === r.total && held.customerId === b.customerId && held.date === r.date,
+        `${r.number} is already in the books as another record: ${held.kind} of ${plain(held.total)} on ${held.date}. Compare them before deciding.`, 409)
+      checkOrigin(r.number, held.origin, origin)
+      existing.push({ ...origin, number: r.number, id: held.id })
+      return
+    }
+    if (sale) {
       requireThat(r.total <= left.get(sale.number)!, `It is more than ${r.saleNumber} has left`, 409)
       requireThat(date(r.date) >= sale.date, 'Its date is before its sale')
     }
     const taxed = lines.map((l: Data) => ({ ...l, ...lineTax(l, codes) }))
-    const source = `${from}${r.id}${r.payment?.reference ? ` · payment ${r.payment.reference}` : ''}${r.reason ? ` · ${r.reason}` : ''}`
-    const prepared = await prepareInvoice(c, { kind, number: r.number, customerId: b.customerId, creditFor: sale?.id, issueDate: r.date, dueDate: r.date, memo: source.slice(0, 1000), post: true,
+    const source = shopMemo(origin, r.reason)
+    const prepared = await prepareInvoice(c, { kind, number: r.number, customerId: b.customerId, creditFor: sale?.id, issueDate: r.date, dueDate: r.date, memo: source, post: true,
       lines: taxed.map((l: Data) => {
         const accountId = b.accounts[l.kind] ?? b.accounts.goods
         return { description: `${l.quantity > 1 ? l.quantity + ' × ' : ''}${l.description || l.kind}`.slice(0, 500), rate: plain(l.gross - l.tax), accountId, taxCode: l.taxCode }
       }) }, { charged: taxed.map((l: Data) => l.tax), target: sale?.target })
-    statements.push(...prepared.statements)
+    statements.push(...prepared.statements, recordOrigin(c, key, prepared.id, origin))
+    claimed.set(key, prepared.id)
     const target = { id: prepared.id, kind, status: 'issued', customer_id: b.customerId, issue_date: r.date, total_cents: r.total, early_offer: null, credit_for: sale?.id ?? null, memo: source }
-    books.set(r.number, { id: prepared.id, number: r.number, kind, total: r.total, date: r.date, customerId: b.customerId, target })
+    books.set(r.number, { id: prepared.id, number: r.number, kind, total: r.total, date: r.date, customerId: b.customerId, target, origin })
     if (sale) left.set(sale.number, left.get(sale.number)! - r.total)
     else left.set(r.number, r.total)
-    recorded.push({ kind: r.kind, number: r.number, id: prepared.id, total: r.total, tax: sum(taxed as Data[], l => l.tax) })
+    recorded.push({ ...origin, number: r.number, id: prepared.id, total: r.total, tax: sum(taxed as Data[], l => l.tax) })
   }
   // A sale Pantry already booked from its card payment is followed in the same call, which costs statements too.
   const paid = new Set((await all(c.db, "SELECT payment_intent FROM pt_stripe_clearing_items WHERE status = 'posted' AND payment_intent IN (SELECT value FROM json_each(?))", JSON.stringify(records.map(r => r.payment?.reference).filter(Boolean)))).map(r => r.payment_intent))
   let remaining = 0, follows = 0
-  for (const r of records) {
+  for (const item of page) {
     if (statements.length + follows * FOLLOW_STATEMENTS >= STATEMENTS_PER_CALL || follows >= FOLLOWS) { remaining++; continue }
-    try { await one(r); if (paid.has(r.payment?.reference)) follows++ } catch (error) {
+    const { r, origin } = item
+    try { await one(item); if (paid.has(r.payment?.reference)) follows++ } catch (error) {
       if (!(error instanceof Fault)) throw error
-      refused.push({ kind: r.kind, number: r.number, reason: error.message })
+      refused.push({ ...origin, number: r.number, reason: error.message })
     }
   }
   return { recorded, existing, refused, remaining, statements }
