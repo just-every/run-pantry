@@ -190,6 +190,40 @@ test('AUDIT-001 / PAN-10 a journal entry posts balanced, approved by someone oth
   assert.ok((await h.view('activity')).audit.every(e => e.subject_revision), 'every new write has its record or stored history revision')
 })
 
+test('PAN-10 Journal keeps ordered lines and evidence across the full 300-entry window', async t => {
+  const h = await harness(); t.after(h.close)
+  const { acct } = await books(h)
+  const journal = async () => (await h.view('journal')).entries
+  assert.deepEqual(await journal(), [])
+  const doc = await h.command('document.upload', { name: 'accrual.txt', mediaType: 'text/plain', base64: Buffer.from('Second accrual').toString('base64') })
+  const posted = []
+  for (let i = 1; i <= 300; i++) {
+    const draft = await h.command('journal.save-draft', { date: '2026-09-30', memo: 'Accrual ' + i, documentId: i === 2 ? doc.id : null,
+      lines: [{ accountId: acct['6500'], debit: String(i) }, { accountId: acct['3000'], credit: String(i) }] })
+    posted.push(await h.command('journal.post', { id: draft.id, revision: draft.revision }))
+    if (i === 100 || i === 101) assert.equal((await journal()).length, i)
+  }
+  const entryId = posted[1].id
+  await h.command('journal.review-note', { entryId, note: 'Check accrual' })
+  const { notes } = await h.command('journal.review-note', { entryId, note: 'Evidence verified' })
+  const full = await journal()
+  const amounts = e => e.lines.map(l => [l.entry_id, l.line_no, l.account_code, l.debit_cents, l.credit_cents])
+  assert.deepEqual(full.map(e => e.id), posted.toReversed().map(e => e.id))
+  assert.deepEqual(full.map(amounts), posted.toReversed().map(amounts))
+
+  // An earlier draft comes first, leaving the second posting last in view.
+  const draft = await h.command('journal.save-draft', { date: '2026-09-01', memo: 'Pending accrual',
+    lines: [{ accountId: acct['6500'], debit: '301' }, { accountId: acct['3000'], credit: '301' }] })
+  const entries = await journal()
+  assert.equal(entries[0].id, draft.id)
+  assert.deepEqual(amounts(entries[0]), amounts(draft))
+  assert.deepEqual(entries.slice(1), full.slice(0, -1))
+  assert.deepEqual(entries.at(-1).notes, notes)
+  assert.deepEqual(entries.at(-1).documents.map(d => d.id), [doc.id])
+  await h.restart()
+  assert.deepEqual(await journal(), entries)
+})
+
 test('PAN-11 a posted entry is corrected by a linked reversal and its history survives', async t => {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)

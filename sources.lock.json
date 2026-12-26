@@ -6053,7 +6053,7 @@
       "executable": false
     },
     "src/pantry/journal.ts": {
-      "sha256": "3ebb1a73c873241a5fcc5f52ca807e9584ed8691c1480bf38e7326e2b438392e",
+      "sha256": "580708218cfb9afd7d207731d1299f10917c5fdbaec890a9d792a5defeb68cbd",
       "executable": false
     },
     "src/pantry/late-discount.ts": {
@@ -8473,7 +8473,7 @@
       "executable": false
     },
     "tests/api/ledger.test.mjs": {
-      "sha256": "bc34174de34ba0177c622ea3e0071aab9208e27bbd622a3148ceafb2015a4150",
+      "sha256": "b42c5857b19353418fb94b18cd19620ef7c677c5e1033d317576d0d2d559af78",
       "executable": false
     },
     "tests/api/mcp-aging-authority.mjs": {
