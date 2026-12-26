@@ -20,7 +20,7 @@ import { calendar, clearingEntry, lineRow, postTarget, undoDifference } from './
 import { readPayout } from './read'
 import { lookalikes, named } from '../stripe-clearing/lookalikes'
 import { checkPayout, net, plain, references, sum, type Payout, type PayoutLine } from './shape'
-import { payoutView, waits } from './view'
+import { payoutTransfer, payoutView, waits } from './view'
 
 /** How many lines one call books: about 800 of the 1,000 statements D1 runs for one request.
  *  A longer payout is finished by sending the same call again with a new key. */
@@ -36,7 +36,7 @@ export async function planPayout(db: D1Database, b: Data) {
   if (read.provider === 'stripe') requireThat(!await one(db, 'SELECT 1 FROM pt_stripe WHERE id = 1 AND payout_bank_account_id IS NOT NULL'), 'Pantry already reads payouts from the connected Stripe account', 409)
   const bank = await one(db, `SELECT b.id, b.account_id, b.name FROM pt_bank_accounts b JOIN pt_accounts a ON a.id = b.account_id WHERE b.id = ? AND a.active = 1 AND a.type = 'asset'`, b.bankAccountId)
   requireThat(bank, 'Choose an active bank account')
-  const booked = await one(db, 'SELECT p.*, e.reversed_by_id FROM pt_stripe_payouts p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.id = ?', read.id)
+  const booked = await payoutTransfer(db, read.id)
   requireThat(!booked || booked.amount_cents === read.amount && booked.currency === read.currency.toLowerCase(), 'This payout is already in the books with another amount or currency', 409)
   // What Pantry's own connection only read, and never booked, is no line of a payout: this one takes its place.
   const rows = await all(db, `SELECT i.id, i.account_id, i.payout_id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.status, i.reason, i.entry_id, i.fee_entry_id, e.reversed_by_id, undo.entry_date AS reversed_on FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
@@ -67,8 +67,8 @@ export async function planPayout(db: D1Database, b: Data) {
   const fees = last ? groups.filter(g => !held.get(g.id)?.entry_id) : []
   // Each month's fees are one bill. Dates that move a fee to another month would bill it twice.
   requireThat(rows.every(r => r.type !== 'fees' || groups.some(g => g.id === r.id && g.gross === r.amount_cents)), 'This payout is already in the books with its fees in other months. Send its lines with the dates they had the first time.', 409)
-  return { payout, key, bank, held, transfer: last && (!booked || !!booked.reversed_by_id), days, lines, waited, fees, feesWaited: new Map(fees.flatMap(g => held.has(g.id) ? [[g.id, held.get(g.id)!.reason as string] as const] : [])), last,
-    done: last && !!booked && !booked.reversed_by_id && !open.length && !fees.length }
+  return { payout, key, bank, held, transfer: last && (!booked || !!booked.reversed), reversedTransfer: booked?.reversed, days, lines, waited, fees, feesWaited: new Map(fees.flatMap(g => held.has(g.id) ? [[g.id, held.get(g.id)!.reason as string] as const] : [])), last,
+    done: last && !!booked && !booked.reversed && !open.length && !fees.length }
 }
 export type Plan = Awaited<ReturnType<typeof planPayout>>
 
@@ -187,9 +187,10 @@ export async function describePayout(db: D1Database, b: Data) {
   const moved = sum(matched, o => Math.abs(o.line.gross)) + sum(plan.fees, g => Math.abs(g.gross))
   return { count: Math.max(1, found.length + plan.fees.length), value: plan.done ? 0 : Math.max(moved, plan.transfer ? Math.abs(p.amount) : 0),
     source: [plan.done, plan.last, plan.transfer, found.map(o => 'waits' in o ? o.waits : [o.target.kind, 'held' in o.target ? o.target.held.id : 'sale' in o.target ? o.target.sale.id : o.target.bill.id, o.target.amount]),
-      ...reversedFees.map(r => [r.id, r.reversed_by_id])],
+      ...(plan.reversedTransfer ? [plan.reversedTransfer.reversalId] : []), ...reversedFees.map(r => [r.id, r.reversed_by_id])],
     description: `Book a card payout of ${p.arrivalDate}`, sumLabel: 'Money the lines explain',
-    facts: [`Reached the bank: ${p.currency} ${plain(p.amount)}, into ${plan.bank.name}`, `From ${p.provider}, payout ${p.id}`, `Sales ${total('sale')}, refunds ${total('refund')}, disputes ${total('dispute', 'dispute_won')}`, `Other ${total('other')}, fees ${plain(-sum(p.lines, l => l.fee))}, net ${plain(sum(p.lines, net))}`,
+    facts: [plan.reversedTransfer && `The bank transfer was reversed on ${plan.reversedTransfer.reversedOn}. ${plan.transfer ? 'This records its replacement.' : 'The last batch will replace it.'}`,
+      `Reached the bank: ${p.currency} ${plain(p.amount)}, into ${plan.bank.name}`, `From ${p.provider}, payout ${p.id}`, `Sales ${total('sale')}, refunds ${total('refund')}, disputes ${total('dispute', 'dispute_won')}`, `Other ${total('other')}, fees ${plain(-sum(p.lines, l => l.fee))}, net ${plain(sum(p.lines, net))}`,
       plan.done && !waiting ? 'Already recorded' : `Lines matched: ${matched.length}, still waiting: ${waiting}${plan.last ? '' : ', more lines in the next call'}`,
       ...reversedFees.map(r => `Fee settlement of ${p.currency} ${plain(Math.abs(r.amount_cents))} reversed on ${r.reversed_on}. Use pantry.payout.resolve.`),
       // One call matches at most LINES_PER_CALL lines, so every one is named.

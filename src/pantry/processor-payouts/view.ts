@@ -1,5 +1,5 @@
 // What the books hold about one payout: each line with the record it settled,
-// or what it waits for. The same answer comes back however often it is asked.
+// or what it waits for, and the current state of the bank transfer.
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
 
@@ -50,10 +50,24 @@ async function shown(db: D1Database, l: Data, lookUp: boolean) {
         ...(l.payment_id ? { paymentId: l.payment_id } : {}), ...(l.refund_id ? { refundId: l.refund_id } : {}), journalId: l.entry_id } }) }
 }
 
+/** The payout keeps its original transfer until a replacement posts. A reversal
+ *  belongs to the transfer, independently of the lines it carried. */
+export async function payoutTransfer(db: D1Database, payoutId: string) {
+  const row = await one<{
+    arrival_date: string; amount_cents: number; currency: string; fee_cents: number
+    entry_id: string | null; match_id: string | null; reversed_by_id: string | null; reversed_on: string | null
+  }>(db, `SELECT p.arrival_date, p.amount_cents, p.currency, p.fee_cents, p.entry_id, e.reversed_by_id, undo.entry_date AS reversed_on,
+    (SELECT m.match_id FROM pt_match_postings m JOIN pt_journal_lines l ON l.id = m.journal_line_id WHERE l.entry_id = p.entry_id AND m.active = 1 LIMIT 1) AS match_id
+    FROM pt_stripe_payouts p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id
+    LEFT JOIN pt_journal_entries undo ON undo.id = e.reversed_by_id WHERE p.id = ?`, payoutId)
+  if (!row) return null
+  const reversed = row.reversed_by_id ? { journalId: row.entry_id, reversalId: row.reversed_by_id, reversedOn: row.reversed_on } : null
+  return { ...row, reversed }
+}
+
 export async function payoutView(db: D1Database, payoutId: string) {
   const [payout, rows] = await Promise.all([
-    one(db, `SELECT p.*, e.reversed_by_id, (SELECT m.match_id FROM pt_match_postings m JOIN pt_journal_lines l ON l.id = m.journal_line_id WHERE l.entry_id = p.entry_id AND m.active = 1 LIMIT 1) AS match_id
-      FROM pt_stripe_payouts p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.id = ?`, payoutId),
+    payoutTransfer(db, payoutId),
     all(db, `${settledBy} WHERE i.payout_id = ? GROUP BY i.id ORDER BY i.type = 'fees', i.event_date, i.id`, payoutId)])
   requireThat(rows.length || payout, 'Payout not found', 404)
   const first = new Set(rows.filter(waits).slice(0, LOOKED_UP)), lines = await Promise.all(rows.map(l => shown(db, l, first.has(l)))), total = (...types: string[]) => rows.filter(l => types.includes(l.type)).reduce((n, l) => n + l.amount_cents, 0)
@@ -61,10 +75,14 @@ export async function payoutView(db: D1Database, payoutId: string) {
   // A receipt someone dated later is not a lock, so only locked months are named.
   const locked = new Set((await all(db, "SELECT id FROM pt_periods WHERE status = 'locked'")).map(p => p.id as string))
   const late = rows.filter(l => !waits(l) && l.type !== 'fees' && l.entry_date?.slice(0, 7) > l.event_date.slice(0, 7) && locked.has(l.event_date.slice(0, 7))), months = [...new Set(late.map(l => l.event_date.slice(0, 7)))].join(', ')
-  return { id: payoutId, unit: 'minor', state: !payout ? 'unfinished' : waiting.length ? 'booked-with-lines-waiting' : 'booked',
-    ...(payout ? { arrivalDate: payout.arrival_date, amount: payout.amount_cents, journalId: payout.entry_id, bankMatch: payout.match_id ?? null,
+  return { id: payoutId, unit: 'minor', state: !payout ? 'unfinished' : payout.reversed ? 'transfer-reversed' : waiting.length ? 'booked-with-lines-waiting' : 'booked',
+    ...(payout ? { arrivalDate: payout.arrival_date, amount: payout.amount_cents,
+      ...(payout.reversed ? {
+        reversedTransfer: payout.reversed, bankMatch: null,
+        next: 'The bank transfer was reversed. To replace it, call pantry.payout.record with the same payout ID and lines, the correct bank account and arrival date in an open period, and a new idempotency_key. Matched lines stay settled.',
+      } : { journalId: payout.entry_id, bankMatch: payout.match_id ?? null }),
       explained: { sales: total('sale'), refunds: total('refund'), disputes: total('dispute', 'dispute_won'), other: total('other'), fees: total('fees') },
       ...(payout.fee_cents + total('fees') ? { feesAlreadyInBooks: -(payout.fee_cents + total('fees')) } : {}) } : {}),
     matched: lines.length - waiting.length, waiting: waiting.length, waitingAmount: rows.filter(waits).reduce((n, l) => n + l.amount_cents, 0),
-    ...(late.length ? { bookedAfterTheirMonth: { lines: late.length, months, next: `${late.length === 1 ? 'A line' : `${late.length} lines`} of ${months} went to a later month, because their own is locked. Nothing is left to do. Next time record the payouts that arrive in the first days of a month before you lock the one before it: each line then lands on its own day, and the clearing account shows the money on its way.` } } : {}), lines }
+    ...(late.length ? { bookedAfterTheirMonth: { lines: late.length, months, next: `${late.length === 1 ? 'A line' : `${late.length} lines`} of ${months} went to a later month, because their own is locked.${payout?.reversed ? '' : ' Nothing is left to do.'} Next time record the payouts that arrive in the first days of a month before you lock the one before it: each line then lands on its own day, and the clearing account shows the money on its way.` } } : {}), lines }
 }
