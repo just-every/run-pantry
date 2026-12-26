@@ -20,7 +20,7 @@ async function candidates(db: D1Database, line: Data) {
   line.type === 'sale' ? 'invoice' : 'credit', amount, line.event_date, line.event_date)
 }
 
-const waits = (l: Data) => l.status === 'held' || !!l.reversed_by_id
+export const waits = (l: Data) => l.status === 'held' || !!l.reversed_by_id
 /** Lines whose look-alikes are looked up in one answer. */
 const LOOKED_UP = 10
 

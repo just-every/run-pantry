@@ -20,7 +20,7 @@ import { calendar, clearingEntry, lineRow, postTarget, undoDifference } from './
 import { readPayout } from './read'
 import { lookalikes, named } from '../stripe-clearing/lookalikes'
 import { checkPayout, net, plain, references, sum, type Payout, type PayoutLine } from './shape'
-import { payoutView } from './view'
+import { payoutView, waits } from './view'
 
 /** How many lines one call books: about 800 of the 1,000 statements D1 runs for one request.
  *  A longer payout is finished by sending the same call again with a new key. */
@@ -135,18 +135,37 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
     statements.push(...undone, ...posted.statements, ...lineRow(key, payout.id, line, payout.currency, posted, ''))
     return posted
   }
-  let waiting = 0
-  for await (const outcome of outcomes(db, plan, books, post)) if ('waits' in outcome) { waiting++; statements.push(...lineRow(key, payout.id, outcome.line, payout.currency, null, outcome.waits)) }
+  // Unchanged waits and lines deferred by the posting limit yield no outcome.
+  // Start with the receipt's open rows and apply only this batch's changes.
+  const waiting = new Map<string, number>()
+  for (const row of plan.held.values()) if (waits(row)) waiting.set(row.id, row.amount_cents)
+  // Like lines, this per-call count covers payout lines, before monthly fee bills.
+  let changedLineWaits = 0
+  for await (const outcome of outcomes(db, plan, books, post)) {
+    const { line } = outcome
+    if ('waits' in outcome) {
+      changedLineWaits++
+      waiting.set(line.id, line.gross)
+      statements.push(...lineRow(key, payout.id, line, payout.currency, null, outcome.waits))
+    } else waiting.delete(line.id)
+  }
   const answer = plan.fees.length ? await feeAnswer(db, b.fees) : null
   for (const group of plan.fees) {
     const posted = await postFees(reading, clearing, payout, group, answer)
     if (typeof posted === 'string' && plan.feesWaited.get(group.id) === posted) continue
+    if (typeof posted === 'string') waiting.set(group.id, group.gross)
+    else waiting.delete(group.id)
     statements.push(...(typeof posted === 'string' ? [] : posted.statements), ...lineRow(key, payout.id, { ...group, fee: 0 }, payout.currency, typeof posted === 'string' ? null : posted, typeof posted === 'string' ? posted : ''))
   }
   if (plan.transfer) statements.push(...await transfer(reading, plan, clearing))
   // Trying again found nothing new, so nothing is written.
   if (statements.length === blank) return { ...await payoutView(c.db, payout.id), existing: true }
-  statements.push(audit(who(c.actor), 'payout.record', 'stripe-payout', payout.id, { provider: payout.provider, amount: payout.amount, lines: plan.lines.length, waiting }))
+  const waitingAmount = sum([...waiting.values()], amount => amount)
+  const summary = `${waiting.size} ${waiting.size === 1 ? 'line' : 'lines'} still waiting (net ${payout.currency} ${plain(waitingAmount)}).${plan.last ? '' : ' More lines to process.'}`
+  statements.push(audit(who(c.actor), 'payout.record', 'stripe-payout', payout.id, {
+    provider: payout.provider, amount: payout.amount, currency: payout.currency, lines: plan.lines.length, changedLineWaits,
+    waiting: waiting.size, waitingAmount, summary,
+  }))
   statements.splice(1, 0, books.fence)
   await run(c.db, statements)
   return { ...await payoutView(c.db, payout.id), existing: false }
