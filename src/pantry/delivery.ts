@@ -21,7 +21,7 @@ import { claimReminderBatch, PAID_AHEAD, reminderBatchClaim, reminderEligible, s
 import { customerMoney, showsWrongCurrency } from './currency/own-invoice'
 import { statementAccounts } from './missing-costs'
 import { invoiceLead, invoiceSubject, mailBody, mailRelayed } from './invoice-mail'
-import type { Command } from './context'
+import type { Command, Context } from './context'
 import { companyTimeZone } from './first-run'
 import { businessDay, companyZone, timeZones } from './time-zone'
 import { NEVER_AGAIN } from './mail-refusals'
@@ -61,7 +61,7 @@ function reminderSubject(number: string, late: number, business: string) {
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
 /** The refusal that ended mail to this person, or ''. Only the person can take it back, so no later send asks again. */
-async function stoppedBy(db: D1Database, recipient: string): Promise<string> {
+export async function stoppedBy(db: D1Database, recipient: string): Promise<string> {
   return (await one(db, 'SELECT detail FROM pt_deliveries WHERE lower(recipient) = ? AND detail IN (SELECT value FROM json_each(?)) LIMIT 1', recipient, JSON.stringify(NEVER_AGAIN)))?.detail ?? ''
 }
 
@@ -256,9 +256,15 @@ export const sendInvoiceOnce: Command = { need: 'record', async run(c, b) {
 const pauseReminders: Command = { need: 'record', async run(c, b) {
   const inv = await invoice(c.db, text(b.id, 'Invoice'))
   const paused = b.paused === true || b.paused === 'true', reason = optionalText(b.reason, 'Reason', 300)
-  await run(c.db, [authority(c.actor, 'record'), q('UPDATE pt_invoices SET reminders_paused = ? WHERE id = ?', paused ? 1 : 0, inv.id), changed(), audit(who(c.actor), paused ? 'invoice.reminders-paused' : 'invoice.reminders-resumed', 'invoice', inv.id, reason ? { reason } : {})])
+  await setReminderPause(c, inv.id, paused, reason)
   return invoice(c.db, inv.id)
 } }
+
+export async function setReminderPause(c: Context, id: string, paused: boolean, reason: string, ...checks: Sql[]) {
+  await run(c.db, [authority(c.actor, 'record'), ...checks,
+    q('UPDATE pt_invoices SET reminders_paused = ? WHERE id = ?', paused ? 1 : 0, id), changed(),
+    audit(who(c.actor), paused ? 'invoice.reminders-paused' : 'invoice.reminders-resumed', 'invoice', id, reason ? { reason } : {})])
+}
 
 const sendingZones = (env: Bindings, current: string) => timeZones(current, env.RER_DEMO === '1' ? undefined : companyTimeZone())
 
@@ -324,7 +330,7 @@ export type NoReminder = 'held' | 'no_contact' | 'no_days'
 export async function reminderPlans(db: D1Database, only?: { id: string; sent_at: string }) {
   const settings = await sendingSettings(db), today = businessDay(settings.time_zone), plans: Record<string, string | null> = {}, ended: string[] = [], none: Record<string, NoReminder> = {}
   if (!settings.reminders_on) return { today, on: false, days: settings.reminder_days, plans, ended, none }
-  const sent = await all<{ invoice_id: string; step: number; day: string | null; recipient: string }>(db, "SELECT d.invoice_id, d.step, d.reminder_day AS day, d.recipient FROM pt_deliveries d JOIN pt_invoices i ON i.id=d.invoice_id WHERE d.kind = 'reminder' AND d.step IS NOT NULL AND d.reminder_cycle=i.reminder_cycle")
+  const sent = await all<{ invoice_id: string; step: number; day: string | null; recipient: string }>(db, "SELECT d.invoice_id, d.step, d.reminder_day AS day, d.recipient FROM pt_deliveries d JOIN pt_invoices i ON i.id=d.invoice_id WHERE d.kind = 'reminder' AND d.step IS NOT NULL AND d.reminder_cycle=i.reminder_cycle AND d.invoice_id=coalesce(?, d.invoice_id)", only?.id ?? null)
   const invoices = await all<{ id: string; customer_id: string; due_date: string; sent_at: string }>(db, `SELECT id, customer_id, due_date, coalesce(?, sent_at) AS sent_at FROM pt_invoices
     WHERE kind = 'invoice' AND status = 'issued' AND void_date IS NULL AND coalesce(?, sent_at) IS NOT NULL AND reminders_paused = 0 AND id = coalesce(?, id)`, only?.sent_at ?? null, only?.sent_at ?? null, only?.id ?? null)
   for (const inv of invoices) {

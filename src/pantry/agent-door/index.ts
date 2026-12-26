@@ -32,6 +32,7 @@ import { salesTools } from './sales'
 import { setupTools } from './setup'
 import { setupStatus } from './setup-status.ts'
 import { taxTools } from './tax'
+import { withReceiptReminders } from './receipt-reminders'
 import { withOwnAi } from './own-ai'
 
 // These tools have measured commitments in book-currency hundredths since 0.3.10.
@@ -96,5 +97,5 @@ export async function agentResponse(request: Request, bindings: Bindings): Promi
   }).handle(request)
   // Work done or approved here can settle an invoice while its card page is open.
   if (request.method === 'POST') await endSettledCheckouts(env, env.DB)
-  return withOwnAi(env, request, response)
+  return withReceiptReminders(env, request, await withOwnAi(env, request, response))
 }

@@ -116,6 +116,7 @@ import { depositCommands } from './deposit-confirm'
 import { recordedPaymentCandidates } from './recorded-payments'
 import { vendorCreditCommands, vendorCreditsView } from './vendor-credits'
 import { customer } from './customer-page'
+import { stopReceiptReminders } from './agent-door/receipt-reminders'
 import { runDueWork } from './due'
 import { parse as parseQuestion, withThreads as questionThreads } from './questions/store'
 import { questionCommands, questionsView } from './questions/commands'
@@ -161,6 +162,7 @@ import { statementCommands } from './statements/commands'
 import { statement } from './statements/store'
 
 const commands: Record<string, Command> = {
+  'receipt.stop-reminders': stopReceiptReminders,
   ...invoiceRefundCommands,
   ...salesTaxFilingCommands,
   'tax-trial-balance.save': saveTaxTrialBalanceMapping,

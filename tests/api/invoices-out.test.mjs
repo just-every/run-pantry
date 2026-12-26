@@ -3,6 +3,7 @@ import { paymentEventsJourney } from './payment-events-journey.mjs'
 import { paymentNoticesJourney } from './payment-notices-journey.mjs'
 import { voidJourney,erasedVoidJourney } from './void-journey.mjs'
 import { statementsJourney } from './statements-journey.mjs'
+import { receiptReminders } from './receipt-reminders.mjs'
 import { remindersJourney } from './reminders-journey.mjs'
 import { timeZoneJourney } from './time-zone-journey.mjs'
 import { fakePlaid } from './plaid.mjs'
@@ -111,6 +112,7 @@ test('INVOICE-009 the private customer record preserves preferences and follows 
 
 test("INVOICE-002 / INVOICE-003 / INVOICE-004 sends a customer invoice and retires its settled link", t => runJourneys(t, [
   ['INVOICE-002 / INVOICE-003 / INVOICE-004 an issued invoice is emailed with its PDF and customer link; the first customer view is recorded; reminders follow the schedule once and stop when paid', invoiceInvoiceInvoiceAnIssuedInvoiceIsEmailed],
+  ['INVOICE-004 / PAN-06 an owner can stop reminders while a receipt waits for approval', receiptReminders],
   ['INVOICE-003 customer links show payment history, expire after settlement, and revoke every public door', invoiceCustomerLinksShowPaymentHistoryExpireAfter],
 ]))
 

@@ -4937,7 +4937,7 @@
       "executable": false
     },
     "src/pantry/agent-door/index.ts": {
-      "sha256": "f8681c3bd532d3e7257bccc83465e33e49a3f301d63d11428b220b332041a106",
+      "sha256": "8f269d9a055b434d095c931924660d67090610f96225387913d0cdaf95192f3a",
       "executable": false
     },
     "src/pantry/agent-door/investigation.ts": {
@@ -4992,6 +4992,10 @@
       "sha256": "64681e120de1a082d91bd880defd4898d6dcbbcf1d093e7ef22ad057e834a8bb",
       "executable": false
     },
+    "src/pantry/agent-door/receipt-reminders.ts": {
+      "sha256": "6d612ce6ed58ae9ff2891f5ed323d2d24ee526a714d7e9d558d2c10e6653ed76",
+      "executable": false
+    },
     "src/pantry/agent-door/receivables.ts": {
       "sha256": "5eba34d1f557760585cf69315066b9295b4b9727fe608ff3fe474214b405980d",
       "executable": false
@@ -5041,7 +5045,7 @@
       "executable": false
     },
     "src/pantry/api.ts": {
-      "sha256": "651a751938ac9a9ff5694e7b51a6ad93234788cb8169bf0dbb430c4ab548c3dc",
+      "sha256": "344ae675ed41d76ec1071a8dd658d149a7347e5f7375e2d6e38e76fe06eeb49e",
       "executable": false
     },
     "src/pantry/approved-write-offs.ts": {
@@ -5553,7 +5557,7 @@
       "executable": false
     },
     "src/pantry/delivery.ts": {
-      "sha256": "cade7d1d998c1b273615e56e56a4cec078bfe1925f1bfe877b5a4fdc43caf0da",
+      "sha256": "276e9a44f2a0cb0a64018f8668c9c62b627d7dcb6fdbe8b3052eb45789b3168e",
       "executable": false
     },
     "src/pantry/deposit-confirm.ts": {
@@ -8445,7 +8449,7 @@
       "executable": false
     },
     "tests/api/invoices-out.test.mjs": {
-      "sha256": "2369bc3c137b26fb5c0000f6eba43ef5f0a0b4bdf9ecf1d93521a937de5bfa0d",
+      "sha256": "dadea8609d1a25c0e90d4c2a25dd691d604f385e77a7e2a2cfe3552d9a31e4ad",
       "executable": false
     },
     "tests/api/joined-month.mjs": {
@@ -8666,6 +8670,10 @@
     },
     "tests/api/queue-journey.mjs": {
       "sha256": "01f77c5dea2cc6425226d670752d5b927a1aae703f97bc10c2229338cea963fa",
+      "executable": false
+    },
+    "tests/api/receipt-reminders.mjs": {
+      "sha256": "9fa6591aa4a8fc1d00fb4cd8ebc2a84c968355a37cda5ddf89405d4ec918eb1a",
       "executable": false
     },
     "tests/api/receipts.test.mjs": {
