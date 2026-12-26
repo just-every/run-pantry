@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { approvalPolicy, decide, result } from './close-routine.mjs'
+import { approvalPolicy, decide, error, result } from './close-routine.mjs'
 import { studio } from './vat-quarter.mjs'
 
 const date = '2026-07-15'
@@ -90,15 +90,87 @@ export async function shopContinuation(t) {
   await balances(20800)
 }
 
+export async function shopCollisions(t) {
+  const { h, ask, adopt, page, write, send, balances } = await shop(t)
+  await write('tax.code.record', { name: 'GST 10%', country: 'AU', taxName: 'GST', treatment: 'standard', rate: '10' })
+  const a = order('A', 'a', null), b = order('B', 'b', null)
+  const initial = await send([a, b])
+  const r = { ...order('R', 'return', null), saleNumber: 'A', saleId: a.id }
+  const taxed = { ...r, lines: [{ ...r.lines[0], tax: 9, taxRate: '10' }] }
+  const other = { ...r, saleNumber: 'B', saleId: b.id }
+  await adopt(approvalPolicy())
+  let n = 0
+  async function approve(sales, refunds) {
+    const args = { ...page(sales, refunds), idempotency_key: 'collision-' + ++n }
+    const call = () => ask('sales.record', args)
+    const held = await call()
+    const { approval } = (await h.send('/agents/api/approvals/' + error(held).approval.id, undefined, { cookie: h.owner })).value
+    assert.equal(approval.state, 'pending')
+    assert.equal((await decide(h, held, 'approve')).state, 'executed')
+    const receipt = result(await call())
+    assert.deepEqual(result(await call()), receipt)
+    assert.equal(approval.classes.find(c => c.class === 'commitment').facts.measure, receipt.total.sales + receipt.total.refunds)
+    return { receipt, items: approval.summary.items }
+  }
+  for (const pair of [[taxed, r], [r, taxed], [other, r], [r, other]]) {
+    const { receipt, items } = await approve([], pair)
+    assert.deepEqual(counts(receipt), [0, 0, 2, 0])
+    assert.deepEqual(receipt.total, { sales: 0, refunds: 0 })
+    assert.ok(items.includes('Refunds: 0, 0.00') && items.includes('Already recorded: 0, left out: 2'))
+    const field = pair.includes(taxed) ? 'line 1 tax amount' : 'parent sale number'
+    assert.ok(items.some(item => item.includes('Left out R') && item.includes(field)))
+    for (const row of receipt.refused) assert.ok(row.reason.includes(field) && row.reason.includes('on this page'))
+  }
+  await h.restart()
+  const credits = async () => (await h.db.prepare(`SELECT i.credit_for, l.amount_cents, l.tax_code, l.tax_cents
+    FROM pt_invoices i JOIN pt_invoice_lines l ON l.invoice_id=i.id WHERE i.kind='credit'`).all()).results
+  assert.deepEqual(await credits(), [])
+  await adopt()
+  await balances(200)
+  const clean = await send([], [r, r])
+  assert.deepEqual(counts(clean), [1, 1, 0, 0])
+  await h.restart()
+  assert.deepEqual(await credits(), [{ credit_for: initial.recorded[0].id, amount_cents: 100, tax_code: 'exempt', tax_cents: 0 }])
+  assert.deepEqual(counts(await send([], [r, taxed, other])), [0, 1, 2, 0])
+  await balances(100)
+
+  // A contradiction beyond the statement limit must stop the first row too.
+  const sale = order('X', 'x', null), credit = { ...r, number: 'Y', id: 'y', saleNumber: 'X', saleId: sale.id }
+  const long = Array.from({ length: 22 }, (_, i) => order('S' + i, 'order-' + i, null, 8))
+  const sales = [sale, ...long, split(sale)]
+  await adopt(approvalPolicy())
+  const first = await approve(sales, [credit])
+  assert.ok(first.receipt.remaining > 0)
+  assert.deepEqual(counts(first.receipt), [22 - first.receipt.remaining, 0, 3, first.receipt.remaining])
+  assert.deepEqual(first.receipt.refused.map(x => x.number), ['X', 'X', 'Y'])
+  assert.ok(first.items.includes('For the next call: ' + first.receipt.remaining))
+  await h.restart()
+  const next = await approve(sales, [credit])
+  assert.deepEqual(counts(next.receipt), [first.receipt.remaining, first.receipt.recorded.length, 3, 0])
+  assert.equal(next.receipt.total.sales + first.receipt.total.sales, 17600)
+  await adopt()
+  await balances(17700)
+  assert.deepEqual(counts(await send([split(sale), sale], [credit])), [0, 0, 3, 0])
+  assert.deepEqual(counts(await send([sale, { ...sale, number: 'Z' }], [credit])), [0, 0, 3, 0])
+  assert.deepEqual(counts(await send([sale], [credit])), [2, 0, 0, 0])
+  await balances(17700)
+}
+
 export async function shopMemos(t) {
   const { h, send, balances, write, customerId, acct } = await shop(t)
   const a = order('A', 'order · payment pi_25', null)
   const b = order('A', 'order', 'pi_25')
-  const first = await send([a, b, a])
-  assert.deepEqual(counts(first), [1, 1, 1, 0])
-  assert.equal(first.refused[0].sourceId, b.id)
+  const collision = await send([a, b, a])
+  assert.deepEqual(counts(collision), [0, 0, 3, 0])
+  assert.deepEqual(collision.refused.map(r => r.sourceId), [a.id, b.id, a.id])
+  await balances(0)
+  const first = await send([a, a])
+  assert.deepEqual(counts(first), [1, 1, 0, 0])
+  assert.equal(first.existing[0].id, first.recorded[0].id)
   await h.restart()
-  assert.deepEqual(counts(await send([a, b])), [0, 1, 1, 0])
+  const replay = await send([a, b])
+  assert.deepEqual(counts(replay), [0, 1, 1, 0])
+  assert.equal(replay.refused[0].sourceId, b.id)
   const c = order('C', '文 sale 25', 'pi_26')
   assert.deepEqual(counts(await send([c], [], 'summer sale stall')), [1, 0, 0, 0])
   assert.deepEqual(counts(await send([c], [], 'summer sale stall')), [0, 1, 0, 0])
@@ -247,9 +319,11 @@ if (import.meta.main) {
     const refund = { ...order('R', 'refund-A', 're_A'), saleNumber: 'A' }
     const moved = { ...a, lines: [{ ...goods, gross: 99 }, { ...post, gross: 101 }] }
     const first = await approve('North', [sale, moved, sale], [refund])
-    assert.deepEqual(counts(first), [1, 1, 2, 0])
-    assert.match(first.refused[0].reason, /line 1.*net amount/)
-    assert.match(first.refused[1].reason, /refused on this page/)
+    assert.deepEqual(counts(first), [0, 0, 4, 0])
+    for (const row of first.refused.slice(0, 3)) assert.match(row.reason, /line 1.*net amount/)
+    assert.match(first.refused[3].reason, /refused on this page/)
+    assert.deepEqual(await documents(h), [])
+    assert.deepEqual(counts(await approve('North', [sale, { ...sale, lines: [goods, post] }])), [1, 1, 0, 0])
     await h.restart()
     assert.deepEqual((await lines(h)).map(l => [l.description, l.amount_cents]), [['2 × Print', 100], ['shipping', 100]])
     const replay = await approve('North', [{ ...a, lines: [goods, post] }, { ...a, lines: [post, goods] },
@@ -260,7 +334,8 @@ if (import.meta.main) {
     assert.match(account.refused[0].reason, /line 2.*income account/)
     const code = await approve('North', [sale], [], { taxCodes: { other: zero } })
     assert.match(code.refused[0].reason, /line 1.*tax code/)
-    assert.deepEqual(counts(await approve('North', [sale], [refund, split(refund), refund])), [1, 2, 1, 0])
+    assert.deepEqual(counts(await approve('North', [sale], [refund, split(refund), refund])), [0, 1, 3, 0])
+    assert.deepEqual(counts(await approve('North', [sale], [refund, refund])), [1, 2, 0, 0])
     await h.restart()
     await balances(100)
   })

@@ -6685,7 +6685,7 @@
       "executable": false
     },
     "src/pantry/sales-import.ts": {
-      "sha256": "c6e6c5249879a129fec6b7fb38e8bdf77585175bd39bbeb163807bd747e8bbd4",
+      "sha256": "2ad41f56c90a4f804b7441948e39ab53f0bae8fc276f8e75441c723f5c73b60b",
       "executable": false
     },
     "src/pantry/sales-ledger/books.ts": {
@@ -8209,7 +8209,7 @@
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "d9aa0d905152967c541f383246dd6fd2bae2607d282a4dd0c5403ad7dd05813b",
+      "sha256": "77ce10622e010fbc570ea3afd7a5bb963f4577af4c107590f1d93778ffd98f95",
       "executable": false
     },
     "tests/api/business-installation.mjs": {
@@ -8721,7 +8721,7 @@
       "executable": false
     },
     "tests/api/sales-import.mjs": {
-      "sha256": "9b74df12cee4730526a0d77760adaefb435607d10889f3d6e346899889a318cc",
+      "sha256": "3fdc526d80e14544643abb2e3aee458a4b773c69ac2f649db0402539fda7a24e",
       "executable": false
     },
     "tests/api/sales-ledger-journey.mjs": {
