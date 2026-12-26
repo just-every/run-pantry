@@ -3,6 +3,23 @@ import { autonomousPolicy } from '../../src/modules/agent-door/conformance/crypt
 import { approvalPolicy, decide, result } from './close-routine.mjs'
 import { studio } from './vat-quarter.mjs'
 
+async function payoutApprovals(h, adopt) {
+  const policy = autonomousPolicy()
+  policy.rules.unshift({ ...approvalPolicy().rules[0], id: 'post', class: 'commitment' })
+  await adopt(policy)
+  const events = async () => (await h.view('activity?kind=stripe-payout')).audit.filter(e => e.action === 'payout.record').reverse()
+  const journal = async () => (await h.view('journal')).entries
+  async function approve(pending) {
+    const before = await events(), entries = await journal()
+    const request = await pending()
+    assert.deepEqual(await events(), before)
+    assert.deepEqual(await journal(), entries)
+    assert.equal((await decide(h, request, 'approve')).state, 'executed')
+    return result(await pending())
+  }
+  return { events, journal, approve }
+}
+
 export async function payoutActivity(t) {
   const { h, ask, read, write, adopt, bank, acct, contact } = await studio(t, { legalName: 'Synthetic Studio', currency: 'EUR', taxMethod: 'accrual' })
   const customerId = await contact('customer', 'Workshop customer')
@@ -19,21 +36,9 @@ export async function payoutActivity(t) {
   const payout = { id: 'po_workshops', provider: 'stripe', currency: 'EUR', amount: '302', arrivalDate: '2026-07-13' }
   const body = { bankAccountId: bank.id, payout, lines, fees }
 
-  const policy = autonomousPolicy()
-  policy.rules.unshift({ ...approvalPolicy().rules[0], id: 'post', class: 'commitment' })
-  await adopt(policy)
-  const events = async () => (await h.view('activity?kind=stripe-payout')).audit.filter(e => e.action === 'payout.record').reverse()
-  const journal = async () => (await h.view('journal')).entries
+  const { events, journal, approve } = await payoutApprovals(h, adopt)
   const close = async () => (await read('close.inspect', { period: '2026-07' })).checks.find(c => c.key === 'payouts').waiting ?? []
   const record = (key, args = body) => ask('payout.record', { ...args, idempotency_key: key })
-  async function approve(pending) {
-    const before = await events(), entries = await journal()
-    const request = await pending()
-    assert.deepEqual(await events(), before)
-    assert.deepEqual(await journal(), entries)
-    assert.equal((await decide(h, request, 'approve')).state, 'executed')
-    return result(await pending())
-  }
 
   const history = []
   async function check(receipt, { state, matched, waiting, amount, lines, changedLineWaits, entries, clearing }) {
@@ -94,4 +99,97 @@ export async function payoutActivity(t) {
   await check(onlyFee, { state: 'booked-with-lines-waiting', matched: 1, waiting: [feeWait], amount: -100, lines: 1, changedLineWaits: 0, entries: 60, clearing: 100 })
   const billed = await approve(() => record('billed', { ...bare, fees }))
   await check(billed, { state: 'booked', matched: 2, waiting: [], amount: 0, lines: 0, changedLineWaits: 0, entries: 62, clearing: 0 })
+}
+
+// July's sales and refund cancel out. The August sale alone funds the transfer.
+export async function payoutCutoff(t) {
+  const { h, ask, read, adopt, bank, acct, contact, sell } = await studio(t, { legalName: 'Synthetic Studio', currency: 'EUR', taxMethod: 'accrual' })
+  const july = '2026-07-31', august = '2026-08-01'
+  const invoice = await sell(await contact('customer', 'Workshop customer'), august, ['Workshop', '20', 'exempt'])
+  const sales = Array.from({ length: 24 }, (_, i) => ({ id: 'm' + String(i + 1).padStart(2, '0'), type: 'sale', date: july, gross: '1' }))
+  const lines = [...sales, { id: 'm25', type: 'refund', date: july, gross: '-24' },
+    { id: 'm26', type: 'sale', date: august, gross: '20', references: [invoice.number] }]
+  const payout = { id: 'po_cutoff', provider: 'stripe', currency: 'EUR', arrivalDate: '2026-08-03', amount: '20' }
+  const expected = [...sales.map(({ id }) => ({ id, date: july, amount: 100 })), { id: 'm25', date: july, amount: -2400 }]
+  const { events, journal, approve } = await payoutApprovals(h, adopt)
+  const record = key => ask('payout.record', { bankAccountId: bank.id, payout, lines, idempotency_key: key })
+  const held = async () => (await h.db.prepare(`SELECT id, event_date AS date, amount_cents AS amount FROM pt_stripe_clearing_items
+    WHERE payout_id = ? AND status = 'held' ORDER BY event_date, id`).bind(payout.id).all()).results
+  const check = state => state.checks.find(c => c.key === 'payouts')
+  async function inspect(period, waiting) {
+    const state = await read('close.inspect', { period })
+    assert.equal(check(state).ok, true)
+    assert.ok(!state.stops.some(s => s.check === 'payouts'))
+    assert.deepEqual(check(state).waiting ?? [], waiting, period)
+  }
+  async function evidence(receipt, waiting, amount) {
+    assert.deepEqual([receipt.waiting, receipt.waitingAmount], [waiting.length, amount])
+    assert.deepEqual(receipt.lines.filter(l => l.status === 'waiting').map(l => ({ id: l.id, date: l.date, amount: l.gross })), waiting)
+    assert.deepEqual(await held(), waiting)
+    await inspect('2026-08', waiting)
+    await inspect('2026-07', waiting)
+  }
+
+  const invoiceEntries = await journal()
+  assert.equal(invoiceEntries.length, 1)
+  const first = await approve(() => record('first'))
+  assert.deepEqual([first.state, first.matched], ['unfinished', 0])
+  assert.deepEqual(await journal(), invoiceEntries)
+  await evidence(first, expected, 0)
+  assert.equal(check(await read('close.inspect', { period: '2026-06' })), undefined)
+  const before = await events()
+  await h.restart()
+  assert.deepEqual(result(await record('first')), first)
+  await evidence(first, expected, 0)
+
+  const transfer = await approve(() => record('transfer'))
+  assert.deepEqual([transfer.state, transfer.matched, transfer.amount], ['booked-with-lines-waiting', 1, 2000])
+  const history = await events()
+  assert.deepEqual(history.slice(0, 1), before)
+  assert.deepEqual(history.map(e => {
+    const d = JSON.parse(e.detail)
+    return [d.changedLineWaits, d.waiting, d.waitingAmount]
+  }), [[25, 25, 0], [0, 25, 0]])
+  const posted = await journal()
+  assert.equal(posted.length, 3)
+  const sale = transfer.lines.find(l => l.id === 'm26').record
+  assert.equal(sale.invoiceId, invoice.id)
+  assert.deepEqual(posted.slice(2), invoiceEntries)
+  const posting = (entries, id) => {
+    const entry = entries.find(e => e.id === id)
+    assert.equal(entry.status, 'posted')
+    return [entry.entry_date, ...entry.lines.map(l => [l.account_name === 'Stripe payouts' ? 'clearing' : l.account_code, l.debit_cents - l.credit_cents])]
+  }
+  assert.deepEqual(posting(posted, sale.journalId), [august, ['clearing', 2000], ['1200', -2000]])
+  assert.deepEqual(posting(posted, transfer.journalId), [payout.arrivalDate, ['clearing', -2000], ['1000', 2000]])
+  await evidence(transfer, expected, 0)
+  assert.match(check(await h.view('close/2026-07')).detail, /25 payout lines wait/)
+
+  await h.restart()
+  assert.deepEqual(result(await record('transfer')), transfer)
+  const continued = await approve(() => record('continue'))
+  assert.deepEqual(continued, { ...transfer, existing: true })
+  await evidence(continued, expected, 0)
+  assert.deepEqual(await journal(), posted)
+
+  const resolved = await approve(() => ask('payout.resolve', { lineId: 'm01', accountId: acct['4000'],
+    date: '2026-08-05', reason: 'Workshop sold at the door', idempotency_key: 'settle' }))
+  assert.equal(resolved.journalId, transfer.journalId)
+  await h.restart()
+  await evidence(resolved, expected.slice(1), -100)
+  assert.deepEqual(result(await record('first')), first)
+  assert.deepEqual(result(await record('transfer')), transfer)
+  assert.deepEqual(result(await record('continue')), continued)
+  assert.deepEqual(await events(), history)
+  const after = await journal()
+  assert.deepEqual(after.slice(1), posted)
+  const settlement = resolved.lines.find(l => l.id === 'm01').record
+  assert.deepEqual(posting(after, settlement.journalId), ['2026-08-05', ['clearing', 100], ['4000', -100]])
+
+  // Only the July line of another mixed payout belongs in the July check.
+  const extra = [{ id: 'x1', type: 'sale', date: july, gross: '2' }, { id: 'x2', type: 'sale', date: august, gross: '3' }]
+  await approve(() => ask('payout.record', { bankAccountId: bank.id, payout: { ...payout, id: 'po_mixed', amount: '5' }, lines: extra, idempotency_key: 'mixed' }))
+  const remaining = [...expected.slice(1), { id: 'x1', date: july, amount: 200 }]
+  await inspect('2026-07', remaining)
+  await inspect('2026-08', [...remaining, { id: 'x2', date: august, amount: 300 }])
 }
