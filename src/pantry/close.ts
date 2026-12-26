@@ -108,7 +108,7 @@ async function evaluateClose(db: D1Database, id: string) {
     detail: `Latest provider comparison${clearing.observedAt ? ' at ' + clearing.observedAt : ''}: ledger ${moneyText(clearing.ledgerCents)}, Stripe ${clearing.providerCents === null ? 'not observed' : moneyText(clearing.providerCents)}, difference ${clearing.differenceCents === null ? 'not compared' : moneyText(clearing.differenceCents)}. ${clearing.reason || ''} ${clearing.items.filter((i: Data) => !['posted', 'adopted', 'legacy-covered', 'covered'].includes(i.status)).map((i: Data) => `${i.id} (${i.type}): ${i.reason}`).join('; ')}`,
     items: clearing.items.filter((i: Data) => !['posted', 'adopted', 'legacy-covered', 'covered'].includes(i.status)).map((i: Data) => ({ kind: 'stripe-clearing', id: i.id, label: `${i.id} · ${i.type} · ${i.reason}` })) })
 
-  const payouts = await payoutsCheck(db, end, moneyText)
+  const payouts = await payoutsCheck(db, end, moneyText, p?.status === 'locked' ? p.locked_at : null)
   if (payouts) checks.push(payouts)
 
   // While booking is off no clearing check speaks for these sales.

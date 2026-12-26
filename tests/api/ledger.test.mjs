@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { runJourneys } from '../related-journeys.mjs'
 import { at, books, harness } from './harness.mjs'
 import { verifyCompanySetup } from './first-run-journey.mjs'
 
@@ -117,7 +118,12 @@ test('PAN-03 customers, vendors and source documents are kept, with document byt
   await h.command('invoice.save-draft', { customerId: cedar.id, issueDate: '2026-09-01', lines: [{ description: 'x', quantity: '1', rate: '10.00', accountId: acct.id, taxCode: 'exempt' }] }, h.owner, 400)
 })
 
-test('AUDIT-001 / PAN-10 a journal entry posts balanced, approved by someone other than its preparer, for the exact version reviewed', async t => {
+test('AUDIT-001 / PAN-10 Journal preserves approvals and evidence through the full 300-entry window', t => runJourneys(t, [
+  ['AUDIT-001 / PAN-10 a journal entry posts balanced, approved by someone other than its preparer, for the exact version reviewed', journalApproval],
+  ['PAN-10 Journal keeps ordered lines and evidence across the full 300-entry window', journalWindow],
+]))
+
+async function journalApproval(t) {
   const h = await harness(); t.after(() => h.close())
   const { acct } = await books(h)
   const bea = await h.member('bea@example.test', 'bookkeeper'), ann = await h.member('ann@example.test', 'accountant', { canPost: true })
@@ -188,9 +194,9 @@ test('AUDIT-001 / PAN-10 a journal entry posts balanced, approved by someone oth
   assert.equal(ruleEvent.approval_id, null)
   assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM pt_audit_before').first()).n, 0, 'no transaction snapshot is left outside immutable history')
   assert.ok((await h.view('activity')).audit.every(e => e.subject_revision), 'every new write has its record or stored history revision')
-})
+}
 
-test('PAN-10 Journal keeps ordered lines and evidence across the full 300-entry window', async t => {
+async function journalWindow(t) {
   const h = await harness(); t.after(h.close)
   const { acct } = await books(h)
   const journal = async () => (await h.view('journal')).entries
@@ -222,7 +228,7 @@ test('PAN-10 Journal keeps ordered lines and evidence across the full 300-entry 
   assert.deepEqual(entries.at(-1).documents.map(d => d.id), [doc.id])
   await h.restart()
   assert.deepEqual(await journal(), entries)
-})
+}
 
 test('PAN-11 a posted entry is corrected by a linked reversal and its history survives', async t => {
   const h = await harness(); t.after(() => h.close())

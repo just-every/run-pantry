@@ -193,3 +193,71 @@ export async function payoutCutoff(t) {
   await inspect('2026-07', remaining)
   await inspect('2026-08', [...remaining, { id: 'x2', date: august, amount: 300 }])
 }
+
+const payoutCheck = state => state.checks.find(c => c.key === 'payouts')
+
+// Both transfers arrive in August. July has a waiting sale but no posting.
+export async function payoutOrder(t, newerFirst) {
+  const { h, ask, read, adopt, bank, acct } = await studio(t, { legalName: 'Synthetic Studio', currency: 'EUR', taxMethod: 'accrual' })
+  const { journal, approve } = await payoutApprovals(h, adopt)
+  const july = { id: 'sale-july', date: '2026-07-31', amount: 1000 }
+  const august = { id: 'sale-august', date: '2026-08-01', amount: 2000 }
+  const record = ({ id, date, amount }, arrivalDate, provider = 'stripe') => () => ask('payout.record', {
+    bankAccountId: bank.id, idempotency_key: id, payout: { id: 'po-' + id, provider, currency: 'EUR', arrivalDate, amount: String(amount / 100) },
+    lines: [{ id, type: 'sale', date, gross: String(amount / 100) }],
+  })
+  const sales = [[july, '2026-08-03'], [august, '2026-08-04']], receipts = []
+  for (const [line, arrival] of newerFirst ? sales.toReversed() : sales) {
+    const request = record(line, arrival), receipt = await approve(request)
+    receipts.push([request, receipt])
+    assert.deepEqual([receipt.id, receipt.arrivalDate, receipt.amount, receipt.waitingAmount], ['po-' + line.id, arrival, line.amount, line.amount])
+    assert.deepEqual(receipt.lines.map(l => [l.id, l.date, l.gross, l.status]), [[line.id, line.date, line.amount, 'waiting']])
+    const entry = (await journal()).find(e => e.id === receipt.journalId)
+    assert.deepEqual([entry.entry_date, entry.source_id], [arrival, receipt.id])
+    assert.deepEqual(entry.lines.map(l => [l.account_name === 'Stripe payouts' ? 'clearing' : l.account_code, l.debit_cents - l.credit_cents]),
+      [['clearing', -line.amount], ['1000', line.amount]])
+  }
+  const posted = await journal()
+  assert.equal(posted.length, 2)
+  await h.restart()
+  assert.deepEqual(await journal(), posted)
+  for (const [request, receipt] of receipts) assert.deepEqual(result(await request()), receipt)
+  const inspect = async period => payoutCheck(await read('close.inspect', { period }))
+  assert.deepEqual((await inspect('2026-07'))?.waiting, [july])
+  assert.deepEqual((await inspect('2026-08')).waiting, [july, august])
+  const native = payoutCheck(await h.view('close/2026-07'))
+  assert.match(native.detail, /^Stripe payouts holds €0\.00\./)
+  assert.deepEqual(native.items.map(i => [i.id, i.date, i.amount_cents]), [[july.id, july.date, july.amount]])
+  assert.match(payoutCheck(await h.view('close/2026-08')).detail, /^Stripe payouts holds -€30\.00\./)
+
+  // A later processor cannot enter July, even after the last July wait settles.
+  await approve(record({ ...august, id: 'square-sale' }, '2026-08-05', 'square'))
+  assert.deepEqual(payoutCheck(await h.view('close/2026-07')), native)
+  await approve(() => ask('payout.resolve', { lineId: july.id, accountId: acct['4000'], date: july.date, reason: 'Door sale', idempotency_key: 'resolve' }))
+  assert.match(payoutCheck(await h.view('close/2026-07')).detail, /^Stripe payouts holds €10\.00\. Every payout line is matched\.$/)
+}
+
+export async function payoutLock(t) {
+  const { h, ask, read, adopt, bank } = await studio(t, { legalName: 'Synthetic Studio', currency: 'EUR', taxMethod: 'accrual', booksStart: '2026-06-30' })
+  const { approve } = await payoutApprovals(h, adopt)
+  const record = (id, lines) => approve(() => ask('payout.record', { bankAccountId: bank.id, idempotency_key: id,
+    payout: { id, provider: 'stripe', currency: 'EUR', arrivalDate: '2026-07-03', amount: '5' }, lines }))
+  const period = '2026-06', date = '2026-06-30'
+  const sale = { type: 'sale', date: '2026-07-01', gross: '5' }
+  await record('first', [{ ...sale, id: 'first-sale' }])
+  assert.equal(payoutCheck(await h.view('close/' + period)), undefined)
+  await record('mixed', [{ ...sale, id: 'second-sale' }, { ...sale, id: 'a', date }, { id: 'b', type: 'refund', date, gross: '-5' }])
+  const waits = [{ id: 'a', date, amount: 500 }, { id: 'b', date, amount: -500 }]
+  assert.deepEqual(payoutCheck(await read('close.inspect', { period })).waiting, waits)
+  for (const task of (await h.command('close.tasks', { period })).tasks)
+    await h.command('close.task', { id: task.id, revision: task.revision, done: true })
+  await h.command('period.lock', { period })
+  const locked = await h.view('close/' + period)
+  assert.deepEqual(payoutCheck(await read('close.inspect', { period })).waiting, waits)
+
+  await record('late', [{ ...sale, id: 'c', date }])
+  await h.restart()
+  assert.deepEqual(await h.view('close/' + period), locked)
+  assert.deepEqual(payoutCheck(await read('close.inspect', { period: '2026-07' })).waiting, [...waits, { id: 'c', date, amount: 500 },
+    { id: 'first-sale', date: sale.date, amount: 500 }, { id: 'second-sale', date: sale.date, amount: 500 }])
+}

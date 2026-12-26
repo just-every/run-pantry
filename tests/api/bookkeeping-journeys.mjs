@@ -28,7 +28,7 @@ import { billFiles } from './bill-files.mjs'
 import { givenByHand } from './given-by-hand.mjs'
 import { plainDrafts } from './plain-drafts.mjs'
 import { repeatingDrafts } from './repeating-drafts.mjs'
-import { payoutActivity, payoutCutoff } from './payout-activity.mjs'
+import { payoutActivity, payoutCutoff, payoutLock, payoutOrder } from './payout-activity.mjs'
 import { coursePayoutMonth, shopPayoutMonth } from './payout-months.mjs'
 import { bankFileTwice, twoToolsMonth } from './two-tools-month.mjs'
 import { missingCostsMonth, missingCostsOnce } from './missing-costs-month.mjs'
@@ -521,6 +521,9 @@ export const bookkeepingJourneys = [
   ['PAN-07 a bank list with printed balance rows goes in as the bank gave it, and a row that lost its amount does not', printedBalances],
   ['PAN-12 a New Zealand 15% GST code needs no state and reaches a bill, an invoice and the return figures', newZealandQuarter],
   ['PAN-12 a Canadian invoice names HST or GST as its province charges it', canadianNames],
+  ['PAN-08 close sees a July sale recorded after August', t => payoutOrder(t, true)],
+  ['PAN-08 close sees a July sale recorded before August', t => payoutOrder(t, false)],
+  ['PAN-08 a lock keeps offsetting waits and excludes a later payout', payoutLock],
   ['PAN-08 close keeps waiting lines on their own dates across payout transfer and resolution', payoutCutoff],
   ['PAN-08 Activity counts payout lines still waiting through transfer and completion', payoutActivity],
   ['PAN-08 a signed bookkeeper explains a month of a Stall shop’s card payouts with GST and locks it', shopPayoutMonth],
