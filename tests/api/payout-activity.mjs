@@ -3,7 +3,7 @@ import { autonomousPolicy } from '../../src/modules/agent-door/conformance/crypt
 import { approvalPolicy, decide, result } from './close-routine.mjs'
 import { studio } from './vat-quarter.mjs'
 
-async function payoutApprovals(h, adopt) {
+export async function payoutApprovals(h, adopt) {
   const policy = autonomousPolicy()
   policy.rules.unshift({ ...approvalPolicy().rules[0], id: 'post', class: 'commitment' })
   await adopt(policy)

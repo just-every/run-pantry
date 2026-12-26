@@ -6237,7 +6237,7 @@
       "executable": false
     },
     "src/pantry/processor-payouts/accounts.ts": {
-      "sha256": "bdfea60afb42f798d62bb6b06b4d22c0b2e533bb9a5c7ddce67aba1f8bb37d08",
+      "sha256": "1ddd2f16d7fb88cb40afe3cfe43caa9efc60a3761956ccbaffd461e12b2c8bfd",
       "executable": false
     },
     "src/pantry/processor-payouts/carried.ts": {
@@ -6265,7 +6265,7 @@
       "executable": false
     },
     "src/pantry/processor-payouts/record.ts": {
-      "sha256": "9a93f70d0669dc761a12cf9146602bd08efc7ab4a0e3b9fed166ab0c9657621e",
+      "sha256": "4662e68f1f486097ffe22e677b9c82b99d4626477dc0c378469c0b3001a2ae70",
       "executable": false
     },
     "src/pantry/processor-payouts/resolve.ts": {
@@ -6277,7 +6277,7 @@
       "executable": false
     },
     "src/pantry/processor-payouts/view.ts": {
-      "sha256": "92e9e345844c9d71a2640e23e8b4f25f62edcc49d9de55f3d5025ed132657de2",
+      "sha256": "23736c54a92c29d6950984ff35f5ce1d76ef102c29231f2e01089f3b44a73d6a",
       "executable": false
     },
     "src/pantry/processor-payouts/wording.ts": {
@@ -8205,7 +8205,7 @@
       "executable": false
     },
     "tests/api/bookkeeping-journeys.mjs": {
-      "sha256": "bb7815cae112e2d3dba6d7729d1ee1e06e3fc11eeee6c937a2810cb036de5849",
+      "sha256": "56953489cc5e844faacfa073ba62069cf2809ba6e03308aedb15c1fc1e1bf251",
       "executable": false
     },
     "tests/api/business-installation.mjs": {
@@ -8637,7 +8637,11 @@
       "executable": false
     },
     "tests/api/payout-activity.mjs": {
-      "sha256": "a0dd84d733570a71994c7d684f65f334d97cafdfce1eb098a73b2e26c363aee8",
+      "sha256": "0e45721bb77b61bdc9c7401e9869d8d560ae73d39d5cb4bb357380ff0c7fe10b",
+      "executable": false
+    },
+    "tests/api/payout-fee-reversal.mjs": {
+      "sha256": "865469f23ed2649710a54ff9dfd37d0fb8655124c381b3a2116fce14d10a2d66",
       "executable": false
     },
     "tests/api/payout-months.mjs": {

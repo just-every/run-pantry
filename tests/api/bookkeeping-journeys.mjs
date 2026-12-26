@@ -29,6 +29,7 @@ import { givenByHand } from './given-by-hand.mjs'
 import { plainDrafts } from './plain-drafts.mjs'
 import { repeatingDrafts } from './repeating-drafts.mjs'
 import { payoutActivity, payoutCutoff, payoutLock, payoutOrder } from './payout-activity.mjs'
+import { feeReversal, mixedFees } from './payout-fee-reversal.mjs'
 import { coursePayoutMonth, shopPayoutMonth } from './payout-months.mjs'
 import { bankFileTwice, twoToolsMonth } from './two-tools-month.mjs'
 import { missingCostsMonth, missingCostsOnce } from './missing-costs-month.mjs'
@@ -526,6 +527,9 @@ export const bookkeepingJourneys = [
   ['PAN-08 a lock keeps offsetting waits and excludes a later payout', payoutLock],
   ['PAN-08 close keeps waiting lines on their own dates across payout transfer and resolution', payoutCutoff],
   ['PAN-08 Activity counts payout lines still waiting through transfer and completion', payoutActivity],
+  ['PAN-08 a reversed fee payment leaves the original bill waiting for resolution', feeReversal],
+  ['PAN-08 a reversed fee payment leaves locked July intact', t => feeReversal(t, true)],
+  ['PAN-08 a reversed fee payment leaves distinct fees and a late sale independent', mixedFees],
   ['PAN-08 a signed bookkeeper explains a month of a Stall shop’s card payouts with GST and locks it', shopPayoutMonth],
   ['PAN-08 a signed bookkeeper explains a month of a course seller’s card payouts with VAT and locks it', coursePayoutMonth],
   ['PAN-08 / PAN-12 a profit says which costs it leaves out, and a signed bookkeeper books them from the statement to the cent', missingCostsMonth],

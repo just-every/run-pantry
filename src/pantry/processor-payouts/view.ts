@@ -3,9 +3,10 @@
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
 
-const settledBy = `SELECT i.id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.net_cents, i.status, i.reason, i.entry_id, e.entry_date, e.reversed_by_id, i.fee_entry_id,
+const settledBy = `SELECT i.id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.net_cents, i.status, i.reason, i.entry_id, e.entry_date, e.reversed_by_id, undo.entry_date AS reversed_on, i.fee_entry_id,
   p.id AS payment_id, p.direction, r.id AS refund_id, c.id AS credit_id, c.number AS credit_number, COALESCE(inv.id, d.id) AS invoice_id, COALESCE(inv.number, d.number) AS invoice_number, b.id AS bill_id, b.reference AS bill_reference
   FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
+  LEFT JOIN pt_journal_entries undo ON undo.id = e.reversed_by_id
   LEFT JOIN pt_payments p ON p.journal_id = i.entry_id LEFT JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.voided_by IS NULL
   LEFT JOIN pt_customer_refunds r ON r.journal_id = i.entry_id LEFT JOIN pt_invoices c ON r.source_kind = 'credit' AND c.id = r.source_id
   LEFT JOIN pt_invoices inv ON inv.id = COALESCE(r.invoice_id, CASE a.target_kind WHEN 'invoice' THEN a.target_id END)
@@ -24,12 +25,26 @@ export const waits = (l: Data) => l.status === 'held' || !!l.reversed_by_id
 /** Lines whose look-alikes are looked up in one answer. */
 const LOOKED_UP = 10
 
+/** Keep the previous payment separate from a live match. A fresh record call
+ *  cannot decide what should replace a reversed fee settlement. */
+function waitingFor(l: Data) {
+  if (!l.reversed_by_id) return { reason: l.reason }
+  if (l.type !== 'fees') return { reason: 'Its entry was reversed. Record this payout again or settle the line with pantry.payout.resolve.' }
+  return {
+    reason: l.bill_id
+      ? 'The fee payment was reversed. Check the original bill. If it is still open, give its billId to pantry.payout.resolve.'
+      : 'The fee entry was reversed. Settle the line with pantry.payout.resolve.',
+    reversed: { journalId: l.entry_id, reversalId: l.reversed_by_id, reversedOn: l.reversed_on,
+      ...(l.payment_id ? { paymentId: l.payment_id } : {}), ...(l.bill_id ? { billId: l.bill_id, bill: l.bill_reference } : {}) },
+  }
+}
+
 async function shown(db: D1Database, l: Data, lookUp: boolean) {
   const waiting = waits(l)
   const dispute = l.type === 'dispute' && !waiting ? { dispute: l.status === 'adopted' ? 'closed' : 'open' } : {}
   const possible = lookUp ? await candidates(db, l) : []
   return { id: l.id, type: l.type, date: l.event_date, gross: l.amount_cents, fee: l.fee_cents, net: l.net_cents, status: waiting ? 'waiting' : 'matched', ...dispute,
-    ...(waiting ? { reason: l.reversed_by_id ? 'Its entry was reversed. Record this payout again or settle the line with pantry.payout.resolve.' : l.reason, ...(possible.length ? { sameAmount: possible } : {}) } : {
+    ...(waiting ? { ...waitingFor(l), ...(possible.length ? { sameAmount: possible } : {}) } : {
       ...(l.entry_date !== l.event_date ? { bookedOn: l.entry_date } : {}),
       record: { ...(l.invoice_id ? { invoiceId: l.invoice_id, invoice: l.invoice_number } : {}), ...(l.credit_id ? { creditId: l.credit_id, credit: l.credit_number } : {}), ...(l.bill_id ? { billId: l.bill_id, bill: l.bill_reference } : {}),
         ...(l.payment_id ? { paymentId: l.payment_id } : {}), ...(l.refund_id ? { refundId: l.refund_id } : {}), journalId: l.entry_id } }) }

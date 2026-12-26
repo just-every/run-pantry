@@ -55,10 +55,14 @@ export async function payoutsCheck(db: D1Database, end: string, money: (cents: n
     FROM pt_stripe_clearing_snapshot s WHERE s.account_id LIKE '${KEY}%' ORDER BY s.account_name`, end, lockedAt))
     .filter(a => a.has_lines || a.balance !== null)
   if (!accounts.length) return null
-  // A waiting line belongs to its event day even after the payout reaches the bank.
+  // A waiting line keeps its event day. A settled fee only reopens on the
+  // reversal date, so an August reversal cannot change July's close.
   const waiting = await all(db, `SELECT i.id, i.type, i.event_date, i.amount_cents, CASE i.status WHEN 'held' THEN i.reason ELSE 'its entry was reversed' END AS reason
     FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
-    WHERE i.account_id LIKE '${KEY}%' AND (i.status = 'held' OR e.reversed_by_id IS NOT NULL) AND ${through} ORDER BY i.event_date, i.id`, end, lockedAt)
+    LEFT JOIN pt_journal_entries undo ON undo.id = e.reversed_by_id
+    WHERE i.account_id LIKE '${KEY}%' AND ${through}
+      AND (i.status = 'held' OR (e.reversed_by_id IS NOT NULL AND (i.type <> 'fees' OR undo.entry_date <= ?1)))
+    ORDER BY i.event_date, i.id`, end, lockedAt)
   return { key: 'payouts', title: 'Card payouts explained', ok: true,
     items: waiting.map((w: Data) => ({ kind: 'payout-line', id: w.id, label: `${w.type} ${w.id} · ${money(w.amount_cents)} · ${w.reason}`, date: w.event_date, amount_cents: w.amount_cents })),
     detail: `${accounts.map(a => `${a.name} holds ${money(a.balance ?? 0)}`).join('; ')}. ${waiting.length ? `${waiting.length} payout ${waiting.length === 1 ? 'line waits' : 'lines wait'} for a sale, refund or bill and ${waiting.length === 1 ? 'does' : 'do'} not hold up the close.` : 'Every payout line is matched.'}` }

@@ -61,7 +61,10 @@ export async function planPayout(db: D1Database, b: Data) {
   const fresh = open.filter(l => !held.has(l.id)), waited = new Map(open.flatMap(l => held.has(l.id) ? [[l.id, held.get(l.id)!.reason as string] as const] : []))
   const lines = [...fresh.slice(0, LINES_PER_CALL), ...open.filter(l => waited.has(l.id))], last = fresh.length <= LINES_PER_CALL
   const days = await calendar(db, [payout.arrivalDate, businessDay(timeZone)])
-  const groups = feeGroups(payout, days, await ownFees(db, payout.lines)), fees = last ? groups.filter(g => !settled(g.id)) : []
+  const groups = feeGroups(payout, days, await ownFees(db, payout.lines))
+  // Reversing a payment does not reverse its bill. Keep the entry (and any
+  // difference) for explicit resolution, even on a retry without fee details.
+  const fees = last ? groups.filter(g => !held.get(g.id)?.entry_id) : []
   // Each month's fees are one bill. Dates that move a fee to another month would bill it twice.
   requireThat(rows.every(r => r.type !== 'fees' || groups.some(g => g.id === r.id && g.gross === r.amount_cents)), 'This payout is already in the books with its fees in other months. Send its lines with the dates they had the first time.', 409)
   return { payout, key, bank, held, transfer: last && (!booked || !!booked.reversed_by_id), days, lines, waited, fees, feesWaited: new Map(fees.flatMap(g => held.has(g.id) ? [[g.id, held.get(g.id)!.reason as string] as const] : [])), last,
@@ -179,12 +182,16 @@ export async function describePayout(db: D1Database, b: Data) {
   for await (const o of outcomes(reads, plan, books, async ({ line }) => ({ day: line.date, paymentId: line.id }))) found.push(o)
   const matched = found.filter(o => 'target' in o), record = await settledRecords(reads, matched.map(o => o.target)), fees = plan.fees.length ? await feeAnswer(reads, b.fees) : null
   const p: Payout = plan.payout, total = (...types: string[]) => plain(sum(p.lines.filter(l => types.includes(l.type)), l => l.gross))
+  const reversedFees = [...plan.held.values()].filter(r => r.type === 'fees' && r.reversed_by_id)
+  const waiting = plan.lines.length - matched.length + reversedFees.length
   const moved = sum(matched, o => Math.abs(o.line.gross)) + sum(plan.fees, g => Math.abs(g.gross))
   return { count: Math.max(1, found.length + plan.fees.length), value: plan.done ? 0 : Math.max(moved, plan.transfer ? Math.abs(p.amount) : 0),
-    source: [plan.done, plan.last, plan.transfer, found.map(o => 'waits' in o ? o.waits : [o.target.kind, 'held' in o.target ? o.target.held.id : 'sale' in o.target ? o.target.sale.id : o.target.bill.id, o.target.amount])],
+    source: [plan.done, plan.last, plan.transfer, found.map(o => 'waits' in o ? o.waits : [o.target.kind, 'held' in o.target ? o.target.held.id : 'sale' in o.target ? o.target.sale.id : o.target.bill.id, o.target.amount]),
+      ...reversedFees.map(r => [r.id, r.reversed_by_id])],
     description: `Book a card payout of ${p.arrivalDate}`, sumLabel: 'Money the lines explain',
     facts: [`Reached the bank: ${p.currency} ${plain(p.amount)}, into ${plan.bank.name}`, `From ${p.provider}, payout ${p.id}`, `Sales ${total('sale')}, refunds ${total('refund')}, disputes ${total('dispute', 'dispute_won')}`, `Other ${total('other')}, fees ${plain(-sum(p.lines, l => l.fee))}, net ${plain(sum(p.lines, net))}`,
-      plan.done ? 'Already recorded' : `Lines matched: ${matched.length}, still waiting: ${plan.lines.length - matched.length}${plan.last ? '' : ', more lines in the next call'}`,
+      plan.done && !waiting ? 'Already recorded' : `Lines matched: ${matched.length}, still waiting: ${waiting}${plan.last ? '' : ', more lines in the next call'}`,
+      ...reversedFees.map(r => `Fee settlement of ${p.currency} ${plain(Math.abs(r.amount_cents))} reversed on ${r.reversed_on}. Use pantry.payout.resolve.`),
       // One call matches at most LINES_PER_CALL lines, so every one is named.
       ...matched.map(o => `${SAID[o.line.type]} of ${p.currency} ${plain(Math.abs(o.line.gross))}: ${record(o.target)}`),
       fees && `Fees billed by ${fees.name}, account ${(await accountNames(reads, [fees.accountId]))(fees.accountId)}`] }
