@@ -21,7 +21,7 @@ import { integrationContact as contact, nativeRecord } from './resources/native'
 import { integrationBudget } from './rate-limit'
 import { idempotent, type Prepared } from './idempotency'
 import { payment } from './payments'
-import { prepareBill, prepareContact, prepareDocument, prepareInvoice, prepareJournal, preparePayment, preparePaymentAllocation, prepareReadiness } from './postings'
+import { checkInvoice, prepareBill, prepareContact, prepareDocument, prepareInvoice, prepareJournal, preparePayment, preparePaymentAllocation, prepareReadiness } from './postings'
 
 type Env = { Bindings: Bindings; Variables: { integration: Integration & { scopes: string[] } } }
 type C = HonoContext<Env>
@@ -169,6 +169,30 @@ integrations.get('/reports/:kind', async c => {
   return c.json(await readReport(ctx.db, kind, { from, to, basis: await reportBasis(ctx.db, c.req.query('basis')), account: c.req.query('account'), payee: c.req.query('payee'), columns: c.req.query('columns'),dimension:c.req.query('dimension'),dimensionValue:c.req.query('dimensionValue') }))
 })
 
+async function requestBody(c: C, scope: string) {
+  const raw = await c.req.text()
+  requireThat(raw.length <= 8_000_000, 'Request too large', 413)
+  let body: Data
+  try { body = JSON.parse(raw) } catch { throw new Fault(400, 'Send a JSON object') }
+  requireThat(body && typeof body === 'object' && !Array.isArray(body), 'Send a JSON object')
+  requireThat(body.post === undefined || typeof body.post === 'boolean', 'post is true or false')
+  const postsPayment = scope === 'payments:write'
+  const postsCredit = scope === 'vendor-credits:write'
+  if (postsCredit) requireThat(body.post !== false, 'Vendor credits and their allocations record posted adjustments and cannot be saved as drafts')
+  if (postsPayment) requireThat(body.post !== false, 'Payments record money already moved and cannot be saved as drafts')
+  const needsPost = postsPayment || postsCredit || body.post === true
+  if (needsPost) requireThat(c.get('integration').scopes.includes('post'), postsPayment ? 'Recording an external payment needs the post grant' : postsCredit ? 'Recording or applying a vendor credit needs the post grant' : 'This credential needs the post grant; omit post or send false to save a draft', 403)
+  return { body, needsPost }
+}
+
+// A fresh comparison, even if the caller included its eventual write key.
+integrations.post('/invoices/check', async c => {
+  const ctx = context(c, 'invoices:write')
+  const { body, needsPost } = await requestBody(c, ctx.actor.scope)
+  await run(ctx.db, [authority(ctx.actor, needsPost ? 'post' : 'read')])
+  return c.json(await checkInvoice(ctx, body))
+})
+
 const document = (db: D1Database, id: string) => one(db, 'SELECT id,name,media_type,size,sha256,linked_kind,linked_id,note,uploaded_by,uploaded_at FROM pt_documents WHERE id = ?', id).then(r => r!)
 for (const spec of [
   { path: '/contacts', scope: 'contacts:write', prepare: prepareContact, read: contact },
@@ -183,21 +207,11 @@ for (const spec of [
   { path: '/bills/:id/readiness', scope: 'bills:write', prepare: (ctx: Context, b: Data, c: C) => prepareReadiness(ctx, b, c.req.param('id')!), read: bill },
 ]) integrations.post(spec.path, async c => {
   const ctx = context(c, spec.scope)
-  const raw = await c.req.text()
-  requireThat(raw.length <= 8_000_000, 'Request too large', 413)
-  let body: Data
-  try { body = JSON.parse(raw) } catch { throw new Fault(400, 'Send a JSON object') }
-  requireThat(body && typeof body === 'object' && !Array.isArray(body), 'Send a JSON object')
-  requireThat(body.post === undefined || typeof body.post === 'boolean', 'post is true or false')
-  const postsPayment = spec.scope === 'payments:write'
-  const postsCredit = spec.scope === 'vendor-credits:write'
-  if (postsCredit) requireThat(body.post !== false, 'Vendor credits and their allocations record posted adjustments and cannot be saved as drafts')
-  if (postsPayment) requireThat(body.post !== false, 'Payments record money already moved and cannot be saved as drafts')
-  if (postsPayment || postsCredit || body.post === true) requireThat(c.get('integration').scopes.includes('post'), postsPayment ? 'Recording an external payment needs the post grant' : postsCredit ? 'Recording or applying a vendor credit needs the post grant' : 'This credential needs the post grant; omit post or send false to save a draft', 403)
+  const { body, needsPost } = await requestBody(c, spec.scope)
   const operation = c.req.path
   const record = await idempotent(ctx, operation, body, async () => {
     const p: Prepared = await spec.prepare(ctx, body, c)
-    if (postsPayment || postsCredit || body.post === true) p.statements.unshift(authority(ctx.actor, 'post'))
+    if (needsPost) p.statements.unshift(authority(ctx.actor, 'post'))
     return p
   }, async id => nativeRecord(spec.path.split('/')[1], await spec.read(ctx.db, id)))
   // An invoice posts as it did before. Its answer also names the other bills that may charge the same work.

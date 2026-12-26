@@ -1,6 +1,8 @@
 import { invoiceTime } from '../time/invoicing'
 // Sibling postings share Pantry's parsers, accounting batches and period guards.
-import { authority, who } from '../access'
+import { authority, who, type Integration } from '../access'
+import { BILLING_CHECK, billingEvidence } from '../billed-before'
+import { ORDER_REFERENCE } from '../invoice-fields'
 import { contact, documentStatements } from '../contacts'
 import type { Context } from '../context'
 import type { Written } from '../currency/own-invoice'
@@ -74,12 +76,13 @@ export async function preparePaymentAllocation(c: Context, b: Data): Promise<Pre
 /** `written` is the sale in its own currency, for the invoice its customer reads. */
 /** `claims` marks the waiting hours that the sale's own lines bill. */
 export type OutsideSale = { charged?: number[]; claims?: (invoiceId: string) => Sql[]; rounding?: number[]; target?: Data; written?: Written }
-export async function prepareInvoice(c: Context, b: Data, outside?: OutsideSale): Promise<Prepared> {
+async function invoiceInputs(c: Context, b: Data, outside?: OutsideSale) {
   // A sale issued in another tool or by an agent is complete as it is. Hours waiting here never add lines to it.
   const time = outside ? { body: b, claims: outside.claims ?? (() => []) } : await invoiceTime(c.db, b)
-  const p = { ...await parseInvoice(c.db, time.body, { charged: outside?.charged, rounding: outside?.rounding }), target: outside?.target, onAccount: !!outside?.target, written: outside?.written }, kind = b.kind === 'credit' ? 'credit' : 'invoice'
+  const p = { ...await parseInvoice(c.db, time.body, { charged: outside?.charged, rounding: outside?.rounding }), target: outside?.target, onAccount: !!outside?.target, written: outside?.written }
+  const kind: 'credit' | 'invoice' = b.kind === 'credit' ? 'credit' : 'invoice'
   await assertOpen(c.db, p.issueDate)
-  const id = uid(), revision = uid(), number = b.number ? text(b.number, 'Number', 40) : await nextNumber(c.db, kind)
+  const number = b.number ? text(b.number, 'Number', 40) : await nextNumber(c.db, kind)
   const held = await one(c.db, 'SELECT id,kind,status FROM pt_invoices WHERE number = ?', number)
   requireThat(!held, `${number} already exists as ${held?.status} ${held?.kind} ${held?.id}. Read it and compare before deciding.`, 409)
   let creditFor = null
@@ -88,13 +91,28 @@ export async function prepareInvoice(c: Context, b: Data, outside?: OutsideSale)
     requireThat(target.kind === 'invoice' && target.status === 'issued' && target.customer_id === p.customer.id, 'A credit applies to an issued invoice of the same customer')
     creditFor = target.id
   }
-  // The company's policy decides a signed Business call. Its audit names any
-  // approver, so no native approval is written for one.
-  const post = b.post === true, signed = c.actor.kind === 'agent'
+  const post = b.post === true
   if (post) requireThat(p.lines.every(l => l.taxCode), 'Every invoice line needs a tax code or an explicit exemption', 409)
   if (post) requireThat(!p.discounts.length || p.discountAccountId, 'No discounts account is chosen: ask your accountant to choose one in Settings', 409)
   const refusal = post ? await offerRefusal(c.db, p.offer) : null
   requireThat(!refusal, refusal!, 409)
+  return { time, p, kind, number, creditFor, post }
+}
+
+export async function checkInvoice(c: Context & { actor: Integration }, b: Data) {
+  requireThat(b.kind === undefined || b.kind === 'invoice', 'Only invoices can be checked for prior billing')
+  requireThat(b.lines === undefined || Array.isArray(b.lines) && b.lines.every(l => l && typeof l === 'object' && !Array.isArray(l)), 'Send invoice lines as an array of objects')
+  const { p } = await invoiceInputs(c, b)
+  const reference = p.documentValues[ORDER_REFERENCE.key]
+  const candidates = await billingEvidence(c.db, { customerId: p.customer.id, date: p.issueDate, reference, lines: p.lines }, c.actor.id)
+  return { customerId: p.customer.id, date: p.issueDate, reference: reference || null, total: p.total, candidates, check: BILLING_CHECK }
+}
+
+export async function prepareInvoice(c: Context, b: Data, outside?: OutsideSale): Promise<Prepared> {
+  const { time, p, kind, number, creditFor, post } = await invoiceInputs(c, b, outside)
+  // The company's policy decides a signed Business call. Its audit names any
+  // approver, so no native approval is written for one.
+  const id = uid(), revision = uid(), signed = c.actor.kind === 'agent'
   const exemptionEvidence = p.exemption ? JSON.stringify(p.exemption) : null
   const statements = [periodOpen(p.issueDate), ...exemptionFence(p.exemption, p.customer.id, p.destination, p.issueDate, await exemptionDay(c.db)),
     q("INSERT INTO pt_invoices (id,kind,number,customer_id,destination_state,tax_address,exemption_evidence,issue_date,due_date,status,memo,credit_for,subtotal_cents,tax_cents,total_cents,discounts,discount_cents,after_tax_discount_cents,discount_account_id,deposit,early_terms,early_offer,opening,prepared_by,revision,created_at,approved_by,approved_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)", id, kind, number, p.customer.id, p.destination, p.taxAddress ? JSON.stringify(p.taxAddress) : null, exemptionEvidence, p.issueDate, p.dueDate, post ? 'approved' : 'draft', p.memo, creditFor, p.subtotal, p.tax, p.total, ...discountColumns(p), c.actor.email, revision, now(), post && !signed ? c.actor.email : null, post ? revision : null),

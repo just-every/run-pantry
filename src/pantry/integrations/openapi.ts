@@ -1,5 +1,6 @@
 // API-001: the implemented scoped transport, not the larger target contract.
 // Schemas describe wire values; native parsers still enforce accounting rules.
+import { BILLING_CHECK } from '../billed-before'
 import { FINANCIAL_REPORTS } from '../report-reader'
 import { INTEGRATION_REQUESTS_PER_MINUTE } from './rate-limit'
 import { recordResources } from './resources'
@@ -49,6 +50,11 @@ for (const spec of [
   get: operation(`list${spec.path}`, `Read ${spec.path}`, [spec.path + ':read OR ' + spec.scope], list(spec.key), [...paging, ...spec.filters.map(name => query(name, string, name === 'billId' || name === 'invoiceId' ? 'Exact allocation target. billId takes precedence if both are supplied.' : 'Exact whole-value match.'))]),
   post: operation(`create${spec.path}`, `Create ${spec.path}`, [spec.scope], ref('Record'), [key], spec.body, spec.path === 'payments' ? 'Also requires post; records money already moved, never initiates a transfer. post:false is refused.' : spec.path === 'contacts' ? 'A new externalId is linked to the contact with the same kind and exact name, whose email and terms stay as they are; later calls with it update what they send, once a call has sent the email that contact has. It gets a separate contact, named with the end of the externalId, when this credential already linked another externalId to that contact, or when it is a customer, the call sends an email and that contact has another one or none. The email of a vendor makes no difference. Use the id in the answer.' : 'Bills, invoices and journals stay drafts unless post:true is supplied with the separate post scope. Native approvals, current invoice terms and period-lock checks apply.' + (spec.path === 'invoices' ? ' An invoice answer may also carry sameReference, the other invoices of that customer with the same customFields.order_reference, and sameQuantityAndRate. Neither stops the write.' : '')),
 }
+paths['/invoices/check'] = { post: operation('checkInvoice', 'Check a proposed invoice for prior billing', ['invoices:write'], ref('InvoiceCheck'), [], 'InvoiceCheckInput',
+  'Send the proposed POST /invoices body. post:true also requires the post grant. No Idempotency-Key is needed or reserved. Only request logging and rate limits apply. ' +
+  'Compare non-void invoices of this customer by customFields.order_reference (any date, ignoring case and surrounding spaces), or identical quantities and rates in any order within 27 days either side. ' +
+  'Read each candidate at GET /invoices/{id}. Even an exact reference may cover several shipments. An empty list cannot rule out prior billing. ' +
+  'Nothing is locked. Another entry or change can intervene before creation. Recheck after delays and use the original write key for retries.') }
 const ledgerScopes = ['contacts:write', 'invoices:write', 'payments:write', 'post'], ledgerGuide = 'The full contract is docs/sales-ledger.md, shape sales-ledger/1. No Idempotency-Key: source and entry id identify an entry for good.'
 paths['/sales-ledger'] = {
   get: operation('getSalesLedger', 'Read what a billing tool needs to know about these books', ledgerScopes, object({ shape: string, currency: string, booksStart: day, closedMonths: array(string), incomeAccounts: array(object({})), bankAccounts: array(object({})), badDebtAccounts: array(object({})), exchangeAccounts: array(object({})), feeAccounts: array(object({})), taxCodes: array(object({})) }), [], undefined, ledgerGuide),
@@ -108,6 +114,18 @@ export const integrationOpenApi = {
         deposit: object({ ...dimensionInputs,amount: decimal, method: string, date: day, bankAccountId: string, reference: string }, ['amount', 'method', 'bankAccountId']),
         earlyPayment: object({ percent: { type: 'string', description: 'More than 0 and less than 100 percent, up to three decimals.' }, days: { type: 'integer', minimum: 1, description: 'Whole days after issue, no later than the due date.' } }, ['percent', 'days']),
       }, ['customerId', 'issueDate', 'lines']),
+      InvoiceCheckInput: { allOf: [ref('InvoiceInput'), object({ kind: { const: 'invoice' } })],
+        example: { customerId: 'customer-1', issueDate: '2026-12-15', customFields: { order_reference: '246 B' }, post: true,
+          lines: [{ description: 'Crates', quantity: '2', rate: '15.00', accountId: 'income-1', taxCode: 'exempt' }] } },
+      InvoiceCheck: { ...object({ customerId: string, date: day, reference: { type: ['string', 'null'] }, total: { type: 'integer', description: 'Prepared total in minor units, including any waiting time.' },
+        candidates: array(ref('BillingCandidate')), check: string }, ['customerId', 'date', 'reference', 'total', 'candidates', 'check']),
+        example: { customerId: 'customer-1', date: '2026-12-15', reference: '246 B', total: 3000, check: BILLING_CHECK,
+          candidates: [{ id: 'invoice-1', number: 'INV-0001', date: '2026-12-15', status: 'issued', total: 3000,
+            reference: '246 A', referenceMatch: 'different', sameQuantityAndRate: true, source: 'thisCredential' }] } },
+      BillingCandidate: object({ id: string, number: string, date: day, status: string, total: { type: 'integer', description: 'Minor units' }, credited: { type: 'integer', description: 'Issued credits in minor units' },
+        reference: { type: ['string', 'null'] }, referenceMatch: { enum: ['exact', 'normalized', 'different', 'missing'], description: 'Missing means either invoice lacks a reference.' },
+        sameQuantityAndRate: bool, source: { enum: ['thisCredential', 'otherCredential', 'unlinked'], description: 'Link to the originating invoice API request. Unlinked can include manual entries and imports.' },
+      }, ['id', 'number', 'date', 'status', 'total', 'reference', 'referenceMatch', 'sameQuantityAndRate', 'source']),
       JournalInput: object({ date: day, memo: string, post: bool, lines: array(object({ ...dimensionInputs,accountId: string, debit: decimal, credit: decimal, memo: string, contactId: string, taxCode: { ...string, description: 'On the line for VAT, GST or sales tax, with taxSide and taxNet: an active tax code whose account this line is on. The tax reports then count the line.' }, taxSide: { enum: ['sales', 'purchases'] }, taxNet: { ...decimal, description: 'The amount before tax this tax belongs to.' } }, ['accountId'])), separateFrom: { ...string, description: 'Only for a second, equal entry: the ID of the journal the 409 answer named.' } }, ['date', 'memo', 'lines']),
       DocumentInput: object({ name: string, mediaType: string, base64: { ...string, contentEncoding: 'base64', description: 'Original decoded file is 1 byte to 1,500,000 bytes; accepted media: application/pdf, image/png, image/jpeg, image/webp, text/plain, text/csv, application/x-ofx, application/ofx, application/vnd.intu.qbo.' }, linkedKind: { enum: ['bill', 'invoice', 'journal', 'payment', 'statement', 'none'] }, linkedId: string, note: string }, ['name', 'mediaType', 'base64']),
       PaymentInput: object({ ...dimensionInputs,direction: { enum: ['received', 'paid'] }, contactId: string, date: day, amount: decimal, bankAccountId: string, reference: string, method: { enum: ['unrecorded', 'check', 'ach', 'wire', 'cash', 'card', 'payment-network'], default: 'unrecorded' }, memo: { ...string, description: 'The customer sees the memo of a received payment on the invoice page.' }, post: { const: true }, allocations: array(allocation) }, ['direction', 'contactId', 'date', 'amount', 'bankAccountId']),

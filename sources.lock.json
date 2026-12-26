@@ -5141,7 +5141,7 @@
       "executable": false
     },
     "src/pantry/billed-before.ts": {
-      "sha256": "0812cde066a4f36de9807a14125ef73bb3e730734071314dca78c41238019880",
+      "sha256": "daf781d5be7e98f7eba98ec1065e392dc92d701752c65f863c6151335e185925",
       "executable": false
     },
     "src/pantry/billing-home.ts": {
@@ -5917,7 +5917,7 @@
       "executable": false
     },
     "src/pantry/integrations/openapi.ts": {
-      "sha256": "07b5333ef62bc4c65f31ec71609503f185025d7976b5bd3e908fb733e3951f2c",
+      "sha256": "bcdacd7a86da408119255aec4fcc24349ee0dc425fcf384bc7a060432e074e5a",
       "executable": false
     },
     "src/pantry/integrations/payments.ts": {
@@ -5925,7 +5925,7 @@
       "executable": false
     },
     "src/pantry/integrations/postings.ts": {
-      "sha256": "acc36aa2b9b509aea26f960ea78e8a35e707752e257d9b9085b8b31eecab31dd",
+      "sha256": "89d3b14c06df4a2a8f2c36055ba460bfac7e1c973e7335ce9e076c3d55196643",
       "executable": false
     },
     "src/pantry/integrations/rate-limit.ts": {
@@ -5981,7 +5981,7 @@
       "executable": false
     },
     "src/pantry/integrations/routes.ts": {
-      "sha256": "a9d257e29baeec4ace8a575ce042b316d1bcfda6bdd5bf56fd83b241d5160187",
+      "sha256": "1521c60e3888e4dfc395f87cbce78767f17731659b250caa1cd095b4c86d290e",
       "executable": false
     },
     "src/pantry/integrations/sales-ledger.ts": {
@@ -8437,7 +8437,11 @@
       "executable": false
     },
     "tests/api/integrations.test.mjs": {
-      "sha256": "a42a2860461b78c58e53b1b8d404c448eb31ff6ded32f8c25708b5f0c18c5b6c",
+      "sha256": "40294993c0226411b8c261a1cbb58faac4dcec692f81f9d9e42953a7cefcc915",
+      "executable": false
+    },
+    "tests/api/invoice-preflight.mjs": {
+      "sha256": "6765cac84409e00cab452a089496277f9475de9c1df48e173af3ec2e7ebaada5",
       "executable": false
     },
     "tests/api/invoice-refunds.test.mjs": {
