@@ -5917,7 +5917,7 @@
       "executable": false
     },
     "src/pantry/integrations/openapi.ts": {
-      "sha256": "bcdacd7a86da408119255aec4fcc24349ee0dc425fcf384bc7a060432e074e5a",
+      "sha256": "716946350c6ba5df25a67537fde0a8cbf3672d9bf625c3bac6d0786b615440b8",
       "executable": false
     },
     "src/pantry/integrations/payments.ts": {
@@ -5925,7 +5925,7 @@
       "executable": false
     },
     "src/pantry/integrations/postings.ts": {
-      "sha256": "89d3b14c06df4a2a8f2c36055ba460bfac7e1c973e7335ce9e076c3d55196643",
+      "sha256": "8cc0a51713bc3add2f5f9cd186d563717880dff7c06b0b99b33c304888246c15",
       "executable": false
     },
     "src/pantry/integrations/rate-limit.ts": {
@@ -8441,7 +8441,7 @@
       "executable": false
     },
     "tests/api/invoice-preflight.mjs": {
-      "sha256": "6765cac84409e00cab452a089496277f9475de9c1df48e173af3ec2e7ebaada5",
+      "sha256": "a24fc644ef08dd03839c6bf4a9195efd2f3548b35bbb09a61ed278ed2f728a2c",
       "executable": false
     },
     "tests/api/invoice-refunds.test.mjs": {

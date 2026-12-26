@@ -76,9 +76,15 @@ export async function preparePaymentAllocation(c: Context, b: Data): Promise<Pre
 /** `written` is the sale in its own currency, for the invoice its customer reads. */
 /** `claims` marks the waiting hours that the sale's own lines bill. */
 export type OutsideSale = { charged?: number[]; claims?: (invoiceId: string) => Sql[]; rounding?: number[]; target?: Data; written?: Written }
+
+function requireLineObjects(lines: unknown) {
+  requireThat(Array.isArray(lines) && lines.every(l => l && typeof l === 'object' && !Array.isArray(l)), 'Send invoice lines as an array of objects')
+}
+
 async function invoiceInputs(c: Context, b: Data, outside?: OutsideSale) {
-  // A sale issued in another tool or by an agent is complete as it is. Hours waiting here never add lines to it.
-  const time = outside ? { body: b, claims: outside.claims ?? (() => []) } : await invoiceTime(c.db, b)
+  if (!outside) requireThat(b.linesOnly === undefined || typeof b.linesOnly === 'boolean', 'linesOnly is true or false')
+  // Skip both the lookup and the claim. Only an outside sale can bring its own explicit claims.
+  const time = outside || b.linesOnly === true ? { body: b, claims: outside?.claims ?? (() => []) } : await invoiceTime(c.db, b)
   const p = { ...await parseInvoice(c.db, time.body, { charged: outside?.charged, rounding: outside?.rounding }), target: outside?.target, onAccount: !!outside?.target, written: outside?.written }
   const kind: 'credit' | 'invoice' = b.kind === 'credit' ? 'credit' : 'invoice'
   await assertOpen(c.db, p.issueDate)
@@ -101,14 +107,16 @@ async function invoiceInputs(c: Context, b: Data, outside?: OutsideSale) {
 
 export async function checkInvoice(c: Context & { actor: Integration }, b: Data) {
   requireThat(b.kind === undefined || b.kind === 'invoice', 'Only invoices can be checked for prior billing')
-  requireThat(b.lines === undefined || Array.isArray(b.lines) && b.lines.every(l => l && typeof l === 'object' && !Array.isArray(l)), 'Send invoice lines as an array of objects')
+  if (b.lines !== undefined) requireLineObjects(b.lines)
   const { p } = await invoiceInputs(c, b)
   const reference = p.documentValues[ORDER_REFERENCE.key]
   const candidates = await billingEvidence(c.db, { customerId: p.customer.id, date: p.issueDate, reference, lines: p.lines }, c.actor.id)
-  return { customerId: p.customer.id, date: p.issueDate, reference: reference || null, total: p.total, candidates, check: BILLING_CHECK }
+  return { customerId: p.customer.id, date: p.issueDate, reference: reference || null, total: p.total, candidates, check: BILLING_CHECK,
+    ...(b.linesOnly === true ? { linesOnly: true } : {}) }
 }
 
 export async function prepareInvoice(c: Context, b: Data, outside?: OutsideSale): Promise<Prepared> {
+  if (!outside && b.linesOnly === true) requireLineObjects(b.lines)
   const { time, p, kind, number, creditFor, post } = await invoiceInputs(c, b, outside)
   // The company's policy decides a signed Business call. Its audit names any
   // approver, so no native approval is written for one.

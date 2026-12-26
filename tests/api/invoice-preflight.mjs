@@ -50,6 +50,13 @@ export async function invoicePreflight(t, entry) {
     lines: [{ description: 'Crates', quantity: '2', rate: '15.00', accountId: acct['4000'], taxCode: 'exempt' }] }
   const example = schema.components.schemas.InvoiceCheckInput.example
   assert.deepEqual({ ...example, customerId, lines: [{ ...example.lines[0], accountId: acct['4000'] }] }, proposal)
+  const { InvoiceInput, InvoiceCheckInput, InvoiceCheck } = schema.components.schemas
+  assert.equal(schema.paths['/invoices'].post.requestBody.content['application/json'].schema.$ref, '#/components/schemas/InvoiceInput')
+  assert.equal(InvoiceCheckInput.allOf[0].$ref, '#/components/schemas/InvoiceInput')
+  assert.equal(InvoiceInput.properties.linesOnly.type, 'boolean')
+  assert.equal(InvoiceInput.properties.linesOnly.default, false)
+  assert.equal(InvoiceCheck.properties.linesOnly.const, true)
+  assert.deepEqual(InvoiceInput.example, { ...example, linesOnly: true })
   const reference = order_reference => ({ customFields: { order_reference } })
   const first = { ...proposal, ...reference('246 A') }
   const before = await snapshot(h)
@@ -150,8 +157,83 @@ export async function invoicePreflight(t, entry) {
   assert.deepEqual((await snapshot(h)).hours.map(row => row.invoice_id), [written.id])
   assert.deepEqual(await write(fresh, 'later'), written)
 
+  // The same desk, customer, lines and reference can also mean a separate shipment.
+  // With no time waiting, only an explicit acknowledgement distinguishes an older server.
+  const shipment = { ...fresh, linesOnly: true }
+  const goods = await check(shipment)
+  assert.deepEqual(goods, { ...await check(fresh), linesOnly: true })
+  assert.equal(goods.total, 3000)
+  assert.deepEqual(goods.candidates.map(b => [b.id, b.referenceMatch, b.sameQuantityAndRate]), [
+    [written.id, 'exact', false], [intervening.id, 'different', true],
+  ])
+  const recordHours = (date, hours) => h.command('time.save', { customerId: fresh.customerId, projectId: project.id, itemId: service.id, date, hours })
+  const early = await recordHours('2026-12-14', '1.5')
+  const beforeShipment = await snapshot(h)
+  assert.deepEqual(await check(shipment, 'shipment'), goods)
+  const ordinary = await check(fresh)
+  assert.deepEqual(await check({ ...fresh, linesOnly: false }), ordinary)
+  assert.deepEqual([ordinary.total, ordinary.candidates.map(b => b.id)], [6000, [written.id, matching.id]])
+  assert.deepEqual(await write(fresh, 'later'), written)
+  await call('/invoices', shipment, 'later', 409)
+  await call('/invoices', shipment, undefined, 400)
+  for (const route of [path, '/invoices']) {
+    await call(route, shipment, 'shipment', 403, writer)
+    await call(route, shipment, 'shipment', 403, reader)
+    for (const linesOnly of ['true', 'false', 1, null, {}, []]) await call(route, { ...fresh, linesOnly }, 'shipment', 400)
+    for (const lines of [undefined, [], null, {}, [null]]) await call(route, { ...shipment, lines }, 'shipment', 400)
+    await call(route, { ...shipment, lines: [{ ...fresh.lines[0], taxCode: null }] }, 'shipment', 409)
+  }
+  assert.deepEqual(await snapshot(h), beforeShipment)
+
+  // More hours arrive after the comparison. Retrying a lost response still issues only once.
+  const late = await recordHours('2026-12-15', '0.5')
+  assert.equal((await check(fresh)).total, 7000)
+  const beforeIssue = await snapshot(h)
+  const issued = await write(shipment, 'shipment')
+  assert.deepEqual([issued.status, issued.total_cents], ['issued', goods.total])
+  assert.notEqual(issued.revision, issued.approved_revision)
+  const approval = await h.db.prepare("SELECT subject_revision, action, decision FROM pt_approvals WHERE subject_kind = 'invoice' AND subject_id = ?").bind(issued.id).first()
+  assert.deepEqual(approval, { subject_revision: issued.approved_revision, action: 'integration.post', decision: 'approved' })
+  assert.deepEqual(issued.lines.map(l => [l.description, l.quantity_milli, l.unit_cents, l.amount_cents]), [['Crates', 2000, 1500, 3000]])
+  assert.deepEqual(issued.sameReference.map(b => b.id), [written.id])
+  assert.deepEqual((await call('/invoices/' + issued.id)).lines, issued.lines)
+  assert.deepEqual(await write(shipment, 'shipment'), issued)
+  await call('/invoices', fresh, 'shipment', 409)
+  await call('/invoices', { ...fresh, linesOnly: false }, 'shipment', 409)
+  const afterIssue = await snapshot(h)
+  for (const table of ['invoices', 'invoice_lines', 'journal_entries', 'approvals', 'integration_requests'])
+    assert.equal(afterIssue[table], beforeIssue[table] + 1, table)
+  assert.deepEqual(afterIssue.hours, beforeIssue.hours)
+
+  // Even a supplied service line identical to waiting work neither adds nor claims that work.
+  const serviceDraft = { ...shipment, post: false, lines: [{ itemId: service.id, quantity: '1.5' }] }
+  assert.equal((await call(path, serviceDraft, undefined, 200, writer)).total, 3000)
+  const draft = await call('/invoices', serviceDraft, 'packing', 200, writer)
+  assert.deepEqual([draft.status, draft.approved_revision, draft.total_cents, draft.lines.length], ['draft', null, 3000, 1])
+  const timeReader = await grant('Time lookup', ['time-entries:read'])
+  const claimedBy = async row => (await call('/time-entries/' + row.id, undefined, undefined, 200, timeReader)).invoice_id
+  const claims = () => Promise.all([early, late].map(claimedBy))
+  assert.deepEqual(await claims(), [null, null])
+
+  // The ordinary time-only request can still bill both entries, exactly once.
+  const timeOnly = { customerId: fresh.customerId, issueDate: '2026-12-16', post: true, lines: [] }
+  assert.equal((await check(timeOnly)).total, 4000)
+  const billed = await write(timeOnly, 'time')
+  assert.deepEqual([billed.total_cents, billed.lines.map(l => l.amount_cents)], [4000, [3000, 1000]])
+  assert.deepEqual(await write(timeOnly, 'time'), billed)
+  await call('/invoices', timeOnly, 'no-more-time', 400)
+  assert.deepEqual(await claims(), [billed.id, billed.id])
+  // A replay leaves new work for the next manual draft as well.
+  const newWork = await recordHours('2026-12-16', '1')
+  assert.deepEqual((await write(shipment, 'shipment')).lines, issued.lines)
+  assert.deepEqual((await call('/invoices/' + written.id)).lines, written.lines)
+  const manualTime = await h.command('invoice.save-draft', { customerId: fresh.customerId, issueDate: '2026-12-16', lines: [] })
+  assert.equal(await claimedBy(newWork), manualTime.id)
+  assert.equal((await call('/invoices/' + manualTime.id)).total_cents, 2000)
+
   await h.db.prepare("INSERT INTO pt_periods (id,start_date,end_date,status,revision) VALUES ('2026-11','2026-11-01','2026-11-30','locked','locked')").run()
   const saved = await snapshot(h)
+  for (const route of [path, '/invoices']) await call(route, { ...shipment, issueDate: '2026-11-30' }, 'locked', 409)
   assert.equal((await h.send(base + path, proposal, { cookie: h.owner })).status, 401)
   await call(path, hand, undefined, 403, reader)
   await call(path, proposal, undefined, 403, writer)
