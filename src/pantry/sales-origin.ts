@@ -87,8 +87,8 @@ export async function shopInvoices(db: D1Database, b: Data, records: Data[]) {
     LEFT JOIN agent_door_audit d ON d.id=json_extract(issued.detail,'$.business.operation')
     LEFT JOIN agent_door_calls c ON c.agent=d.agent AND c.key=json_extract(d.row,'$.idempotency_key') AND c.decision_id=d.id AND c.state='done' AND c.expires_at > unixepoch()*1000
     WHERE i.number IN (SELECT value FROM json_each(?))`, JSON.stringify(numbers))
-  const submitted = new Set(records.map(r => r.number))
-  const lines = await bookedLines(db, rows.filter(r => submitted.has(r.number)).map(r => r.id))
+  // Refund-only pages also need the issued lines of each named parent.
+  const lines = await bookedLines(db, rows.map(r => r.id))
   const pages = new Map<string, Promise<string>>()
   const originals = await Promise.all(rows.map(record => onOriginalPage(record, b, records, pages)))
   const verified = await verifiedRepeats(db, rows.filter((r, i) => r.tool === 'pantry.sales.record' && r.digest && !originals[i]).map(r => r.id))

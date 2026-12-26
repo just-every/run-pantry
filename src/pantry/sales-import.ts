@@ -104,6 +104,58 @@ function pageConflicts(proposals: Proposal[]) {
   return conflicts
 }
 
+type TaxAmounts = Pick<ShopLine, 'taxCode' | 'net' | 'tax'>
+type Amounts = { net: number; tax: number }
+type TaxBalance = Map<string, Amounts>
+
+// Keep the actual cents the shop charged. A refund can split or combine
+// lines, but cannot borrow taxable net or tax from a different code.
+function applyLine(balance: TaxBalance, line: TaxAmounts, sign: 1 | -1) {
+  const left = balance.get(line.taxCode) ?? { net: 0, tax: 0 }
+  balance.set(line.taxCode, { net: left.net + sign * line.net, tax: left.tax + sign * line.tax })
+}
+
+function byCode(lines: ShopLine[]) {
+  const balance: TaxBalance = new Map()
+  for (const line of lines) applyLine(balance, line, 1)
+  return balance
+}
+
+function refundTaxIssue(sale: string, left: TaxBalance, requested: TaxBalance, codes: Codes) {
+  function compare(amount: Amounts, available: Amounts, label: string) {
+    if (amount.net <= available.net && amount.tax <= available.tax) return
+    return `Sale ${sale} has ${plain(available.net)} net and ${plain(available.tax)} tax left ${label}. The refund requests ${plain(amount.net)} net and ${plain(amount.tax)} tax.`
+  }
+  for (const [code, amount] of requested) {
+    const name = codes.rates.find(rate => rate.id === code)?.name ?? code
+    const issue = compare(amount, left.get(code) ?? { net: 0, tax: 0 }, `for ${name}`)
+    if (issue) return issue
+  }
+  // A previous credit may have used a code missing from the sale. It still
+  // reduced the invoice, even though it did not use up the requested code.
+  function total(balance: TaxBalance) {
+    const amounts = [...balance.values()]
+    return { net: sum(amounts, a => a.net), tax: sum(amounts, a => a.tax) }
+  }
+  return compare(total(requested), total(left), 'across all codes')
+}
+
+async function refundable(db: D1Database, sales: Saved[]) {
+  const balances = new Map(sales.map(sale => [sale.id, {
+    gross: sale.total - sale.target.credited, byCode: byCode(sale.lines),
+  }]))
+  if (!balances.size) return balances
+  // Count every issued credit against its parent, including ones entered
+  // outside the shop import and ones still on account.
+  const credits = await all<TaxAmounts & { parent: string }>(db, `SELECT c.credit_for AS parent, l.tax_code AS taxCode,
+      SUM(l.amount_cents) AS net, SUM(l.tax_cents) AS tax
+    FROM pt_invoices c JOIN pt_invoice_lines l ON l.invoice_id=c.id
+    WHERE c.credit_for IN (SELECT value FROM json_each(?)) AND c.kind='credit' AND c.status='issued' AND c.void_date IS NULL
+    GROUP BY c.credit_for, l.tax_code`, JSON.stringify([...balances.keys()]))
+  for (const line of credits) applyLine(balances.get(line.parent)!.byCode, line, -1)
+  return balances
+}
+
 async function planSales(c: Context, b: Data) {
   const sent = b.sales as Data, entity = await requireEntity(c.db), codes = await taxCodes(c.db, b)
   requireThat(sent.format === SALES_FORMAT && sent.unit === 'minor', `Sales come in the shape ${SALES_FORMAT}, in minor units`)
@@ -119,7 +171,9 @@ async function planSales(c: Context, b: Data) {
     id: r.id, number: r.number, kind: r.void_date ? 'void' : r.status === 'issued' ? r.kind : r.status,
     total: r.total_cents, date: r.issue_date, customerId: r.customer_id, target: r, ...source,
   }]))
-  const left = new Map<string, number>(rows.map(({ row: r }) => [r.number, r.total_cents - r.credited]))
+  const parents = new Set(records.filter(r => r.kind === 'refund').map(r => r.saleNumber))
+  const left = await refundable(c.db, [...books.values()].filter(s => parents.has(s.number) && s.kind === 'invoice'))
+  const taxIssues: string[] = []
   const page = await Promise.all(records.map(async r => {
     const origin = originOf(sent.seller, r)
     return { r, origin, key: await originKey(origin) }
@@ -186,9 +240,16 @@ async function planSales(c: Context, b: Data) {
       existing.push({ ...origin, number: r.number, id: held.id, ...(held.originalPage && { verifiedFrom: 'originalPage' }) })
       return
     }
+    const balance = sale && left.get(sale.id)
     if (sale) {
-      requireThat(r.total <= left.get(sale.number)!, `It is more than ${r.saleNumber} has left`, 409)
+      requireThat(balance, 'Cannot verify the remaining credit for this sale', 409)
+      requireThat(r.total <= balance.gross, `It is more than ${r.saleNumber} has left`, 409)
       requireThat(date(r.date) >= sale.date, 'Its date is before its sale')
+      const issue = refundTaxIssue(sale.number, balance.byCode, byCode(lines), codes)
+      if (issue) {
+        taxIssues.push(`Left out ${r.number}. ${issue}`)
+        throw new Fault(409, `${issue} Check the refund’s tax code and amounts against the sale and earlier credits.`)
+      }
     }
     const prepared = await prepareInvoice(c, { kind, number: r.number, customerId: b.customerId, creditFor: sale?.id, issueDate: r.date, dueDate: r.date, memo: source, post: true,
       lines: lines.map(l => ({ description: l.description, rate: plain(l.net), accountId: l.accountId, taxCode: l.taxCode })) }, { charged: lines.map(l => l.tax), target: sale?.target })
@@ -196,8 +257,13 @@ async function planSales(c: Context, b: Data) {
     claimed.set(key, prepared.id)
     const target = { id: prepared.id, kind, status: 'issued', customer_id: b.customerId, issue_date: r.date, total_cents: r.total, early_offer: null, credit_for: sale?.id ?? null, memo: source }
     books.set(r.number, { id: prepared.id, number: r.number, kind, total: r.total, date: r.date, customerId: b.customerId, target, lines, origin, key })
-    if (sale) left.set(sale.number, left.get(sale.number)! - r.total)
-    else left.set(r.number, r.total)
+    // Only a newly prepared credit consumes the balance for the next row.
+    if (balance) {
+      balance.gross -= r.total
+      for (const line of lines) applyLine(balance.byCode, line, -1)
+    } else if (parents.has(r.number)) {
+      left.set(prepared.id, { gross: r.total, byCode: byCode(lines) })
+    }
     recorded.push({ ...origin, number: r.number, id: prepared.id, total: r.total, tax: sum(lines, l => l.tax) })
   }
   // A sale Pantry already booked from its card payment is followed in the same call, which costs statements too.
@@ -218,11 +284,11 @@ async function planSales(c: Context, b: Data) {
       refused.push({ ...origin, number: r.number, reason: error.message })
     }
   }
-  return { recorded, existing, refused, remaining, statements, conflicts }
+  return { recorded, existing, refused, remaining, statements, conflicts, taxIssues }
 }
 
 export const recordSales: Command = { need: 'post', async run(c, b) {
-  const { statements, conflicts, ...result } = await planSales({ ...c, db: planningReads(c.db) }, b)
+  const { statements, conflicts, taxIssues, ...result } = await planSales({ ...c, db: planningReads(c.db) }, b)
   if (statements.length) await run(c.db, [authority(c.actor, 'post'), ...statements])
   // A sale Pantry already booked from its card payment gives way to the invoice that names it.
   await followBooked(c.db)
@@ -236,5 +302,6 @@ export async function describeSales(c: Context, b: Data) {
     facts: [b.sales.seller ? `The file names its shop “${b.sales.seller}”` : 'The file names no shop', `Sales: ${of('sale').length}, ${plain(sum(of('sale'), r => r.total))}`, `Refunds: ${of('refund').length}, ${plain(sum(of('refund'), r => r.total))}`,
       `Already recorded: ${plan.existing.length}, left out: ${plan.refused.length}`,
       ...Array.from(plan.conflicts, ([number, field]) => `Left out ${number} because the records disagree on the ${field}`),
+      ...plan.taxIssues,
       plan.remaining && `For the next call: ${plan.remaining}`, 'Nothing is sent and no money moves'] }
 }

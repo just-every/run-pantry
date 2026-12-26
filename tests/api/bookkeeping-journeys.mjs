@@ -28,7 +28,7 @@ import { billFiles } from './bill-files.mjs'
 import { givenByHand } from './given-by-hand.mjs'
 import { plainDrafts } from './plain-drafts.mjs'
 import { repeatingDrafts } from './repeating-drafts.mjs'
-import { shopRepeat, shopContinuation, shopMemos, shopCredits, shopCollisions } from './sales-import.mjs'
+import { shopRepeat, shopContinuation, shopMemos, shopCredits, shopCollisions, shopRefundTax } from './sales-import.mjs'
 import { coursePayoutMonth, shopPayoutMonth } from './payout-months.mjs'
 import { bankFileTwice, twoToolsMonth } from './two-tools-month.mjs'
 import { missingCostsMonth, missingCostsOnce } from './missing-costs-month.mjs'
@@ -525,6 +525,7 @@ export const bookkeepingJourneys = [
   ['PAN-04 an approved page continuation reports a missing sale even when nothing remains', shopContinuation],
   ['PAN-04 conflicting shop sales and refunds wait for a clean page in either order', shopCollisions],
   ['PAN-04 shop records with identical memos retain distinct origins', shopMemos],
+  ['PAN-04 shop refunds stay within the issued sale’s remaining net and tax by code', shopRefundTax],
   ['PAN-04 shop credits check the named sale before issue and on replay', shopCredits],
   ['PAN-08 a signed bookkeeper explains a month of a Stall shop’s card payouts with GST and locks it', shopPayoutMonth],
   ['PAN-08 a signed bookkeeper explains a month of a course seller’s card payouts with VAT and locks it', coursePayoutMonth],

@@ -90,18 +90,10 @@ export async function shopContinuation(t) {
   await balances(20800)
 }
 
-export async function shopCollisions(t) {
-  const { h, ask, adopt, page, write, send, balances } = await shop(t)
-  await write('tax.code.record', { name: 'GST 10%', country: 'AU', taxName: 'GST', treatment: 'standard', rate: '10' })
-  const a = order('A', 'a', null), b = order('B', 'b', null)
-  const initial = await send([a, b])
-  const r = { ...order('R', 'return', null), saleNumber: 'A', saleId: a.id }
-  const taxed = { ...r, lines: [{ ...r.lines[0], tax: 9, taxRate: '10' }] }
-  const other = { ...r, saleNumber: 'B', saleId: b.id }
-  await adopt(approvalPolicy())
+function shopApproval({ h, ask, page }) {
   let n = 0
-  async function approve(sales, refunds) {
-    const args = { ...page(sales, refunds), idempotency_key: 'collision-' + ++n }
+  return async function approve(sales, refunds = []) {
+    const args = { ...page(sales, refunds), idempotency_key: 'shop-approval-' + ++n }
     const call = () => ask('sales.record', args)
     const held = await call()
     const { approval } = (await h.send('/agents/api/approvals/' + error(held).approval.id, undefined, { cookie: h.owner })).value
@@ -112,6 +104,109 @@ export async function shopCollisions(t) {
     assert.equal(approval.classes.find(c => c.class === 'commitment').facts.measure, receipt.total.sales + receipt.total.refunds)
     return { receipt, items: approval.summary.items }
   }
+}
+
+export async function shopRefundTax(t) {
+  const book = await shop(t)
+  const { h, write, read, acct, adopt, balances } = book
+  const gst = (await write('tax.code.record', { name: 'GST 10%', country: 'AU', taxName: 'GST', treatment: 'standard', rate: '10' })).id
+  const reduced = (await write('tax.code.record', { name: 'Reduced GST', country: 'AU', taxName: 'GST', treatment: 'reduced', rate: '5' })).id
+  const line = (gross, tax, taxRate = tax ? '10' : null) => ({ kind: 'goods', description: 'Print', quantity: 1, gross, tax, taxRate })
+  const sale = (number, ...lines) => ({ number, id: 'shop-' + number, currency: 'AUD', date, lines, total: lines.reduce((n, l) => n + l.gross, 0) })
+  const refund = (parent, number, ...lines) => ({ ...sale(number, ...lines), saleNumber: parent.number, saleId: parent.id })
+  const credits = async () => (await h.db.prepare(`SELECT i.number, i.credit_for, l.amount_cents, l.tax_code, l.tax_cents
+    FROM pt_invoices i JOIN pt_invoice_lines l ON l.invoice_id=i.id WHERE i.kind='credit' AND i.status='issued' ORDER BY i.number, l.line_no`).all()).results
+  const approve = shopApproval(book)
+  await adopt(approvalPolicy())
+  const exempt = sale('E', line(11, 0)), wrong = refund(exempt, 'R', line(11, 1)), corrected = refund(exempt, 'R', line(11, 0))
+  const parent = (await approve([exempt])).receipt.recorded[0].id
+  await h.restart()
+  const bad = await approve([], [wrong])
+  assert.deepEqual(counts(bad.receipt), [0, 0, 1, 0])
+  assert.ok(bad.items.includes('Refunds: 0, 0.00'))
+  assert.ok(bad.items.some(item => /Left out R.*E.*tax/i.test(item)))
+  assert.match(bad.receipt.refused[0].reason, /E.*0.00 tax left for GST 10%.*0.01 tax/i)
+  await h.restart()
+  assert.deepEqual(await credits(), [])
+  await adopt()
+  await balances(11)
+  await adopt(approvalPolicy())
+  const clean = (await approve([], [corrected])).receipt
+  assert.deepEqual(counts(clean), [1, 0, 0, 0])
+  await h.restart()
+  assert.deepEqual(await credits(), [{ number: 'R', credit_for: parent, amount_cents: 11, tax_code: 'exempt', tax_cents: 0 }])
+  const retry = (await approve([], [corrected, wrong])).receipt
+  assert.deepEqual(counts(retry), [0, 1, 1, 0])
+  assert.equal(retry.existing[0].id, clean.recorded[0].id)
+  await adopt()
+  await balances(0)
+
+  // The shop rounded 2 cents onto the first partial return. Count that once,
+  // even on this page, and keep the exempt part separate from both GST codes.
+  const mixed = sale('M', line(22, 2), line(11, 0), line(22, 2))
+  const part = refund(mixed, 'P', line(11, 2)), excess = refund(mixed, 'Q', line(11, 3))
+  const separate = sale('S', line(11, 1, '5'))
+  const other = refund(mixed, 'T', line(11, 1, '5')), valid = refund(separate, 'V', line(11, 1, '5'))
+  await adopt(approvalPolicy())
+  const first = await approve([mixed, separate], [part, part, excess, other, valid])
+  assert.deepEqual(counts(first.receipt), [4, 1, 2, 0])
+  assert.deepEqual(first.receipt.recorded.map(r => r.number), ['M', 'S', 'P', 'V'])
+  assert.deepEqual(first.receipt.refused.map(r => r.number), ['Q', 'T'])
+  assert.ok(first.items.includes('Refunds: 2, 0.22'))
+  const invoiceId = first.receipt.recorded[0].id
+  await adopt()
+  const manual = await write('credit.issue', { invoiceId, date, reason: 'One print returned separately',
+    lines: [{ description: 'Print', rate: '0.10', accountId: acct['4000'], taxCode: gst }] })
+  await h.restart()
+  const tax = async () => (await read('tax.inspect', { from: date, to: date })).codes.find(c => c.id === gst).sales
+  assert.deepEqual(await tax(), { net: 21, tax: 1 })
+  const report = await read('balances.inspect', { asOf: date })
+  assert.deepEqual(report.accounts.filter(a => a.balance).map(a => [a.code, a.balance]), [['1200', 33], ['2200', -1], ['4000', -32]])
+
+  // Each line alone would fit. The pair spends the same cent twice. The
+  // remaining 11 exempt cents cannot cover a shortfall in taxable net either.
+  const tooMuchTax = refund(mixed, 'Q', line(6, 1), line(6, 1)), tooMuchNet = refund(mixed, 'N', line(23, 1))
+  const last = refund(mixed, 'F', line(11, 0), line(22, 1))
+  await adopt(approvalPolicy())
+  const finish = (await approve([], [part, tooMuchTax, tooMuchNet, last])).receipt
+  assert.deepEqual(counts(finish), [1, 1, 2, 0])
+  assert.deepEqual(finish.refused.map(r => r.number), ['Q', 'N'])
+  assert.deepEqual(finish.total, { sales: 0, refunds: 33 })
+  await h.restart()
+  assert.deepEqual((await credits()).filter(c => c.credit_for === invoiceId).map(c => [c.number, c.amount_cents, c.tax_code, c.tax_cents]),
+    [[manual.number, 10, gst, 1], ['F', 11, 'exempt', 0], ['F', 21, gst, 1], ['P', 9, gst, 2]])
+  assert.deepEqual((await approve([], [part, last])).receipt.existing.map(r => r.id), [first.receipt.recorded[2].id, finish.recorded[0].id])
+  await adopt()
+  assert.deepEqual(await tax(), { net: 0, tax: 0 })
+  await balances(0)
+
+  // An earlier credit using a different code still spent the invoice's
+  // only cent of tax. Leave that history intact for the bookkeeper.
+  const old = sale('A', line(11, 1), line(11, 0))
+  const original = (await book.send([old])).recorded[0].id
+  await write('credit.issue', { invoiceId: original, date, reason: 'Earlier return',
+    lines: [{ description: 'Print', rate: '0.10', accountId: acct['4000'], taxCode: reduced }] })
+  const before = await credits()
+  await h.restart()
+  await adopt(approvalPolicy())
+  const attempt = await approve([], [refund(old, 'B', line(11, 1))])
+  assert.deepEqual(counts(attempt.receipt), [0, 0, 1, 0])
+  assert.match(attempt.receipt.refused[0].reason, /A.*0.00 tax left/)
+  assert.deepEqual(await credits(), before)
+  await adopt()
+  await balances(11)
+}
+
+export async function shopCollisions(t) {
+  const { h, ask, adopt, page, write, send, balances } = await shop(t)
+  await write('tax.code.record', { name: 'GST 10%', country: 'AU', taxName: 'GST', treatment: 'standard', rate: '10' })
+  const a = order('A', 'a', null), b = order('B', 'b', null)
+  const initial = await send([a, b])
+  const r = { ...order('R', 'return', null), saleNumber: 'A', saleId: a.id }
+  const taxed = { ...r, lines: [{ ...r.lines[0], tax: 9, taxRate: '10' }] }
+  const other = { ...r, saleNumber: 'B', saleId: b.id }
+  await adopt(approvalPolicy())
+  const approve = shopApproval({ h, ask, page })
   for (const pair of [[taxed, r], [r, taxed], [other, r], [r, other]]) {
     const { receipt, items } = await approve([], pair)
     assert.deepEqual(counts(receipt), [0, 0, 2, 0])
