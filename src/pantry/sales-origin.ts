@@ -61,6 +61,20 @@ async function verifiedRepeats(db: D1Database, ids: string[]) {
   }))
 }
 
+export type ShopLine = { description: string; accountId: string; net: number; taxCode: string; tax: number }
+
+// Origin evidence identifies the shop record. The issued document holds the
+// booked details, even on older installations with no structured shop audit.
+async function bookedLines(db: D1Database, ids: string[]) {
+  const byInvoice = new Map<string, ShopLine[]>(ids.map(id => [id, []]))
+  if (!ids.length) return byInvoice
+  const lines = await all<ShopLine & { invoice_id: string }>(db, `SELECT invoice_id, description, account_id AS accountId,
+      amount_cents AS net, tax_code AS taxCode, tax_cents AS tax
+    FROM pt_invoice_lines WHERE invoice_id IN (SELECT value FROM json_each(?)) ORDER BY invoice_id, line_no`, JSON.stringify(ids))
+  for (const line of lines) byInvoice.get(line.invoice_id)!.push(line)
+  return byInvoice
+}
+
 export async function shopInvoices(db: D1Database, b: Data, records: Data[]) {
   const numbers = [...new Set(records.flatMap(r => [r.number, r.saleNumber]).filter(Boolean))]
   const rows = await all(db, `SELECT i.*, a.detail AS shop_detail, d.id AS operation, json_extract(d.row, '$.tool') AS tool,
@@ -73,13 +87,15 @@ export async function shopInvoices(db: D1Database, b: Data, records: Data[]) {
     LEFT JOIN agent_door_audit d ON d.id=json_extract(issued.detail,'$.business.operation')
     LEFT JOIN agent_door_calls c ON c.agent=d.agent AND c.key=json_extract(d.row,'$.idempotency_key') AND c.decision_id=d.id AND c.state='done' AND c.expires_at > unixepoch()*1000
     WHERE i.number IN (SELECT value FROM json_each(?))`, JSON.stringify(numbers))
+  const submitted = new Set(records.map(r => r.number))
+  const lines = await bookedLines(db, rows.filter(r => submitted.has(r.number)).map(r => r.id))
   const pages = new Map<string, Promise<string>>()
   const originals = await Promise.all(rows.map(record => onOriginalPage(record, b, records, pages)))
   const verified = await verifiedRepeats(db, rows.filter((r, i) => r.tool === 'pantry.sales.record' && r.digest && !originals[i]).map(r => r.id))
   return Promise.all(rows.map(async (record, i) => {
     const { shop_detail, operation, tool, client_id, request_id, digest, ...row } = record
     const origin: Origin | null = shop_detail ? JSON.parse(shop_detail).origin : originals[i] ?? verified.get(row.id) ?? null
-    return { row, origin, originalPage: !!originals[i], key: origin && await originKey(origin) }
+    return { row, lines: lines.get(row.id) ?? [], origin, originalPage: !!originals[i], key: origin && await originKey(origin) }
   }))
 }
 

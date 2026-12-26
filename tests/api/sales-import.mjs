@@ -8,6 +8,8 @@ function order(number, id, reference, count = 1) {
   return { number, id, date, currency: 'AUD', lines, total: 100 * count, payment: { provider: 'stripe', reference } }
 }
 
+const split = r => ({ ...r, lines: [50, 50].map(gross => ({ ...r.lines[0], gross })) })
+
 async function shop(t) {
   const book = await studio(t, { entry: t.entry, legalName: 'Synthetic print shop', currency: 'AUD', taxMethod: 'accrual' })
   const { acct, contact, write, read } = book
@@ -46,6 +48,10 @@ export async function shopRepeat(t) {
   assert.match(conflicts.refused[0].reason, /another number/)
   assert.match(conflicts.refused[1].reason, /payment reference/)
   assert.match(conflicts.refused[2].reason, /payment reference/)
+  const changed = await send([split(sale)], [{ ...order('R', 'return', null), saleNumber: sale.number }])
+  assert.deepEqual(counts(changed), [0, 0, 2, 0])
+  assert.match(changed.refused[0].reason, /line/i)
+  assert.match(changed.refused[1].reason, /refused on this page/)
   await balances(100)
 }
 
@@ -150,18 +156,27 @@ export async function shopCredits(t) {
 
 // Run against a separately built 7c30c555 with node tests/api/sales-import.mjs PATH
 // or PANTRY_PREVIOUS_WORKER=PATH node --test --test-concurrency=1 tests/api/sales-import.mjs.
+// Set PANTRY_VERIFICATION_WORKER to a built 46c95c6a to carry its legacy proof across the upgrade.
 if (import.meta.main) {
   const { default: test } = await import('node:test')
   const previous = process.env.PANTRY_PREVIOUS_WORKER ?? process.argv[2], current = 'dist/server/index.js'
   assert.ok(previous, 'Supply the built pre-change Worker entry')
   const documents = async h => (await h.db.prepare('SELECT id, number, memo, credit_for, revision, journal_id FROM pt_invoices ORDER BY number').all()).results
-  async function upgradeShop(t) {
+  const journal = async h => (await h.db.prepare(`SELECT e.id, a.code, l.debit_cents - l.credit_cents AS amount
+    FROM pt_journal_entries e JOIN pt_journal_lines l ON l.entry_id=e.id JOIN pt_accounts a ON a.id=l.account_id
+    WHERE e.status='posted' ORDER BY e.number, a.code`).all()).results
+  const lines = async h => (await h.db.prepare(`SELECT i.number, l.line_no, l.description, l.quantity_milli, l.unit_cents,
+      l.amount_cents, a.code, l.tax_code, l.tax_cents
+    FROM pt_invoice_lines l JOIN pt_invoices i ON i.id=l.invoice_id JOIN pt_accounts a ON a.id=l.account_id
+    ORDER BY i.number, l.line_no`).all()).results
+  async function upgradeShop(t, setup) {
     const book = await shop({ entry: previous, after: fn => t.after(fn) })
     const { h, ask, adopt, page } = book
+    await setup?.(book)
     await adopt(approvalPolicy())
     let n = 0
-    async function approve(seller, sales, refunds = []) {
-      const args = { ...page(sales, refunds, seller), idempotency_key: 'shop-' + ++n }
+    async function approve(seller, sales, refunds = [], mapping = {}) {
+      const args = { ...page(sales, refunds, seller), ...mapping, idempotency_key: 'shop-' + ++n }
       const call = () => ask('sales.record', args)
       const held = await call()
       assert.equal((await decide(h, held, 'approve')).state, 'executed')
@@ -170,8 +185,85 @@ if (import.meta.main) {
       return receipt
     }
     const balances = async cents => { await adopt(); await book.balances(cents) }
-    return { h, approve, balances, upgrade: () => h.restart({ entry: current }) }
+    return { h, approve, balances, acct: book.acct, upgrade: (entry = current) => h.restart({ entry }) }
   }
+
+  for (const legacy of [true, false]) test(`PAN-04 same-gross changes to ${legacy ? 'verified legacy' : 'new'} shop records cannot authorize a credit`, async t => {
+    const { h, approve, upgrade, balances } = await upgradeShop(t, async ({ write }) => {
+      await write('tax.code.record', { name: 'GST 10%', country: 'AU', taxName: 'GST', treatment: 'standard', rate: '10' })
+    })
+    if (!legacy) await upgrade()
+    const [a, b, c] = ['A', 'B', 'C'].map(n => order(n, 'order-' + n, 'pi_' + n))
+    const r = { ...order('R', 'refund-C', 're_C'), saleNumber: 'C', saleId: c.id, reason: 'One print' }
+    for (const record of [a, b, c, r]) record.lines[0].tax = 0
+    const send = (sales, refunds) => approve('North', sales, refunds)
+    const first = await send([a, b, c], [r])
+    assert.deepEqual(counts(first), [4, 0, 0, 0])
+    const saved = await documents(h), issued = await lines(h), entries = await journal(h)
+    assert.equal(saved[3].credit_for, saved[2].id)
+    assert.deepEqual(issued, ['A', 'B', 'C', 'R'].map(number => ({ number, line_no: 1, description: 'Print',
+      quantity_milli: 1000, unit_cents: 100, amount_cents: 100, code: '4000', tax_code: 'exempt', tax_cents: 0 })))
+    assert.deepEqual(entries, saved.flatMap(({ journal_id: id, credit_for }) => [
+      { id, code: '1200', amount: credit_for ? -100 : 100 }, { id, code: '4000', amount: credit_for ? 100 : -100 },
+    ]))
+
+    if (legacy) await upgrade(process.env.PANTRY_VERIFICATION_WORKER)
+    const verified = await send([a, b, c], [r])
+    assert.deepEqual(verified.existing.map(x => x.id), first.recorded.map(x => x.id))
+    if (legacy) assert.ok(verified.existing.every(x => x.verifiedFrom === 'originalPage'))
+    await upgrade()
+    const taxed = record => ({ ...record, lines: [{ ...record.lines[0], tax: 9, taxRate: '10' }] })
+    const dependent = { ...order('D', 'refund-A', 're_A'), saleNumber: 'A', saleId: a.id }
+    const changed = await send([split(a), taxed(b), c], [dependent, split(r), taxed(r)])
+    assert.deepEqual(counts(changed), [0, 1, 5, 0])
+    assert.equal(changed.existing[0].id, saved[2].id)
+    assert.equal(changed.existing[0].verifiedFrom, undefined)
+    assert.deepEqual(changed.refused.map(x => x.number), ['A', 'B', 'D', 'R', 'R'])
+    const reasons = [/line count/i, /tax amount/i, /refused on this page/, /line count/i, /tax amount/i]
+    changed.refused.forEach((x, i) => assert.match(x.reason, reasons[i]))
+    await h.restart()
+    assert.deepEqual(await documents(h), saved)
+    assert.deepEqual(await lines(h), issued)
+    assert.deepEqual(await journal(h), entries)
+    // The same credit on a clean page may still use the verified sale.
+    const clean = await send([a], [dependent, r])
+    assert.deepEqual(counts(clean), [1, 2, 0, 0])
+    await h.restart()
+    assert.equal((await documents(h)).find(x => x.number === 'D').credit_for, saved[0].id)
+    assert.deepEqual(counts(await send([a], [dependent, r])), [0, 3, 0, 0])
+    await balances(100)
+  })
+
+  test('PAN-04 a shop replay compares the lines as issued, even within one call', async t => {
+    let zero
+    const { h, approve, upgrade, acct, balances } = await upgradeShop(t, async ({ write }) => {
+      zero = (await write('tax.code.record', { name: 'Zero GST', country: 'AU', taxName: 'GST', treatment: 'zero' })).id
+    })
+    await upgrade()
+    const a = order('A', 'order-A', 'pi_A', 2)
+    const goods = { ...a.lines[0], quantity: 2, description: 'Print   ' }
+    const post = { ...a.lines[1], kind: 'shipping', description: '' }
+    const sale = { ...a, lines: [goods, post, { ...goods, gross: 0 }] }
+    const refund = { ...order('R', 'refund-A', 're_A'), saleNumber: 'A' }
+    const moved = { ...a, lines: [{ ...goods, gross: 99 }, { ...post, gross: 101 }] }
+    const first = await approve('North', [sale, moved, sale], [refund])
+    assert.deepEqual(counts(first), [1, 1, 2, 0])
+    assert.match(first.refused[0].reason, /line 1.*net amount/)
+    assert.match(first.refused[1].reason, /refused on this page/)
+    await h.restart()
+    assert.deepEqual((await lines(h)).map(l => [l.description, l.amount_cents]), [['2 × Print', 100], ['shipping', 100]])
+    const replay = await approve('North', [{ ...a, lines: [goods, post] }, { ...a, lines: [post, goods] },
+      { ...a, lines: [{ ...goods, quantity: 3 }, post] }])
+    assert.deepEqual(counts(replay), [0, 1, 2, 0])
+    for (const row of replay.refused) assert.match(row.reason, /line 1.*description/)
+    const account = await approve('North', [sale], [], { accounts: { goods: acct['4000'], shipping: acct['4900'] } })
+    assert.match(account.refused[0].reason, /line 2.*income account/)
+    const code = await approve('North', [sale], [], { taxCodes: { other: zero } })
+    assert.match(code.refused[0].reason, /line 1.*tax code/)
+    assert.deepEqual(counts(await approve('North', [sale], [refund, split(refund), refund])), [1, 2, 1, 0])
+    await h.restart()
+    await balances(100)
+  })
 
   test('PAN-04 changing a legacy shop number cannot issue a second invoice or credit or cross shops', async t => {
     const { approve, upgrade, balances, h } = await upgradeShop(t)
@@ -184,10 +276,7 @@ if (import.meta.main) {
     assert.equal(before[0].memo, 'North sale order 25 · payment pi_a')
     assert.equal(before[1].memo, 'North refund return 25 · payment re_a · One print')
     const auditCount = () => h.db.prepare('SELECT count(*) n FROM pt_audit').first('n')
-    const journal = async () => (await h.db.prepare(`SELECT e.id, a.code, l.debit_cents - l.credit_cents AS amount
-      FROM pt_journal_entries e JOIN pt_journal_lines l ON l.entry_id=e.id JOIN pt_accounts a ON a.id=l.account_id
-      WHERE e.status='posted' ORDER BY e.number, a.code`).all()).results
-    const history = await auditCount(), entries = await journal()
+    const history = await auditCount(), entries = await journal(h)
     assert.deepEqual(entries.map(l => [l.id, l.code, l.amount]), [
       [before[0].journal_id, '1200', 700], ...Array.from({ length: 7 }, () => [before[0].journal_id, '4000', -100]),
       [before[1].journal_id, '1200', -100], [before[1].journal_id, '4000', 100],
@@ -205,7 +294,7 @@ if (import.meta.main) {
     assert.match(south.refused[0].reason, /Cannot verify/)
     assert.match(refusedSale.refused[1].reason, /refused on this page/)
     assert.deepEqual(await documents(h), before)
-    assert.deepEqual(await journal(), entries)
+    assert.deepEqual(await journal(h), entries)
     assert.equal(await auditCount(), history)
 
     // A verified page helps a later refund without rewriting the old invoice.
