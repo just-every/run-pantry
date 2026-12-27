@@ -15,9 +15,11 @@ import { businessDay } from '../time-zone'
 import { clearingAccounts, processorKey, type Clearing } from './accounts'
 import { feeAnswer, feeGroups, postFees } from './fees'
 import { ownFees, ownFeesKnown } from './held'
-import { Books, type Outcome } from './match'
+import { Books, targetId, type Outcome } from './match'
 import { calendar, clearingEntry, lineRow, postTarget, undoDifference } from './post'
 import { readPayout } from './read'
+import { refundClaims, refundIdentity } from './refund-identity'
+import { retryLine, savedReferences, type LineReferences } from './line-references'
 import { lookalikes, named } from '../stripe-clearing/lookalikes'
 import { checkPayout, net, plain, references, sum, type Payout, type PayoutLine } from './shape'
 import { payoutView } from './view'
@@ -39,32 +41,36 @@ export async function planPayout(db: D1Database, b: Data) {
   const booked = await one(db, 'SELECT p.*, e.reversed_by_id FROM pt_stripe_payouts p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.id = ?', read.id)
   requireThat(!booked || booked.amount_cents === read.amount && booked.currency === read.currency.toLowerCase(), 'This payout is already in the books with another amount or currency', 409)
   // What Pantry's own connection only read, and never booked, is no line of a payout: this one takes its place.
-  const rows = await all(db, `SELECT i.id, i.account_id, i.payout_id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.status, i.reason, i.entry_id, i.fee_entry_id, e.reversed_by_id, undo.entry_date AS reversed_on FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
+  const rows = await all(db, `SELECT i.id, i.account_id, i.payout_id, i.type, i.source_id, i.payment_intent, i.event_date, i.amount_cents, i.fee_cents, i.status, i.reason, i.entry_id, i.fee_entry_id, e.reversed_by_id, undo.entry_date AS reversed_on FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
     LEFT JOIN pt_journal_entries undo ON undo.id = e.reversed_by_id WHERE (i.payout_id = ?1 OR i.id IN (SELECT value FROM json_each(?2))) AND NOT ${ONLY_READ}`, read.id, JSON.stringify(read.lines.map(l => l.id)))
   const held = new Map(rows.map(r => [r.id, r]))
   // A line first read from the same file or objects under another zone's day keeps that day, so its month's fees stay one
   // bill. Zones put an instant at most a day apart; any other day is a different line.
   const kept = (l: PayoutLine) => { const day = held.get(l.id)?.event_date; return day && day >= addDays(l.date, -1) && day <= addDays(l.date, 1) ? { ...l, date: day as string } : l }
-  const payout: Payout = b.lines ? read : { ...read, lines: read.lines.map(kept) }
+  const history = await savedReferences(db, read.id)
+  const payout = { ...read, lines: read.lines.map(l => retryLine(b.lines ? l : kept(l), held.get(l.id), history)) }
   const sent = new Map(payout.lines.map(l => [l.id, l]))
   for (const row of rows) {
     const line = sent.get(row.id)
     requireThat(row.account_id === key && row.payout_id === payout.id, 'A line is already in the books inside another payout', 409)
-    requireThat(row.type === 'fees' || line && line.gross === row.amount_cents && line.fee === row.fee_cents, 'This payout is already in the books with other lines', 409)
+    requireThat(row.type === 'fees' || line && line.type === row.type && line.gross === row.amount_cents && line.fee === row.fee_cents, 'This payout is already in the books with other lines', 409)
   }
   const settled = (id: string) => { const row = held.get(id); return !!row?.entry_id && !row.reversed_by_id }
   // A fee has no sale behind it: it goes to the fee bill and needs no row of its own.
   // A line whose entry was reversed is booked again from the day of the reversal, never under it.
-  const open = payout.lines.filter(l => l.gross !== 0 && !settled(l.id)).map(l => { const on = held.get(l.id)?.reversed_on; return on > l.date ? { ...l, date: on as string } : l }).sort((a, z) => a.date < z.date ? -1 : a.date > z.date ? 1 : ORDER[a.type] - ORDER[z.type] || (a.id < z.id ? -1 : 1))
+  // Refunds come last, whatever their day, so each is compared with the payments this payout brought.
+  const open = payout.lines.filter(l => l.gross !== 0 && !settled(l.id)).map(l => { const on = held.get(l.id)?.reversed_on; return on > l.date ? { ...l, date: on as string } : l }).sort((a, z) => Number(a.type === 'refund') - Number(z.type === 'refund') || (a.date < z.date ? -1 : a.date > z.date ? 1 : ORDER[a.type] - ORDER[z.type] || (a.id < z.id ? -1 : 1)))
   if (payout.provider === 'stripe') await ownFeesKnown(db, open)
-  // New lines come first, so a long payout always moves on. Every waiting line is tried again.
+  // Admit the next batch of new lines and all waits in posting order. A
+  // waiting sale can fund a new refund, even at the next batch boundary.
   const fresh = open.filter(l => !held.has(l.id)), waited = new Map(open.flatMap(l => held.has(l.id) ? [[l.id, held.get(l.id)!.reason as string] as const] : []))
-  const lines = [...fresh.slice(0, LINES_PER_CALL), ...open.filter(l => waited.has(l.id))], last = fresh.length <= LINES_PER_CALL
+  const batch = new Set(fresh.slice(0, LINES_PER_CALL)), last = fresh.length <= LINES_PER_CALL
+  const lines = open.filter(l => batch.has(l) || waited.has(l.id))
   const days = await calendar(db, [payout.arrivalDate, businessDay(timeZone)])
   const groups = feeGroups(payout, days, await ownFees(db, payout.lines)), fees = last ? groups.filter(g => !settled(g.id)) : []
   // Each month's fees are one bill. Dates that move a fee to another month would bill it twice.
   requireThat(rows.every(r => r.type !== 'fees' || groups.some(g => g.id === r.id && g.gross === r.amount_cents)), 'This payout is already in the books with its fees in other months. Send its lines with the dates they had the first time.', 409)
-  return { payout, key, bank, held, transfer: last && (!booked || !!booked.reversed_by_id), days, lines, waited, fees, feesWaited: new Map(fees.flatMap(g => held.has(g.id) ? [[g.id, held.get(g.id)!.reason as string] as const] : [])), last,
+  return { payout, key, bank, held, history, references: references(lines), transfer: last && (!booked || !!booked.reversed_by_id), days, lines, waited, fees, deferred: fresh.slice(LINES_PER_CALL), feesWaited: new Map(fees.flatMap(g => held.has(g.id) ? [[g.id, held.get(g.id)!.reason as string] as const] : [])), last,
     done: last && !!booked && !booked.reversed_by_id && !open.length && !fees.length }
 }
 export type Plan = Awaited<ReturnType<typeof planPayout>>
@@ -77,14 +83,21 @@ async function typedAlready(db: D1Database, l: PayoutLine) {
 
 /** What this call settles or newly names. `post` returns what each match became, so later lines see it. */
 async function* outcomes(db: D1Database, plan: Plan, books: Books, post: (o: Extract<Outcome, { target: unknown }>) => Promise<{ day: string; paymentId?: string }>): AsyncGenerator<Outcome> {
+  books.claims.push(...refundClaims(plan.payout.lines))
   let posted = 0
   for (const line of plan.lines) {
-    if (posted === LINES_PER_CALL && plan.waited.has(line.id)) return
-    let outcome = books.match(line)
+    if (line.review) continue
+    const saved = plan.history.saved.get(line.id), named = books.lasting(line).some(ref => !saved?.includes(ref))
+      || line.refundHints?.some(ref => !plan.history.hints.get(line.id)?.includes(ref))
+    let outcome: Outcome = line.refundHints?.length ? { line, waits: 'Missing the processor refund ID. Check the original refund against its metadata.' } : books.match(line)
+    if ('target' in outcome && line.weaker)
+      outcome = { line, waits: 'Send this refund again with its original processor IDs and seller.' }
+    if ('target' in outcome && posted === LINES_PER_CALL)
+      outcome = { line, waits: 'Send this payout again to finish the remaining lines.' }
     if ('target' in outcome) {
       const { target } = outcome
       try {
-        books.settle(target, { ...await post(outcome), lineId: line.id })
+        books.settle(target, { ...await post(outcome), line })
         posted++
       } catch (error) {
         // What the books refuse for one record is that line's reason to wait. Missing permission still stops the call.
@@ -93,7 +106,7 @@ async function* outcomes(db: D1Database, plan: Plan, books: Books, post: (o: Ext
       }
     }
     if ('waits' in outcome && line.type === 'sale' && outcome.waits.startsWith('Missing: its sale')) outcome = { line, waits: outcome.waits + await typedAlready(db, line) }
-    if (!('waits' in outcome) || plan.waited.get(line.id) !== outcome.waits) yield outcome
+    if (!('waits' in outcome) || named || plan.waited.get(line.id) !== outcome.waits) yield outcome
   }
 }
 
@@ -125,7 +138,7 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
   const { payout, key, days } = plan, reading = { ...c, db }
   const first = [payout.arrivalDate, ...payout.lines.map(l => l.date)].sort()[0]
   const { statements: opened, ...clearing } = await clearingAccounts(db, c.actor, payout.provider, first)
-  const statements: Sql[] = [authority(c.actor, 'post'), ...opened], books = await Books.read(db, key, references(plan.lines))
+  const statements: Sql[] = [authority(c.actor, 'post'), ...opened], books = await Books.read(db, key, plan.references)
   const place = { payoutId: payout.id, clearing, days, beside: [] as string[] }
   statements.push(q(`DELETE FROM pt_stripe_clearing_items AS i WHERE i.id IN (SELECT value FROM json_each(?)) AND ${ONLY_READ}`, JSON.stringify(payout.lines.map(l => l.id))))
   const blank = statements.length
@@ -136,7 +149,16 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
     return posted
   }
   let waiting = 0
-  for await (const outcome of outcomes(db, plan, books, post)) if ('waits' in outcome) { waiting++; statements.push(...lineRow(key, payout.id, outcome.line, payout.currency, null, outcome.waits)) }
+  const lineReferences: LineReferences[] = []
+  const remember = (line: PayoutLine) => {
+    if (line.type === 'refund' || line.type === 'sale') lineReferences.push({ line: line.id, references: books.lasting(line), refundHints: line.refundHints })
+  }
+  for (const line of plan.deferred) remember(line)
+  for await (const outcome of outcomes(db, plan, books, post)) {
+    const { line } = outcome
+    remember(line)
+    if ('waits' in outcome) { waiting++; statements.push(...lineRow(key, payout.id, line, payout.currency, null, outcome.waits)) }
+  }
   const answer = plan.fees.length ? await feeAnswer(db, b.fees) : null
   for (const group of plan.fees) {
     const posted = await postFees(reading, clearing, payout, group, answer)
@@ -146,8 +168,8 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
   if (plan.transfer) statements.push(...await transfer(reading, plan, clearing))
   // Trying again found nothing new, so nothing is written.
   if (statements.length === blank) return { ...await payoutView(c.db, payout.id), existing: true }
-  statements.push(audit(who(c.actor), 'payout.record', 'stripe-payout', payout.id, { provider: payout.provider, amount: payout.amount, lines: plan.lines.length, waiting }))
-  statements.splice(1, 0, books.fence)
+  statements.push(audit(who(c.actor), 'payout.record', 'stripe-payout', payout.id, { provider: payout.provider, amount: payout.amount, lines: plan.lines.length, waiting, lineReferences }))
+  statements.splice(1, 0, books.fence, plan.history.fence)
   await run(c.db, statements)
   return { ...await payoutView(c.db, payout.id), existing: false }
 } }
@@ -155,18 +177,22 @@ export const recordPayout: Command = { need: 'post', async run(c, b) {
 const SAID = { sale: 'Sale', refund: 'Refund', dispute: 'Dispute', dispute_won: 'Won dispute', fee: 'Fee', other: 'Payment' }
 /** What this call would do, for the company's policy and the person who may approve it. */
 export async function describePayout(db: D1Database, b: Data) {
-  const reads = planningReads(db), plan = await planPayout(reads, b), books = await Books.read(reads, plan.key, references(plan.lines))
+  const reads = planningReads(db), plan = await planPayout(reads, b), books = await Books.read(reads, plan.key, plan.references)
   const found: Outcome[] = []
   for await (const o of outcomes(reads, plan, books, async ({ line }) => ({ day: line.date, paymentId: line.id }))) found.push(o)
   const matched = found.filter(o => 'target' in o), record = await settledRecords(reads, matched.map(o => o.target)), fees = plan.fees.length ? await feeAnswer(reads, b.fees) : null
   const p: Payout = plan.payout, total = (...types: string[]) => plain(sum(p.lines.filter(l => types.includes(l.type)), l => l.gross))
   const moved = sum(matched, o => Math.abs(o.line.gross)) + sum(plan.fees, g => Math.abs(g.gross))
   return { count: Math.max(1, found.length + plan.fees.length), value: plan.done ? 0 : Math.max(moved, plan.transfer ? Math.abs(p.amount) : 0),
-    source: [plan.done, plan.last, plan.transfer, found.map(o => 'waits' in o ? o.waits : [o.target.kind, 'held' in o.target ? o.target.held.id : 'sale' in o.target ? o.target.sale.id : o.target.bill.id, o.target.amount])],
+    source: [plan.done, plan.last, plan.transfer, found.map(o => 'waits' in o ? o.waits : [o.target.kind, targetId(o.target), o.target.amount, o.line.id, books.lasting(o.line)])],
     description: `Book a card payout of ${p.arrivalDate}`, sumLabel: 'Money the lines explain',
     facts: [`Reached the bank: ${p.currency} ${plain(p.amount)}, into ${plan.bank.name}`, `From ${p.provider}, payout ${p.id}`, `Sales ${total('sale')}, refunds ${total('refund')}, disputes ${total('dispute', 'dispute_won')}`, `Other ${total('other')}, fees ${plain(-sum(p.lines, l => l.fee))}, net ${plain(sum(p.lines, net))}`,
       plan.done ? 'Already recorded' : `Lines matched: ${matched.length}, still waiting: ${plan.lines.length - matched.length}${plan.last ? '' : ', more lines in the next call'}`,
       // One call matches at most LINES_PER_CALL lines, so every one is named.
-      ...matched.map(o => `${SAID[o.line.type]} of ${p.currency} ${plain(Math.abs(o.line.gross))}: ${record(o.target)}`),
+      ...matched.map(o => {
+        const { refund, intent } = refundIdentity(o.line.refs)
+        const ids = [o.line.id, refund?.full, intent?.full].filter(Boolean).join(', ')
+        return `${SAID[o.line.type]} of ${p.currency} ${plain(Math.abs(o.line.gross))} (${ids}) settles ${record(o.target)}`
+      }),
       fees && `Fees billed by ${fees.name}, account ${(await accountNames(reads, [fees.accountId]))(fees.accountId)}`] }
 }

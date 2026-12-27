@@ -9,6 +9,7 @@ import { date, Fault, requireThat, type Data } from './core'
 import { all, run, type Sql } from './db'
 import { prepareInvoice } from './integrations/postings'
 import { planningReads } from './planning-reads'
+import { shopRecord } from './processor-payouts/refund-identity'
 import { plain, sum } from './processor-payouts/shape'
 import { requireEntity } from './settings'
 import { followBooked, FOLLOWS } from './stripe-clearing/recorded'
@@ -64,23 +65,36 @@ async function planSales(c: Context, b: Data) {
     if (r.currency !== entity.book_currency) throw new Fault(409, `It is in ${r.currency} and the books are kept in ${entity.book_currency}. Pantry never adds one currency to another.`)
     const lines = r.lines.filter((l: Data) => l.gross !== 0)
     requireThat(sum(r.lines as Data[], l => l.gross) === r.total, `Its lines come to ${plain(sum(r.lines as Data[], l => l.gross))} and its total is ${plain(r.total)}`)
-    const from = `${sent.seller ?? 'shop'} ${r.kind} `, imported = /^.{1,40}? (sale|refund) \S+/.exec(held?.target.memo ?? '')?.[0]
-    if (held) {
-      requireThat(!imported || imported === from + r.id, `${r.number} is already in the books from another sale: ${imported}. Two shops need different numbers.`, 409)
-      requireThat(held.kind === kind && held.total === r.total && held.customerId === b.customerId, `${r.number} is already in the books as another record: ${held.kind} of ${plain(held.total)}. Compare them before deciding.`, 409)
-      existing.push({ kind: r.kind, number: r.number, id: held.id })
-      return
-    }
+    const seller = sent.seller ?? 'shop', reference = r.payment?.reference?.trim() ?? ''
     const sale = r.kind === 'refund' ? books.get(r.saleNumber) : null
     if (r.kind === 'refund') {
       requireThat(sale, `Its sale ${r.saleNumber} is not in the books. Send the sale first.`, 409)
       requireThat(sale.kind === 'invoice', `Its sale ${r.saleNumber} is ${sale.kind} in the books, so there is nothing to credit.`, 409)
       requireThat(sale.customerId === b.customerId, `Its sale ${r.saleNumber} belongs to another customer`, 409)
+      // The number selects the invoice. A supplied shop ID must corroborate it, even on replay.
+      const original = shopRecord(sale.target.memo, 'sale')
+      requireThat((!original || original.seller === seller) && (r.saleId === undefined || original?.id === r.saleId),
+        `Check the seller and full shop sale ID for invoice ${r.saleNumber} with the bookkeeper.`, 409)
+      requireThat(!held || held.target.credit_for === sale.id, `${r.number} does not credit invoice ${r.saleNumber}. Check the original sale.`, 409)
+    }
+    if (held) {
+      const imported = shopRecord(held.target.memo, r.kind)
+      requireThat(imported && imported.seller === seller && imported.id === r.id && imported.reference === reference,
+        `${r.number} is already in the books with different shop or payment details. Check the full IDs with the bookkeeper.`, 409)
+      requireThat(held.kind === kind && held.total === r.total && held.customerId === b.customerId, `${r.number} is already in the books as another record: ${held.kind} of ${plain(held.total)}. Compare them before deciding.`, 409)
+      existing.push({ kind: r.kind, number: r.number, id: held.id })
+      return
+    }
+    if (sale) {
       requireThat(r.total <= left.get(sale.number)!, `It is more than ${r.saleNumber} has left`, 409)
       requireThat(date(r.date) >= sale.date, 'Its date is before its sale')
     }
     const taxed = lines.map((l: Data) => ({ ...l, ...lineTax(l, codes) }))
-    const source = `${from}${r.id}${r.payment?.reference ? ` · payment ${r.payment.reference}` : ''}${r.reason ? ` · ${r.reason}` : ''}`
+    const source = `${seller} ${r.kind} ${r.id}${reference ? ` · payment ${reference}` : ''}${r.reason ? ` · ${r.reason}` : ''}`
+    // Ambiguous separators can truncate an ID or make a reason look like a payment.
+    const saved = shopRecord(source.trim(), r.kind)
+    requireThat(saved && saved.seller === seller && saved.id === r.id && saved.reference === reference,
+      `Check the shop, full ID and payment of ${r.number}. They cannot be identified separately.`, 409)
     const prepared = await prepareInvoice(c, { kind, number: r.number, customerId: b.customerId, creditFor: sale?.id, issueDate: r.date, dueDate: r.date, memo: source.slice(0, 1000), post: true,
       lines: taxed.map((l: Data) => {
         const accountId = b.accounts[l.kind] ?? b.accounts.goods

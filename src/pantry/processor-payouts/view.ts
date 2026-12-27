@@ -2,8 +2,10 @@
 // or what it waits for. The same answer comes back however often it is asked.
 import { requireThat, type Data } from '../core'
 import { all, one } from '../db'
+import { savedReferences } from './line-references'
+import { refundIdentity } from './refund-identity'
 
-const settledBy = `SELECT i.id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.net_cents, i.status, i.reason, i.entry_id, e.entry_date, e.reversed_by_id, i.fee_entry_id,
+const settledBy = `SELECT i.id, i.type, i.event_date, i.amount_cents, i.fee_cents, i.net_cents, i.status, i.reason, i.entry_id, e.entry_date, e.reversed_by_id, i.fee_entry_id, i.payment_intent, i.source_id,
   p.id AS payment_id, p.direction, r.id AS refund_id, c.id AS credit_id, c.number AS credit_number, COALESCE(inv.id, d.id) AS invoice_id, COALESCE(inv.number, d.number) AS invoice_number, b.id AS bill_id, b.reference AS bill_reference
   FROM pt_stripe_clearing_items i LEFT JOIN pt_journal_entries e ON e.id = i.entry_id
   LEFT JOIN pt_payments p ON p.journal_id = i.entry_id LEFT JOIN pt_allocations a ON a.source_kind = 'payment' AND a.source_id = p.id AND a.voided_by IS NULL
@@ -24,11 +26,14 @@ const waits = (l: Data) => l.status === 'held' || !!l.reversed_by_id
 /** Lines whose look-alikes are looked up in one answer. */
 const LOOKED_UP = 10
 
-async function shown(db: D1Database, l: Data, lookUp: boolean) {
+async function shown(db: D1Database, l: Data, lookUp: boolean, references?: string[]) {
   const waiting = waits(l)
   const dispute = l.type === 'dispute' && !waiting ? { dispute: l.status === 'adopted' ? 'closed' : 'open' } : {}
   const possible = lookUp ? await candidates(db, l) : []
+  const { refund, intent } = refundIdentity([l.source_id, l.payment_intent].filter(Boolean))
   return { id: l.id, type: l.type, date: l.event_date, gross: l.amount_cents, fee: l.fee_cents, net: l.net_cents, status: waiting ? 'waiting' : 'matched', ...dispute,
+    ...(refund ? { processorRefundId: refund.full } : {}), ...(intent ? { paymentIntent: intent.full } : {}),
+    ...(waiting && references?.length ? { references } : {}),
     ...(waiting ? { reason: l.reversed_by_id ? 'Its entry was reversed. Record this payout again or settle the line with pantry.payout.resolve.' : l.reason, ...(possible.length ? { sameAmount: possible } : {}) } : {
       ...(l.entry_date !== l.event_date ? { bookedOn: l.entry_date } : {}),
       record: { ...(l.invoice_id ? { invoiceId: l.invoice_id, invoice: l.invoice_number } : {}), ...(l.credit_id ? { creditId: l.credit_id, credit: l.credit_number } : {}), ...(l.bill_id ? { billId: l.bill_id, bill: l.bill_reference } : {}),
@@ -41,7 +46,10 @@ export async function payoutView(db: D1Database, payoutId: string) {
       FROM pt_stripe_payouts p LEFT JOIN pt_journal_entries e ON e.id = p.entry_id WHERE p.id = ?`, payoutId),
     all(db, `${settledBy} WHERE i.payout_id = ? GROUP BY i.id ORDER BY i.type = 'fees', i.event_date, i.id`, payoutId)])
   requireThat(rows.length || payout, 'Payout not found', 404)
-  const first = new Set(rows.filter(waits).slice(0, LOOKED_UP)), lines = await Promise.all(rows.map(l => shown(db, l, first.has(l)))), total = (...types: string[]) => rows.filter(l => types.includes(l.type)).reduce((n, l) => n + l.amount_cents, 0)
+  const first = new Set(rows.filter(waits).slice(0, LOOKED_UP))
+  const history = first.size ? await savedReferences(db, payoutId) : undefined
+  const lines = await Promise.all(rows.map(l => shown(db, l, first.has(l), history?.saved.get(l.id)?.concat(history.hints.get(l.id) ?? []))))
+  const total = (...types: string[]) => rows.filter(l => types.includes(l.type)).reduce((n, l) => n + l.amount_cents, 0)
   const waiting = lines.filter(l => l.status === 'waiting')
   // A receipt someone dated later is not a lock, so only locked months are named.
   const locked = new Set((await all(db, "SELECT id FROM pt_periods WHERE status = 'locked'")).map(p => p.id as string))

@@ -288,12 +288,25 @@ books each of them. Never write a journal for one, except as steps 6 and 7 say.
    `supplier_unavailable` means no supplier has that name, or more than one
    has it. Add a missing one with `pantry.contact.record` and send the
    payout again.
-3. Read `state`. `booked` means every line is matched. For
-   `unfinished`, send the same payout again with a new key. For
-   `booked-with-lines-waiting`, each waiting line says what is missing and
-   `sameAmount` names records to look at. They are not a match.
-4. Issue the missing invoice or credit and send the payout again, or settle
-   the line with `pantry.payout.resolve`. When the line names a receipt or
+   For a Stripe shop refund, keep its `re_…` and the original payment’s
+   `pi_…` together. Several equal refunds can belong to the same payment.
+   Before approval, compare the seller, full shop sale ID, invoice, payment
+   and exact refund ID with the credit and its parent invoice in Pantry.
+   Check IDs containing spaces in full even if the import reports no refusals
+   and zero remaining. If the references disagree, stop for review.
+3. Read `state`. For a lost reply, repeat the original arguments and key
+   to recover the original receipt. Check the current books separately.
+   For confirmed `unfinished` work, send the same payout with a new key.
+   Both `booked` and `booked-with-lines-waiting` include the transfer.
+   Even if clearing balances, check each refund against its credit. A replay
+   cannot repair a wrong match. Keep mismatches for the bookkeeper. Never
+   add another refund or transfer to compensate.
+4. For a waiting line, `sameAmount` gives candidates only. Check for an
+   existing invoice or credit before creating anything. For a confirmed
+   missing shop refund, import it once with `pantry.sales.record` and
+   verify its credit before retrying the same payout with a new key.
+   For other confirmed gaps, supply only the missing record and retry,
+   or use `pantry.payout.resolve` for a verified match. For a receipt or
    refund someone typed in, give its ID there as `receiptId` or `refundId`.
    Ask the owner what a line is when nothing names it. A waiting line holds up
    neither the payout nor the month. Settling an invoice or bill in full for

@@ -4,6 +4,7 @@ import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { date, cents, requireThat, text, type Data } from '../core'
 import { csvRows } from '../statement-files'
 import { arrivalDay, businessDay, instantDay } from '../time-zone'
+import { refundIdentity, stripeId } from './refund-identity'
 import { payoutLine, plain, type LineType, type Payout, type PayoutLine } from './shape'
 
 /** Stripe's reporting categories and balance transaction types. Anything else is `other` and is named for a decision. */
@@ -23,6 +24,9 @@ const COLUMNS: Record<string, string[]> = {
 }
 const REFERENCE = /(^|_)(id|reference|number)$|metadata/
 
+// Metadata can conflict with a refund ID, but cannot supply a missing one.
+const sourceRefundRefs = (refs: string[], source: string[]) => refundIdentity(source).refund ? refs : refs.filter(r => !stripeId(r)?.local.startsWith('re_'))
+
 /** A row's day. A `created_utc` time is an instant, read on the company's calendar. Any other column already names its day. */
 function rowDay(column: string, value: string, timeZone: string) {
   const [, day, time] = column === 'created_utc' && /^(\d{4}-\d{2}-\d{2})[ T]((?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)/.exec(value) || []
@@ -38,24 +42,38 @@ function fileLines(content: string, payoutId: string, timeZone: string) {
     { next: 'Use Stripe’s itemised payout reconciliation report as CSV, or give the payout’s lines in lines instead. Nothing was recorded.' })
   const cell = (row: string[], key: string) => at[key] < 0 ? '' : (row[at[key]] ?? '').trim()
   const used = new Set([at.id, at.payout]), references = names.flatMap((n, i) => REFERENCE.test(n) && !used.has(i) ? [i] : [])
+  const intents = names.flatMap((name, i) => name === 'payment_intent' ? [i] : [])
   const own = rows.filter(row => !cell(row, 'payout') || cell(row, 'payout') === payoutId).filter(row => !MOVED.includes(cell(row, 'type').toLowerCase()))
   requireThat(own.length, 'The file has no lines for this payout')
   const currencies = [...new Set(own.map(row => cell(row, 'currency').toUpperCase()).filter(Boolean))]
   if (currencies.length > 1) throw new ToolRefusal('other_currency', `This payout’s lines are in ${currencies.join(' and ')}. Pantry never adds one currency to another.`, { next: 'Give the lines in the currency the processor settled them in. Nothing was recorded.' })
   return { currency: currencies[0], arrived: cell(own[0], 'arrived').slice(0, 10), lines: own.map((row, i) => {
-    const paidCurrency = cell(row, 'paidCurrency').toUpperCase()
-    return payoutLine({ id: cell(row, 'id'), type: lineType(cell(row, 'type')), date: rowDay(names[at.date], cell(row, 'date'), timeZone), gross: cell(row, 'gross'), fee: cell(row, 'fee'), feeTax: cell(row, 'feeTax'), net: cell(row, 'net'),
-      description: cell(row, 'description'), references: references.map(n => (row[n] ?? '').trim()), ...(paidCurrency && paidCurrency !== currencies[0] ? { paidCurrency, paidAmount: cell(row, 'paidAmount') } : {}) }, `Row ${i + 2}`)
+    const paidCurrency = cell(row, 'paidCurrency').toUpperCase(), type = lineType(cell(row, 'type'))
+    const value = (n: number) => (row[n] ?? '').trim(), refs = references.map(value)
+    const all = [...refs, ...intents.map(value)]
+    const lineRefs = type === 'refund' ? sourceRefundRefs(all, refs.filter((_, j) => !names[references[j]].includes('metadata'))) : all
+    return payoutLine({ id: cell(row, 'id'), type, date: rowDay(names[at.date], cell(row, 'date'), timeZone), gross: cell(row, 'gross'), fee: cell(row, 'fee'), feeTax: cell(row, 'feeTax'), net: cell(row, 'net'),
+      references: lineRefs, refundHints: all.filter(ref => !lineRefs.includes(ref)),
+      metadata: references.filter(i => names[i].includes('metadata') && !documentKey(names[i])).map(value),
+      description: cell(row, 'description'), ...(paidCurrency && paidCurrency !== currencies[0] ? { paidCurrency, paidAmount: cell(row, 'paidAmount') } : {}) }, `Row ${i + 2}`)
   }) }
 }
 
 const strings = (value: unknown): string[] => typeof value === 'string' ? [value] : []
+const documentKey = (key: string) => /invoice|order|credit|sale|refund|payment|reference/i.test(key)
+function metadata(s: Data, unlabelled = false) {
+  return [s.metadata, s.payment_intent?.metadata, s.charge?.metadata, s.charge?.payment_intent?.metadata]
+    .flatMap(fields => Object.entries(fields ?? {}).flatMap(([key, value]) => unlabelled && documentKey(key) ? [] : strings(value)))
+}
 /** The IDs on a Stripe object that can name a sale, wherever Stripe keeps them. */
-export function stripeRefs(source: unknown): string[] {
+export function stripeRefs(source: unknown, refund = false): string[] {
   if (typeof source === 'string') return [source]
   if (!source || typeof source !== 'object') return []
   const s = source as Data
-  return [s.id, s.payment_intent?.id ?? s.payment_intent, s.charge?.id ?? s.charge, s.invoice?.number ?? s.invoice, ...Object.values(s.metadata ?? {}), ...Object.values(s.payment_intent?.metadata ?? {}), ...Object.values(s.charge?.metadata ?? {})].flatMap(strings)
+  const parent = s.charge?.payment_intent
+  const refs = [s.id, s.payment_intent?.id ?? s.payment_intent, s.charge?.id ?? s.charge, parent?.id ?? parent,
+    s.invoice?.number, s.invoice?.id ?? s.invoice, s.charge?.invoice?.number, s.charge?.invoice?.id ?? s.charge?.invoice, ...metadata(s)].flatMap(strings)
+  return refund ? sourceRefundRefs(refs, strings(s.id)) : refs
 }
 
 /** Stripe's payout object and its balance transactions, as the API returns them. */
@@ -69,9 +87,13 @@ function stripePayout(s: Data, timeZone: string): Payout {
     requireThat(String(t.currency).toUpperCase() === currency, `Transaction ${i + 1} is not in the payout’s currency`)
     const details = Array.isArray(t.fee_details) ? t.fee_details : null, category = lineType(t.reporting_category ?? t.type)
     const paid = t.source && typeof t.source === 'object' && t.source.currency && String(t.source.currency).toUpperCase() !== currency ? t.source : null
-    return payoutLine({ id: t.id, type: category === 'other' ? lineType(t.type) : category, date: day(t.created), gross: plain(t.amount), fee: plain(t.fee ?? 0), net: plain(t.net),
+    const type = category === 'other' ? lineType(t.type) : category
+    const references = stripeRefs(t.source, type === 'refund')
+    const refundHints = type === 'refund' ? metadata(t.source ?? {}).filter(r => stripeId(r)?.local.startsWith('re_') && !references.includes(r)) : []
+    return payoutLine({ id: t.id, type, date: day(t.created), gross: plain(t.amount), fee: plain(t.fee ?? 0), net: plain(t.net),
       ...(details && t.fee ? { feeTax: plain(details.filter((d: Data) => d.type === 'tax').reduce((n: number, d: Data) => n + d.amount, 0)) } : {}),
-      description: t.description ?? '', references: stripeRefs(t.source), ...(paid ? { paidCurrency: paid.currency } : {}) }, `Transaction ${i + 1}`)
+      description: t.description ?? '', references, refundHints, metadata: metadata(t.source ?? {}, true),
+      ...(paid ? { paidCurrency: paid.currency } : {}) }, `Transaction ${i + 1}`)
   })
   return { id: payout.id, provider: 'stripe', arrivalDate: arrivalDay(timeZone, payout.arrival_date), currency, amount: payout.amount, lines }
 }

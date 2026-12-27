@@ -16,6 +16,10 @@ export type PayoutLine = {
   feeTax: number | null
   /** IDs and numbers that can name the sale, refund or bill. */
   refs: string[]
+  /** Free-form processor metadata, used for lookup but not saved as document IDs. */
+  metadata?: string[]
+  /** Metadata may contradict a later source ID but cannot establish one. */
+  refundHints?: string[]
   description: string
   /** What the customer paid, when that was in another currency. */
   paid: { currency: string; amount: string | null } | null
@@ -40,8 +44,10 @@ export function payoutLine(l: Data, label: string): PayoutLine {
   requireThat(!wrongWay, `${label}: a ${type} has the wrong sign. Sales and won disputes are positive, refunds and disputes negative`)
   const feeTax = has(l.feeTax) ? signed(l.feeTax, 'fee tax') : null
   requireThat(feeTax === null || Math.abs(feeTax) <= Math.abs(fee), `${label}: the tax is more than its fee`)
-  return { id: String(l.id), type, date: date(l.date, `${label} date`), gross, fee, feeTax, refs: [...new Set<string>((l.references ?? []).map(String).filter(Boolean))],
-    description: String(l.description ?? '').slice(0, 500), paid: l.paidCurrency ? { currency: String(l.paidCurrency).toUpperCase(), amount: has(l.paidAmount) ? String(l.paidAmount) : null } : null }
+  return { id: String(l.id), type, date: date(l.date, `${label} date`), gross, fee, feeTax, refs: [...new Set<string>((l.references ?? []).map((r: unknown) => String(r).trim()).filter(Boolean))],
+    metadata: l.metadata?.map((r: string) => r.trim()), refundHints: l.refundHints?.map((r: string) => r.trim()),
+    description: String(l.description ?? '').slice(0, 500),
+    paid: l.paidCurrency ? { currency: String(l.paidCurrency).toUpperCase(), amount: has(l.paidAmount) ? String(l.paidAmount) : null } : null }
 }
 
 /** Words in a processor's description that could be an invoice or bill number. */

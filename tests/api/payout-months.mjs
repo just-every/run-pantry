@@ -3,6 +3,7 @@
 // with GST, and an Irish course seller who bills from Pantry with VAT. Every
 // expected figure is worked out by hand here, never read from Pantry.
 import assert from 'node:assert/strict'
+import { paymentProof } from './payout-payment-proof.mjs'
 import { accessToken, autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { approvalPolicy, decide, error } from './close-routine.mjs'
 import { studio } from './vat-quarter.mjs'
@@ -158,8 +159,92 @@ export async function shopPayoutMonth(t) {
   // Nothing is left in clearing once the seventh payout has landed: every cent is explained.
   assert.equal((await balances(h, '2026-08-31'))['Stripe payouts'], undefined)
   assert.equal((await balances(h, to))['Stripe payouts'], 5437)
+  await shopRefunds(shop, shoppers)
+  await refundEvidence(shop, shoppers)
+  await paymentProof(shop, shoppers)
   await pair(true)
   assert.equal((await ask('payout.record', { ...send(1), idempotency_key: 'stopped' })).status, 401)
+}
+
+// Equal refunds of two sales to the same customer must keep their own credit and parent.
+async function shopRefunds({ write, refused, acct, bank }, customerId) {
+  const date = '2026-08-11'
+  const item = (id, number, reference, total) => ({ id, number, date, currency: 'AUD', total, payment: { provider: 'stripe', reference },
+    lines: [{ kind: 'goods', description: 'Towels', quantity: 1, gross: total, tax: total / 11, taxRate: '10' }] })
+  const a = item('Order 01', 'A-01', 'pi_first', 4400), b = item('Order 02', 'A-02', 'pi_second', 4400)
+  const back = (sale, n) => ({ ...item('return ' + n, 'R-' + n, 're_return' + n, 1100), saleNumber: sale.number, saleId: sale.id })
+  const first = back(a, 1), second = back(b, 2)
+  const record = (sales, refunds) => write('sales.record', { customerId, accounts: { goods: acct['4000'] },
+    sales: { format: 'rer-sales/1', unit: 'minor', seller: 'Towel Shop', sales, refunds } })
+  const saved = await record([a, b], [first, second, { ...back(a, 3), saleId: b.id }])
+  assert.deepEqual(saved.refused.map(r => r.number), ['R-3'])
+  assert.deepEqual((await record([a], [first])).existing.map(r => r.id), [saved.recorded[0].id, saved.recorded[2].id])
+  assert.equal((await record([{ ...a, id: 'Order' }], [{ ...first, saleId: 'Order' }, back(b, 1)])).refused.length, 3)
+  assert.equal((await record([], [{ ...back(a, 3), payment: null, reason: 'payment re_return3' }])).refused.length, 1)
+
+  const refund = (id, ...references) => ({ id, type: 'refund', date, gross: '-11.00', references })
+  const payout = { bankAccountId: bank.id, payout: { id: 'po_towels', provider: 'stripe', arrivalDate: date, currency: 'AUD', amount: '44.00' },
+    lines: [a, b].map(s => ({ id: 'charge_' + s.number, type: 'sale', date, gross: '44.00', references: [s.payment.reference] })).concat(
+      refund('exact', 're_return1', 'pi_first'), refund('crossed', 're_return2', ' pi_first '),
+      refund('late', 're_return3', 'pi_first'), refund('unknown')) }
+  const booked = await write('payout.record', payout)
+  assert.deepEqual([booked.matched, booked.waiting], [3, 3])
+  const exact = lineOf(booked, 'exact').record
+  assert.deepEqual([exact.invoiceId, exact.creditId], [saved.recorded[0].id, saved.recorded[2].id])
+  const choose = (lineId, creditId) => ({ lineId, creditId, reason: 'Check the original order' })
+  for (const id of ['crossed', 'unknown', 'late']) {
+    assert.equal((await refused('payout.resolve', choose(id, saved.recorded[3].id))).code, 'books_conflict')
+  }
+  const credit = (await record([], [back(a, 3)])).recorded[0]
+  const settled = await write('payout.resolve', choose('late', credit.id))
+  const linked = lineOf(settled, 'late').record
+  assert.deepEqual([linked.invoiceId, linked.creditId, settled.journalId], [saved.recorded[0].id, credit.id, booked.journalId])
+  assert.equal((await write('payout.record', payout)).existing, true)
+}
+
+// The recorded payments, everything a waiting line named, the refund ID and the seller decide, also after a restart.
+async function refundEvidence({ h, write, refused, acct, bank }, customerId) {
+  const date = '2026-08-12', from = (account, id) => `stripe:${account}:${id}`
+  const item = (number, reference, total) => ({ id: 'id ' + number, number, date, currency: 'AUD', total, payment: reference ? { provider: 'stripe', reference } : null,
+    lines: [{ kind: 'goods', description: 'Towels', quantity: 1, gross: total, tax: total / 11, taxRate: '10' }] })
+  const back = (sale, number, reference) => ({ ...item(number, reference, 1100), saleNumber: sale.number, saleId: sale.id })
+  const record = async (seller, sales, refunds) => (await write('sales.record', { customerId, accounts: { goods: acct['4000'] }, sales: { format: 'rer-sales/1', unit: 'minor', seller, sales, refunds } })).recorded.map(r => r.id)
+  const line = (id, type, amount, ...references) => ({ id, type, date, gross: cents(amount), references })
+  const payout = (id, ...lines) => ({ bankAccountId: bank.id, payout: { id, provider: 'stripe', arrivalDate: date, currency: 'AUD', amount: cents(lines.reduce((n, l) => n + Math.round(l.gross * 100), 0)) }, lines })
+  const send = async (...args) => { const r = await write('payout.record', payout(...args)); return id => lineOf(r, id) }
+  const choose = (tool, lineId, creditId) => tool('payout.resolve', { lineId, creditId, reason: 'Check the original order' })
+
+  // The shop named no payment. The recorded one is not the refund's, in the same payout and in the next.
+  const unnamed = item('E-01', null, 4400), [, crossed] = await record('Towel Shop', [unnamed], [back(unnamed, 'E-R1', 're_crossed1'), back(unnamed, 'E-R2', 're_crossed2'), back(unnamed, 'E-R3', 're_paid3')])
+  const paid = await send('po_paid', line('paid', 'sale', 4400, 'E-01', 'pi_Alpha001'), line('crossed1', 'refund', -1100, 're_crossed1', 'pi_Bravo002'), line('right', 'refund', -1100, 're_paid3', 'pi_Alpha001'))
+  assert.deepEqual([paid('crossed1').status, paid('right').record?.credit], ['waiting', 'E-R3'])
+  assert.equal((await send('po_later', line('crossed2', 'refund', -1100, 're_crossed2', 'pi_Bravo002')))('crossed2').status, 'waiting')
+  assert.equal((await choose(refused, 'crossed1', crossed)).code, 'books_conflict')
+
+  // A line that named one invoice never settles another's credit, by choice or by a retry that leaves the invoice out.
+  const [a, b] = [item('E-02', 'pi_evidence2', 2200), item('E-03', 'pi_evidence3', 2200)], sales = [line('two', 'sale', 2200, 'pi_evidence2'), line('three', 'sale', 2200, 'pi_evidence3')]
+  await record('Towel Shop', [a, b], [])
+  const named = (...references) => send('po_named', ...sales, line('named', 'refund', -1100, 're_named', ...references))
+  assert.match((await named('E-02'))('named').reason, /E-02/)
+  const [other] = await record('Towel Shop', [], [back(b, 'E-R4', 're_named')])
+  await h.restart()
+  assert.equal((await choose(refused, 'named', other)).code, 'books_conflict')
+  assert.equal((await named())('named').status, 'waiting')
+
+  // Half of a refund, twice under one ID, uses its credit once. Another refund of the same payment keeps its own.
+  const [whole, own] = await record('Towel Shop', [], [back(a, 'E-R5', 're_half'), back(a, 'E-R6', 're_other')])
+  for (const n of [1, 2]) await send('po_half' + n, line('half' + n, 'refund', -550, 're_half', 'pi_evidence2'))
+  assert.equal(lineOf(await choose(write, 'half1', whole), 'half1').record.creditId, whole)
+  assert.equal((await choose(refused, 'half2', whole)).code, 'books_conflict')
+  assert.equal((await send('po_other', line('other', 'refund', -1100, 're_other', 'pi_evidence2')))('other').record.creditId, own)
+
+  // Two sellers share a refund ID. The one that names its account settles, and the bare one waits.
+  const [one, two] = [item('E-04', from('acct_A', 'pi_seller'), 2200), item('E-05', 'pi_bare5', 2200)]
+  const [, credit] = await record('Shop A', [one], [back(one, 'E-R7', from('acct_A', 're_shared'))])
+  await record('Shop B', [two], [back(two, 'E-R8', 're_shared')])
+  const shared = await send('po_shared', line('four', 'sale', 2200, 'E-04', from('acct_A', 'pi_seller')), line('five', 'sale', 2200, 'pi_bare5'),
+    line('proven', 'refund', -1100, from('acct_A', 're_shared'), from('acct_A', 'pi_seller')), line('bare', 'refund', -1100, 're_shared'))
+  assert.deepEqual([shared('proven').record?.creditId, shared('bare').status], [credit, 'waiting'])
 }
 
 /** Stripe's itemised payout reconciliation report, with the columns it exports. */

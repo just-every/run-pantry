@@ -345,7 +345,17 @@ A signed bookkeeper can turn each card payout into the sales, refunds, disputes 
 3. Pantry matches each line by a number or ID it carries, never by its amount alone. It records the receipt or refund, posts the fees as the processor's bill with their tax, and matches the bank line when the statement is already imported.
    Money a billing tool or Pantry's own Stripe connection already recorded is found and never booked again. If it was recorded in the bank account, Pantry moves it to the clearing account. While Pantry's own connection is still recording a payment in the payout, the payout is refused and can be sent again later. A payment sent as `stripe:ACCOUNT:ID` is found by that ID. The order does not matter: a billing tool that sends the payment after the payout gets the answer `already`.
 4. A line nothing names waits in the processor's clearing account, such as **Stripe payouts**, with what is missing. It does not hold up the other lines or the month. The close checklist lists it.
-5. The agent settles a waiting line by recording what was missing and sending the payout again, or with `pantry.payout.resolve`. A receipt or refund someone typed in by hand is named in the line but not taken on its own. The agent gives its ID as `receiptId` or `refundId` once it is sure.
+5. Before creating a missing record or using `pantry.payout.resolve`, check the actual invoice, credit and payment. For a receipt or refund entered by hand, use its `receiptId` or `refundId` only after confirming the match.
+
+For a Stripe shop refund, compare the seller, full shop sale ID, invoice, payment ID (`pi_…`) and exact refund ID (`re_…`) with the credit and its parent invoice before approval. One payment can have several equal refunds. Check IDs containing spaces in full, even when the import reports no refusals and zero remaining.
+
+If the answer was lost, use the original arguments and key to recover the original reply. Check current records separately. For a confirmed missing shop refund on a waiting line, import it once with `pantry.sales.record`, verify its credit and retry the payout with a new key. Both `booked` and `booked-with-lines-waiting` include the transfer. Even if clearing balances, pause on any mismatch and keep the records for your bookkeeper. Replaying a payout cannot repair a wrong match. Never add a refund or transfer to compensate.
+
+Check `processorRefundId` and `paymentIntent` on the returned line against the processor. The `refundId` inside `record` identifies the refund in Pantry. The approval pairs the processor line and its IDs with the record it will settle. A waiting line lists its saved references and the reason to check them. Same-amount suggestions are leads only.
+
+- When sellers share local IDs, give `stripe:ACCOUNT:ID` on both the payout and the shop records. A refund naming an account waits until the credit, original sale or relevant receipt confirms that seller. A bare ID can belong to a shop whose documents have yet to arrive.
+- For instalments, check the amount each receipt applied to this invoice. The shop may have supplied just the first payment ID. Subtract earlier refunds from the specific payment they used. If an earlier refund could have used that receipt, Pantry keeps the uncertain amount unavailable. Money paid on a different instalment cannot cover a shortfall.
+- Send the original charge and refund references again, including the full invoice and shop order IDs. A retry can add a missing ID or confirm the account on a bare ID. Omitting a reference leaves the earlier evidence in place. Conflicting IDs stay on the waiting line even after a restart. Check them with the bookkeeper before attempting any further settlement. An older wait that lacks its original evidence may still require review.
 
 When a payout or a waiting line needs your yes, the request names each invoice, credit, bill or receipt it settles, with its amount and its customer or supplier. Compare them with your sales before you approve.
 
@@ -400,7 +410,7 @@ If your US-dollar books already read payouts from a connected Stripe account, Pa
 }
 ```
 
-- `saleNumber` on a refund selects the sale by its invoice number. Pantry saves the invoice’s ID on the credit. The shop’s `saleId`, payment reference and memo do not select that invoice. An issued credit prevents a void even before application. [Put an invoice right](/docs/agents#put-an-invoice-right) before replacing a duplicate.
+- `saleNumber` on a refund selects the sale by its invoice number. Pantry checks the shop’s seller and any supplied `saleId` against that sale, including spaces in the ID. Replaying a credit must name the same parent invoice. Keep mismatches and older waiting Stripe refunds without saved IDs for the bookkeeper. An issued credit prevents a void even before application. [Put an invoice right](/docs/agents#put-an-invoice-right) before replacing a duplicate.
 - `gross` is what the shopper paid for the line after discounts, with the tax inside it. The lines add up to `total`.
 - `tax` is the tax inside `gross`. Use `null` when the shop recorded none, never 0. Pantry then takes the tax out of the price at the rate of the code you name in `taxCodes.other`.
 - `kind` is `goods`, `shipping` or `other`, and chooses the income account.

@@ -12,6 +12,7 @@ import { carries, isId } from '../processor-payouts/held'
 import { Books, type Target } from '../processor-payouts/match'
 import { calendar } from '../processor-payouts/post'
 import { stripeRefs } from '../processor-payouts/read'
+import { refundIdentity, refundRefs, reviewRefund, shopReference } from '../processor-payouts/refund-identity'
 import { plain } from '../processor-payouts/shape'
 import { recordedRefund } from '../refunds/recorded'
 import { businessDay } from '../time-zone'
@@ -22,20 +23,23 @@ export type Recorded = { books: Books; target: Extract<Target, { kind: 'held' | 
 
 /** A record can only be tied to an item by one of these. One query spares the matcher for every other item. */
 const CARRIED = `SELECT 1 WHERE EXISTS (SELECT 1 FROM pt_payments WHERE ${carries('reference', 'SELECT value FROM json_each(?1)')})
-  OR EXISTS (SELECT 1 FROM pt_customer_refunds WHERE provider_id IN (SELECT value FROM json_each(?1)))
-  OR EXISTS (SELECT 1 FROM json_each(?1) t JOIN pt_invoices i ON i.number=t.value OR i.id=t.value OR instr(' ' || i.memo || ' ', ' ' || t.value || ' ')>0)`
+  OR EXISTS (SELECT 1 FROM pt_customer_refunds WHERE ${carries('provider_id', 'SELECT value FROM json_each(?1)')})
+  OR EXISTS (SELECT 1 FROM json_each(?1) t JOIN pt_invoices i ON i.number=t.value OR i.id=t.value OR instr(' ' || i.memo || ' ', ' ' || t.value || ' ')>0 OR ${shopReference('i.memo', 't.value')})`
 
 /** What the books hold under this item's own references. Null when nothing there names it. */
 export async function recordedAs(db: D1Database, s: Data, item: Data, bt?: Data): Promise<Recorded> {
   const sale = item.type === 'charge' || item.type === 'payment'
   if (!sale && item.type !== 'refund' && item.type !== 'payment_refund') return null
-  const refs: string[] = [...new Set<string>([item.id, item.payment_intent, item.source_id, ...stripeRefs(bt?.source)])].filter(r => !!r && isId(r))
-  if (!await one(db, CARRIED, JSON.stringify(refs))) return null
+  const refs: string[] = [...new Set<string>([item.id, item.payment_intent, item.source_id, ...stripeRefs(bt?.source, !sale)])].filter(r => !!r && isId(r))
+  if (!sale && refundIdentity(refs).conflict) return { waits: reviewRefund }
+  if (!await one(db, CARRIED, JSON.stringify(sale ? refs : refundRefs(refs)))) return null
   const books = await Books.read(db, s.account_id, refs)
   const found = books.match({ id: item.id, type: sale ? 'sale' : 'refund', date: item.event_date, gross: item.amount_cents, fee: item.fee_cents, feeTax: null, refs, description: '', paid: null })
   if ('target' in found) return found.target.kind === 'held' || found.target.kind === 'sale' || found.target.kind === 'refund' ? { books, target: found.target } : null
   // No invoice names it, or a refund has no credit yet: Pantry books it as a card sale or refund of its own.
   if (found.waits.startsWith('Missing:')) return null
+  // A payment ID cannot resolve a conflict between refunds of that payment.
+  if (found.refundConflict) return { waits: found.waits }
   // The matcher's advice is for payout lines. Here a receipt that carries the reference settles it.
   const why = found.waits.split(/(?<=[.?]) /).filter(part => !part.includes('pantry.payout')).join(' ')
   return { waits: `${why} Record this ${sale ? 'payment' : 'refund'} of ${plain(Math.abs(item.amount_cents))} with ${item.payment_intent ?? item.id} as its reference, or correct the record that has it, and Pantry takes it from there.` }

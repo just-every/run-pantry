@@ -7,8 +7,9 @@ import { entry, entryStatements, reversalStatements, type Line } from '../journa
 import { allocationInsert, paymentStatements } from '../payables'
 import { recordedRefund } from '../refunds/recorded'
 import type { Clearing } from './accounts'
-import { intentOf, takeHeld } from './held'
+import { takeHeld } from './held'
 import type { Target } from './match'
+import { refundIdentity } from './refund-identity'
 import { plain, type PayoutLine } from './shape'
 
 /** Books a line on its own day, or on the first later day whose month is still open. */
@@ -70,9 +71,17 @@ export async function undoDifference(c: Context, row: Data | undefined, day: str
 }
 
 /** One line, once. A line that waited keeps its row and takes its entry when it is settled, with the entry of any difference. */
-export const lineRow = (key: string, payoutId: string, l: Pick<PayoutLine, 'id' | 'date' | 'gross' | 'fee'> & { type: string; refs?: string[] }, currency: string, posted: { entryId: string; differenceId?: string } | null, reason: string): Sql[] => [
-  q(`INSERT INTO pt_stripe_clearing_items (id, account_id, type, event_date, currency, amount_cents, net_cents, fee_cents, payment_intent, payout_id, status, reason, entry_id, fee_entry_id, seen_scan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'payout')
-    ON CONFLICT (id) DO UPDATE SET status = excluded.status, reason = excluded.reason, entry_id = excluded.entry_id, fee_entry_id = excluded.fee_entry_id
+export const lineRow = (key: string, payoutId: string, l: Pick<PayoutLine, 'id' | 'date' | 'gross' | 'fee'> & { type: string; refs?: string[] }, currency: string, posted: { entryId: string; differenceId?: string } | null, reason: string): Sql[] => {
+  const identity = refundIdentity(l.refs ?? [])
+  const sale = l.type === 'sale' ? identity.intent : undefined
+  const refund = l.type === 'refund' ? identity : undefined
+  return [q(`INSERT INTO pt_stripe_clearing_items (id, account_id, type, event_date, currency, amount_cents, net_cents, fee_cents, payment_intent, source_id, payout_id, status, reason, entry_id, fee_entry_id, seen_scan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'payout')
+    ON CONFLICT (id) DO UPDATE SET status = excluded.status, reason = excluded.reason, entry_id = excluded.entry_id, fee_entry_id = excluded.fee_entry_id,
+      payment_intent = excluded.payment_intent, source_id = excluded.source_id
     WHERE pt_stripe_clearing_items.account_id = excluded.account_id AND pt_stripe_clearing_items.payout_id = excluded.payout_id AND pt_stripe_clearing_items.amount_cents = excluded.amount_cents
+      AND pt_stripe_clearing_items.type = excluded.type
       AND (pt_stripe_clearing_items.entry_id IS NULL OR EXISTS (SELECT 1 FROM pt_journal_entries e WHERE e.id = pt_stripe_clearing_items.entry_id AND e.reversed_by_id IS NOT NULL))`,
-  l.id, key, l.type, l.date, currency.toLowerCase(), l.gross, l.gross - l.fee, l.fee, l.type === 'sale' ? intentOf(l.refs ?? []) : null, payoutId, posted ? 'posted' : 'held', reason, posted?.entryId ?? null, posted?.differenceId ?? null), changed()]
+  l.id, key, l.type, l.date, currency.toLowerCase(), l.gross, l.gross - l.fee, l.fee, sale?.local ?? refund?.intent?.full ?? null,
+  // The payment column holds the bare ID other records are found by. A sale's seller stays beside it.
+  refund?.refund?.full ?? (sale?.account ? sale.full : null), payoutId, posted ? 'posted' : 'held', reason, posted?.entryId ?? null, posted?.differenceId ?? null), changed()]
+}
