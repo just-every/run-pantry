@@ -4,6 +4,7 @@
 // expect, whichever record came first. All companies and payments are invented.
 import assert from 'node:assert/strict'
 import { courseStripe } from './course-stripe.mjs'
+import { balances } from './payout-months.mjs'
 import { studio } from './vat-quarter.mjs'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -14,8 +15,8 @@ async function tools(books, currency) {
   const { h, ask, write, acct, bank } = books
   const credential = await h.command('integration.create', { name: 'Nectar', scopes: ['contacts:write', 'invoices:write', 'payments:write', 'post'] })
   const accounts = { income: acct['4000'], bank: bank.id, badDebts: acct['6300'] }
-  const send = async (...entries) => {
-    const r = await h.send('/api/pantry/integration/v1/sales-ledger', { shape: 'sales-ledger/1', source: 'nectar', startedBy: 'agent', accounts, entries }, { headers: { authorization: `Bearer ${credential.token}` } })
+  const sendFrom = async (source, ...entries) => {
+    const r = await h.send('/api/pantry/integration/v1/sales-ledger', { shape: 'sales-ledger/1', source, startedBy: 'agent', accounts, entries }, { headers: { authorization: `Bearer ${credential.token}` } })
     assert.equal(r.status, 200, JSON.stringify(r.value))
     return r.value.results.map(x => x.code ?? x.status)
   }
@@ -33,12 +34,12 @@ async function tools(books, currency) {
     return { id, received, returned, open: (await h.view('sales')).invoices.find(i => i.id === id).open_cents }
   }
   const stands = async (number, received, returned, open) => { const now = await invoice(number); assert.deepEqual([now.received, now.returned, now.open], [received, returned, open], number) }
-  return { send, entry, bill, credit, paid, payout, invoice, stands, record: body => write('payout.record', body), attempt: body => ask('payout.record', { ...body, idempotency_key: 'race-' + body.payout.id }) }
+  return { send: (...entries) => sendFrom('nectar', ...entries), sendFrom, entry, bill, credit, paid, payout, invoice, stands, record: body => write('payout.record', body), attempt: body => ask('payout.record', { ...body, idempotency_key: 'race-' + body.payout.id }) }
 }
 
 export async function bookedOnce(t) {
   const books = await studio(t, { legalName: 'Harrow Lane Studio Ltd', currency: 'GBP', taxMethod: 'accrual', timeZone: 'Europe/London' }), { write, bank } = books
-  const { send, entry, bill, credit, paid, payout, invoice, stands, record, attempt } = await tools(books, 'GBP')
+  const { send, sendFrom, entry, bill, credit, paid, payout, invoice, stands, record, attempt } = await tools(books, 'GBP')
   const reasonOf = (r, id) => r.lines.find(l => l.id === id).reason
 
   // Half of an invoice was typed in by hand. The payout asks whether its line is that money instead of booking the other half.
@@ -96,13 +97,56 @@ export async function bookedOnce(t) {
   assert.deepEqual(await send(split), ['already'])
 
   // Money for an invoice already given up waits for its recovery. It is not credit for the customer.
+  const ledger = () => balances(books.h, '2026-07-31'), before = await ledger()
   assert.deepEqual(await send(bill('F-1', '2026-07-02', 10000), entry('f-b', 'bad_debt', '2026-07-05', { invoice: 'F-1', amount: 10000, reason: 'School closed' })), ['recorded', 'recorded'])
   const given = payout('po_f', '2026-07-14', [{ id: 'txn_f1', type: 'sale', date: '2026-07-09', gross: 10000, references: ['F-1', 'pi_HarrowPayment07'] }])
-  assert.match(reasonOf(await record(given), 'txn_f1'), /given up as a bad debt.*recovery/)
+  const waiting = await record(given)
+  assert.match(reasonOf(waiting, 'txn_f1'), /given up as a bad debt.*recovery/)
   assert.deepEqual(await send(entry('f-v', 'recovery', '2026-07-09', { number: 'F-1R', invoice: 'F-1', amount: 10000 }), paid('f-p', '2026-07-09', 10000, 'pi_HarrowPayment07', ['f-v', 10000])), ['recorded', 'recorded'])
-  assert.equal((await record(given)).state, 'booked')
+  const receipt = reference => books.h.db.prepare('SELECT id, journal_id FROM pt_payments WHERE reference = ? AND reversal_id IS NULL').bind(reference).first()
+  const original = await receipt('pi_HarrowPayment07'), recovered = await record(given)
+  assert.equal(recovered.state, 'booked')
+  assert.deepEqual([recovered.journalId, recovered.waiting, recovered.lines[0].record], [waiting.journalId, 0,
+    { invoiceId: (await invoice('F-1R')).id, invoice: 'F-1R', paymentId: original.id, journalId: original.journal_id }])
+  assert.deepEqual(await record(given), { ...recovered, existing: true })
   await stands('F-1R', 10000, 0, 0)
   await stands('F-1', 0, 0, 0)
+  // Only one sale and one bank deposit remain. Bad debts, receivables and clearing are unchanged.
+  assert.deepEqual(await ledger(), { ...before, 1000: before[1000] + 10000, 4000: before[4000] - 10000 })
+
+  // A second tool uses the same entry ID, customer and amount for a different invoice.
+  assert.deepEqual(await sendFrom('classes', { ...bill('F-1', '2026-07-02', 10000), number: 'F-2' },
+    entry('f2-b', 'bad_debt', '2026-07-05', { invoice: 'F-1', amount: 10000, reason: 'School closed' }),
+    entry('f2-v', 'recovery', '2026-07-09', { invoice: 'F-1', number: 'Back-2', amount: 10000 })), ['recorded', 'recorded', 'recorded'])
+  const second = payout('po_f2', '2026-07-14', [{ id: 'txn_f2', type: 'sale', date: '2026-07-09', gross: 10000, references: ['F-2', 'pi_SecondRecovery'] }])
+  const pending = await record(second)
+  assert.equal(pending.waiting, 1)
+  const beforeReversal = await ledger()
+  await write('receipt.reverse', { paymentId: original.id, date: '2026-07-15', reason: 'Correct the recovered receipt' })
+  await stands('F-1R', 0, 0, 10000)
+  const choose = (lineId, target) => ({ lineId, ...target, reason: 'Check the recovered invoice' })
+  assert.equal((await books.refused('payout.resolve', choose('txn_f1', { invoiceId: (await invoice('Back-2')).id }))).code, 'books_conflict')
+  const correction = choose('txn_f1', { invoiceId: (await invoice('F-1R')).id })
+  const corrected = await write('payout.resolve', correction)
+  assert.deepEqual([corrected.state, corrected.journalId, corrected.lines[0].record.invoice, corrected.lines[0].bookedOn], ['booked', waiting.journalId, 'F-1R', '2026-07-15'])
+  assert.notEqual(corrected.lines[0].record.paymentId, original.id)
+  assert.deepEqual(await write('payout.resolve', correction), { ...corrected, existing: true })
+  assert.deepEqual(await ledger(), beforeReversal)
+
+  // A payment for the other recovery stays ineligible, even if a retry drops the conflicting invoice.
+  assert.deepEqual(await sendFrom('classes', paid('f2-p', '2026-07-09', 10000, 'pi_SecondRecovery', ['f2-v', 10000])), ['recorded'])
+  const receiptId = (await receipt('pi_SecondRecovery')).id
+  const crossed = (...references) => payout('po_crossed', '2026-07-14', [{ id: 'txn_crossed', type: 'sale', date: '2026-07-09', gross: 10000, references }])
+  assert.match(reasonOf(await record(crossed('F-1', 'pi_SecondRecovery')), 'txn_crossed'), /Conflicting charge/)
+  await books.h.restart()
+  assert.equal((await record(crossed('pi_SecondRecovery'))).waiting, 1)
+  assert.equal((await books.refused('payout.resolve', choose('txn_crossed', { receiptId }))).code, 'books_conflict')
+  const settled = await write('payout.resolve', choose('txn_f2', { receiptId }))
+  assert.deepEqual([settled.state, settled.journalId, settled.lines[0].record.paymentId], ['booked', pending.journalId, receiptId])
+  assert.deepEqual(await record(second), { ...settled, existing: true })
+  await stands('F-1R', 10000, 0, 0)
+  await stands('Back-2', 10000, 0, 0)
+  await stands('F-2', 0, 0, 0)
 
   // A tool that sent the payment as stripe:ACCOUNT:ID sent this payment. The ID counts whole: one that only starts the same, or holds the account too, is another.
   const long = 'stripe:acct_Harrow01:pi_HarrowPayment10', early = { id: 'txn_i1', type: 'sale', date: '2026-07-20', references: ['pi_HarrowPayment10'] }

@@ -235,6 +235,10 @@ books each of them. Never write a journal for one, except as steps 6 and 7 say.
    For other confirmed gaps, supply only the missing record and retry,
    or use \`pantry.payout.resolve\` for a verified match. For a receipt or
    refund someone typed in, give its ID there as \`receiptId\` or \`refundId\`.
+   Leave an unmatched refund waiting in clearing for the bookkeeper if it
+   carries a Stripe ID or belongs to an imported shop sale. An account
+   alone (\`accountId\`) cannot settle either kind, even for refunds from
+   before the books start. Never use a journal to clear one.
    Ask the owner what a line is when nothing names it. A waiting line holds up
    neither the payout nor the month. Settling an invoice or bill in full for
    less than it has open stays within the owner's write-off limit.
@@ -248,10 +252,12 @@ books each of them. Never write a journal for one, except as steps 6 and 7 say.
    from before the books start, do not send it to \`pantry.payout.record\`,
    which would book those fees again. Post one \`pantry.journal.record\` entry
    for what arrived: debit the bank, credit the account that holds that
-   opening balance. When only some lines are that old, record the payout and
-   settle each of them to that account with \`pantry.payout.resolve\` and
-   \`accountId\`. Then take their fees back with one entry: debit that
-   account, credit the fee account.
+   opening balance. This records only the deposit and settles no refund.
+   When only some lines are that old, record the payout.
+   Leave the unmatched refunds described in step 4 waiting for the bookkeeper.
+   For the other lines from before the books start, use \`pantry.payout.resolve\`
+   with \`accountId\` for the opening balance account. Then take their fees back
+   with one entry. Debit that account and credit the fee account.
 7. Card money on its way at a month end needs no entry by hand when you record
    the payouts that arrive in the first days of the next month before you lock
    this one. Each line lands on its own day, and the processor's clearing

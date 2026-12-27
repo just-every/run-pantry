@@ -153,7 +153,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "64d669d96af4e64b20fd7597e9d2806509020d26ce7d658c502c2db29c8ea4dd",
+      "sha256": "997c441330be933d73a208d0ef98732f045102775a208ce2275d5459ce16db10",
       "executable": false
     },
     "docs/backup.md": {
@@ -1433,7 +1433,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "90832a26f1c9711841f240397f806f5bdf1e40c57ad9ccb36cf9f7e49c4a44ce",
+      "sha256": "b6f93b19eafbbc9891bde53c8501b718913f201aac8afd0dae5f95c4dc54a1f2",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -6257,7 +6257,7 @@
       "executable": false
     },
     "src/pantry/processor-payouts/match.ts": {
-      "sha256": "0c67923720ff56f32eae550742a2f509661b431d9d298648a8945db8d83b90b4",
+      "sha256": "3b2b192daa77b3ba013568d94c7c938edd2982318e0790724fc2d7ec9a50c590",
       "executable": false
     },
     "src/pantry/processor-payouts/payment-evidence.ts": {
@@ -6713,7 +6713,7 @@
       "executable": false
     },
     "src/pantry/sales-ledger/links.ts": {
-      "sha256": "05f3d89e5c4f7b656b2c743e5652116087f583eb9173ce8ddedfd3b638c35708",
+      "sha256": "5c6632d6ac94751f533a91576b59a31f3abca8c53f23165ff9fff129edcb0b55",
       "executable": false
     },
     "src/pantry/sales-ledger/opening.ts": {
@@ -8209,7 +8209,7 @@
       "executable": false
     },
     "tests/api/booked-once.mjs": {
-      "sha256": "b9ac30c735bf64b7d099b3008dc15e2b34ac680bf461ff11b100f3b91eaac970",
+      "sha256": "24fa35c2dcaab6b5f1d6c1151d5cec596aa0403281ac7e8bc131ae098244be8b",
       "executable": false
     },
     "tests/api/bookkeeping-fixtures.mjs": {
@@ -8645,7 +8645,7 @@
       "executable": false
     },
     "tests/api/payout-months.mjs": {
-      "sha256": "5f94e2ef53dd8ec49876380ecc9eac251afb211cbf12887dfc3eac48276f9dc5",
+      "sha256": "eb24058a59fb06a7b884546ba3a51476c27c0e183eacc3706f8dcc079e8e7a4d",
       "executable": false
     },
     "tests/api/payout-payment-proof.mjs": {

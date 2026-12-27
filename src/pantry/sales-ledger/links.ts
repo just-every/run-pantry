@@ -52,6 +52,19 @@ export const recovered = async (db: D1Database, source: string, invoice: string)
   Number((await one(db, `SELECT COALESCE(SUM(json_extract(json_extract(a.detail,'$.facts'),'$[6]')),0) AS n FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision
     WHERE r.subject_kind=? AND r.subject_id>=? AND r.subject_id<? AND json_extract(a.detail,'$.kind')='recovery' AND json_extract(json_extract(a.detail,'$.facts'),'$[5]')=?`, KIND, source + ':', source + ';', invoice))?.n)
 
+/** A recovery names an invoice entry of the same tool in facts()[5]. Resolve
+ *  both entries to Pantry invoice IDs, even when the tool's IDs differ from the numbers. */
+export async function recoveryParents(db: D1Database, ids: string[]) {
+  if (!ids.length) return new Map<string, string>()
+  const rows = await all<{ recovery: string; invoice: string }>(db, `SELECT json_extract(a.detail,'$.recordId') AS recovery, json_extract(i.detail,'$.recordId') AS invoice
+    FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision
+    JOIN pt_record_revisions p ON p.subject_kind=r.subject_kind AND p.subject_id=json_extract(a.detail,'$.source') || ':' || json_extract(json_extract(a.detail,'$.facts'),'$[5]')
+    JOIN pt_audit i ON i.id=p.revision
+    WHERE r.subject_kind=? AND json_extract(a.detail,'$.kind')='recovery' AND json_extract(i.detail,'$.kind')='invoice'
+      AND json_extract(a.detail,'$.recordId') IN (SELECT value FROM json_each(?))`, KIND, JSON.stringify(ids))
+  return new Map(rows.map(r => [r.recovery, r.invoice]))
+}
+
 /** SQL for what one of this tool's invoices has lost as bad debt so far: every write-off of it, here or in Pantry, less what
  *  was brought back, and with what was then written off of that. A batch counts it again as it commits. */
 export const writtenOff = (source: string, entry: string, record: string) => q(`(WITH back(id) AS (SELECT json_extract(a.detail,'$.recordId') FROM pt_record_revisions r JOIN pt_audit a ON a.id=r.revision

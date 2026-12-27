@@ -115,7 +115,21 @@ export async function shopPayoutMonth(t) {
   assert.equal(await entries(), before)
   // The owner reads whose invoice each line settles, and who bills the fees.
   const { approval } = (await h.send('/agents/api/approvals/' + error(held).approval.id, undefined, { cookie: h.owner })).value
-  assert.deepEqual(approval.summary.items.slice(-4), [...[[1, '66.00'], [2, '34.90'], [3, '110.00']].map(([n, amount]) => `Sale of AUD ${amount}: invoice ${number(n)}, Stall shoppers`), 'Fees billed by Stripe, account 6400 Bank fees'])
+  // A continuation starts with an ellipsis. Keep each charge's facts together across the wrap.
+  const facts = approval.summary.items.join('\n').replaceAll('\n…', '').split('\n')
+  const expectFact = (...values) => {
+    const matches = facts.filter(item => values.every(value => item.includes(value)))
+    assert.equal(matches.length, 1, `Expected one approval item with ${values.join(', ')}`)
+    return matches[0]
+  }
+  assert.equal(facts.filter(item => item.includes('txn_')).length, 3)
+  for (const [n, amount] of [[1, '66.00'], [2, '34.90'], [3, '110.00']]) {
+    const sale = expectFact(`AUD ${amount}`, 'Stall shoppers')
+    const fields = sale.match(/[\w-]+/g)
+    for (const id of [`txn_sale${n}`, intent(n), number(n)]) assert.ok(fields.includes(id), `${id} missing from ${sale}`)
+  }
+  expectFact('Stripe', '6400 Bank fees')
+  expectFact('-4.73', '206.17')
   assert.equal((await decide(h, held, 'approve')).state, 'executed')
   const first = (await ask('payout.record', { ...send(1), idempotency_key: 'payout-1' })).value.result.structuredContent
   assert.deepEqual([first.state, first.matched, first.waiting, first.explained], ['booked', 4, 0, { sales: 21090, refunds: 0, disputes: 0, other: 0, fees: -473 }])
@@ -245,6 +259,13 @@ async function refundEvidence({ h, write, refused, acct, bank }, customerId) {
   const shared = await send('po_shared', line('four', 'sale', 2200, 'E-04', from('acct_A', 'pi_seller')), line('five', 'sale', 2200, 'pi_bare5'),
     line('proven', 'refund', -1100, from('acct_A', 're_shared'), from('acct_A', 'pi_seller')), line('bare', 'refund', -1100, 're_shared'))
   assert.deepEqual([shared('proven').record?.creditId, shared('bare').status], [credit, 'waiting'])
+
+  // Neither a Stripe refund from before the books start nor an imported order alone can be cleared to an account.
+  const review = await send('po_review', { ...line('prior', 'refund', -1100, 're_prior'), date: '2026-05-29' }, line('order', 'refund', -1100, 'E-02'))
+  for (const lineId of ['prior', 'order']) {
+    assert.equal(review(lineId).status, 'waiting')
+    assert.equal((await refused('payout.resolve', { lineId, accountId: acct['4000'], reason: 'No verified credit' })).code, 'books_conflict')
+  }
 }
 
 /** Stripe's itemised payout reconciliation report, with the columns it exports. */

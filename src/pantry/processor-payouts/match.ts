@@ -3,6 +3,7 @@
 // as a candidate. What does not fit is returned with the reason and what is missing.
 import type { Data } from '../core'
 import { all, one, type Sql } from '../db'
+import { recoveryParents } from '../sales-ledger/links'
 import { carries, idsIn, intentOf, isId, moneyFence, readHeld, sameMoney, type Held } from './held'
 import { claimOf, ofSeller, refundIdentity, refundRefs, reviewRefund, reviewSale, shopRecord, shopReference, stripeId, type Claim } from './refund-identity'
 import { matchingPayments, paymentLimit, readPayments, type Receipt, type Returned } from './payment-evidence'
@@ -22,6 +23,8 @@ export type Sale = { id: string; number: string; customerId: string; date: strin
   credited: number
   /** How much of the total was given up as a bad debt. */
   writtenOff: number
+  /** The original invoice, only for a recovery recorded by the billing tool. */
+  recoveryOf?: string
   /** Card and bank money applied to it, less what already went back. Refunds against a credit cannot pass it. */
   returnable: number
   /** Customer money received for it that no invoice uses. */
@@ -125,7 +128,7 @@ export class Books {
     const saleIds: string[] = [...new Set(hits.filter(h => h.kind !== 'bill').map(h => h.kind === 'credit' ? h.credit_for : h.id))], invoiceIds = JSON.stringify(saleIds)
     books.fence = await moneyFence(db, saleIds)
     const [invoices, credits, money, bills, disputes, held, clearing, claims] = await Promise.all([
-      all(db, `SELECT i.id, i.number, i.customer_id, i.issue_date, i.total_cents, i.memo,
+      all(db, `SELECT i.id, i.number, i.customer_id, i.issue_date, i.total_cents, i.memo, i.write_off,
         i.total_cents - COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a WHERE a.target_kind = 'invoice' AND a.target_id = i.id AND ${live}), 0) AS open_cents,
         COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a JOIN pt_invoices c ON c.id = a.source_id AND c.write_off = 0 WHERE a.source_kind = 'credit' AND a.target_kind = 'invoice' AND a.target_id = i.id AND a.voided_by IS NULL), 0) AS credited,
         COALESCE((SELECT SUM(a.amount_cents) FROM pt_allocations a JOIN pt_invoices c ON c.id = a.source_id AND c.write_off = 1 WHERE a.source_kind = 'credit' AND a.target_kind = 'invoice' AND a.target_id = i.id AND a.voided_by IS NULL), 0) AS written_off,
@@ -145,11 +148,12 @@ export class Books {
       all(db, `SELECT r.id, r.source_id, r.payment_intent FROM pt_stripe_clearing_items r LEFT JOIN pt_journal_entries e ON e.id = r.entry_id WHERE r.type = 'refund' AND r.account_id LIKE 'payouts:%'
         AND ${carries('r.source_id', 'SELECT value FROM json_each(?1)')} AND (e.id IS NOT NULL AND e.reversed_by_id IS NULL OR r.payout_id = ?2)`, JSON.stringify(refs), also.payout ?? null),
     ])
+    const parents = await recoveryParents(db, invoices.filter(i => i.write_off).map(i => i.id))
     for (const i of invoices) {
       const { extra, ...paid } = money(i.id)
       books.sales.set(i.id, { id: i.id, number: i.number, customerId: i.customer_id, date: i.issue_date, total: i.total_cents,
         open: i.open_cents, credited: Math.max(0, i.credited - extra), writtenOff: i.written_off, unsettled: !!i.unsettled,
-        currency: i.currency, shop: shopRecord(i.memo, 'sale'), ...paid })
+        recoveryOf: parents.get(i.id), currency: i.currency, shop: shopRecord(i.memo, 'sale'), ...paid })
     }
     books.credits = credits.map(c => ({ id: c.id, number: c.number, date: c.issue_date, available: c.unapplied - c.returned, returned: c.returned, total: c.total_cents, invoiceId: c.credit_for,
       shop: shopRecord(c.memo, 'refund') }))
@@ -183,8 +187,20 @@ export class Books {
   saleConflict(refs: string[], amount: number, sale?: Sale, held?: Held) {
     const identity = refundIdentity([...refs, ...(held?.refs ?? [])])
     const names = this.saleIds(refs, identity.account)
-    const invoices = held?.invoices ?? (sale ? [sale.id] : names)
-    if (identity.conflict || names.some(id => !invoices.includes(id)) || !held && names.length > 1) return true
+    if (identity.conflict || !held && !sale && names.length > 1) return true
+    const targets = held?.invoices ?? (sale ? [sale.id] : names)
+    const invoices = [...targets]
+    // The processor can still name the written-off invoice. Only its own
+    // recovery can stand for it, and a held receipt must actually pay that recovery.
+    for (const id of targets) {
+      const recovery = this.sales.get(id)
+      if (!recovery?.recoveryOf || !names.includes(recovery.recoveryOf)) continue
+      const original = this.sales.get(recovery.recoveryOf)
+      if (!original?.writtenOff || original.customerId !== recovery.customerId) continue
+      if (held && !recovery.payments.some(p => p.id === held.id && p.applied > 0)) continue
+      invoices.push(original.id)
+    }
+    if (names.some(id => !invoices.includes(id))) return true
     // A local ID alone cannot give a different shop's bare receipt a seller
     // and then serve as the proof for a refund of that same charge.
     const account = identity.account
