@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.3.42 — 2026-12-27
+
+**A refund that waits can be safer than a refund on the wrong credit, even when every total balances.** Pantry now keeps a Stripe shop refund waiting until the books show which seller, sale, payment and credit it belongs to. There is no migration, no new grant and no new setting. Ask each client to list tools again.
+
+**The independent bookkeeping comparison of this version was stopped and never finished.** The checks named [below](#how-0342-was-checked) are the builder's own. Have your bookkeeper compare the first payouts line by line with the processor and the shop.
+
+### The faults this version mends, and who had them
+
+These touch companies that explain card payouts with `pantry.payout.record`, and those that bring in a shop's sales with `pantry.sales.record`. We reproduced them on 0.3.41 with invented books. Versions 0.3.25 to 0.3.40 also contain the matching by equal amount and the reading of shop IDs. For those we read the source only.
+
+1. **A refund could take another credit.** When the right credit was missing, 0.3.41 could use another one of the same amount on the same payment. A short refund ID, or one with only letters after `re_`, could go unrecognized. The payout still said `booked`, and clearing could still be zero.
+2. **More could go back than a payment brought in.** With an invoice paid in parts, 0.3.41 checked a refund against the whole invoice, not against the payment it named.
+3. **A shop's sale ID with spaces was cut at the first space.** An import could take a different sale for one it already had.
+
+### What changes
+
+- **Seller.** A refund that names a Stripe account waits until the credit, the sale or its receipt confirms that account. Two shops can use the same local ID. Give `stripe:ACCOUNT:ID` on the payout and on the shop's records.
+- **Full order.** The whole shop order ID counts, with its spaces. Short order IDs and those without digits count too.
+- **Receipt and amount.** A refund against a credit can use only what its own payment brought in for that invoice, less everything already refunded from it. If an earlier refund does not say which payment it used, Pantry keeps that amount back.
+- **Refund, credit and parent.** The exact refund ID, the credit and the invoice that credit belongs to have to agree. An equal amount is only a suggestion.
+- **Duplicate evidence.** One refund ID settles one payout line. If two lines of a payout carry the same refund ID for the same seller, both wait.
+- **Conflicting retries.** A waiting line keeps every ID it has named. A retry can add a missing ID. It cannot drop or replace one, and neither can choosing a credit by hand.
+- **Shop imports.** A record sent again has to name the same seller, full shop ID and payment, and a refund the same invoice. Otherwise it is refused and no longer counted as already recorded.
+- **What you read before you approve.** The request pairs each payout line and its processor IDs with the record it will settle. The answer adds `processorRefundId` and `paymentIntent`, and a waiting line lists the references it keeps.
+
+### What a waiting line means for your bookkeeper
+
+The payout's transfer to the bank is booked once. The refund's amount stays in the processor's clearing account, such as **Stripe payouts**, until the line is settled. That balance is an open question, not an error to clear. A wrong credit can bring the same account to zero and still leave the wrong customer, invoice and refund in the books.
+
+Compare the seller, full order, payment, refund ID, credit and parent invoice, and the total already refunded from that payment. If something is missing, supply it. If something disagrees, leave the line waiting. Do not send the payout again to repair a match, and do not add a refund, a transfer or a balancing journal to bring clearing to zero.
+
+### What this version does not repair
+
+- **Refunds already matched wrongly stay as they are.** Updating, or sending the payout again, moves none of them. Compare earlier payout refunds once with the processor and the shop, and give each mismatch to your bookkeeper.
+- **A line that began to wait on an older version may have lost its first IDs.** Such a Stripe refund can stay waiting for review, even after the right credit arrives.
+
+### Known limits
+
+- **A changed document number can count tax twice.** Pantry knows a shop's sale or refund by its document number. The same sale sent under another number becomes a second invoice with its tax. The same refund under another number becomes a second credit and takes tax off again. Keep the numbers of the first import.
+- **Two versions of one refund in a shop file are still a risk.** If number, IDs, payment and total agree but the tax differs, the first one is issued and the other counts as already recorded. Keep the original file and compare net and tax with the original invoice. A version that names another sale is now refused.
+- **A wrong ID cannot be taken back.** Once a waiting line has named conflicting IDs it stays waiting, even if a later retry is right.
+- **An account alone no longer settles a refund line that carries a Stripe ID** or belongs to an imported shop sale. This includes a refund from before the books start, for which step 6 of [the payout guide](docs/agents.md) names the opening account. Leave that line for your bookkeeper.
+- We make no claim about two calls that arrive at the same moment.
+- The [23 other known money faults](#money-faults-that-are-left-and-who-each-touches) remain. For number 14, a returned bank debit, settling to an account does not work if the line has the type `refund` and carries a Stripe ID. Leave that line for your bookkeeper. The limits that 0.3.41 names for invoice references remain too.
+
+### Before you update or undo
+
+Update from signed v0.3.41. Answer every waiting request on **Agents**, pause agents and jobs, stop writers and [back up the installation](docs/backup.md). Keep rer 0.2.278. Resume agents afterwards. For earlier updates see [UPGRADING.md](UPGRADING.md).
+
+To undo, pause payout posting first, then answer waiting requests, stop agents, jobs and writers, back up again and run v0.3.41 on the same stores. Keep payout posting paused there. **Do not settle waiting lines on 0.3.41 or older.** Those versions do not read all the evidence a line has kept and can put it on the wrong credit. Going back reverses no journal: everything posted stays, right or wrong. It also brings the faults above back. See [Before returning below 0.3.42](UPGRADING.md#before-returning-below-0342).
+
+### How 0.3.42 was checked
+
+The builder ran the payout and shop commands on a local database with invented Australian books, and compared the saved credits, invoices, receipts, tax and journals. Selected cases were repeated after a restart. The types, the contract documents and the build were checked. The independent bookkeeping comparison was stopped and never finished. We did not switch between 0.3.41 and this version, and used no hosted store, signed package, live Stripe account or real books.
+
 ## 0.3.41 — 2026-12-25
 
 **Pantry now says when the work on an invoice may already be on another bill of the same customer.** There is no migration, no new grant and no new setting. Ask each client to list tools again.

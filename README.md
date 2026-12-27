@@ -1,6 +1,8 @@
 # Pantry
 
 > **[Pantry 0.3.41](https://github.com/just-every/run-pantry/releases/tag/v0.3.41) can close the wrong credit and still show a card payout as booked.**
+>
+> Pantry 0.3.42 keeps such a refund waiting until the books show which sale, payment and credit it belongs to. It does not repair a refund already matched to the wrong credit. Its independent bookkeeping comparison was stopped and never finished. [Read its notes](CHANGELOG.md#0342--2026-12-27) before you install or update.
 
 Books and close for one service business: a ledger in the business's own currency kept by the owner, a bookkeeper and an outside accountant, fed by your bank, reconciled to statements, closed each month and handed over as an accountant package. Invoices send and follow up; payments match themselves; every report opens to the records behind it, on the cash or accrual basis. Your Business can delegate bookkeeping and choose which actions need review. Local agent tokens prepare proposals for approval. MIT licensed: nothing to buy, no account to create.
 

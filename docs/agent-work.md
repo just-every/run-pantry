@@ -357,11 +357,18 @@ Check `processorRefundId` and `paymentIntent` on the returned line against the p
 - For instalments, check the amount each receipt applied to this invoice. The shop may have supplied just the first payment ID. Subtract earlier refunds from the specific payment they used. If an earlier refund could have used that receipt, Pantry keeps the uncertain amount unavailable. Money paid on a different instalment cannot cover a shortfall.
 - Send the original charge and refund references again, including the full invoice and shop order IDs. A retry can add a missing ID or confirm the account on a bare ID. Omitting a reference leaves the earlier evidence in place. Conflicting IDs stay on the waiting line even after a restart. Check them with the bookkeeper before attempting any further settlement. An older wait that lacks its original evidence may still require review.
 
+**Waiting can be safer than a wrong credit, even when the totals balance.** The transfer is booked and the refund's amount stays visible in clearing. A wrong credit can bring clearing to zero and hide the mistake on another invoice. If the evidence is missing or disagrees, leave the line waiting and tell the bookkeeper. Do not bring clearing to zero with another refund, a transfer or a journal.
+
+- An account alone does not settle a refund line that carries a Stripe ID or belongs to an imported shop sale. This includes refunds from before the books start. Keep them for the bookkeeper.
+- One refund ID settles one line. If two lines carry it, check with the processor which is right.
+- Refunds matched before 0.3.42 stay as they were. Compare them once with the processor and the shop.
+- Before running an older version on the same stores, [pause payout posting](https://github.com/just-every/run-pantry/blob/main/UPGRADING.md#before-returning-below-0342). Settle no waiting line there. Going back reverses no journal.
+
 When a payout or a waiting line needs your yes, the request names each invoice, credit, bill or receipt it settles, with its amount and its customer or supplier. Compare them with your sales before you approve.
 
 A receipt already matched to a bank line is not used. Undo that match first, because the bank shows the payout and not the single payment.
 
-Sending the same payout or page again records nothing twice. A sale in a locked month is booked on the first open day, at the latest on the day the payout arrived.
+Sending the same payout, or the same page with the same document numbers, again records nothing twice. A sale or refund under a changed number is a new document, and its tax counts again. If a file holds two versions of one refund, compare their tax and sale before you import it. A sale in a locked month is booked on the first open day, at the latest on the day the payout arrived.
 
 Card money on its way at a month end needs no entry by hand. Record the payouts of the first days of the new month before you lock the old one: each line lands on its own day, and the clearing account shows what was on its way. If the month must be locked first, an invoiced sale stays with what customers owe until its payout is recorded. Card sales without an invoice then need two entries:
 

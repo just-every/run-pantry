@@ -69,6 +69,7 @@ Reminders after an emailed invoice follow its schedule without a second approval
 | [0.3.39](CHANGELOG.md#0339--2026-12-25) | Answer every waiting request | Look once at invoices an agent issued for customers whose hours you type under **Time**, and at voided invoices that held hours or a rebilled expense. Set the company's time zone | An agent's invoice takes waiting hours by itself there, and a void keeps them: use drafts for those customers. Do not change the reminder days |
 | [0.3.40](CHANGELOG.md#0340--2026-12-25) | Answer every waiting request | New: `estimates:read`, only for agents that save estimates. Tell your agent which folder is for files to send. Record paid invoices that the customer already has | An invoice paid before its mail was recorded cannot be recorded as delivered there: do not let an agent email it |
 | [0.3.41](CHANGELOG.md#0341--2026-12-25) | Answer every waiting request | No new permissions. Have agents put a job or order number in the reference of every invoice. Look once for two open invoices that charge the same job | The old version says nothing when a job was billed before: have agents look for the reference themselves first |
+| [0.3.42](CHANGELOG.md#0342--2026-12-27) | Answer every waiting request | No new permissions. Compare earlier payout refunds once with the processor and the shop: the update repairs none. A refund may now wait where it was booked before | Pause payout posting and [read the steps](#before-returning-below-0342). Do not settle waiting payout lines on the older version |
 
 **New** names permissions that an agent gets only when the owner gives them. 0.3.18 needs nothing. 0.3.22 and 0.3.24 were not released.
 
@@ -91,6 +92,16 @@ The owner should do these steps in order while the newer version still runs.
 2. For **0.3.31 or 0.3.32** and earlier versions with this grant, withdraw the `invoices:delivered` grant from each agent **before taking back any lasting yes**. **Ask first** alone does not cover reminder starts there. Leave the grant withdrawn.
 3. On **Agents → Goes out without asking you**, choose **Take back** for every lasting yes. Resolve waiting requests. For anything you approve, choose **Yes to this one only**. Wait for all decisions to finish, then recheck the list and take back anything that returned.
 4. Keep these safeguards on the older version. The fault returns on 0.3.31 through 0.3.36. Use only one-time approvals there. Keep all postings and decisions and never replay work.
+
+### Before returning below 0.3.42
+
+You can run the older source on the same stores. There is no migration to undo.
+
+1. Pause payout posting while 0.3.42 still runs: nobody, person or agent, calls `pantry.payout.record` or `pantry.payout.resolve`. If agents have to work on the older version, withdraw their `payouts:record` grant.
+2. Have the bookkeeper list each waiting payout line with its references, reason and amount in clearing. Settle only what the records confirm, and only on 0.3.42.
+3. Go back as described below and keep payout posting paused. If Pantry's own Stripe connection books refunds for you, keep jobs paused too.
+4. **Do not settle waiting lines on the older version**, by a retry or by choosing a credit. This also applies where a row above tells you to settle waiting payout lines first. The older versions do not read all the evidence a line has kept.
+5. Do not expect going back to undo anything. Every journal, credit, refund and match stays. A match made on the older version also stays when you return to 0.3.42.
 
 ## Go back over several versions
 

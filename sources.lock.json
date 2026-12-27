@@ -117,7 +117,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "a8b13d5ec98838ae30b52df8428a4db8cd5bea0c02b3aeece30a56dad650d5f3",
+      "sha256": "30b24ace3a4be7fca98d8f2800776d0fb47e3bea1c2d9ca422c7f334df953a6e",
       "executable": false
     },
     "composition.lock.json": {
@@ -149,7 +149,7 @@
       "executable": false
     },
     "docs/agent-work.md": {
-      "sha256": "3bf965ab6fcc6b446a8e34a9ef532ddbd2f599cfafad2b3f7de9a796b8794d57",
+      "sha256": "ff028f37af38f941c02b75b4989c23d18a9a9abd33fc688748545c18bb71907e",
       "executable": false
     },
     "docs/agents.md": {
@@ -1121,7 +1121,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "bf391e563a602dfddda35fa0520deb56941ce0efad5e60013d0292c93561a423",
+      "sha256": "0c97f7cb5ab6aa5ac3c11b39c37274749ab3cac07e59fc00771886bbd755e0f6",
       "executable": false
     },
     "packaging.json": {
@@ -1365,7 +1365,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "d9d1e7371600e1484f372ed9361bf72072a058685899bfcb088f4b4ea15a7011",
+      "sha256": "4f328d96a67718bc4a1eef40c1d6d6330ec97a428b9f6d0d7806f818f5c72519",
       "executable": false
     },
     "release-assets/pantry-home.webp": {
@@ -1417,7 +1417,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "ad9cf2d824e7385755ebbd7a702af45059436cb7d0deae848a3e0ce944669a89",
+      "sha256": "b196ecdc380e115d211f666e1ae9f5c3098566719bb6010bce0653ecd723ee7e",
       "executable": false
     },
     "rer-project.json": {
@@ -2225,7 +2225,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "05056efb5c8afe4f076bb4d371fd8146f9c5b3c75624754672f422f2177a9bbc",
+      "sha256": "d661210765c37e53ac2fe605b6d1b9ad4a0f98e1c3615c85b9e77316e3598938",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -9253,7 +9253,7 @@
       "executable": false
     },
     "UPGRADING.md": {
-      "sha256": "aecd9368d46f975f9238bb0c762e992991536aae127f7861e3cfab4fd4ea5fd7",
+      "sha256": "dfae09bc63372490042a5b8aa11a51b936f87989a468b621a73e4d3766b4b405",
       "executable": false
     },
     "vendor/xlsx-0.20.3.tgz": {
