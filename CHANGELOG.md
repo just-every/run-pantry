@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.43 — 2026-12-31
+
+Does an unmatched refund from before the books start carry a Stripe ID or belong to an imported shop sale? **Leave it waiting in clearing for your bookkeeper.**
+
+The original 0.3.42 notes wrongly pointed to the opening balance account for these refunds. In [Explain a card payout](https://github.com/just-every/run-pantry/blob/v0.3.43/docs/agents.md#explain-a-card-payout), step 6 refers back to step 4 for these refunds. The opening account is for other lines.
+
+**The independent bookkeeping comparison of 0.3.42 was stopped and never finished.**
+
+This release corrects the notes only. Pantry works as it did in 0.3.42. Refunds already matched to the wrong credit stay there. A waiting line may have lost earlier IDs, and conflicting IDs cannot be withdrawn. All [known limits of 0.3.42](https://github.com/just-every/run-pantry/blob/v0.3.43/CHANGELOG.md#0342--2026-12-27) remain, including the risks of counting tax twice under a new document number and overlooking a tax difference on a repeated refund. The invoice reference limits and 23 earlier money faults remain too.
+
+### Update or return
+
+Update from signed v0.3.42 with rer 0.2.278. There is no migration. Follow the [update instructions](https://github.com/just-every/run-pantry/blob/v0.3.43/UPGRADING.md).
+
+To go back, stop writers and run [signed v0.3.42](https://github.com/just-every/run-pantry/releases/tag/v0.3.42) with its own `sources.lock.json` on the same current store. Ignore the opening account advice in its original release notes for these refunds. Leave them waiting for your bookkeeper. Do not replay work, add an offsetting refund, transfer or journal, or settle any waiting line.
+
 ## 0.3.42 — 2026-12-27
 
 **A refund that waits can be safer than a refund on the wrong credit, even when every total balances.** Pantry now keeps a Stripe shop refund waiting until the books show which seller, sale, payment and credit it belongs to. There is no migration, no new grant and no new setting. Ask each client to list tools again.
